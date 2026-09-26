@@ -96,6 +96,6 @@ public class MessengerFacadeImpl implements MessengerFacade {
 
     @Override
     public List<MessagePayloadDto> getConversation(String peerId) {
-        return messagingService.getConversationHistory(peerId);
+        return messagingService.getConversation(peerId);
     }
 }
