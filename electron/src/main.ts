@@ -134,9 +134,9 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
-      webSecurity: false,
-      allowRunningInsecureContent: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
     },
   });
 
@@ -187,14 +187,14 @@ function setupIpc() {
 
 // App lifecycle
 app.whenReady().then(async () => {
-  // Configure Content-Security-Policy to allow local backend communication
+  // Configure Content-Security-Policy: strictly scope connect-src to backend ports
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
         'Content-Security-Policy': [
           "default-src 'self' file: data: 'unsafe-inline' 'unsafe-eval'; " +
-          "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:* file: null; " +
+          "connect-src 'self' http://localhost:8080 http://127.0.0.1:8080 ws://localhost:8080 ws://127.0.0.1:8080 file:; " +
           "script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; " +
           "style-src 'self' file: 'unsafe-inline'; " +
           "img-src 'self' file: data:;"

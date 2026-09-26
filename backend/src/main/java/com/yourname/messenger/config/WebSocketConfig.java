@@ -23,13 +23,21 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+        String[] allowedOrigins = {
+            "null",
+            "file://*",
+            "app://*",
+            "http://localhost:*",
+            "http://127.0.0.1:*"
+        };
+
         // Native WebSocket endpoint for SimpleStompClient (new WebSocket(...))
         registry.addEndpoint("/ws-messenger")
-                .setAllowedOriginPatterns("*");
+                .setAllowedOriginPatterns(allowedOrigins);
 
         // SockJS fallback endpoint
         registry.addEndpoint("/ws-messenger")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(allowedOrigins)
                 .withSockJS();
     }
 }
