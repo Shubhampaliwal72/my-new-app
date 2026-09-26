@@ -1,0 +1,110 @@
+package com.yourname.messenger.controller;
+
+import com.yourname.messenger.dto.MessagePayloadDto;
+import com.yourname.messenger.dto.PeerDto;
+import com.yourname.messenger.dto.SendMessageRequestDto;
+import com.yourname.messenger.facade.MessengerFacade;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * MessengerApiController: Exposes REST API endpoints for peer discovery,
+ * profile management, and direct messaging.
+ *
+ * Adheres strictly to Layered Architecture: No business logic in controller,
+ * delegates entirely to MessengerFacade.
+ */
+@RestController
+@RequestMapping("/api")
+public class MessengerApiController {
+
+    private final MessengerFacade messengerFacade;
+
+    public MessengerApiController(MessengerFacade messengerFacade) {
+        this.messengerFacade = messengerFacade;
+    }
+
+    /**
+     * GET /api/peers: Retrieves list of currently active LAN peers.
+     */
+    @GetMapping("/peers")
+    public ResponseEntity<List<PeerDto>> getOnlinePeers() {
+        return ResponseEntity.ok(messengerFacade.getOnlinePeers());
+    }
+
+    /**
+     * GET /api/peers/all: Retrieves all known peers (online & offline).
+     */
+    @GetMapping("/peers/all")
+    public ResponseEntity<List<PeerDto>> getAllPeers() {
+        return ResponseEntity.ok(messengerFacade.getAllKnownPeers());
+    }
+
+    /**
+     * POST /api/peers/rescan: Forces an immediate UDP broadcast rescan.
+     */
+    @PostMapping("/peers/rescan")
+    public ResponseEntity<Map<String, String>> rescan() {
+        messengerFacade.rescanNetwork();
+        return ResponseEntity.ok(Map.of("status", "rescan_initiated"));
+    }
+
+    /**
+     * POST /api/peers/manual: Manually registers a peer IP/port for testing or debugging.
+     */
+    @PostMapping("/peers/manual")
+    public ResponseEntity<PeerDto> addManualPeer(@RequestBody Map<String, Object> body) {
+        String ipAddress = (String) body.get("ipAddress");
+        if (ipAddress == null || ipAddress.trim().isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
+        String displayName = (String) body.get("displayName");
+        int tcpPort = 8889;
+        if (body.get("tcpPort") instanceof Number) {
+            tcpPort = ((Number) body.get("tcpPort")).intValue();
+        }
+        PeerDto peer = messengerFacade.addManualPeer(displayName, ipAddress, tcpPort);
+        return ResponseEntity.ok(peer);
+    }
+
+    /**
+     * GET /api/profile: Retrieves this node's identity profile.
+     */
+    @GetMapping("/profile")
+    public ResponseEntity<PeerDto> getProfile() {
+        return ResponseEntity.ok(messengerFacade.getSelfProfile());
+    }
+
+    /**
+     * PUT /api/profile: Updates the local display name.
+     */
+    @PutMapping("/profile")
+    public ResponseEntity<Map<String, String>> updateProfile(@RequestBody Map<String, String> body) {
+        String newName = body.get("displayName");
+        if (newName != null && !newName.trim().isEmpty()) {
+            messengerFacade.updateDisplayName(newName);
+            return ResponseEntity.ok(Map.of("status", "updated", "displayName", newName));
+        }
+        return ResponseEntity.badRequest().body(Map.of("error", "displayName is required"));
+    }
+
+    /**
+     * POST /api/messages: Sends a message to a peer over TCP.
+     */
+    @PostMapping("/messages")
+    public ResponseEntity<MessagePayloadDto> sendMessage(@RequestBody SendMessageRequestDto request) {
+        MessagePayloadDto sentMessage = messengerFacade.sendMessage(request);
+        return ResponseEntity.ok(sentMessage);
+    }
+
+    /**
+     * GET /api/messages/{peerId}: Retrieves conversation history with a peer.
+     */
+    @GetMapping("/messages/{peerId}")
+    public ResponseEntity<List<MessagePayloadDto>> getConversation(@PathVariable String peerId) {
+        return ResponseEntity.ok(messengerFacade.getConversation(peerId));
+    }
+}
