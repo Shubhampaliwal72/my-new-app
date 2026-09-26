@@ -4,7 +4,7 @@ import java.io.Serializable;
 import java.util.Objects;
 
 /**
- * Data Transfer Object representing a discovered LAN peer.
+ * Data Transfer Object representing a discovered LAN peer or local station profile.
  */
 public class PeerDto implements Serializable {
 
@@ -15,6 +15,9 @@ public class PeerDto implements Serializable {
     private String status; // ONLINE, AWAY, OFFLINE
     private long lastSeenEpochMs;
     private String avatarUrl;
+    private String hostname;
+    private String autoDetectedIp;
+    private String manualIpOverride;
 
     public PeerDto() {
     }
@@ -82,6 +85,30 @@ public class PeerDto implements Serializable {
 
     public void setAvatarUrl(String avatarUrl) {
         this.avatarUrl = avatarUrl;
+    }
+
+    public String getHostname() {
+        return hostname;
+    }
+
+    public void setHostname(String hostname) {
+        this.hostname = hostname;
+    }
+
+    public String getAutoDetectedIp() {
+        return autoDetectedIp;
+    }
+
+    public void setAutoDetectedIp(String autoDetectedIp) {
+        this.autoDetectedIp = autoDetectedIp;
+    }
+
+    public String getManualIpOverride() {
+        return manualIpOverride;
+    }
+
+    public void setManualIpOverride(String manualIpOverride) {
+        this.manualIpOverride = manualIpOverride;
     }
 
     @Override

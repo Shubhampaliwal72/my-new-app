@@ -9,36 +9,31 @@ import com.yourname.messenger.repository.PeerRepository;
 import com.yourname.messenger.service.MessagingService;
 import com.yourname.messenger.service.PeerDiscoveryService;
 import com.yourname.messenger.service.SystemStatusService;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 /**
- * Concrete implementation of MessengerFacade.
- * Uses constructor-based dependency injection (Dependency Inversion principle).
- * Coordinates discovery, messaging, and system status services.
+ * Implementation of MessengerFacade.
+ * Mediates between controllers and domain services (Discovery, Messaging, Storage).
  */
 @Component
 public class MessengerFacadeImpl implements MessengerFacade {
 
-    private final SystemStatusService systemStatusService;
-    private final PeerDiscoveryService peerDiscoveryService;
+    private final PeerDiscoveryService discoveryService;
     private final MessagingService messagingService;
+    private final SystemStatusService systemStatusService;
     private final PeerRepository peerRepository;
-    private final SimpMessagingTemplate messagingTemplate;
 
     public MessengerFacadeImpl(
-            SystemStatusService systemStatusService,
-            PeerDiscoveryService peerDiscoveryService,
+            PeerDiscoveryService discoveryService,
             MessagingService messagingService,
-            PeerRepository peerRepository,
-            SimpMessagingTemplate messagingTemplate) {
-        this.systemStatusService = systemStatusService;
-        this.peerDiscoveryService = peerDiscoveryService;
+            SystemStatusService systemStatusService,
+            PeerRepository peerRepository) {
+        this.discoveryService = discoveryService;
         this.messagingService = messagingService;
+        this.systemStatusService = systemStatusService;
         this.peerRepository = peerRepository;
-        this.messagingTemplate = messagingTemplate;
     }
 
     @Override
@@ -48,27 +43,50 @@ public class MessengerFacadeImpl implements MessengerFacade {
 
     @Override
     public List<PeerDto> getOnlinePeers() {
-        return peerDiscoveryService.getOnlinePeers();
+        return discoveryService.getOnlinePeers();
     }
 
     @Override
     public List<PeerDto> getAllKnownPeers() {
-        return peerDiscoveryService.getAllKnownPeers();
+        return discoveryService.getAllKnownPeers();
     }
 
     @Override
     public PeerDto getSelfProfile() {
-        return peerDiscoveryService.getSelfPeer();
+        return discoveryService.getSelfPeer();
+    }
+
+    @Override
+    public void updateProfile(String displayName, String manualIpOverride) {
+        if (displayName != null && !displayName.trim().isEmpty()) {
+            discoveryService.updateDisplayName(displayName);
+        }
+        discoveryService.setManualIpOverride(manualIpOverride);
     }
 
     @Override
     public void updateDisplayName(String displayName) {
-        peerDiscoveryService.updateDisplayName(displayName);
+        discoveryService.updateDisplayName(displayName);
+    }
+
+    @Override
+    public PeerDto addManualPeer(String displayName, String ipAddress, int tcpPort) {
+        String peerId = ipAddress + ":" + tcpPort;
+        PeerDto peer = new PeerDto(
+                peerId,
+                (displayName != null && !displayName.trim().isEmpty()) ? displayName.trim() : "Peer (" + ipAddress + ")",
+                ipAddress,
+                tcpPort,
+                "ONLINE",
+                System.currentTimeMillis()
+        );
+        peerRepository.save(peer);
+        return peer;
     }
 
     @Override
     public void rescanNetwork() {
-        peerDiscoveryService.broadcastPresence();
+        discoveryService.recheckNetworkAndRescan();
     }
 
     @Override
@@ -77,25 +95,7 @@ public class MessengerFacadeImpl implements MessengerFacade {
     }
 
     @Override
-    public PeerDto addManualPeer(String displayName, String ipAddress, int tcpPort) {
-        String cleanIp = ipAddress.trim();
-        int port = tcpPort > 0 ? tcpPort : 8889;
-        String peerId = cleanIp + ":" + port;
-        String name = (displayName != null && !displayName.trim().isEmpty()) ? displayName.trim() : "Peer-" + cleanIp;
-
-        PeerDto peer = new PeerDto(peerId, name, cleanIp, port, "ONLINE", System.currentTimeMillis());
-        peerRepository.save(peer);
-
-        // Notify subscribers over WebSocket STOMP /topic/peers
-        try {
-            messagingTemplate.convertAndSend("/topic/peers", peerRepository.findOnlinePeers());
-        } catch (Exception ignored) {}
-
-        return peer;
-    }
-
-    @Override
     public List<MessagePayloadDto> getConversation(String peerId) {
-        return messagingService.getConversation(peerId);
+        return messagingService.getConversationHistory(peerId);
     }
 }

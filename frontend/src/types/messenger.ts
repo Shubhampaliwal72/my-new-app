@@ -6,6 +6,9 @@ export interface Peer {
   status: 'ONLINE' | 'AWAY' | 'OFFLINE';
   lastSeenEpochMs: number;
   avatarUrl?: string;
+  hostname?: string;
+  autoDetectedIp?: string;
+  manualIpOverride?: string | null;
 }
 
 export interface MessagePayload {

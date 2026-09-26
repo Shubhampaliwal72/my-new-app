@@ -44,7 +44,7 @@ public class MessengerApiController {
     }
 
     /**
-     * POST /api/peers/rescan: Forces an immediate UDP broadcast rescan.
+     * POST /api/peers/rescan: Forces an active network re-check and UDP broadcast rescan.
      */
     @PostMapping("/peers/rescan")
     public ResponseEntity<Map<String, String>> rescan() {
@@ -79,16 +79,26 @@ public class MessengerApiController {
     }
 
     /**
-     * PUT /api/profile: Updates the local display name.
+     * PUT /api/profile: Updates the local display name and/or manual IP override.
      */
     @PutMapping("/profile")
-    public ResponseEntity<Map<String, String>> updateProfile(@RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> updateProfile(@RequestBody Map<String, String> body) {
         String newName = body.get("displayName");
-        if (newName != null && !newName.trim().isEmpty()) {
-            messengerFacade.updateDisplayName(newName);
-            return ResponseEntity.ok(Map.of("status", "updated", "displayName", newName));
-        }
-        return ResponseEntity.badRequest().body(Map.of("error", "displayName is required"));
+        String overrideIp = body.containsKey("manualIpOverride")
+                ? body.get("manualIpOverride")
+                : body.get("overrideIp");
+
+        messengerFacade.updateProfile(newName, overrideIp);
+        PeerDto updated = messengerFacade.getSelfProfile();
+
+        return ResponseEntity.ok(Map.of(
+                "status", "updated",
+                "displayName", updated.getDisplayName(),
+                "ipAddress", updated.getIpAddress(),
+                "hostname", updated.getHostname() != null ? updated.getHostname() : "",
+                "autoDetectedIp", updated.getAutoDetectedIp() != null ? updated.getAutoDetectedIp() : "",
+                "manualIpOverride", updated.getManualIpOverride() != null ? updated.getManualIpOverride() : ""
+        ));
     }
 
     /**
