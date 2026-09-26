@@ -2,6 +2,7 @@ package com.yourname.messenger.service.impl;
 
 import com.yourname.messenger.dto.HealthResponseDto;
 import com.yourname.messenger.service.SystemStatusService;
+import com.yourname.messenger.util.NetworkUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -37,6 +38,7 @@ public class SystemStatusServiceImpl implements SystemStatusService {
         details.put("maxMemoryMb", Runtime.getRuntime().maxMemory() / (1024 * 1024));
         details.put("totalMemoryMb", Runtime.getRuntime().totalMemory() / (1024 * 1024));
         details.put("freeMemoryMb", Runtime.getRuntime().freeMemory() / (1024 * 1024));
+        details.put("localIp", NetworkUtils.resolveLocalIpv4());
         details.put("database", "H2 Embedded (file:./data/messengerdb)");
         details.put("transports", Map.of("rest", "enabled", "websocket", "enabled"));
 

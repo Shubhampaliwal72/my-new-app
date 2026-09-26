@@ -87,4 +87,22 @@ class DiscoveryAndMessagingTests {
         mockMvc.perform(get("/api/peers").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void testCorsHeadersForNullOrigin() throws Exception {
+        mockMvc.perform(get("/api/health")
+                        .header("Origin", "null")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "null"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Credentials", "false"));
+    }
+
+    @Test
+    void testNetworkUtilsResolveLocalIpv4() {
+        String ip = com.yourname.messenger.util.NetworkUtils.resolveLocalIpv4();
+        assertNotNull(ip);
+        assertFalse(ip.isEmpty());
+        assertTrue(ip.matches("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$"), "Must be a valid IPv4 address");
+    }
 }

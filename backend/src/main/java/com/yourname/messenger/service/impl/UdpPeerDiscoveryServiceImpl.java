@@ -6,6 +6,7 @@ import com.yourname.messenger.dto.PeerDto;
 import com.yourname.messenger.dto.PeerPresencePacketDto;
 import com.yourname.messenger.repository.PeerRepository;
 import com.yourname.messenger.service.PeerDiscoveryService;
+import com.yourname.messenger.util.NetworkUtils;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -256,10 +257,7 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
     @Override
     public PeerDto getSelfPeer() {
-        String localIp = "127.0.0.1";
-        try {
-            localIp = InetAddress.getLocalHost().getHostAddress();
-        } catch (Exception ignored) {}
+        String localIp = NetworkUtils.resolveLocalIpv4();
 
         PeerDto self = new PeerDto(
                 selfInstanceId,
