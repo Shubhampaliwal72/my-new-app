@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Peer, MessagePayload } from '../types/messenger';
 import { Send, Paperclip, Check, Wifi, AlertCircle, Clock } from 'lucide-react';
 
@@ -10,6 +10,15 @@ interface ChatAreaProps {
   onSendMessage: (text: string) => Promise<void>;
   isSending: boolean;
   sendError: string | null;
+}
+
+interface MessageGroup {
+  dateLabel: string;
+  clusters: {
+    senderId: string;
+    isOutgoing: boolean;
+    messages: MessagePayload[];
+  }[];
 }
 
 export default function ChatArea({
@@ -31,7 +40,6 @@ export default function ChatArea({
     scrollToBottom();
   }, [messages]);
 
-  // Focus textarea when selecting a peer
   useEffect(() => {
     textareaRef.current?.focus();
   }, [peer.id]);
@@ -58,38 +66,100 @@ export default function ChatArea({
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
+  const getDateLabel = (epochMs: number) => {
+    if (!epochMs) return 'Today';
+    const messageDate = new Date(epochMs);
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+
+    if (messageDate.toDateString() === today.toDateString()) {
+      return 'Today';
+    }
+    if (messageDate.toDateString() === yesterday.toDateString()) {
+      return 'Yesterday';
+    }
+    return messageDate.toLocaleDateString([], {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      year: messageDate.getFullYear() !== today.getFullYear() ? 'numeric' : undefined,
+    });
+  };
+
+  // Group messages into Day Dividers and within each day, into 3-minute sender clusters
+  const groupedMessageDays = useMemo(() => {
+    const days: MessageGroup[] = [];
+    let currentDayLabel = '';
+    let currentDayGroup: MessageGroup | null = null;
+
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      const dateLabel = getDateLabel(msg.timestamp);
+
+      if (dateLabel !== currentDayLabel || !currentDayGroup) {
+        currentDayLabel = dateLabel;
+        currentDayGroup = { dateLabel, clusters: [] };
+        days.push(currentDayGroup);
+      }
+
+      // Check if this message can be clustered with the previous one
+      const clusters = currentDayGroup.clusters;
+      const lastCluster = clusters[clusters.length - 1];
+      const canCluster =
+        lastCluster &&
+        lastCluster.isOutgoing === msg.outgoing &&
+        Math.abs(msg.timestamp - lastCluster.messages[lastCluster.messages.length - 1].timestamp) <= 180000; // 3 minutes
+
+      if (canCluster) {
+        lastCluster.messages.push(msg);
+      } else {
+        clusters.push({
+          senderId: msg.outgoing ? 'me' : (msg.from || peer.displayName),
+          isOutgoing: msg.outgoing,
+          messages: [msg],
+        });
+      }
+    }
+
+    return days;
+  }, [messages, peer.displayName]);
+
   const isOnline = peer.status === 'ONLINE';
 
   return (
-    <section className="flex-1 h-full bg-[#0A0A0A] flex flex-col overflow-hidden">
+    <section className="flex-1 h-full bg-bg flex flex-col overflow-hidden">
       {/* Chat Header */}
-      <header className="h-14 border-b border-[#2A2A2A] px-5 flex items-center justify-between bg-[#141414] shrink-0 select-none">
+      <header className="h-14 border-b border-border px-5 flex items-center justify-between bg-surface shrink-0 select-none">
         <div className="flex items-center gap-3">
           <div className="relative">
-            <div className="w-8 h-8 rounded-full bg-[#1F1F1F] border border-[#2A2A2A] text-[#F5F5F5] font-bold text-xs flex items-center justify-center">
+            <div
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
+              className="w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center shadow-sm"
+            >
               {peer.displayName.substring(0, 2).toUpperCase()}
             </div>
             <span
-              className={`absolute bottom-0 right-0 w-2 h-2 rounded-full ring-2 ring-[#141414] ${
-                isOnline ? 'bg-[#22C55E]' : 'bg-[#737373]'
+              className={`absolute bottom-0 right-0 w-2 h-2 rounded-full ring-2 ring-surface ${
+                isOnline ? 'bg-success' : 'bg-muted'
               }`}
             />
           </div>
 
           <div>
-            <div className="text-xs font-semibold text-[#F5F5F5] flex items-center gap-2">
+            <div className="text-xs font-semibold text-fg flex items-center gap-2">
               <span>{peer.displayName}</span>
               <span
                 className={`text-[9px] uppercase px-1.5 py-0.2 rounded font-mono ${
                   isOnline
-                    ? 'text-[#22C55E] bg-[#22C55E]/10'
-                    : 'text-[#737373] bg-[#2A2A2A]'
+                    ? 'text-success bg-success/10 border border-success/20'
+                    : 'text-muted bg-surface-hover'
                 }`}
               >
                 {peer.status}
               </span>
             </div>
-            <div className="text-[11px] text-[#A3A3A3] font-mono flex items-center gap-1.5">
+            <div className="text-[11px] text-muted font-mono flex items-center gap-1.5">
               <span>{peer.ipAddress}:{peer.tcpPort}</span>
               <span>·</span>
               <span>Direct TCP Socket</span>
@@ -98,66 +168,98 @@ export default function ChatArea({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="px-2.5 py-1 rounded bg-[#0A0A0A] border border-[#2A2A2A] text-[11px] text-[#A3A3A3] font-mono flex items-center gap-1.5">
-            <Wifi className="w-3 h-3 text-[#22C55E]" />
-            <span>P2P Ready</span>
+          <div className="px-2.5 py-1 rounded bg-surface-hover border border-border text-[11px] text-muted font-mono flex items-center gap-1.5">
+            <Wifi className="w-3 h-3 text-success" />
+            <span>P2P Channel Active</span>
           </div>
         </div>
       </header>
 
       {/* Message Stream */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-3">
+      <div className="flex-1 overflow-y-auto p-5 space-y-6">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center select-none text-[#737373] space-y-2">
+          <div className="h-full flex flex-col items-center justify-center text-center select-none text-muted space-y-2">
             <Clock className="w-8 h-8 opacity-40" />
-            <p className="text-xs font-medium text-[#A3A3A3]">No messages exchanged yet</p>
-            <p className="text-[11px] max-w-xs">
-              Type a message below to send directly to <strong className="text-[#F5F5F5]">{peer.displayName}</strong> over TCP.
+            <p className="text-xs font-medium text-fg">No messages exchanged yet</p>
+            <p className="text-[11px] max-w-xs text-muted">
+              Type a message below to send directly to <strong className="text-fg">{peer.displayName}</strong> over direct TCP.
             </p>
           </div>
         ) : (
-          messages.map((msg) => {
-            const isOutgoing = msg.outgoing;
-
-            return (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${isOutgoing ? 'items-end' : 'items-start'}`}
-              >
-                <div
-                  className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-xs shadow-sm break-words ${
-                    isOutgoing
-                      ? 'bg-[#262626] text-[#F5F5F5] rounded-br-xs border border-[#3A3A3A]'
-                      : 'bg-[#141414] text-[#F5F5F5] rounded-bl-xs border border-[#2A2A2A]'
-                  }`}
-                >
-                  {!isOutgoing && (
-                    <div className="text-[10px] font-semibold text-[#A3A3A3] mb-1">
-                      {msg.from || peer.displayName}
-                    </div>
-                  )}
-
-                  <p className="whitespace-pre-wrap leading-relaxed select-text font-sans">
-                    {msg.body}
-                  </p>
-
-                  <div className="flex items-center justify-end gap-1 mt-1 text-[9px] text-[#737373] select-none font-mono">
-                    <span>{formatMessageTime(msg.timestamp)}</span>
-                    {isOutgoing && (
-                      <Check className="w-3 h-3 text-[#22C55E]" />
-                    )}
-                  </div>
+          groupedMessageDays.map((dayGroup, dayIdx) => (
+            <div key={`day-${dayIdx}`} className="space-y-4">
+              {/* Day Divider Pill */}
+              <div className="flex items-center justify-center my-3 relative">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-border" />
+                </div>
+                <div className="relative px-3 py-1 rounded-full bg-surface border border-border text-[10px] font-semibold text-muted uppercase tracking-wider shadow-xs">
+                  {dayGroup.dateLabel}
                 </div>
               </div>
-            );
-          })
+
+              {/* Message Clusters */}
+              <div className="space-y-3">
+                {dayGroup.clusters.map((cluster, clusterIdx) => {
+                  const isOutgoing = cluster.isOutgoing;
+                  const clusterLastMsg = cluster.messages[cluster.messages.length - 1];
+
+                  return (
+                    <div
+                      key={`cluster-${clusterIdx}`}
+                      className={`flex flex-col ${isOutgoing ? 'items-end' : 'items-start'} space-y-1`}
+                    >
+                      {/* Sender label (only on incoming message clusters) */}
+                      {!isOutgoing && (
+                        <span className="text-[10px] font-semibold text-muted px-1">
+                          {cluster.senderId}
+                        </span>
+                      )}
+
+                      {/* Bubbles in cluster */}
+                      {cluster.messages.map((msg, msgIdx) => {
+                        const isLastInCluster = msgIdx === cluster.messages.length - 1;
+
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`group relative max-w-[70%] rounded-2xl px-4 py-2 text-xs shadow-sm break-words transition-colors ${
+                              isOutgoing
+                                ? 'bg-surface-hover text-fg border border-border rounded-br-xs'
+                                : 'bg-surface text-fg border border-border rounded-bl-xs'
+                            }`}
+                          >
+                            <p className="whitespace-pre-wrap leading-relaxed select-text font-sans">
+                              {msg.body}
+                            </p>
+
+                            {/* Grouped Timestamp: shown on the last message of cluster, or hover for earlier ones */}
+                            <div
+                              className={`flex items-center justify-end gap-1 mt-1 text-[9px] text-muted select-none font-mono ${
+                                isLastInCluster ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                              } transition-opacity`}
+                            >
+                              <span>{formatMessageTime(msg.timestamp)}</span>
+                              {isOutgoing && (
+                                <Check className="w-3 h-3 text-success" />
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))
         )}
         <div ref={messagesEndRef} />
       </div>
 
       {/* Error alert if send failed */}
       {sendError && (
-        <div className="px-5 py-2 bg-red-950/40 border-t border-red-800/40 text-red-300 text-xs flex items-center justify-between">
+        <div className="px-5 py-2 bg-error/10 border-t border-error/20 text-error text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
             <span>Delivery failed: {sendError}</span>
@@ -166,35 +268,35 @@ export default function ChatArea({
       )}
 
       {/* Input Bar */}
-      <footer className="p-4 border-t border-[#2A2A2A] bg-[#141414] shrink-0">
+      <footer className="p-4 border-t border-border bg-surface shrink-0">
         <form onSubmit={handleSend} className="flex items-end gap-2 max-w-4xl mx-auto">
-          {/* File attach placeholder (Phase 3) */}
           <button
             type="button"
             title="File transfer (Coming in Phase 3)"
-            className="p-2 rounded-lg text-[#737373] hover:text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors cursor-pointer shrink-0"
+            className="p-2 rounded-lg text-muted hover:text-fg hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
           >
             <Paperclip className="w-4 h-4" />
           </button>
 
           {/* Text input area */}
-          <div className="flex-1 bg-[#0A0A0A] border border-[#2A2A2A] focus-within:border-[#F5F5F5] rounded-xl px-3 py-2 transition-colors">
+          <div className="flex-1 bg-bg border border-border focus-within:border-fg rounded-xl px-3 py-2 transition-colors">
             <textarea
               ref={textareaRef}
               rows={1}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Message ${peer.displayName}... (Press Enter to send)`}
-              className="w-full bg-transparent text-xs text-[#F5F5F5] placeholder-[#737373] resize-none focus:outline-none max-h-32 leading-relaxed"
+              placeholder={`Message ${peer.displayName}... (Press Enter to send, Shift+Enter for new line)`}
+              className="w-full bg-transparent text-xs text-fg placeholder-muted resize-none focus:outline-none max-h-32 leading-relaxed"
             />
           </div>
 
-          {/* Send button */}
+          {/* Send button with Accent Color */}
           <button
             type="submit"
             disabled={!inputText.trim() || isSending}
-            className="p-2.5 rounded-xl bg-[#F5F5F5] text-[#0A0A0A] hover:bg-white transition-colors cursor-pointer shrink-0 disabled:opacity-30 disabled:cursor-not-allowed"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
+            className="p-2.5 rounded-xl font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 disabled:opacity-30 disabled:cursor-not-allowed shadow-xs"
           >
             <Send className="w-4 h-4" />
           </button>

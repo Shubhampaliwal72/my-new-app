@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, session } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
 import { spawn, ChildProcess } from 'child_process';
@@ -134,7 +134,9 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: true,
+      sandbox: false,
+      webSecurity: false,
+      allowRunningInsecureContent: true,
     },
   });
 
@@ -185,6 +187,22 @@ function setupIpc() {
 
 // App lifecycle
 app.whenReady().then(async () => {
+  // Configure Content-Security-Policy to allow local backend communication
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [
+          "default-src 'self' file: data: 'unsafe-inline' 'unsafe-eval'; " +
+          "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:* file: null; " +
+          "script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; " +
+          "style-src 'self' file: 'unsafe-inline'; " +
+          "img-src 'self' file: data:;"
+        ],
+      },
+    });
+  });
+
   setupIpc();
   spawnBackendProcess();
 

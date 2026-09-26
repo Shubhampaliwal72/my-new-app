@@ -17,17 +17,19 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
-        // In-memory broker for topics (e.g. /topic/messages, /topic/presence)
         config.enableSimpleBroker("/topic");
-        // Prefix for messages destined for @MessageMapping methods
         config.setApplicationDestinationPrefixes("/app");
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        // Register WebSocket handshake endpoint with SockJS fallback
+        // Native WebSocket endpoint for SimpleStompClient (new WebSocket(...))
         registry.addEndpoint("/ws-messenger")
-                .setAllowedOriginPatterns("http://localhost:*", "http://127.0.0.1:*", "app://*", "file://*")
+                .setAllowedOriginPatterns("*");
+
+        // SockJS fallback endpoint
+        registry.addEndpoint("/ws-messenger")
+                .setAllowedOriginPatterns("*")
                 .withSockJS();
     }
 }

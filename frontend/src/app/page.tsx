@@ -2,12 +2,16 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Peer, MessagePayload } from '../types/messenger';
-import { messengerApi } from '../services/api';
+import { messengerApi, ApiError } from '../services/api';
 import { SimpleStompClient } from '../services/stomp';
+import TopBar from '../components/TopBar';
 import Sidebar from '../components/Sidebar';
 import ChatArea from '../components/ChatArea';
 import EmptyState from '../components/EmptyState';
 import AddPeerModal from '../components/AddPeerModal';
+import SettingsModal from '../components/SettingsModal';
+import OnboardingModal from '../components/OnboardingModal';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 
 export default function ChatAppPage() {
   const [peers, setPeers] = useState<Peer[]>([]);
@@ -15,24 +19,46 @@ export default function ChatAppPage() {
   const [myProfile, setMyProfile] = useState<Peer | null>(null);
   const [messagesByPeer, setMessagesByPeer] = useState<Record<string, MessagePayload[]>>({});
   const [lastMessagesByPeer, setLastMessagesByPeer] = useState<Record<string, MessagePayload>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Modals state
   const [isAddPeerModalOpen, setIsAddPeerModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+
+  // Loading & status
   const [isRescanning, setIsRescanning] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [backendError, setBackendError] = useState<string | null>(null);
 
   const stompClientRef = useRef<SimpleStompClient | null>(null);
+
+  // Check first-run onboarding
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const onboarded = localStorage.getItem('messenger_onboarded');
+      if (!onboarded) {
+        setIsOnboardingOpen(true);
+      }
+    }
+  }, []);
 
   // Fetch peers and self profile
   const refreshPeersAndProfile = useCallback(async () => {
     try {
       const [allPeers, profile] = await Promise.all([
-        messengerApi.getAllPeers().catch(() => []),
-        messengerApi.getProfile().catch(() => null),
+        messengerApi.getAllPeers(),
+        messengerApi.getProfile(),
       ]);
       setPeers(allPeers);
-      if (profile) setMyProfile(profile);
-    } catch {
-      // Backend starting up or unreachable
+      if (profile) {
+        setMyProfile(profile);
+      }
+      setBackendError(null);
+    } catch (err: any) {
+      console.warn('[ChatAppPage] Backend probe failed:', err?.message);
+      setBackendError(err?.message || 'Unable to connect to Spring Boot backend at http://localhost:8080');
     }
   }, []);
 
@@ -97,10 +123,12 @@ export default function ChatAppPage() {
       client.subscribe('/topic/messages', (msg: MessagePayload) => {
         if (!msg || !msg.id) return;
 
-        // Determine relevant peer ID (if incoming: msg.from or peerId; if outgoing: msg.to)
-        const relevantPeerId = msg.outgoing ? msg.to : (msg.from.includes(':') ? msg.from : selectedPeer?.id || msg.to);
+        const relevantPeerId = msg.outgoing
+          ? msg.to
+          : msg.from.includes(':')
+          ? msg.from
+          : selectedPeer?.id || msg.to;
 
-        // Update conversation message cache
         setMessagesByPeer((prev) => {
           const currentList = prev[relevantPeerId] || [];
           if (currentList.some((m) => m.id === msg.id)) {
@@ -112,7 +140,6 @@ export default function ChatAppPage() {
           };
         });
 
-        // Update latest message preview
         setLastMessagesByPeer((prev) => ({
           ...prev,
           [relevantPeerId]: msg,
@@ -150,7 +177,6 @@ export default function ChatAppPage() {
         type: 'text',
       });
 
-      // Optimistically append to conversation
       setMessagesByPeer((prev) => {
         const current = prev[selectedPeer.id] || [];
         if (current.some((m) => m.id === sentMessage.id)) return prev;
@@ -180,48 +206,99 @@ export default function ChatAppPage() {
       }
       return [newPeer, ...prev];
     });
-    // Immediately select newly added peer so user can start chatting
     setSelectedPeer(newPeer);
   };
 
   const currentMessages = selectedPeer ? messagesByPeer[selectedPeer.id] || [] : [];
+  const onlinePeersCount = peers.filter((p) => p.status === 'ONLINE').length;
 
   return (
-    <div className="flex h-screen w-screen bg-[#0A0A0A] text-[#F5F5F5] overflow-hidden select-none">
-      {/* Left Sidebar */}
-      <Sidebar
-        peers={peers}
-        selectedPeer={selectedPeer}
-        onSelectPeer={(p) => setSelectedPeer(p)}
-        myProfile={myProfile}
+    <div className="flex flex-col h-screen w-screen bg-bg text-fg overflow-hidden select-none">
+      {/* Backend Disconnection Banner */}
+      {backendError && (
+        <div className="bg-error/15 border-b border-error/30 px-4 py-2 flex items-center justify-between text-xs text-error shrink-0 z-30">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span className="font-medium">Backend Connectivity Alert:</span>
+            <span className="truncate max-w-xl text-error/90">{backendError}</span>
+          </div>
+          <button
+            onClick={() => refreshPeersAndProfile()}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-error/20 hover:bg-error/30 text-error font-semibold text-[11px] transition-colors cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Retry Connection</span>
+          </button>
+        </div>
+      )}
+
+      {/* 1. DISTINCT TOP BAR (App name/logo, search, settings gear) */}
+      <TopBar
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onOpenSettings={() => setIsSettingsModalOpen(true)}
         onOpenAddPeerModal={() => setIsAddPeerModalOpen(true)}
         onRescan={handleRescan}
         isRescanning={isRescanning}
-        lastMessagesByPeer={lastMessagesByPeer}
+        onlineCount={onlinePeersCount}
+        myProfile={myProfile}
       />
 
-      {/* Right Main Chat Area or Empty State */}
-      {selectedPeer ? (
-        <ChatArea
-          peer={selectedPeer}
-          messages={currentMessages}
-          onSendMessage={handleSendMessage}
-          isSending={isSending}
-          sendError={sendError}
-        />
-      ) : (
-        <EmptyState
+      {/* 2. MAIN SPLIT BODY (Sidebar + Chat Area / Empty State) */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Left Sidebar */}
+        <Sidebar
+          peers={peers}
+          selectedPeer={selectedPeer}
+          onSelectPeer={(p) => setSelectedPeer(p)}
+          myProfile={myProfile}
           onOpenAddPeerModal={() => setIsAddPeerModalOpen(true)}
-          onRescan={handleRescan}
-          isRescanning={isRescanning}
+          lastMessagesByPeer={lastMessagesByPeer}
+          searchQuery={searchQuery}
         />
-      )}
 
-      {/* Connect to Peer by IP Modal */}
+        {/* Right Main Chat Area or Empty State */}
+        {selectedPeer ? (
+          <ChatArea
+            peer={selectedPeer}
+            messages={currentMessages}
+            onSendMessage={handleSendMessage}
+            isSending={isSending}
+            sendError={sendError}
+          />
+        ) : (
+          <EmptyState
+            onOpenAddPeerModal={() => setIsAddPeerModalOpen(true)}
+            onRescan={handleRescan}
+            isRescanning={isRescanning}
+          />
+        )}
+      </div>
+
+      {/* 3. MODALS */}
+      {/* Settings Modal (Theme mode, Accent color picker with live preview, station profile) */}
+      <SettingsModal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
+        myProfile={myProfile}
+        onProfileUpdated={(updated) => setMyProfile(updated)}
+      />
+
+      {/* Manual Peer IP Fallback Modal */}
       <AddPeerModal
         isOpen={isAddPeerModalOpen}
         onClose={() => setIsAddPeerModalOpen(false)}
         onPeerAdded={handlePeerAdded}
+      />
+
+      {/* First-Run Onboarding Modal (Display name entry before main window) */}
+      <OnboardingModal
+        isOpen={isOnboardingOpen}
+        onComplete={(chosenName) => {
+          setIsOnboardingOpen(false);
+          refreshPeersAndProfile();
+        }}
+        defaultName={myProfile?.displayName || ''}
       />
     </div>
   );
