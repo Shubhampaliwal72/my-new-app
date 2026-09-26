@@ -194,7 +194,7 @@ app.whenReady().then(async () => {
         ...details.responseHeaders,
         'Content-Security-Policy': [
           "default-src 'self' file: data: 'unsafe-inline' 'unsafe-eval'; " +
-          "connect-src 'self' http://localhost:8080 http://127.0.0.1:8080 ws://localhost:8080 ws://127.0.0.1:8080 file:; " +
+          "connect-src 'self' http://localhost:8080 http://127.0.0.1:8080 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:3000 ws://localhost:3000 file:; " +
           "script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; " +
           "style-src 'self' file: 'unsafe-inline'; " +
           "img-src 'self' file: data:;"
