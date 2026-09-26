@@ -38,27 +38,32 @@ public interface MessengerFacade {
     PeerDto getSelfProfile();
 
     /**
+     * Updates this user's display name and optional manual IP override.
+     */
+    void updateProfile(String displayName, String manualIpOverride);
+
+    /**
      * Updates this user's display name and re-broadcasts presence.
      */
     void updateDisplayName(String displayName);
 
     /**
-     * Triggers an immediate network rescan and presence announcement.
-     */
-    void rescanNetwork();
-
-    /**
-     * Dispatches a message to a peer over TCP and persists it.
-     */
-    MessagePayloadDto sendMessage(SendMessageRequestDto request);
-
-    /**
-     * Manually registers a peer by IP and port for testing without UDP broadcast.
+     * Manually registers a peer IP/port.
      */
     PeerDto addManualPeer(String displayName, String ipAddress, int tcpPort);
 
     /**
-     * Returns the message history for a given conversation.
+     * Triggers an active network re-check and UDP broadcast rescan.
+     */
+    void rescanNetwork();
+
+    /**
+     * Dispatches a message to a peer over TCP.
+     */
+    MessagePayloadDto sendMessage(SendMessageRequestDto request);
+
+    /**
+     * Retrieves conversation history with a peer.
      */
     List<MessagePayloadDto> getConversation(String peerId);
 }

@@ -13,6 +13,8 @@ public class PeerPresencePacketDto implements Serializable {
     private int tcpPort;
     private String status = "ONLINE";
     private long timestamp;
+    private String hostname;
+    private String advertisedIp;
 
     public PeerPresencePacketDto() {
     }
@@ -72,5 +74,21 @@ public class PeerPresencePacketDto implements Serializable {
 
     public void setTimestamp(long timestamp) {
         this.timestamp = timestamp;
+    }
+
+    public String getHostname() {
+        return hostname;
+    }
+
+    public void setHostname(String hostname) {
+        this.hostname = hostname;
+    }
+
+    public String getAdvertisedIp() {
+        return advertisedIp;
+    }
+
+    public void setAdvertisedIp(String advertisedIp) {
+        this.advertisedIp = advertisedIp;
     }
 }

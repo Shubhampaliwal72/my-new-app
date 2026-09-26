@@ -1,12 +1,12 @@
 package com.yourname.messenger;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yourname.messenger.dto.MessagePayloadDto;
 import com.yourname.messenger.dto.PeerDto;
-import com.yourname.messenger.dto.SendMessageRequestDto;
-import com.yourname.messenger.facade.MessengerFacade;
 import com.yourname.messenger.repository.MessageRepository;
 import com.yourname.messenger.repository.PeerRepository;
-import org.junit.jupiter.api.BeforeEach;
+import com.yourname.messenger.service.PeerDiscoveryService;
+import com.yourname.messenger.util.NetworkUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -14,9 +14,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -27,46 +30,55 @@ class DiscoveryAndMessagingTests {
     private MockMvc mockMvc;
 
     @Autowired
-    private MessengerFacade messengerFacade;
-
-    @Autowired
     private PeerRepository peerRepository;
 
     @Autowired
     private MessageRepository messageRepository;
 
-    @BeforeEach
-    void setUp() {
-        messageRepository.clearAll();
-    }
+    @Autowired
+    private PeerDiscoveryService discoveryService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Test
-    void testSelfProfileResolution() {
-        PeerDto self = messengerFacade.getSelfProfile();
-        assertNotNull(self);
-        assertNotNull(self.getId());
-        assertEquals("ONLINE", self.getStatus());
-        assertTrue(self.getTcpPort() > 0);
-    }
-
-    @Test
-    void testPeerRepositoryLifecycle() {
-        PeerDto peer = new PeerDto("192.168.1.50:8889", "Alice", "192.168.1.50", 8889, "ONLINE", System.currentTimeMillis());
+    void testPeerRepositorySaveAndQuery() {
+        PeerDto peer = new PeerDto(
+                "192.168.1.100:8889",
+                "Alice",
+                "192.168.1.100",
+                8889,
+                "ONLINE",
+                System.currentTimeMillis()
+        );
         peerRepository.save(peer);
 
-        assertTrue(peerRepository.findById("192.168.1.50:8889").isPresent());
-        assertEquals("Alice", peerRepository.findById("192.168.1.50:8889").get().getDisplayName());
-
-        // Test pruning
-        peer.setLastSeenEpochMs(System.currentTimeMillis() - 20000);
-        peerRepository.save(peer);
-        peerRepository.pruneInactivePeers(15000);
-
-        assertEquals("OFFLINE", peerRepository.findById("192.168.1.50:8889").get().getStatus());
+        List<PeerDto> onlinePeers = peerRepository.findOnlinePeers();
+        assertFalse(onlinePeers.isEmpty());
+        assertTrue(onlinePeers.stream().anyMatch(p -> "Alice".equals(p.getDisplayName())));
     }
 
     @Test
-    void testMessageRepositoryLifecycle() {
+    void testPeerRepositoryPruneInactive() throws InterruptedException {
+        PeerDto stalePeer = new PeerDto(
+                "192.168.1.101:8889",
+                "Ghost",
+                "192.168.1.101",
+                8889,
+                "ONLINE",
+                System.currentTimeMillis() - 10000
+        );
+        peerRepository.save(stalePeer);
+
+        peerRepository.pruneInactivePeers(5000);
+
+        PeerDto pruned = peerRepository.findById("192.168.1.101:8889").orElse(null);
+        assertNotNull(pruned);
+        assertEquals("OFFLINE", pruned.getStatus());
+    }
+
+    @Test
+    void testMessageRepositorySaveAndQuery() {
         MessagePayloadDto msg = new MessagePayloadDto(
                 "msg-1",
                 "text",
@@ -100,9 +112,54 @@ class DiscoveryAndMessagingTests {
 
     @Test
     void testNetworkUtilsResolveLocalIpv4() {
-        String ip = com.yourname.messenger.util.NetworkUtils.resolveLocalIpv4();
+        String ip = NetworkUtils.resolveLocalIpv4();
         assertNotNull(ip);
         assertFalse(ip.isEmpty());
         assertTrue(ip.matches("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$"), "Must be a valid IPv4 address");
+    }
+
+    @Test
+    void testNetworkUtilsResolveHostname() {
+        String hostname = NetworkUtils.resolveHostname();
+        assertNotNull(hostname);
+        assertFalse(hostname.isEmpty());
+    }
+
+    @Test
+    void testManualIpOverridePrecedence() {
+        String autoIp = discoveryService.getAutoDetectedIp();
+        assertNotNull(autoIp);
+
+        // Apply manual override
+        discoveryService.setManualIpOverride("172.20.10.99");
+        assertEquals("172.20.10.99", discoveryService.getManualIpOverride());
+        assertEquals("172.20.10.99", discoveryService.getActiveIp());
+        assertEquals("172.20.10.99", discoveryService.getSelfPeer().getIpAddress());
+
+        // Clear manual override -> reverts to auto-detection
+        discoveryService.setManualIpOverride(null);
+        assertNull(discoveryService.getManualIpOverride());
+        assertEquals(autoIp, discoveryService.getActiveIp());
+        assertEquals(autoIp, discoveryService.getSelfPeer().getIpAddress());
+    }
+
+    @Test
+    void testUpdateProfileApiWithOverrideAndHostname() throws Exception {
+        Map<String, String> payload = Map.of(
+                "displayName", "CustomStation",
+                "manualIpOverride", "192.168.1.188"
+        );
+
+        mockMvc.perform(put("/api/profile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(payload)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.displayName").value("CustomStation"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.manualIpOverride").value("192.168.1.188"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.ipAddress").value("192.168.1.188"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.hostname").isNotEmpty());
+
+        // Reset
+        discoveryService.setManualIpOverride(null);
     }
 }

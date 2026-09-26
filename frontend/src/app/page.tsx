@@ -119,6 +119,13 @@ export default function ChatAppPage() {
         }
       });
 
+      // Subscribe to profile updates (dynamic network changes, IP override, display name)
+      client.subscribe('/topic/profile', (updatedProfile: Peer) => {
+        if (updatedProfile) {
+          setMyProfile(updatedProfile);
+        }
+      });
+
       // Subscribe to incoming/outgoing message broadcasts
       client.subscribe('/topic/messages', (msg: MessagePayload) => {
         if (!msg || !msg.id) return;

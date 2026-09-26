@@ -1,8 +1,8 @@
 package com.yourname.messenger.service.impl;
 
 import com.yourname.messenger.dto.HealthResponseDto;
+import com.yourname.messenger.service.PeerDiscoveryService;
 import com.yourname.messenger.service.SystemStatusService;
-import com.yourname.messenger.util.NetworkUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -12,7 +12,8 @@ import java.util.Map;
 
 /**
  * Implementation of SystemStatusService.
- * Gathers JVM metrics, port configuration, and runtime environment.
+ * Gathers JVM metrics, port configuration, system hostname,
+ * and active network interface information.
  */
 @Service
 public class SystemStatusServiceImpl implements SystemStatusService {
@@ -24,6 +25,12 @@ public class SystemStatusServiceImpl implements SystemStatusService {
     private String appName;
 
     private static final String APP_VERSION = "0.0.1-SNAPSHOT";
+
+    private final PeerDiscoveryService discoveryService;
+
+    public SystemStatusServiceImpl(PeerDiscoveryService discoveryService) {
+        this.discoveryService = discoveryService;
+    }
 
     @Override
     public HealthResponseDto getSystemHealth() {
@@ -38,7 +45,12 @@ public class SystemStatusServiceImpl implements SystemStatusService {
         details.put("maxMemoryMb", Runtime.getRuntime().maxMemory() / (1024 * 1024));
         details.put("totalMemoryMb", Runtime.getRuntime().totalMemory() / (1024 * 1024));
         details.put("freeMemoryMb", Runtime.getRuntime().freeMemory() / (1024 * 1024));
-        details.put("localIp", NetworkUtils.resolveLocalIpv4());
+
+        details.put("localIp", discoveryService.getActiveIp());
+        details.put("autoDetectedIp", discoveryService.getAutoDetectedIp());
+        details.put("manualIpOverride", discoveryService.getManualIpOverride());
+        details.put("hostname", discoveryService.getHostname());
+
         details.put("database", "H2 Embedded (file:./data/messengerdb)");
         details.put("transports", Map.of("rest", "enabled", "websocket", "enabled"));
 

@@ -201,15 +201,28 @@ export class MessengerApiClient {
   }
 
   /**
-   * Updates this user's display name and broadcasts presence on UDP.
+   * Updates this user's display name and/or manual IP override.
    */
-  async updateProfile(displayName: string): Promise<{ status: string; displayName: string }> {
-    return this.request<{ status: string; displayName: string }>('/api/profile', {
+  async updateProfile(
+    displayName: string,
+    manualIpOverride?: string | null
+  ): Promise<{
+    status: string;
+    displayName: string;
+    ipAddress: string;
+    hostname: string;
+    autoDetectedIp?: string;
+    manualIpOverride?: string;
+  }> {
+    return this.request('/api/profile', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ displayName }),
+      body: JSON.stringify({
+        displayName,
+        manualIpOverride: manualIpOverride !== undefined ? manualIpOverride : null,
+      }),
     });
   }
 

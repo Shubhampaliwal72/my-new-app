@@ -44,4 +44,34 @@ public interface PeerDiscoveryService {
      * Updates local display name and re-announces to peers.
      */
     void updateDisplayName(String displayName);
+
+    /**
+     * Sets or clears a manual IP override.
+     */
+    void setManualIpOverride(String overrideIp);
+
+    /**
+     * Gets the current manual IP override, if any.
+     */
+    String getManualIpOverride();
+
+    /**
+     * Gets the dynamically auto-detected IP based on active network context.
+     */
+    String getAutoDetectedIp();
+
+    /**
+     * Gets the active IP (returns manual override if present, else auto-detected IP).
+     */
+    String getActiveIp();
+
+    /**
+     * Gets the local computer hostname.
+     */
+    String getHostname();
+
+    /**
+     * Triggers an immediate re-check of network interface context and broadcasts presence.
+     */
+    void recheckNetworkAndRescan();
 }

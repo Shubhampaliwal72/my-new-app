@@ -25,9 +25,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Robust UDP Broadcast implementation of PeerDiscoveryService.
- * Uses managed ExecutorService threads and pushes peer state updates
- * to the Next.js frontend over STOMP WebSocket topic /topic/peers.
+ * Implementation of PeerDiscoveryService using UDP Broadcast.
+ * Dynamically tracks network interface changes (WiFi, Ethernet, Hotspot)
+ * based on the active routing context, supports manual IP overrides,
+ * and maintains the node's system hostname.
  */
 @Service
 public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
@@ -45,6 +46,9 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     private DatagramSocket socket;
     private String selfInstanceId;
     private String selfDisplayName;
+    private volatile String hostname = "localhost";
+    private volatile String lastAutoDetectedIp = "127.0.0.1";
+    private volatile String manualIpOverride = null;
 
     public UdpPeerDiscoveryServiceImpl(
             MessengerProperties properties,
@@ -67,22 +71,13 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
         if (running.compareAndSet(false, true)) {
             this.selfInstanceId = UUID.randomUUID().toString();
             this.selfDisplayName = properties.getUser().getDisplayName();
+            this.hostname = NetworkUtils.resolveHostname();
+            this.lastAutoDetectedIp = NetworkUtils.resolveLocalIpv4();
 
-            log.info("[DiscoveryService] Initializing UDP discovery: user='{}', discoveryPort={}, tcpPort={}",
-                    selfDisplayName, properties.getNetwork().getDiscoveryPort(), properties.getNetwork().getTcpPort());
+            log.info("[DiscoveryService] Initializing: user='{}', hostname='{}', autoDetectedIp='{}', discoveryPort={}, tcpPort={}",
+                    selfDisplayName, hostname, lastAutoDetectedIp, properties.getNetwork().getDiscoveryPort(), properties.getNetwork().getTcpPort());
 
-            try {
-                // Initialize socket with address reuse for cross-platform LAN compatibility
-                socket = new DatagramSocket(null);
-                socket.setReuseAddress(true);
-                socket.setBroadcast(true);
-                socket.bind(new InetSocketAddress(properties.getNetwork().getDiscoveryPort()));
-                log.info("[DiscoveryService] UDP DatagramSocket bound to port {}", properties.getNetwork().getDiscoveryPort());
-            } catch (SocketException e) {
-                log.error("[DiscoveryService] Failed to bind UDP discovery socket on port {}: {}",
-                        properties.getNetwork().getDiscoveryPort(), e.getMessage());
-                return;
-            }
+            bindUdpSocket();
 
             // Launch listener loop using the managed ExecutorService
             listenerExecutor.submit(this::listenLoop);
@@ -93,17 +88,95 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
             // Schedule periodic stale peer pruning
             scheduledExecutor.scheduleAtFixedRate(this::pruneStalePeers, interval * 2, interval * 2, TimeUnit.MILLISECONDS);
+
+            // Schedule periodic active network context re-check (every 10s)
+            scheduledExecutor.scheduleAtFixedRate(this::checkNetworkInterfaceChange, 10, 10, TimeUnit.SECONDS);
         }
+    }
+
+    private synchronized void bindUdpSocket() {
+        try {
+            socket = new DatagramSocket(null);
+            socket.setReuseAddress(true);
+            socket.setBroadcast(true);
+            socket.bind(new InetSocketAddress(properties.getNetwork().getDiscoveryPort()));
+            log.info("[DiscoveryService] UDP DatagramSocket bound to port {}", properties.getNetwork().getDiscoveryPort());
+        } catch (SocketException e) {
+            log.error("[DiscoveryService] Failed to bind UDP discovery socket on port {}: {}",
+                    properties.getNetwork().getDiscoveryPort(), e.getMessage());
+        }
+    }
+
+    private synchronized void restartUdpSocket() {
+        log.info("[DiscoveryService] Refreshing UDP socket on discovery port {}...", properties.getNetwork().getDiscoveryPort());
+        try {
+            if (socket != null && !socket.isClosed()) {
+                socket.close();
+            }
+        } catch (Exception e) {
+            log.debug("[DiscoveryService] Error closing socket during restart: {}", e.getMessage());
+        }
+
+        bindUdpSocket();
+    }
+
+    /**
+     * Periodically re-checks the machine's active network context.
+     * If the user switches between WiFi, Ethernet, or iPhone Hotspot,
+     * updates the detected IP, refreshes sockets, and re-broadcasts immediately.
+     */
+    private void checkNetworkInterfaceChange() {
+        if (!running.get()) return;
+
+        try {
+            String latestDetectedIp = NetworkUtils.resolveLocalIpv4();
+            boolean ipChanged = !Objects.equals(latestDetectedIp, this.lastAutoDetectedIp);
+
+            if (ipChanged) {
+                log.info("[DiscoveryService] Network change detected! Previous IP: '{}', New active route IP: '{}'",
+                        this.lastAutoDetectedIp, latestDetectedIp);
+                this.lastAutoDetectedIp = latestDetectedIp;
+
+                // Re-evaluate broadcast targets and refresh UDP socket for new network adapter
+                restartUdpSocket();
+
+                // Broadcast immediate presence packet on the new network
+                broadcastPresence();
+
+                // Notify frontend over WebSocket that profile and peer list updated
+                notifySelfUpdated();
+                notifyPeersUpdated();
+            }
+        } catch (Exception e) {
+            log.warn("[DiscoveryService] Error checking network interface change: {}", e.getMessage());
+        }
+    }
+
+    @Override
+    public void recheckNetworkAndRescan() {
+        checkNetworkInterfaceChange();
+        broadcastPresence();
     }
 
     private void listenLoop() {
         byte[] buffer = new byte[4096];
         log.info("[DiscoveryService] UDP listening thread active.");
 
-        while (running.get() && socket != null && !socket.isClosed()) {
+        while (running.get()) {
+            DatagramSocket currentSocket = this.socket;
+            if (currentSocket == null || currentSocket.isClosed()) {
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                continue;
+            }
+
             try {
                 DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
-                socket.receive(packet);
+                currentSocket.receive(packet);
 
                 String senderIp = packet.getAddress().getHostAddress();
                 String rawPayload = new String(packet.getData(), packet.getOffset(), packet.getLength(), StandardCharsets.UTF_8);
@@ -111,7 +184,7 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
                 handleIncomingPacket(rawPayload, senderIp);
             } catch (SocketException e) {
                 if (running.get()) {
-                    log.warn("[DiscoveryService] UDP SocketException in listen loop: {}", e.getMessage());
+                    log.debug("[DiscoveryService] UDP socket interrupted or rebound: {}", e.getMessage());
                 }
             } catch (Exception e) {
                 if (running.get()) {
@@ -131,7 +204,11 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
                 return;
             }
 
-            String peerId = senderIp + ":" + packet.getTcpPort();
+            String peerIp = (packet.getAdvertisedIp() != null && !packet.getAdvertisedIp().trim().isEmpty())
+                    ? packet.getAdvertisedIp().trim()
+                    : senderIp;
+
+            String peerId = peerIp + ":" + packet.getTcpPort();
 
             if ("LEAVING".equalsIgnoreCase(packet.getType()) || "OFFLINE".equalsIgnoreCase(packet.getStatus())) {
                 peerRepository.findById(peerId).ifPresent(p -> {
@@ -152,16 +229,19 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
             boolean wasOffline = !"ONLINE".equalsIgnoreCase(peer.getStatus());
             peer.setDisplayName(packet.getDisplayName());
-            peer.setIpAddress(senderIp);
+            peer.setIpAddress(peerIp);
             peer.setTcpPort(packet.getTcpPort());
             peer.setStatus("ONLINE");
             peer.setLastSeenEpochMs(System.currentTimeMillis());
+            if (packet.getHostname() != null && !packet.getHostname().trim().isEmpty()) {
+                peer.setHostname(packet.getHostname().trim());
+            }
 
             peerRepository.save(peer);
 
             if (wasOffline) {
-                log.info("[DiscoveryService] Discovered new online peer: '{}' at {}:{}",
-                        peer.getDisplayName(), peer.getIpAddress(), peer.getTcpPort());
+                log.info("[DiscoveryService] Discovered online peer: '{}' (host: '{}') at {}:{}",
+                        peer.getDisplayName(), peer.getHostname(), peer.getIpAddress(), peer.getTcpPort());
             }
 
             notifyPeersUpdated();
@@ -181,6 +261,9 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
                     properties.getNetwork().getTcpPort(),
                     "ONLINE"
             );
+            packet.setHostname(this.hostname);
+            packet.setAdvertisedIp(getActiveIp());
+
             byte[] bytes = objectMapper.writeValueAsBytes(packet);
 
             Set<InetAddress> targets = getBroadcastAddresses();
@@ -216,10 +299,18 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     private void notifyPeersUpdated() {
         try {
             List<PeerDto> onlinePeers = peerRepository.findOnlinePeers();
-            // Pushes live peer list to frontend over STOMP WebSocket
             messagingTemplate.convertAndSend("/topic/peers", onlinePeers);
         } catch (Exception e) {
             log.warn("[DiscoveryService] Could not push peer update to WebSocket: {}", e.getMessage());
+        }
+    }
+
+    private void notifySelfUpdated() {
+        try {
+            PeerDto self = getSelfPeer();
+            messagingTemplate.convertAndSend("/topic/profile", self);
+        } catch (Exception e) {
+            log.warn("[DiscoveryService] Could not push profile update to WebSocket: {}", e.getMessage());
         }
     }
 
@@ -228,9 +319,9 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
         try {
             addresses.add(InetAddress.getByName("255.255.255.255"));
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-            while (interfaces.hasMoreElements()) {
+            while (interfaces != null && interfaces.hasMoreElements()) {
                 NetworkInterface iface = interfaces.nextElement();
-                if (!iface.isUp() || iface.isLoopback()) continue;
+                if (!NetworkUtils.isEligibleInterface(iface)) continue;
 
                 for (InterfaceAddress ifaceAddr : iface.getInterfaceAddresses()) {
                     InetAddress broadcast = ifaceAddr.getBroadcast();
@@ -240,7 +331,7 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
                 }
             }
         } catch (Exception e) {
-            log.debug("[DiscoveryService] Error resolving network interfaces: {}", e.getMessage());
+            log.debug("[DiscoveryService] Error resolving broadcast addresses: {}", e.getMessage());
         }
         return addresses;
     }
@@ -257,16 +348,17 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
     @Override
     public PeerDto getSelfPeer() {
-        String localIp = NetworkUtils.resolveLocalIpv4();
-
         PeerDto self = new PeerDto(
                 selfInstanceId,
                 selfDisplayName,
-                localIp,
+                getActiveIp(),
                 properties.getNetwork().getTcpPort(),
                 "ONLINE",
                 System.currentTimeMillis()
         );
+        self.setHostname(this.hostname);
+        self.setAutoDetectedIp(this.lastAutoDetectedIp);
+        self.setManualIpOverride(this.manualIpOverride);
         return self;
     }
 
@@ -275,8 +367,51 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
         if (displayName != null && !displayName.trim().isEmpty()) {
             this.selfDisplayName = displayName.trim();
             broadcastPresence();
+            notifySelfUpdated();
             notifyPeersUpdated();
         }
+    }
+
+    @Override
+    public void setManualIpOverride(String overrideIp) {
+        if (overrideIp != null && !overrideIp.trim().isEmpty() &&
+                !overrideIp.equalsIgnoreCase("auto") &&
+                !overrideIp.equalsIgnoreCase("clear")) {
+            this.manualIpOverride = overrideIp.trim();
+            log.info("[DiscoveryService] Manual IP override applied: '{}'", this.manualIpOverride);
+        } else {
+            this.manualIpOverride = null;
+            log.info("[DiscoveryService] Manual IP override cleared; using auto-detected IP '{}'", this.lastAutoDetectedIp);
+        }
+        broadcastPresence();
+        notifySelfUpdated();
+        notifyPeersUpdated();
+    }
+
+    @Override
+    public String getManualIpOverride() {
+        return manualIpOverride;
+    }
+
+    @Override
+    public String getAutoDetectedIp() {
+        return lastAutoDetectedIp;
+    }
+
+    @Override
+    public String getActiveIp() {
+        if (manualIpOverride != null && !manualIpOverride.trim().isEmpty()) {
+            return manualIpOverride.trim();
+        }
+        if (lastAutoDetectedIp != null && !lastAutoDetectedIp.trim().isEmpty()) {
+            return lastAutoDetectedIp.trim();
+        }
+        return NetworkUtils.resolveLocalIpv4();
+    }
+
+    @Override
+    public String getHostname() {
+        return hostname;
     }
 
     @PreDestroy
@@ -284,7 +419,6 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     public void stopDiscovery() {
         if (running.compareAndSet(true, false)) {
             log.info("[DiscoveryService] Stopping peer discovery...");
-            // Announce departure packet
             try {
                 if (socket != null && !socket.isClosed()) {
                     PeerPresencePacketDto leavingPacket = new PeerPresencePacketDto(

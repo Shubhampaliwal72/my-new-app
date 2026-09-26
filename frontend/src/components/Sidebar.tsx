@@ -71,6 +71,12 @@ export default function Sidebar({
               {myProfile?.displayName || 'Local Station'}
             </div>
             <div className="text-[10px] text-muted truncate flex items-center gap-1 font-mono">
+              {myProfile?.hostname && (
+                <>
+                  <span className="text-fg/85 font-medium">{myProfile.hostname}</span>
+                  <span>·</span>
+                </>
+              )}
               <span>{myProfile?.ipAddress || '127.0.0.1'}:{myProfile?.tcpPort || 8889}</span>
             </div>
           </div>
@@ -171,7 +177,7 @@ export default function Sidebar({
                     <span className="text-[11px] text-muted truncate">
                       {lastMsg
                         ? `${lastMsg.outgoing ? 'You: ' : ''}${lastMsg.body}`
-                        : `${peer.ipAddress}:${peer.tcpPort}`}
+                        : `${peer.hostname ? `${peer.hostname} · ` : ''}${peer.ipAddress}:${peer.tcpPort}`}
                     </span>
                     <span
                       className={`text-[9px] uppercase px-1 py-0.2 rounded font-mono shrink-0 ${
