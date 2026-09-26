@@ -1,0 +1,6 @@
+{
+  "name": "LAN Messenger",
+  "description": "A lightweight, serverless peer-to-peer desktop LAN messenger for local network communication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
