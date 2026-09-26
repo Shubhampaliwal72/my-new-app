@@ -34,4 +34,11 @@ public interface MessagingService {
      * Retrieves all messages exchanged with a specific peer.
      */
     List<MessagePayloadDto> getConversation(String peerId);
+
+    /**
+     * Alias for getConversation.
+     */
+    default List<MessagePayloadDto> getConversationHistory(String peerId) {
+        return getConversation(peerId);
+    }
 }
