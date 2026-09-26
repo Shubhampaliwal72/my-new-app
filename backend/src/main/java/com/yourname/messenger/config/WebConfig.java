@@ -3,57 +3,35 @@ package com.yourname.messenger.config;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.io.IOException;
-import java.util.Set;
+import java.util.EnumSet;
 
 /**
- * Web Configuration: Configures CORS with an explicit allowlist and no credentials.
- * Secures the local-only backend by restricting origins to:
+ * Web Configuration: Authoritative CORS configuration for all REST and system endpoints.
+ * Handles both regular requests and preflight OPTIONS requests across:
  * - "null" (Electron file:// renderer)
  * - "file://"
  * - "app://"
  * - "http://localhost:*"
  * - "http://127.0.0.1:*"
  *
- * Disables Access-Control-Allow-Credentials (set to false) since local REST
- * endpoints do not use cookie/session credentials.
+ * Guarantees no duplicate Access-Control-Allow-Origin headers and disables credentials.
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    private static final Set<String> STATIC_ALLOWED_ORIGINS = Set.of(
-            "null",
-            "file://",
-            "app://"
-    );
-
-    @Override
-    public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/**")
-                .allowedOriginPatterns(
-                        "null",
-                        "file://*",
-                        "app://*",
-                        "http://localhost:*",
-                        "http://127.0.0.1:*"
-                )
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH")
-                .allowedHeaders("*")
-                .exposedHeaders("*")
-                .allowCredentials(false)
-                .maxAge(3600);
-    }
-
     /**
-     * Highest-precedence CORS filter explicitly checking against the allowlist,
-     * answering preflight OPTIONS requests immediately, and keeping allowCredentials=false.
+     * Single authoritative CORS filter registered at HIGHEST_PRECEDENCE across
+     * all servlet dispatcher types (REQUEST, FORWARD, ERROR, ASYNC).
+     * Eliminates Spring MVC DefaultCorsProcessor conflicts and guarantees
+     * valid CORS headers on all endpoints (/api/health, /api/profile, /api/peers, /api/peers/all, etc.).
      */
     @Bean
     public FilterRegistrationBean<Filter> customCorsFilter() {
@@ -66,41 +44,83 @@ public class WebConfig implements WebMvcConfigurer {
                 HttpServletResponse response = (HttpServletResponse) res;
 
                 String origin = request.getHeader("Origin");
-                if (origin != null && isOriginAllowed(origin)) {
-                    response.setHeader("Access-Control-Allow-Origin", origin);
+                String allowedOrigin = resolveAllowedOrigin(origin);
+
+                if (allowedOrigin != null) {
+                    response.setHeader("Access-Control-Allow-Origin", allowedOrigin);
                 } else if (origin == null) {
-                    // Direct local non-browser calls
                     response.setHeader("Access-Control-Allow-Origin", "*");
                 }
 
-                // Explicitly disable credentials for local security hardening
                 response.setHeader("Access-Control-Allow-Credentials", "false");
-                response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH");
+                response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD");
                 response.setHeader("Access-Control-Allow-Headers", "*");
                 response.setHeader("Access-Control-Expose-Headers", "*");
                 response.setHeader("Access-Control-Max-Age", "3600");
 
+                // Immediately return 200 OK for preflight OPTIONS requests
                 if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
                     response.setStatus(HttpServletResponse.SC_OK);
+                    response.setContentLength(0);
                     return;
                 }
 
-                chain.doFilter(req, res);
+                // Wrap response to deduplicate any downstream CORS headers and preserve allowedOrigin
+                HttpServletResponseWrapper wrapper = new HttpServletResponseWrapper(response) {
+                    @Override
+                    public void addHeader(String name, String value) {
+                        if (isCorsHeader(name)) {
+                            super.setHeader(name, value);
+                            return;
+                        }
+                        super.addHeader(name, value);
+                    }
+
+                    @Override
+                    public void setHeader(String name, String value) {
+                        if ("Access-Control-Allow-Origin".equalsIgnoreCase(name) && allowedOrigin != null) {
+                            super.setHeader(name, allowedOrigin);
+                            return;
+                        }
+                        super.setHeader(name, value);
+                    }
+
+                    private boolean isCorsHeader(String name) {
+                        return name != null && name.toLowerCase().startsWith("access-control-");
+                    }
+                };
+
+                chain.doFilter(req, wrapper);
             }
 
-            private boolean isOriginAllowed(String origin) {
-                if (STATIC_ALLOWED_ORIGINS.contains(origin)) {
-                    return true;
+            private String resolveAllowedOrigin(String origin) {
+                if (origin == null || origin.trim().isEmpty()) {
+                    return "*";
                 }
-                return origin.startsWith("http://localhost:") ||
-                       origin.startsWith("http://127.0.0.1:") ||
-                       origin.startsWith("file://") ||
-                       origin.startsWith("app://");
+                String clean = origin.trim();
+                if ("null".equalsIgnoreCase(clean)) {
+                    return "null";
+                }
+                if (clean.startsWith("file:") || clean.startsWith("app:")) {
+                    return clean;
+                }
+                if (clean.startsWith("http://localhost") || clean.startsWith("http://127.0.0.1") ||
+                    clean.startsWith("https://localhost") || clean.startsWith("https://127.0.0.1") ||
+                    clean.startsWith("vscode-webview:") || clean.startsWith("devtools:")) {
+                    return clean;
+                }
+                return null;
             }
         });
 
         registrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
         registrationBean.addUrlPatterns("/*");
+        registrationBean.setDispatcherTypes(EnumSet.of(
+                DispatcherType.REQUEST,
+                DispatcherType.FORWARD,
+                DispatcherType.ERROR,
+                DispatcherType.ASYNC
+        ));
         return registrationBean;
     }
 }

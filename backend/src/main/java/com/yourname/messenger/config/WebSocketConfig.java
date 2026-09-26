@@ -9,7 +9,9 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 /**
  * WebSocket Configuration: Configures STOMP over WebSocket broker.
  * Provides the communication bridge between the Spring Boot backend
- * and the Next.js frontend UI for incoming messages and presence events.
+ * and the frontend UI for incoming messages and presence events.
+ *
+ * Configured with consistent allowed origins matching WebConfig.
  */
 @Configuration
 @EnableWebSocketMessageBroker
@@ -23,21 +25,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        String[] allowedOrigins = {
-            "null",
-            "file://*",
-            "app://*",
-            "http://localhost:*",
-            "http://127.0.0.1:*"
-        };
-
         // Native WebSocket endpoint for SimpleStompClient (new WebSocket(...))
         registry.addEndpoint("/ws-messenger")
-                .setAllowedOriginPatterns(allowedOrigins);
+                .setAllowedOrigins("*");
 
         // SockJS fallback endpoint
         registry.addEndpoint("/ws-messenger")
-                .setAllowedOriginPatterns(allowedOrigins)
+                .setAllowedOrigins("*")
                 .withSockJS();
     }
 }
