@@ -44,21 +44,45 @@ export default function ChatAppPage() {
     }
   }, []);
 
-  // Fetch peers and self profile
+  // Fetch peers and self profile using Promise.allSettled to eliminate unhandled rejection crashes
   const refreshPeersAndProfile = useCallback(async () => {
     try {
-      const [allPeers, profile] = await Promise.all([
+      const [peersResult, profileResult] = await Promise.allSettled([
         messengerApi.getAllPeers(),
         messengerApi.getProfile(),
       ]);
-      setPeers(allPeers);
-      if (profile) {
-        setMyProfile(profile);
+
+      let hasSuccess = false;
+
+      if (peersResult.status === 'fulfilled') {
+        setPeers(peersResult.value);
+        hasSuccess = true;
       }
-      setBackendError(null);
+
+      if (profileResult.status === 'fulfilled') {
+        setMyProfile(profileResult.value);
+        hasSuccess = true;
+      }
+
+      if (hasSuccess) {
+        setBackendError(null);
+      } else {
+        const primaryError =
+          peersResult.status === 'rejected'
+            ? peersResult.reason
+            : profileResult.status === 'rejected'
+            ? profileResult.reason
+            : null;
+
+        const errorMsg =
+          primaryError?.message ||
+          'Cannot connect to Spring Boot backend at http://localhost:8080. Start the backend with `mvn spring-boot:run`.';
+        setBackendError(errorMsg);
+      }
     } catch (err: any) {
-      console.warn('[ChatAppPage] Backend probe failed:', err?.message);
-      setBackendError(err?.message || 'Unable to connect to Spring Boot backend at http://localhost:8080');
+      setBackendError(
+        err?.message || 'Cannot connect to Spring Boot backend at http://localhost:8080'
+      );
     }
   }, []);
 
