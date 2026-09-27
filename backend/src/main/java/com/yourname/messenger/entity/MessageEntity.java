@@ -88,12 +88,28 @@ public class MessageEntity {
         this.from = from;
     }
 
+    public String getSender() {
+        return from;
+    }
+
+    public void setSender(String sender) {
+        this.from = sender;
+    }
+
     public String getTo() {
         return to;
     }
 
     public void setTo(String to) {
         this.to = to;
+    }
+
+    public String getRecipient() {
+        return to;
+    }
+
+    public void setRecipient(String recipient) {
+        this.to = recipient;
     }
 
     public String getBody() {

@@ -100,7 +100,7 @@ public class DatabaseMessageRepository implements MessageRepository {
 
     @Override
     @Transactional
-    public void deleteByPeerId(String peerId) {
+    public void clearConversation(String peerId) {
         if (peerId != null) {
             jpaRepository.deleteByPeerId(peerId);
         }
@@ -111,8 +111,8 @@ public class DatabaseMessageRepository implements MessageRepository {
         return new MessagePayloadDto(
                 entity.getId(),
                 entity.getType(),
-                entity.getSender(),
-                entity.getRecipient(),
+                entity.getFrom(),
+                entity.getTo(),
                 entity.getBody(),
                 entity.getTimestamp(),
                 entity.isOutgoing(),
