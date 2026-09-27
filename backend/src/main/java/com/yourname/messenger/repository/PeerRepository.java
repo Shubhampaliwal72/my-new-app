@@ -22,5 +22,7 @@ public interface PeerRepository {
 
     void deleteById(String id);
 
+    void deleteMatching(java.util.function.Predicate<PeerDto> predicate);
+
     void pruneInactivePeers(long expirationThresholdMs);
 }

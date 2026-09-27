@@ -71,6 +71,9 @@ public class MessengerFacadeImpl implements MessengerFacade {
 
     @Override
     public PeerDto addManualPeer(String displayName, String ipAddress, int tcpPort) {
+        if (discoveryService.isSelfPeer(ipAddress, tcpPort)) {
+            throw new IllegalArgumentException("Cannot add yourself as a peer (" + ipAddress + ":" + tcpPort + " matches your local station identity).");
+        }
         String peerId = ipAddress + ":" + tcpPort;
         PeerDto peer = new PeerDto(
                 peerId,

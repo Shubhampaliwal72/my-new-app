@@ -77,6 +77,7 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
             log.info("[DiscoveryService] Initializing: user='{}', hostname='{}', autoDetectedIp='{}', discoveryPort={}, tcpPort={}",
                     selfDisplayName, hostname, lastAutoDetectedIp, properties.getNetwork().getDiscoveryPort(), properties.getNetwork().getTcpPort());
 
+            cleanStaleSelfPeers();
             bindUdpSocket();
 
             // Launch listener loop using the managed ExecutorService
@@ -199,8 +200,8 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
         try {
             PeerPresencePacketDto packet = objectMapper.readValue(payload, PeerPresencePacketDto.class);
 
-            // Ignore broadcasts originating from this self instance
-            if (selfInstanceId.equals(packet.getId())) {
+            // Ignore broadcasts originating from this self instance ID or self IP and TCP port
+            if (selfInstanceId.equals(packet.getId()) || isSelfPeer(peerIp, packet.getTcpPort())) {
                 return;
             }
 
@@ -282,10 +283,11 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
     private void pruneStalePeers() {
         try {
+            cleanStaleSelfPeers();
             long timeout = properties.getNetwork().getPeerTimeoutMs();
-            List<PeerDto> before = peerRepository.findOnlinePeers();
+            List<PeerDto> before = getOnlinePeers();
             peerRepository.pruneInactivePeers(timeout);
-            List<PeerDto> after = peerRepository.findOnlinePeers();
+            List<PeerDto> after = getOnlinePeers();
 
             if (before.size() != after.size()) {
                 log.info("[DiscoveryService] Peer status updated after prune. Active peers: {}", after.size());
@@ -298,7 +300,7 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
     private void notifyPeersUpdated() {
         try {
-            List<PeerDto> onlinePeers = peerRepository.findOnlinePeers();
+            List<PeerDto> onlinePeers = getOnlinePeers();
             messagingTemplate.convertAndSend("/topic/peers", onlinePeers);
         } catch (Exception e) {
             log.warn("[DiscoveryService] Could not push peer update to WebSocket: {}", e.getMessage());
@@ -338,12 +340,73 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
     @Override
     public List<PeerDto> getOnlinePeers() {
-        return peerRepository.findOnlinePeers();
+        return peerRepository.findOnlinePeers().stream()
+                .filter(p -> !isSelfPeer(p))
+                .collect(java.util.stream.Collectors.toList());
     }
 
     @Override
     public List<PeerDto> getAllKnownPeers() {
-        return peerRepository.findAll();
+        return peerRepository.findAll().stream()
+                .filter(p -> !isSelfPeer(p))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    @Override
+    public boolean isSelfPeer(PeerDto peer) {
+        if (peer == null) return false;
+        if (selfInstanceId != null && selfInstanceId.equals(peer.getId())) {
+            return true;
+        }
+        return isSelfPeer(peer.getIpAddress(), peer.getTcpPort());
+    }
+
+    @Override
+    public boolean isSelfPeer(String ip, int port) {
+        if (port != properties.getNetwork().getTcpPort()) {
+            return false;
+        }
+        if (ip == null || ip.trim().isEmpty()) {
+            return false;
+        }
+        String cleanIp = ip.trim();
+        if ("127.0.0.1".equals(cleanIp) || "localhost".equalsIgnoreCase(cleanIp) || "0.0.0.0".equals(cleanIp)) {
+            return true;
+        }
+        if (cleanIp.equalsIgnoreCase(getActiveIp())) {
+            return true;
+        }
+        if (cleanIp.equalsIgnoreCase(this.lastAutoDetectedIp)) {
+            return true;
+        }
+        if (cleanIp.equalsIgnoreCase(this.hostname)) {
+            return true;
+        }
+
+        // Check against all local interface IPv4 addresses
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface iface = interfaces.nextElement();
+                Enumeration<InetAddress> addresses = iface.getInetAddresses();
+                while (addresses != null && addresses.hasMoreElements()) {
+                    InetAddress addr = addresses.nextElement();
+                    if (cleanIp.equalsIgnoreCase(addr.getHostAddress())) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        return false;
+    }
+
+    public void cleanStaleSelfPeers() {
+        try {
+            peerRepository.deleteMatching(this::isSelfPeer);
+        } catch (Exception e) {
+            log.debug("[DiscoveryService] Error cleaning stale self peers: {}", e.getMessage());
+        }
     }
 
     @Override
@@ -383,6 +446,7 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
             this.manualIpOverride = null;
             log.info("[DiscoveryService] Manual IP override cleared; using auto-detected IP '{}'", this.lastAutoDetectedIp);
         }
+        cleanStaleSelfPeers();
         broadcastPresence();
         notifySelfUpdated();
         notifyPeersUpdated();
