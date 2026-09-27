@@ -254,4 +254,33 @@ class DiscoveryAndMessagingTests {
         // Reset
         discoveryService.setManualIpOverride(null);
     }
+
+    @Test
+    void testSelfPeerExclusionAndRejection() throws Exception {
+        String activeIp = discoveryService.getActiveIp();
+        int tcpPort = 8889;
+
+        // Verify isSelfPeer detection
+        assertTrue(discoveryService.isSelfPeer("127.0.0.1", tcpPort));
+        assertTrue(discoveryService.isSelfPeer("localhost", tcpPort));
+        assertTrue(discoveryService.isSelfPeer(activeIp, tcpPort));
+        assertFalse(discoveryService.isSelfPeer("192.168.1.200", 8889));
+
+        // Attempting to manually add self as peer must fail with 400 Bad Request
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/peers/manual")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ipAddress\":\"" + activeIp + "\",\"displayName\":\"Myself\",\"tcpPort\":" + tcpPort + "}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/peers/manual")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ipAddress\":\"127.0.0.1\",\"displayName\":\"Loopback\",\"tcpPort\":" + tcpPort + "}"))
+                .andExpect(status().isBadRequest());
+
+        // Contacts list must never include this station's own IP/port
+        List<PeerDto> allPeers = discoveryService.getAllKnownPeers();
+        for (PeerDto p : allPeers) {
+            assertFalse(discoveryService.isSelfPeer(p), "Peer list must not contain self station");
+        }
+    }
 }

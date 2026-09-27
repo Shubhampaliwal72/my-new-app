@@ -55,6 +55,13 @@ public class InMemoryPeerRepositoryImpl implements PeerRepository {
     }
 
     @Override
+    public void deleteMatching(java.util.function.Predicate<PeerDto> predicate) {
+        if (predicate != null) {
+            peerStorage.entrySet().removeIf(entry -> predicate.test(entry.getValue()));
+        }
+    }
+
+    @Override
     public void pruneInactivePeers(long expirationThresholdMs) {
         long now = System.currentTimeMillis();
         peerStorage.values().forEach(peer -> {

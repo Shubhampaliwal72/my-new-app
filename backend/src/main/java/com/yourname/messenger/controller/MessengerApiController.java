@@ -66,8 +66,12 @@ public class MessengerApiController {
         if (body.get("tcpPort") instanceof Number) {
             tcpPort = ((Number) body.get("tcpPort")).intValue();
         }
-        PeerDto peer = messengerFacade.addManualPeer(displayName, ipAddress, tcpPort);
-        return ResponseEntity.ok(peer);
+        try {
+            PeerDto peer = messengerFacade.addManualPeer(displayName, ipAddress, tcpPort);
+            return ResponseEntity.ok(peer);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(null);
+        }
     }
 
     /**

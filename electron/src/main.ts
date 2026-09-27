@@ -1,11 +1,13 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu, session } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
-import { spawn, ChildProcess } from 'child_process';
+import * as net from 'net';
+import { spawn, ChildProcess, execSync } from 'child_process';
 import * as fs from 'fs';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
+let isBackendReused = false;
 let tray: Tray | null = null;
 let isQuitting = false;
 
@@ -14,231 +16,333 @@ const HEALTH_URL = `http://localhost:${BACKEND_PORT}/api/health`;
 const IS_DEV = process.env.NODE_ENV !== 'production' && !app.isPackaged;
 
 /**
- * Checks if the Spring Boot backend is healthy by issuing an HTTP GET to /api/health.
+ * 1. Single Instance Lock Enforcement
+ * Prevents multiple Electron launches from spawning duplicate backends
+ * and competing for ports 8080, 8888, and 8889.
  */
-function checkBackendHealth(): Promise<boolean> {
-  return new Promise((resolve) => {
-    const req = http.get(HEALTH_URL, (res) => {
-      let rawData = '';
-      res.on('data', (chunk) => { rawData += chunk; });
-      res.on('end', () => {
-        try {
-          if (res.statusCode === 200) {
-            const json = JSON.parse(rawData);
-            resolve(json.status === 'UP');
-          } else {
+const gotTheLock = app.requestSingleInstanceLock();
+
+if (!gotTheLock) {
+  console.log('[Electron] Another instance of LAN Messenger is already running. Quitting duplicate process.');
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    // If a second instance was launched, focus the existing primary window
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  /**
+   * Checks if the Spring Boot backend is healthy by issuing an HTTP GET to /api/health.
+   */
+  function checkBackendHealth(): Promise<boolean> {
+    return new Promise((resolve) => {
+      const req = http.get(HEALTH_URL, (res) => {
+        let rawData = '';
+        res.on('data', (chunk) => { rawData += chunk; });
+        res.on('end', () => {
+          try {
+            if (res.statusCode === 200) {
+              const json = JSON.parse(rawData);
+              resolve(json.status === 'UP');
+            } else {
+              resolve(false);
+            }
+          } catch {
             resolve(false);
           }
-        } catch {
+        });
+      });
+
+      req.on('error', () => {
+        resolve(false);
+      });
+
+      req.setTimeout(1500, () => {
+        req.destroy();
+        resolve(false);
+      });
+    });
+  }
+
+  /**
+   * Tests whether a specific TCP port is currently occupied.
+   */
+  function isPortInUse(port: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const server = net.createServer();
+      server.once('error', (err: any) => {
+        if (err.code === 'EADDRINUSE') {
+          resolve(true);
+        } else {
           resolve(false);
         }
       });
+      server.once('listening', () => {
+        server.close(() => resolve(false));
+      });
+      server.listen(port, '0.0.0.0');
     });
+  }
 
-    req.on('error', () => {
-      resolve(false);
-    });
-
-    req.setTimeout(1500, () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
-}
-
-/**
- * Polls the backend /api/health until it responds with UP or times out.
- */
-async function waitForBackend(maxRetries = 30, intervalMs = 1000): Promise<boolean> {
-  console.log(`[Electron] Waiting for Spring Boot backend on ${HEALTH_URL}...`);
-  for (let i = 0; i < maxRetries; i++) {
-    const isUp = await checkBackendHealth();
-    if (isUp) {
-      console.log(`[Electron] Backend verified UP on attempt ${i + 1}`);
-      return true;
+  /**
+   * Polls the backend /api/health until it responds with UP or times out.
+   */
+  async function waitForBackend(maxRetries = 30, intervalMs = 1000): Promise<boolean> {
+    console.log(`[Electron] Waiting for Spring Boot backend on ${HEALTH_URL}...`);
+    for (let i = 0; i < maxRetries; i++) {
+      const isUp = await checkBackendHealth();
+      if (isUp) {
+        console.log(`[Electron] Backend verified UP on attempt ${i + 1}`);
+        return true;
+      }
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
     }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
-  }
-  console.error('[Electron] Backend health check timed out.');
-  return false;
-}
-
-/**
- * Spawns the Spring Boot JAR as an embedded child process.
- */
-function spawnBackendProcess() {
-  // Determine path to JAR depending on environment
-  let jarPath: string;
-
-  if (IS_DEV) {
-    jarPath = path.resolve(__dirname, '../../backend/target/messenger-backend-0.0.1-SNAPSHOT.jar');
-  } else {
-    jarPath = path.join(process.resourcesPath, 'backend', 'messenger-backend-0.0.1-SNAPSHOT.jar');
+    console.error('[Electron] Backend health check timed out.');
+    return false;
   }
 
-  if (!fs.existsSync(jarPath)) {
-    console.warn(`[Electron] Backend JAR not found at: ${jarPath}`);
-    console.warn(`[Electron] Running in frontend-only or external backend mode.`);
-    return;
-  }
-
-  console.log(`[Electron] Spawning Spring Boot backend from: ${jarPath}`);
-
-  backendProcess = spawn('java', ['-jar', jarPath, `--server.port=${BACKEND_PORT}`], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    detached: false,
-  });
-
-  backendProcess.stdout?.on('data', (data) => {
-    console.log(`[Spring Boot] ${data.toString().trim()}`);
-  });
-
-  backendProcess.stderr?.on('data', (data) => {
-    console.error(`[Spring Boot ERROR] ${data.toString().trim()}`);
-  });
-
-  backendProcess.on('close', (code) => {
-    console.log(`[Electron] Backend process exited with code ${code}`);
-    backendProcess = null;
-  });
-
-  backendProcess.on('error', (err) => {
-    console.error(`[Electron] Failed to start backend child process:`, err);
-  });
-}
-
-/**
- * Kills the backend child process cleanly on quit.
- */
-function killBackendProcess() {
-  if (backendProcess && !backendProcess.killed) {
-    console.log('[Electron] Terminating Spring Boot backend process...');
-    backendProcess.kill('SIGTERM');
-    backendProcess = null;
-  }
-}
-
-/**
- * Creates the primary application window.
- */
-async function createWindow() {
-  mainWindow = new BrowserWindow({
-    width: 1100,
-    height: 720,
-    minWidth: 800,
-    minHeight: 600,
-    backgroundColor: '#0A0A0A',
-    show: false, // Wait until ready
-    titleBarStyle: 'default',
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-    },
-  });
-
-  // Load frontend: in dev load localhost:3000, in prod load exported out/index.html
-  if (IS_DEV) {
-    mainWindow.loadURL('http://localhost:3000');
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../../frontend/out/index.html'));
-  }
-
-  mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
-  });
-
-  // Handle minimize to tray when closed instead of full quit (per spec Section 4.5)
-  mainWindow.on('close', (event) => {
-    if (!isQuitting) {
-      event.preventDefault();
-      mainWindow?.hide();
+  /**
+   * Spawns or reuses the Spring Boot JAR backend process.
+   * Performs pre-flight port binding checks to eliminate orphaned process collisions.
+   */
+  async function initBackend(): Promise<void> {
+    // 1. Check if backend is already up and healthy (e.g. running via mvn or earlier instance)
+    const alreadyHealthy = await checkBackendHealth();
+    if (alreadyHealthy) {
+      console.log(`[Electron] Detected active healthy Spring Boot backend on port ${BACKEND_PORT}. Reusing existing instance.`);
+      isBackendReused = true;
+      return;
     }
-  });
 
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
-}
+    // 2. Check if ports 8080 or 8889 are already bound by an unresponsive or orphaned process
+    const port8080Busy = await isPortInUse(Number(BACKEND_PORT));
+    const port8889Busy = await isPortInUse(8889);
 
-/**
- * Sets up IPC handlers for frontend communication.
- */
-function setupIpc() {
-  ipcMain.handle('ping-backend', async () => {
-    return await checkBackendHealth();
-  });
+    if (port8080Busy || port8889Busy) {
+      const conflictMsg =
+        `Port conflict detected: ${port8080Busy ? `HTTP ${BACKEND_PORT}` : ''} ${port8889Busy ? 'TCP 8889' : ''} is already bound by an existing process, but /api/health is unresponsive.\n\n` +
+        `An orphaned Java instance or another application is occupying the port.\n` +
+        `Please terminate the conflicting process or run 'taskkill /F /IM java.exe' before starting LAN Messenger.`;
 
-  ipcMain.handle('get-backend-status', () => {
-    return {
-      isProcessRunning: backendProcess !== null && !backendProcess.killed,
-      port: BACKEND_PORT,
-      healthUrl: HEALTH_URL,
-    };
-  });
+      console.error(`[Electron] ${conflictMsg}`);
+      dialog.showErrorBox('Port Conflict / Lingering Process', conflictMsg);
+      return;
+    }
 
-  ipcMain.on('minimize-to-tray', () => {
-    mainWindow?.hide();
-  });
-}
+    // Determine path to JAR depending on environment
+    let jarPath: string;
+    if (IS_DEV) {
+      jarPath = path.resolve(__dirname, '../../backend/target/messenger-backend-0.0.1-SNAPSHOT.jar');
+    } else {
+      jarPath = path.join(process.resourcesPath, 'backend', 'messenger-backend-0.0.1-SNAPSHOT.jar');
+    }
 
-// App lifecycle
-app.whenReady().then(async () => {
-  // Configure Content-Security-Policy: strictly scope connect-src to backend ports
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        'Content-Security-Policy': [
-          "default-src 'self' file: data: 'unsafe-inline' 'unsafe-eval'; " +
-          "connect-src 'self' http://localhost:8080 http://127.0.0.1:8080 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:3000 ws://localhost:3000 http: ws: file:; " +
-          "script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; " +
-          "style-src 'self' file: 'unsafe-inline'; " +
-          "img-src 'self' file: data:;"
-        ],
+    if (!fs.existsSync(jarPath)) {
+      console.warn(`[Electron] Backend JAR not found at: ${jarPath}`);
+      console.warn(`[Electron] Running in frontend-only or external backend mode.`);
+      return;
+    }
+
+    console.log(`[Electron] Spawning Spring Boot backend from: ${jarPath}`);
+
+    backendProcess = spawn('java', ['-jar', jarPath, `--server.port=${BACKEND_PORT}`], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: false,
+    });
+
+    backendProcess.stdout?.on('data', (data) => {
+      console.log(`[Spring Boot] ${data.toString().trim()}`);
+    });
+
+    backendProcess.stderr?.on('data', (data) => {
+      console.error(`[Spring Boot ERROR] ${data.toString().trim()}`);
+    });
+
+    backendProcess.on('close', (code) => {
+      console.log(`[Electron] Backend process exited with code ${code}`);
+      backendProcess = null;
+    });
+
+    backendProcess.on('error', (err) => {
+      console.error(`[Electron] Failed to start backend child process:`, err);
+    });
+  }
+
+  /**
+   * Forcibly kills the backend child process and its entire process tree.
+   * On Windows, SIGTERM does not terminate Java subprocesses, leading to orphaned processes.
+   * Uses taskkill /T /F on Windows and SIGKILL process-group kill on POSIX.
+   */
+  function killBackendProcess() {
+    if (isBackendReused) {
+      return;
+    }
+
+    if (backendProcess && backendProcess.pid) {
+      const pid = backendProcess.pid;
+      console.log(`[Electron] Forcibly terminating backend process tree (PID: ${pid})...`);
+      try {
+        if (process.platform === 'win32') {
+          try {
+            execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore' });
+          } catch {
+            // Process may already have stopped
+          }
+        } else {
+          try {
+            process.kill(-pid, 'SIGKILL');
+          } catch {
+            try {
+              backendProcess.kill('SIGKILL');
+            } catch {}
+          }
+        }
+      } catch (err) {
+        console.error('[Electron] Error during backend cleanup:', err);
+      } finally {
+        backendProcess = null;
+      }
+    }
+  }
+
+  /**
+   * Creates the primary application window.
+   */
+  async function createWindow() {
+    mainWindow = new BrowserWindow({
+      width: 1100,
+      height: 720,
+      minWidth: 800,
+      minHeight: 600,
+      backgroundColor: '#0A0A0A',
+      show: false,
+      titleBarStyle: 'default',
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
       },
     });
-  });
 
-  setupIpc();
-  spawnBackendProcess();
-
-  // Wait for backend to be ready in background
-  waitForBackend(20, 1000).then((isReady) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('backend-ready', { isReady });
-    }
-  });
-
-  await createWindow();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+    // Load frontend: in dev load localhost:3000, in prod load exported out/index.html
+    if (IS_DEV) {
+      mainWindow.loadURL('http://localhost:3000');
     } else {
+      mainWindow.loadFile(path.join(__dirname, '../../frontend/out/index.html'));
+    }
+
+    mainWindow.once('ready-to-show', () => {
       mainWindow?.show();
+    });
+
+    // Handle minimize to tray when closed instead of full quit
+    mainWindow.on('close', (event) => {
+      if (!isQuitting) {
+        event.preventDefault();
+        mainWindow?.hide();
+      }
+    });
+
+    mainWindow.on('closed', () => {
+      mainWindow = null;
+    });
+  }
+
+  /**
+   * Sets up IPC handlers for frontend communication.
+   */
+  function setupIpc() {
+    ipcMain.handle('ping-backend', async () => {
+      return await checkBackendHealth();
+    });
+
+    ipcMain.handle('get-backend-status', () => {
+      return {
+        isProcessRunning: (backendProcess !== null && !backendProcess.killed) || isBackendReused,
+        isReused: isBackendReused,
+        port: BACKEND_PORT,
+        healthUrl: HEALTH_URL,
+      };
+    });
+
+    ipcMain.on('minimize-to-tray', () => {
+      mainWindow?.hide();
+    });
+  }
+
+  // App lifecycle
+  app.whenReady().then(async () => {
+    // Configure Content-Security-Policy
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': [
+            "default-src 'self' file: data: 'unsafe-inline' 'unsafe-eval'; " +
+            "connect-src 'self' http://localhost:8080 http://127.0.0.1:8080 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:3000 ws://localhost:3000 http: ws: file:; " +
+            "script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; " +
+            "style-src 'self' file: 'unsafe-inline'; " +
+            "img-src 'self' file: data:;"
+          ],
+        },
+      });
+    });
+
+    setupIpc();
+    await initBackend();
+
+    // Wait for backend to be ready in background
+    waitForBackend(20, 1000).then((isReady) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('backend-ready', { isReady });
+      }
+    });
+
+    await createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      } else {
+        mainWindow?.show();
+      }
+    });
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    killBackendProcess();
+  });
+
+  app.on('will-quit', () => {
+    killBackendProcess();
+  });
+
+  app.on('window-all-closed', () => {
+    killBackendProcess();
+    if (process.platform !== 'darwin') {
+      app.quit();
     }
   });
-});
 
-app.on('before-quit', () => {
-  isQuitting = true;
-  killBackendProcess();
-});
+  process.on('SIGINT', () => {
+    killBackendProcess();
+    process.exit(0);
+  });
 
-app.on('will-quit', () => {
-  killBackendProcess();
-});
+  process.on('SIGTERM', () => {
+    killBackendProcess();
+    process.exit(0);
+  });
 
-process.on('SIGINT', () => {
-  killBackendProcess();
-  process.exit(0);
-});
-
-process.on('SIGTERM', () => {
-  killBackendProcess();
-  process.exit(0);
-});
+  process.on('exit', () => {
+    killBackendProcess();
+  });
+}

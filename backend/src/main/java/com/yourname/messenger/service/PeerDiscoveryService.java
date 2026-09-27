@@ -74,4 +74,14 @@ public interface PeerDiscoveryService {
      * Triggers an immediate re-check of network interface context and broadcasts presence.
      */
     void recheckNetworkAndRescan();
+
+    /**
+     * Determines whether the given IP and port correspond to this local station.
+     */
+    boolean isSelfPeer(String ip, int port);
+
+    /**
+     * Determines whether the given PeerDto corresponds to this local station.
+     */
+    boolean isSelfPeer(PeerDto peer);
 }
