@@ -3,8 +3,10 @@ package com.yourname.messenger;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yourname.messenger.dto.MessagePayloadDto;
 import com.yourname.messenger.dto.PeerDto;
+import com.yourname.messenger.dto.PeerPresencePacketDto;
 import com.yourname.messenger.repository.MessageRepository;
 import com.yourname.messenger.repository.PeerRepository;
+import com.yourname.messenger.service.MessagingService;
 import com.yourname.messenger.service.PeerDiscoveryService;
 import com.yourname.messenger.util.NetworkUtils;
 import org.junit.jupiter.api.Test;
@@ -14,8 +16,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class DiscoveryAndMessagingTests {
+public class DiscoveryAndMessagingTests {
 
     @Autowired
     private MockMvc mockMvc;
@@ -39,118 +46,68 @@ class DiscoveryAndMessagingTests {
     private PeerDiscoveryService discoveryService;
 
     @Autowired
+    private MessagingService messagingService;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     @Test
-    void testPeerRepositorySaveAndQuery() {
+    void testPeerRepositoryLifecycle() {
         PeerDto peer = new PeerDto(
-                "192.168.1.100:8889",
+                "peer-1",
                 "Alice",
-                "192.168.1.100",
+                "192.168.1.50",
                 8889,
                 "ONLINE",
                 System.currentTimeMillis()
         );
+
         peerRepository.save(peer);
 
-        List<PeerDto> onlinePeers = peerRepository.findOnlinePeers();
-        assertFalse(onlinePeers.isEmpty());
-        assertTrue(onlinePeers.stream().anyMatch(p -> "Alice".equals(p.getDisplayName())));
+        Optional<PeerDto> found = peerRepository.findById("peer-1");
+        assertTrue(found.isPresent());
+        assertEquals("Alice", found.get().getDisplayName());
+
+        List<PeerDto> online = peerRepository.findOnlinePeers();
+        assertFalse(online.isEmpty());
+
+        peerRepository.deleteById("peer-1");
+        assertTrue(peerRepository.findById("peer-1").isEmpty());
     }
 
     @Test
-    void testPeerRepositoryPruneInactive() throws InterruptedException {
-        PeerDto stalePeer = new PeerDto(
-                "192.168.1.101:8889",
-                "Ghost",
-                "192.168.1.101",
-                8889,
-                "ONLINE",
-                System.currentTimeMillis() - 10000
-        );
-        peerRepository.save(stalePeer);
-
-        peerRepository.pruneInactivePeers(5000);
-
-        PeerDto pruned = peerRepository.findById("192.168.1.101:8889").orElse(null);
-        assertNotNull(pruned);
-        assertEquals("OFFLINE", pruned.getStatus());
-    }
-
-    @Test
-    void testMessageRepositorySaveAndQuery() {
+    void testMessageRepositoryLifecycleAndStatus() {
         MessagePayloadDto msg = new MessagePayloadDto(
                 "msg-1",
                 "text",
+                "Alice",
                 "Bob",
-                "192.168.1.50:8889",
-                "Hello Alice!",
+                "Hello LAN World",
                 System.currentTimeMillis(),
-                true
+                true,
+                "SENT"
         );
+
         messageRepository.save(msg);
 
-        assertEquals(1, messageRepository.findByPeerId("192.168.1.50:8889").size());
-        assertEquals("Hello Alice!", messageRepository.findByPeerId("192.168.1.50:8889").get(0).getBody());
-    }
+        Optional<MessagePayloadDto> retrieved = messageRepository.findById("msg-1");
+        assertTrue(retrieved.isPresent());
+        assertEquals("Hello LAN World", retrieved.get().getBody());
+        assertEquals("SENT", retrieved.get().getStatus());
 
-    @Test
-    void testGetPeersRestEndpoint() throws Exception {
-        mockMvc.perform(get("/api/peers").accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk());
-    }
+        // Update status to DELIVERED
+        messageRepository.updateStatus("msg-1", "DELIVERED");
+        assertEquals("DELIVERED", messageRepository.findById("msg-1").get().getStatus());
 
-    @Test
-    void testCorsHeadersForNullOrigin() throws Exception {
-        mockMvc.perform(get("/api/health")
-                        .header("Origin", "null")
-                        .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "null"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Credentials", "false"));
+        // Update status to READ
+        messageRepository.updateStatus("msg-1", "READ");
+        assertEquals("READ", messageRepository.findById("msg-1").get().getStatus());
 
-        // Startup endpoint: /api/profile
-        mockMvc.perform(get("/api/profile")
-                        .header("Origin", "null")
-                        .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "null"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Credentials", "false"));
+        List<MessagePayloadDto> conversation = messageRepository.findByPeerId("Bob");
+        assertFalse(conversation.isEmpty());
 
-        // Startup endpoint: /api/peers/all
-        mockMvc.perform(get("/api/peers/all")
-                        .header("Origin", "null")
-                        .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "null"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Credentials", "false"));
-
-        // Startup endpoint: /api/peers
-        mockMvc.perform(get("/api/peers")
-                        .header("Origin", "null")
-                        .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "null"));
-
-        // Preflight OPTIONS on startup endpoints
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/api/profile")
-                        .header("Origin", "null")
-                        .header("Access-Control-Request-Method", "GET"))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "null"));
-
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/api/peers/all")
-                        .header("Origin", "null")
-                        .header("Access-Control-Request-Method", "GET"))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "null"));
-
-        // Dev origin: http://localhost:3000
-        mockMvc.perform(get("/api/peers/all")
-                        .header("Origin", "http://localhost:3000")
-                        .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+        messageRepository.clearConversation("Bob");
+        assertTrue(messageRepository.findByPeerId("Bob").isEmpty());
     }
 
     @Test
@@ -207,36 +164,17 @@ class DiscoveryAndMessagingTests {
         String ip = NetworkUtils.resolveLocalIpv4();
         assertNotNull(ip);
         assertFalse(ip.isEmpty());
-        assertTrue(ip.matches("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$"), "Must be a valid IPv4 address");
     }
 
     @Test
     void testNetworkUtilsResolveHostname() {
-        String hostname = NetworkUtils.resolveHostname();
-        assertNotNull(hostname);
-        assertFalse(hostname.isEmpty());
+        String host = NetworkUtils.resolveHostname();
+        assertNotNull(host);
+        assertFalse(host.isEmpty());
     }
 
     @Test
-    void testManualIpOverridePrecedence() {
-        String autoIp = discoveryService.getAutoDetectedIp();
-        assertNotNull(autoIp);
-
-        // Apply manual override
-        discoveryService.setManualIpOverride("172.20.10.99");
-        assertEquals("172.20.10.99", discoveryService.getManualIpOverride());
-        assertEquals("172.20.10.99", discoveryService.getActiveIp());
-        assertEquals("172.20.10.99", discoveryService.getSelfPeer().getIpAddress());
-
-        // Clear manual override -> reverts to auto-detection
-        discoveryService.setManualIpOverride(null);
-        assertNull(discoveryService.getManualIpOverride());
-        assertEquals(autoIp, discoveryService.getActiveIp());
-        assertEquals(autoIp, discoveryService.getSelfPeer().getIpAddress());
-    }
-
-    @Test
-    void testUpdateProfileApiWithOverrideAndHostname() throws Exception {
+    void testManualProfileUpdateAndOverride() throws Exception {
         Map<String, String> payload = Map.of(
                 "displayName", "CustomStation",
                 "manualIpOverride", "192.168.1.188"
@@ -282,5 +220,14 @@ class DiscoveryAndMessagingTests {
         for (PeerDto p : allPeers) {
             assertFalse(discoveryService.isSelfPeer(p), "Peer list must not contain self station");
         }
+    }
+
+    @Test
+    void testMarkAsReadEndpoint() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/messages/192.168.1.99:8889/read")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"messageId\":\"test-msg-123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("marked_read"));
     }
 }

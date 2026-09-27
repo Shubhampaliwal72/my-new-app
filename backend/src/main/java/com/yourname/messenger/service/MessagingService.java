@@ -31,6 +31,16 @@ public interface MessagingService {
     MessagePayloadDto sendMessage(String targetPeerId, String body, String type);
 
     /**
+     * Sends a read receipt acknowledgement to the sender of a message.
+     */
+    void sendReadReceipt(String targetPeerId, String messageId);
+
+    /**
+     * Marks all incoming messages from the specified peer as read.
+     */
+    void markConversationAsRead(String peerId);
+
+    /**
      * Retrieves all messages exchanged with a specific peer.
      */
     List<MessagePayloadDto> getConversation(String peerId);

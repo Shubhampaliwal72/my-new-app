@@ -16,8 +16,10 @@ import {
   AlertTriangle,
   Network,
   RotateCcw,
+  Minimize2,
+  Power,
 } from 'lucide-react';
-import { useTheme, ThemeMode, PRESET_ACCENT_COLORS } from '../context/ThemeContext';
+import { useTheme, ThemeMode, CloseAction, PRESET_ACCENT_COLORS } from '../context/ThemeContext';
 import { Peer } from '../types/messenger';
 import { messengerApi, ApiError } from '../services/api';
 
@@ -34,7 +36,7 @@ export default function SettingsModal({
   myProfile,
   onProfileUpdated,
 }: SettingsModalProps) {
-  const { settings, resolvedTheme, setThemeMode, setAccentColor } = useTheme();
+  const { settings, resolvedTheme, setThemeMode, setAccentColor, setCloseAction } = useTheme();
 
   // 1. Display Name State
   const [displayName, setDisplayName] = useState(myProfile?.displayName || '');
@@ -80,10 +82,10 @@ export default function SettingsModal({
         ok: health.status === 'UP',
         status: health.status,
         url: messengerApi.getBaseUrl(),
-        localIp: profile?.ipAddress || (health.details?.localIp as string) || '127.0.0.1',
-        autoDetectedIp: profile?.autoDetectedIp || (health.details?.autoDetectedIp as string) || '127.0.0.1',
-        manualIpOverride: profile?.manualIpOverride ?? (health.details?.manualIpOverride as string | null),
-        hostname: profile?.hostname || (health.details?.hostname as string) || 'localhost',
+        localIp: profile?.ipAddress || (profile as any)?.autoDetectedIp || '127.0.0.1',
+        autoDetectedIp: profile?.autoDetectedIp || profile?.ipAddress || '127.0.0.1',
+        manualIpOverride: profile?.manualIpOverride ?? null,
+        hostname: profile?.hostname || 'localhost',
       });
     } catch (err: any) {
       setHealthStatus({
@@ -320,6 +322,53 @@ export default function SettingsModal({
                   Action
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* SECTION 2.5: Desktop Window Close Behavior */}
+          <div className="space-y-3 pt-3 border-t border-border">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-fg uppercase tracking-wider block">
+                Window Close Behavior
+              </label>
+              <span className="text-[10px] text-muted font-mono">Desktop Settings</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                {
+                  action: 'minimize' as CloseAction,
+                  label: 'Minimize to Tray',
+                  description: 'Keep app and P2P engine active in background tray',
+                  icon: Minimize2,
+                },
+                {
+                  action: 'quit' as CloseAction,
+                  label: 'Quit Application',
+                  description: 'Stop engine and cleanly terminate all background processes',
+                  icon: Power,
+                },
+              ].map(({ action, label, description, icon: Icon }) => {
+                const isActive = (settings.closeAction || 'minimize') === action;
+                return (
+                  <button
+                    key={action}
+                    type="button"
+                    onClick={() => setCloseAction(action)}
+                    className={`flex flex-col items-start p-3 rounded-lg border text-left transition-all cursor-pointer ${
+                      isActive
+                        ? 'border-fg bg-surface-hover text-fg shadow-sm'
+                        : 'border-border bg-surface text-muted hover:text-fg hover:border-muted'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <Icon className="w-3.5 h-3.5" />
+                      <span className="text-xs font-semibold text-fg">{label}</span>
+                      {isActive && <Check className="w-3 h-3 ml-auto text-success" />}
+                    </div>
+                    <p className="text-[10px] text-muted leading-relaxed">{description}</p>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

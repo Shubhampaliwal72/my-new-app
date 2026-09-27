@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Peer, MessagePayload } from '../types/messenger';
-import { messengerApi, ApiError } from '../services/api';
+import { Peer, MessagePayload, ReceiptEvent } from '../types/messenger';
+import { messengerApi } from '../services/api';
 import { SimpleStompClient } from '../services/stomp';
 import TopBar from '../components/TopBar';
 import Sidebar from '../components/Sidebar';
@@ -44,7 +44,7 @@ export default function ChatAppPage() {
     }
   }, []);
 
-  // Fetch peers and self profile using Promise.allSettled to eliminate unhandled rejection crashes
+  // Fetch peers and self profile
   const refreshPeersAndProfile = useCallback(async () => {
     try {
       const [peersResult, profileResult] = await Promise.allSettled([
@@ -102,12 +102,15 @@ export default function ChatAppPage() {
           [peerId]: latest,
         }));
       }
+
+      // Mark incoming messages as read
+      messengerApi.markAsRead(peerId).catch(() => {});
     } catch (e) {
       console.error('Failed to load conversation for peer:', peerId, e);
     }
   }, []);
 
-  // When selected peer changes, load history
+  // When selected peer changes, load history & send read receipt
   useEffect(() => {
     if (selectedPeer) {
       setSendError(null);
@@ -124,7 +127,7 @@ export default function ChatAppPage() {
       if (selectedPeer) {
         loadConversation(selectedPeer.id);
       }
-    }, 3500);
+    }, 4000);
 
     return () => clearInterval(interval);
   }, [refreshPeersAndProfile, selectedPeer, loadConversation]);
@@ -143,11 +146,26 @@ export default function ChatAppPage() {
         }
       });
 
-      // Subscribe to profile updates (dynamic network changes, IP override, display name)
+      // Subscribe to profile updates
       client.subscribe('/topic/profile', (updatedProfile: Peer) => {
         if (updatedProfile) {
           setMyProfile(updatedProfile);
         }
+      });
+
+      // Subscribe to delivery and read receipts
+      client.subscribe('/topic/receipts', (receipt: ReceiptEvent) => {
+        if (!receipt || !receipt.messageId) return;
+
+        setMessagesByPeer((prev) => {
+          const next = { ...prev };
+          for (const pid of Object.keys(next)) {
+            next[pid] = next[pid].map((m) =>
+              m.id === receipt.messageId ? { ...m, status: receipt.status } : m
+            );
+          }
+          return next;
+        });
       });
 
       // Subscribe to incoming/outgoing message broadcasts
@@ -163,7 +181,10 @@ export default function ChatAppPage() {
         setMessagesByPeer((prev) => {
           const currentList = prev[relevantPeerId] || [];
           if (currentList.some((m) => m.id === msg.id)) {
-            return prev;
+            return {
+              ...prev,
+              [relevantPeerId]: currentList.map((m) => (m.id === msg.id ? msg : m)),
+            };
           }
           return {
             ...prev,
@@ -175,6 +196,23 @@ export default function ChatAppPage() {
           ...prev,
           [relevantPeerId]: msg,
         }));
+
+        // Trigger Electron desktop notification if incoming message and not currently viewing
+        if (!msg.outgoing) {
+          const electronAPI = (window as any).electronAPI;
+          if (electronAPI?.showNotification) {
+            electronAPI.showNotification({
+              title: `${msg.from} via LAN`,
+              body: msg.body,
+              peerId: relevantPeerId,
+            });
+          }
+
+          // If the message is from currently selected peer, automatically send read receipt
+          if (selectedPeer && selectedPeer.id === relevantPeerId) {
+            messengerApi.markAsRead(relevantPeerId, msg.id).catch(() => {});
+          }
+        }
       });
     });
 
@@ -183,7 +221,7 @@ export default function ChatAppPage() {
     };
   }, [selectedPeer]);
 
-  // Trigger immediate UDP broadcast
+  // Trigger immediate UDP broadcast and subnet sweep
   const handleRescan = async () => {
     setIsRescanning(true);
     try {
@@ -210,7 +248,12 @@ export default function ChatAppPage() {
 
       setMessagesByPeer((prev) => {
         const current = prev[selectedPeer.id] || [];
-        if (current.some((m) => m.id === sentMessage.id)) return prev;
+        if (current.some((m) => m.id === sentMessage.id)) {
+          return {
+            ...prev,
+            [selectedPeer.id]: current.map((m) => (m.id === sentMessage.id ? sentMessage : m)),
+          };
+        }
         return {
           ...prev,
           [selectedPeer.id]: [...current, sentMessage],
@@ -263,7 +306,7 @@ export default function ChatAppPage() {
         </div>
       )}
 
-      {/* 1. DISTINCT TOP BAR (App name/logo, search, settings gear) */}
+      {/* 1. DISTINCT TOP BAR */}
       <TopBar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -275,7 +318,7 @@ export default function ChatAppPage() {
         myProfile={myProfile}
       />
 
-      {/* 2. MAIN SPLIT BODY (Sidebar + Chat Area / Empty State) */}
+      {/* 2. MAIN SPLIT BODY */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left Sidebar */}
         <Sidebar
@@ -307,7 +350,6 @@ export default function ChatAppPage() {
       </div>
 
       {/* 3. MODALS */}
-      {/* Settings Modal (Theme mode, Accent color picker with live preview, station profile) */}
       <SettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
@@ -315,17 +357,15 @@ export default function ChatAppPage() {
         onProfileUpdated={(updated) => setMyProfile(updated)}
       />
 
-      {/* Manual Peer IP Fallback Modal */}
       <AddPeerModal
         isOpen={isAddPeerModalOpen}
         onClose={() => setIsAddPeerModalOpen(false)}
         onPeerAdded={handlePeerAdded}
       />
 
-      {/* First-Run Onboarding Modal (Display name entry before main window) */}
       <OnboardingModal
         isOpen={isOnboardingOpen}
-        onComplete={(chosenName) => {
+        onComplete={(_chosenName) => {
           setIsOnboardingOpen(false);
           refreshPeersAndProfile();
         }}

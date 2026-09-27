@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, nativeImage } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
 import * as net from 'net';
@@ -10,6 +10,7 @@ let backendProcess: ChildProcess | null = null;
 let isBackendReused = false;
 let tray: Tray | null = null;
 let isQuitting = false;
+let closeActionPreference: 'minimize' | 'quit' = 'minimize';
 
 const BACKEND_PORT = process.env.SERVER_PORT || '8080';
 const HEALTH_URL = `http://localhost:${BACKEND_PORT}/api/health`;
@@ -210,6 +211,54 @@ if (!gotTheLock) {
   }
 
   /**
+   * Creates system tray icon with context menu.
+   */
+  function createTray() {
+    // Generate a simple 16x16 icon in memory if file is not found
+    const icon = nativeImage.createEmpty();
+    tray = new Tray(icon);
+    tray.setToolTip('LAN Messenger (Active)');
+
+    const contextMenu = Menu.buildFromTemplate([
+      {
+        label: 'Open LAN Messenger',
+        click: () => {
+          if (mainWindow) {
+            mainWindow.show();
+            mainWindow.focus();
+          }
+        },
+      },
+      {
+        label: 'Minimize to Tray',
+        click: () => {
+          mainWindow?.hide();
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Quit',
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ]);
+
+    tray.setContextMenu(contextMenu);
+    tray.on('double-click', () => {
+      if (mainWindow) {
+        if (mainWindow.isVisible()) {
+          mainWindow.hide();
+        } else {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      }
+    });
+  }
+
+  /**
    * Creates the primary application window.
    */
   async function createWindow() {
@@ -242,11 +291,17 @@ if (!gotTheLock) {
       mainWindow?.show();
     });
 
-    // Handle minimize to tray when closed instead of full quit
+    // Handle window close: respect user preference (minimize to tray vs full quit)
     mainWindow.on('close', (event) => {
-      if (!isQuitting) {
+      if (isQuitting) return;
+
+      if (closeActionPreference === 'minimize') {
         event.preventDefault();
         mainWindow?.hide();
+      } else {
+        // Preference is 'quit': terminate cleanly
+        isQuitting = true;
+        app.quit();
       }
     });
 
@@ -275,6 +330,39 @@ if (!gotTheLock) {
     ipcMain.on('minimize-to-tray', () => {
       mainWindow?.hide();
     });
+
+    ipcMain.on('set-close-action', (_event, action: 'minimize' | 'quit') => {
+      if (action === 'minimize' || action === 'quit') {
+        closeActionPreference = action;
+        console.log(`[Electron] Close window behavior updated to: ${action}`);
+      }
+    });
+
+    ipcMain.on('show-notification', (_event, payload: { title: string; body: string; peerId?: string }) => {
+      if (Notification.isSupported()) {
+        const notification = new Notification({
+          title: payload.title || 'LAN Messenger',
+          body: payload.body || 'New message received',
+          silent: false,
+        });
+
+        notification.on('click', () => {
+          if (mainWindow) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
+            mainWindow.focus();
+          }
+        });
+
+        notification.show();
+      }
+    });
+
+    ipcMain.on('set-badge-count', (_event, count: number) => {
+      if (app.setBadgeCount) {
+        app.setBadgeCount(count);
+      }
+    });
   }
 
   // App lifecycle
@@ -296,6 +384,7 @@ if (!gotTheLock) {
     });
 
     setupIpc();
+    createTray();
     await initBackend();
 
     // Wait for backend to be ready in background

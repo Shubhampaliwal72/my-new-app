@@ -11,11 +11,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * MessengerApiController: Exposes REST API endpoints for peer discovery,
- * profile management, and direct messaging.
- *
- * Adheres strictly to Layered Architecture: No business logic in controller,
- * delegates entirely to MessengerFacade.
+ * Primary REST Controller exposing LAN Messenger APIs:
+ * - Peer discovery queries (/api/peers/all, /api/peers/online)
+ * - Manual peer configuration (/api/peers/manual)
+ * - Profile and network settings (/api/profile)
+ * - Peer-to-peer messaging (/api/messages)
+ * - Read receipts (/api/messages/{peerId}/read)
  */
 @RestController
 @RequestMapping("/api")
@@ -28,14 +29,6 @@ public class MessengerApiController {
     }
 
     /**
-     * GET /api/peers: Retrieves list of currently active LAN peers.
-     */
-    @GetMapping("/peers")
-    public ResponseEntity<List<PeerDto>> getOnlinePeers() {
-        return ResponseEntity.ok(messengerFacade.getOnlinePeers());
-    }
-
-    /**
      * GET /api/peers/all: Retrieves all known peers (online & offline).
      */
     @GetMapping("/peers/all")
@@ -44,24 +37,29 @@ public class MessengerApiController {
     }
 
     /**
-     * POST /api/peers/rescan: Forces an active network re-check and UDP broadcast rescan.
+     * GET /api/peers/online: Retrieves only peers currently active.
+     */
+    @GetMapping("/peers/online")
+    public ResponseEntity<List<PeerDto>> getOnlinePeers() {
+        return ResponseEntity.ok(messengerFacade.getOnlinePeers());
+    }
+
+    /**
+     * POST /api/peers/rescan: Forces an active network re-check and UDP broadcast packet dispatch.
      */
     @PostMapping("/peers/rescan")
-    public ResponseEntity<Map<String, String>> rescan() {
+    public ResponseEntity<Map<String, String>> rescanPeers() {
         messengerFacade.rescanNetwork();
         return ResponseEntity.ok(Map.of("status", "rescan_initiated"));
     }
 
     /**
-     * POST /api/peers/manual: Manually registers a peer IP/port for testing or debugging.
+     * POST /api/peers/manual: Manually registers a peer IP and port.
      */
     @PostMapping("/peers/manual")
     public ResponseEntity<PeerDto> addManualPeer(@RequestBody Map<String, Object> body) {
-        String ipAddress = (String) body.get("ipAddress");
-        if (ipAddress == null || ipAddress.trim().isEmpty()) {
-            return ResponseEntity.badRequest().build();
-        }
         String displayName = (String) body.get("displayName");
+        String ipAddress = (String) body.get("ipAddress");
         int tcpPort = 8889;
         if (body.get("tcpPort") instanceof Number) {
             tcpPort = ((Number) body.get("tcpPort")).intValue();
@@ -120,5 +118,19 @@ public class MessengerApiController {
     @GetMapping("/messages/{peerId}")
     public ResponseEntity<List<MessagePayloadDto>> getConversation(@PathVariable String peerId) {
         return ResponseEntity.ok(messengerFacade.getConversation(peerId));
+    }
+
+    /**
+     * POST /api/messages/{peerId}/read: Marks all incoming messages from this peer as read.
+     */
+    @PostMapping("/messages/{peerId}/read")
+    public ResponseEntity<Map<String, String>> markAsRead(
+            @PathVariable String peerId,
+            @RequestBody(required = false) Map<String, String> body) {
+        messengerFacade.markConversationAsRead(peerId);
+        if (body != null && body.containsKey("messageId")) {
+            messengerFacade.sendReadReceipt(peerId, body.get("messageId"));
+        }
+        return ResponseEntity.ok(Map.of("status", "marked_read", "peerId", peerId));
     }
 }

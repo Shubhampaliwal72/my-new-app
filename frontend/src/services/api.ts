@@ -174,7 +174,7 @@ export class MessengerApiClient {
   }
 
   /**
-   * Triggers an immediate UDP broadcast rescan.
+   * Triggers an immediate UDP broadcast rescan and subnet sweep.
    */
   async rescanPeers(): Promise<void> {
     await this.request<void>('/api/peers/rescan', { method: 'POST' });
@@ -241,6 +241,19 @@ export class MessengerApiClient {
       },
       6000
     );
+  }
+
+  /**
+   * Marks conversation with a peer as read and optionally sends a read receipt.
+   */
+  async markAsRead(peerId: string, messageId?: string): Promise<void> {
+    await this.request<void>(`/api/messages/${encodeURIComponent(peerId)}/read`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ messageId }),
+    });
   }
 
   /**

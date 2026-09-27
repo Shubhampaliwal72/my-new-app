@@ -63,6 +63,16 @@ public interface MessengerFacade {
     MessagePayloadDto sendMessage(SendMessageRequestDto request);
 
     /**
+     * Marks all incoming messages from this peer as read, and dispatches a read receipt.
+     */
+    void markConversationAsRead(String peerId);
+
+    /**
+     * Sends an individual read receipt for a specific message.
+     */
+    void sendReadReceipt(String peerId, String messageId);
+
+    /**
      * Retrieves conversation history with a peer.
      */
     List<MessagePayloadDto> getConversation(String peerId);
