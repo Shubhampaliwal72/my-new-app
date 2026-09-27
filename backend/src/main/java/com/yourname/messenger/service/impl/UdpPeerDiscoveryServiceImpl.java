@@ -163,6 +163,61 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     public void recheckNetworkAndRescan() {
         checkNetworkInterfaceChange();
         broadcastPresence();
+
+        // Supplementary unicast sweep across current /24 subnet to bypass router client isolation
+        triggerSubnetSweep();
+    }
+
+    private void triggerSubnetSweep() {
+        if (!running.get() || socket == null || socket.isClosed()) return;
+
+        listenerExecutor.submit(() -> {
+            try {
+                String activeIp = getActiveIp();
+                if (activeIp == null || activeIp.startsWith("127.") || !activeIp.contains(".")) {
+                    return;
+                }
+
+                int lastDotIndex = activeIp.lastIndexOf('.');
+                String subnetPrefix = activeIp.substring(0, lastDotIndex + 1); // e.g. "172.20.10."
+                int selfHostPart = Integer.parseInt(activeIp.substring(lastDotIndex + 1));
+
+                PeerPresencePacketDto packet = new PeerPresencePacketDto(
+                        selfInstanceId,
+                        selfDisplayName,
+                        properties.getNetwork().getTcpPort(),
+                        "ONLINE"
+                );
+                packet.setHostname(this.hostname);
+                packet.setAdvertisedIp(activeIp);
+                byte[] bytes = objectMapper.writeValueAsBytes(packet);
+
+                log.info("[DiscoveryService] Initiating supplementary unicast sweep for subnet prefix: {}*. (bypassing router client isolation)", subnetPrefix);
+
+                // Sweep the /24 subnet addresses 1..254
+                for (int host = 1; host <= 254; host++) {
+                    if (host == selfHostPart) continue; // Skip self IP
+                    try {
+                        InetAddress targetAddr = InetAddress.getByName(subnetPrefix + host);
+                        DatagramPacket datagram = new DatagramPacket(bytes, bytes.length, targetAddr, properties.getNetwork().getDiscoveryPort());
+                        socket.send(datagram);
+                    } catch (Exception ignored) {}
+
+                    // Small throttle to avoid flooding local interface buffer
+                    if (host % 32 == 0) {
+                        try {
+                            Thread.sleep(10);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                }
+                log.info("[DiscoveryService] Subnet sweep completed.");
+            } catch (Exception e) {
+                log.debug("[DiscoveryService] Subnet sweep interrupted: {}", e.getMessage());
+            }
+        });
     }
 
     private void listenLoop() {

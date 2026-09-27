@@ -1,27 +1,25 @@
-# LAN Messenger — Developer & Operations Guide
+# LAN Messenger — Commands & Developer Workflow Guide
 
-## 1. Architecture Overview
-LAN Messenger is a hybrid local-first peer-to-peer desktop messaging application designed to operate seamlessly across ad-hoc local Wi-Fi, Ethernet, and mobile hotspots without external internet connectivity.
+## 1. Branching Strategy & Git Protocol
 
-```
-+-------------------------------------------------------------+
-|                 Electron Desktop Application                |
-|  - Main Process: Child process management, port checks,     |
-|    single instance lock, taskkill cleanup, CSP headers      |
-|  - Renderer Process: React 18 / Tailwind UI                 |
-+------------------------------+------------------------------+
-                               |
-            HTTP/REST + STOMP WebSocket (port 8080)
-                               |
-+------------------------------v------------------------------+
-|                 Spring Boot 3.3 Backend                     |
-|  - REST API & CORS: Dynamic origin reflection on port 8080  |
-|  - STOMP Broker: /ws-messenger & /topic/peers               |
-|  - UDP Discovery Engine: Port 8888 (255.255.255.255)        |
-|  - TCP Messaging Engine: Port 8889 (Direct P2P socket)      |
-|  - Active Routing & Interface Detection: 10s auto-refresh   |
-+-------------------------------------------------------------+
-```
+- **Development Branch (`dev`)**:
+  - The Assistant pushes **all** code changes, bug fixes, and feature implementations exclusively to `dev`.
+  - The Assistant never commits or pushes directly to `main`.
+  - You (the developer) pull, test, and verify changes locally on `dev`:
+    ```bash
+    git checkout dev
+    git pull origin dev
+    ```
+
+- **Release / Stable Branch (`main`)**:
+  - `main` represents verified, tested snapshots and remains untouched by automated/AI commits.
+  - Only you promote changes from `dev` into `main` after local testing passes:
+    ```bash
+    git checkout main
+    git merge dev --ff-only
+    git push origin main
+    ```
+  - If an issue is found on `dev`, `main` remains clean and runnable.
 
 ---
 
@@ -30,8 +28,8 @@ LAN Messenger is a hybrid local-first peer-to-peer desktop messaging application
 | Port | Protocol | Purpose | Direction |
 |---|---|---|---|
 | **8080** | HTTP / WS | Spring Boot REST API & STOMP WebSocket | Localhost / LAN |
-| **8888** | UDP | Peer Discovery (255.255.255.255 presence packets) | LAN Broadcast |
-| **8889** | TCP | Direct Peer-to-Peer Encrypted Message Exchange | Inbound / Outbound |
+| **8888** | UDP | Peer Discovery (255.255.255.255 presence packets & /24 sweep) | LAN Broadcast & Unicast |
+| **8889** | TCP | Direct Peer-to-Peer Message & Receipt Exchange | Inbound / Outbound |
 | **3000** | HTTP | Next.js Frontend Development Server | Localhost / LAN |
 
 ---
@@ -91,3 +89,25 @@ If a previous backend process was not cleanly closed:
 
 ### Self-Peer Deduplication
 The backend automatically resolves all local machine IPv4 addresses, loopback addresses (`127.0.0.1`, `localhost`, `0.0.0.0`), active routing IP, and manual IP overrides. Any peer broadcast or manual entry matching this station's own IP and TCP port `8889` is permanently filtered out of `/api/peers/all` and `/topic/peers`.
+
+---
+
+## 5. Verification & Promotion Protocol
+
+1. **AI Implementation Turn**:
+   - Feature changes, bug fixes, and tests are written.
+   - Real Next.js build (`cd frontend && npm run build` targeting `frontend/out`) and Electron type-checking (`cd electron && npx tsc --noEmit`) are executed and pass.
+   - All commits are applied exclusively to `dev`.
+2. **Local Testing & Gatekeeping (User)**:
+   - Run `git pull origin dev`.
+   - Start app (either via Electron `npm run dev` or standalone services).
+   - Verify network behavior (port bindings, peer discovery, messaging, receipts, minimize vs quit).
+3. **Manual Promotion (User)**:
+   - Once verified, merge to `main`:
+     ```bash
+     git checkout main
+     git merge dev
+     git push origin main
+     ```
+4. **Phase Sign-Off**:
+   - Each phase must be merged into `main` before starting subsequent phase tasks.

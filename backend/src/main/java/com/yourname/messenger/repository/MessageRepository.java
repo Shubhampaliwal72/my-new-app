@@ -7,7 +7,7 @@ import java.util.Optional;
 
 /**
  * Repository interface for message storage and conversation retrieval.
- * Enables Phase 2 JPA persistence to plug in seamlessly.
+ * Supports persistent SQLite / H2 JPA operations and delivery/read receipts.
  */
 public interface MessageRepository {
 
@@ -18,6 +18,10 @@ public interface MessageRepository {
     List<MessagePayloadDto> findAll();
 
     List<MessagePayloadDto> findByPeerId(String peerId);
+
+    void updateStatus(String messageId, String status);
+
+    void markIncomingAsRead(String peerId);
 
     void clearAll();
 

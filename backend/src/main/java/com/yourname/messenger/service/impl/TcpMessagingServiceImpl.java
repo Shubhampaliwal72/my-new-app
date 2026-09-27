@@ -22,6 +22,7 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -29,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Robust TCP implementation of MessagingService.
  * Listens on a dedicated TCP port for direct peer-to-peer messages,
+ * handles delivery acknowledgements and read receipts,
  * persists incoming/outgoing messages via MessageRepository,
  * and pushes live events to the frontend over STOMP WebSocket topic /topic/messages.
  */
@@ -58,7 +60,7 @@ public class TcpMessagingServiceImpl implements MessagingService {
             @Qualifier("networkListenerExecutor") ExecutorService listenerExecutor,
             @Qualifier("messagingTaskExecutor") ExecutorService taskExecutor,
             ObjectMapper objectMapper) {
-        this.properties = properties;
+            this.properties = properties;
         this.messageRepository = messageRepository;
         this.peerRepository = peerRepository;
         this.discoveryService = discoveryService;
@@ -115,8 +117,17 @@ public class TcpMessagingServiceImpl implements MessagingService {
             if (rawLine != null && !rawLine.trim().isEmpty()) {
                 MessagePayloadDto incomingMessage = objectMapper.readValue(rawLine, MessagePayloadDto.class);
 
-                // Mark as incoming
+                // Check if this is a control packet (e.g. read receipt)
+                if ("READ_RECEIPT".equalsIgnoreCase(incomingMessage.getType())) {
+                    handleIncomingReadReceipt(incomingMessage);
+                    writer.write("{\"status\":\"OK\",\"id\":\"" + incomingMessage.getId() + "\"}\n");
+                    writer.flush();
+                    return;
+                }
+
+                // Regular incoming text message
                 incomingMessage.setOutgoing(false);
+                incomingMessage.setStatus("DELIVERED");
                 if (incomingMessage.getId() == null) {
                     incomingMessage.setId(UUID.randomUUID().toString());
                 }
@@ -133,12 +144,29 @@ public class TcpMessagingServiceImpl implements MessagingService {
                 // Push immediately over STOMP WebSocket broker to frontend
                 messagingTemplate.convertAndSend("/topic/messages", incomingMessage);
 
-                // Send 200 OK ACK line back to sender socket
-                writer.write("{\"status\":\"OK\",\"id\":\"" + incomingMessage.getId() + "\"}\n");
+                // Send 200 OK ACK with status DELIVERED line back to sender socket
+                writer.write("{\"status\":\"DELIVERED\",\"id\":\"" + incomingMessage.getId() + "\"}\n");
                 writer.flush();
             }
         } catch (Exception e) {
             log.error("[MessagingService] Failed to process incoming TCP message: {}", e.getMessage());
+        }
+    }
+
+    private void handleIncomingReadReceipt(MessagePayloadDto receipt) {
+        String messageId = receipt.getBody(); // Message ID that was read
+        if (messageId != null && !messageId.trim().isEmpty()) {
+            log.info("[MessagingService] Received read receipt for message ID: {}", messageId);
+            messageRepository.updateStatus(messageId, "READ");
+
+            // Broadcast receipt update to frontend over WebSocket
+            receipt.setStatus("READ");
+            messagingTemplate.convertAndSend("/topic/receipts", Map.of(
+                    "type", "READ_RECEIPT",
+                    "messageId", messageId,
+                    "peerId", receipt.getFrom(),
+                    "status", "READ"
+            ));
         }
     }
 
@@ -163,7 +191,8 @@ public class TcpMessagingServiceImpl implements MessagingService {
                 targetPeerId,
                 body,
                 System.currentTimeMillis(),
-                true
+                true,
+                "SENT"
         );
 
         // Send over TCP to target peer IP and TCP port
@@ -182,9 +211,16 @@ public class TcpMessagingServiceImpl implements MessagingService {
             log.info("[MessagingService] Sent message to peer '{}' at {}:{}, ack: {}",
                     targetPeer.getDisplayName(), targetPeer.getIpAddress(), targetPeer.getTcpPort(), ack);
 
+            // Successfully acknowledged at peer TCP socket: mark as DELIVERED
+            message.setStatus("DELIVERED");
+
         } catch (IOException e) {
             log.error("[MessagingService] Failed to send message to peer '{}' ({}:{}): {}",
                     targetPeer.getDisplayName(), targetPeer.getIpAddress(), targetPeer.getTcpPort(), e.getMessage());
+            message.setStatus("FAILED");
+            // Persist as failed before throwing
+            messageRepository.save(message);
+            messagingTemplate.convertAndSend("/topic/messages", message);
             throw new RuntimeException("Failed to deliver message to peer: " + e.getMessage(), e);
         }
 
@@ -195,6 +231,49 @@ public class TcpMessagingServiceImpl implements MessagingService {
         messagingTemplate.convertAndSend("/topic/messages", message);
 
         return message;
+    }
+
+    @Override
+    public void sendReadReceipt(String targetPeerId, String messageId) {
+        if (targetPeerId == null || messageId == null) return;
+
+        peerRepository.findById(targetPeerId).ifPresent(targetPeer -> {
+            taskExecutor.submit(() -> {
+                try (Socket socket = new Socket(targetPeer.getIpAddress(), targetPeer.getTcpPort());
+                     BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+                     BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
+
+                    socket.setSoTimeout(3000);
+
+                    PeerDto self = discoveryService.getSelfPeer();
+                    MessagePayloadDto receipt = new MessagePayloadDto(
+                            UUID.randomUUID().toString(),
+                            "READ_RECEIPT",
+                            self.getDisplayName(),
+                            targetPeerId,
+                            messageId,
+                            System.currentTimeMillis(),
+                            true,
+                            "READ"
+                    );
+
+                    writer.write(objectMapper.writeValueAsString(receipt));
+                    writer.newLine();
+                    writer.flush();
+
+                    reader.readLine(); // Wait for ACK
+                    log.info("[MessagingService] Sent read receipt for message {} to peer {}", messageId, targetPeerId);
+                } catch (Exception e) {
+                    log.debug("[MessagingService] Could not send read receipt to {}: {}", targetPeerId, e.getMessage());
+                }
+            });
+        });
+    }
+
+    @Override
+    public void markConversationAsRead(String peerId) {
+        if (peerId == null) return;
+        messageRepository.markIncomingAsRead(peerId);
     }
 
     @Override

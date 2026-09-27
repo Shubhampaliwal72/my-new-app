@@ -98,6 +98,16 @@ public class MessengerFacadeImpl implements MessengerFacade {
     }
 
     @Override
+    public void markConversationAsRead(String peerId) {
+        messagingService.markConversationAsRead(peerId);
+    }
+
+    @Override
+    public void sendReadReceipt(String peerId, String messageId) {
+        messagingService.sendReadReceipt(peerId, messageId);
+    }
+
+    @Override
     public List<MessagePayloadDto> getConversation(String peerId) {
         return messagingService.getConversation(peerId);
     }

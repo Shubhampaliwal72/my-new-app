@@ -2,9 +2,8 @@ package com.yourname.messenger.repository.impl;
 
 import com.yourname.messenger.dto.MessagePayloadDto;
 import com.yourname.messenger.repository.MessageRepository;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -13,9 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * Thread-safe In-Memory implementation of MessageRepository for Phase 1.
+ * Thread-safe In-Memory fallback implementation of MessageRepository.
  */
-@Repository
+@Component("inMemoryMessageRepository")
 public class InMemoryMessageRepositoryImpl implements MessageRepository {
 
     private final Map<String, MessagePayloadDto> messageStorage = new ConcurrentHashMap<>();
@@ -49,6 +48,27 @@ public class InMemoryMessageRepositoryImpl implements MessageRepository {
                 .filter(m -> peerId.equals(m.getTo()) || peerId.equals(m.getFrom()))
                 .sorted(Comparator.comparingLong(MessagePayloadDto::getTimestamp))
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public void updateStatus(String messageId, String status) {
+        if (messageId != null && status != null) {
+            MessagePayloadDto existing = messageStorage.get(messageId);
+            if (existing != null) {
+                existing.setStatus(status);
+            }
+        }
+    }
+
+    @Override
+    public void markIncomingAsRead(String peerId) {
+        if (peerId != null) {
+            messageStorage.values().forEach(m -> {
+                if ((peerId.equals(m.getTo()) || peerId.equals(m.getFrom())) && !m.isOutgoing()) {
+                    m.setStatus("READ");
+                }
+            });
+        }
     }
 
     @Override

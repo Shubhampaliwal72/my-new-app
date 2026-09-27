@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Peer, MessagePayload } from '../types/messenger';
-import { Send, Paperclip, Check, Wifi, AlertCircle, Clock } from 'lucide-react';
+import { Send, Check, CheckCheck, Wifi, AlertCircle, Clock } from 'lucide-react';
 
 interface ChatAreaProps {
   peer: Peer;
@@ -99,23 +99,29 @@ export default function ChatArea({
 
       if (dateLabel !== currentDayLabel || !currentDayGroup) {
         currentDayLabel = dateLabel;
-        currentDayGroup = { dateLabel, clusters: [] };
+        currentDayGroup = {
+          dateLabel,
+          clusters: [],
+        };
         days.push(currentDayGroup);
       }
 
-      // Check if this message can be clustered with the previous one
-      const clusters = currentDayGroup.clusters;
-      const lastCluster = clusters[clusters.length - 1];
-      const canCluster =
-        lastCluster &&
-        lastCluster.isOutgoing === msg.outgoing &&
-        Math.abs(msg.timestamp - lastCluster.messages[lastCluster.messages.length - 1].timestamp) <= 180000; // 3 minutes
+      const lastCluster =
+        currentDayGroup.clusters.length > 0
+          ? currentDayGroup.clusters[currentDayGroup.clusters.length - 1]
+          : null;
 
-      if (canCluster) {
+      const msgSender = msg.outgoing ? 'You' : msg.from || peer.displayName;
+      const timeDiff = lastCluster && lastCluster.messages.length > 0
+        ? Math.abs(msg.timestamp - lastCluster.messages[lastCluster.messages.length - 1].timestamp)
+        : Infinity;
+
+      // Cluster messages if same sender, same direction, and within 3 minutes (180,000 ms)
+      if (lastCluster && lastCluster.isOutgoing === msg.outgoing && lastCluster.senderId === msgSender && timeDiff <= 180000) {
         lastCluster.messages.push(msg);
       } else {
-        clusters.push({
-          senderId: msg.outgoing ? 'me' : (msg.from || peer.displayName),
+        currentDayGroup.clusters.push({
+          senderId: msgSender,
           isOutgoing: msg.outgoing,
           messages: [msg],
         });
@@ -125,64 +131,93 @@ export default function ChatArea({
     return days;
   }, [messages, peer.displayName]);
 
-  const isOnline = peer.status === 'ONLINE';
+  const renderStatusIndicator = (msg: MessagePayload) => {
+    if (!msg.outgoing) return null;
+
+    const status = msg.status || 'SENT';
+
+    if (status === 'READ') {
+      return (
+        <span title="Read by peer" className="flex items-center text-accent">
+          <CheckCheck className="w-3 h-3 text-accent" />
+        </span>
+      );
+    }
+    if (status === 'DELIVERED') {
+      return (
+        <span title="Delivered to peer" className="flex items-center text-success">
+          <CheckCheck className="w-3 h-3 text-muted-fg" />
+        </span>
+      );
+    }
+    if (status === 'FAILED') {
+      return (
+        <span title="Failed to deliver" className="flex items-center text-error">
+          <AlertCircle className="w-3 h-3 text-error" />
+        </span>
+      );
+    }
+    return (
+      <span title="Sent from this node" className="flex items-center text-muted">
+        <Check className="w-3 h-3 text-muted" />
+      </span>
+    );
+  };
 
   return (
-    <section className="flex-1 h-full bg-bg flex flex-col overflow-hidden">
-      {/* Chat Header */}
-      <header className="h-14 border-b border-border px-5 flex items-center justify-between bg-surface shrink-0 select-none">
+    <div className="flex-1 flex flex-col h-full bg-bg relative overflow-hidden">
+      {/* 1. Chat Header */}
+      <div className="h-14 border-b border-border bg-surface px-6 flex items-center justify-between shrink-0 shadow-xs z-10">
         <div className="flex items-center gap-3">
           <div className="relative">
-            <div
-              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
-              className="w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center shadow-sm"
-            >
+            <div className="w-9 h-9 rounded-full bg-border flex items-center justify-center font-bold text-fg text-xs select-none">
               {peer.displayName.substring(0, 2).toUpperCase()}
             </div>
-            <span
-              className={`absolute bottom-0 right-0 w-2 h-2 rounded-full ring-2 ring-surface ${
-                isOnline ? 'bg-success' : 'bg-muted'
+            <div
+              className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-surface ${
+                peer.status === 'ONLINE' ? 'bg-success' : 'bg-muted'
               }`}
             />
           </div>
-
           <div>
-            <div className="text-xs font-semibold text-fg flex items-center gap-2">
-              <span>{peer.displayName}</span>
-              <span
-                className={`text-[9px] uppercase px-1.5 py-0.2 rounded font-mono ${
-                  isOnline
-                    ? 'text-success bg-success/10 border border-success/20'
-                    : 'text-muted bg-surface-hover'
-                }`}
-              >
-                {peer.status}
-              </span>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-fg tracking-tight">{peer.displayName}</h2>
+              {peer.hostname && (
+                <span className="text-[10px] font-mono text-muted bg-surface-hover px-1.5 py-0.5 rounded border border-border">
+                  {peer.hostname}
+                </span>
+              )}
             </div>
-            <div className="text-[11px] text-muted font-mono flex items-center gap-1.5">
-              <span>{peer.ipAddress}:{peer.tcpPort}</span>
-              <span>·</span>
-              <span>Direct TCP Socket</span>
-            </div>
+            <p className="text-[11px] font-mono text-muted">
+              {peer.ipAddress}:{peer.tcpPort} • Direct P2P Channel
+            </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="px-2.5 py-1 rounded bg-surface-hover border border-border text-[11px] text-muted font-mono flex items-center gap-1.5">
-            <Wifi className="w-3 h-3 text-success" />
-            <span>P2P Channel Active</span>
-          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-medium border flex items-center gap-1 ${
+              peer.status === 'ONLINE'
+                ? 'bg-success/10 text-success border-success/20'
+                : 'bg-muted/10 text-muted border-border'
+            }`}
+          >
+            <Wifi className="w-3 h-3" />
+            {peer.status}
+          </span>
         </div>
-      </header>
+      </div>
 
-      {/* Message Stream */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-6">
+      {/* 2. Message History Stream */}
+      <div className="flex-1 overflow-y-auto p-6 space-y-6">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center select-none text-muted space-y-2">
-            <Clock className="w-8 h-8 opacity-40" />
-            <p className="text-xs font-medium text-fg">No messages exchanged yet</p>
-            <p className="text-[11px] max-w-xs text-muted">
-              Type a message below to send directly to <strong className="text-fg">{peer.displayName}</strong> over direct TCP.
+          <div className="h-full flex flex-col items-center justify-center text-center p-8 text-muted">
+            <div className="w-12 h-12 rounded-full bg-surface border border-border flex items-center justify-center mb-3">
+              <Wifi className="w-5 h-5 opacity-40" />
+            </div>
+            <h3 className="text-sm font-medium text-fg">Direct P2P Channel Ready</h3>
+            <p className="text-xs max-w-sm mt-1 text-muted">
+              Messages are sent directly to <span className="font-mono text-fg">{peer.ipAddress}:{peer.tcpPort}</span> via persistent TCP and stored locally.
             </p>
           </div>
         ) : (
@@ -202,7 +237,6 @@ export default function ChatArea({
               <div className="space-y-3">
                 {dayGroup.clusters.map((cluster, clusterIdx) => {
                   const isOutgoing = cluster.isOutgoing;
-                  const clusterLastMsg = cluster.messages[cluster.messages.length - 1];
 
                   return (
                     <div
@@ -233,16 +267,14 @@ export default function ChatArea({
                               {msg.body}
                             </p>
 
-                            {/* Grouped Timestamp: shown on the last message of cluster, or hover for earlier ones */}
+                            {/* Grouped Timestamp & Delivery Receipts */}
                             <div
-                              className={`flex items-center justify-end gap-1 mt-1 text-[9px] text-muted select-none font-mono ${
+                              className={`flex items-center justify-end gap-1.5 mt-1 text-[9px] text-muted select-none font-mono ${
                                 isLastInCluster ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                               } transition-opacity`}
                             >
                               <span>{formatMessageTime(msg.timestamp)}</span>
-                              {isOutgoing && (
-                                <Check className="w-3 h-3 text-success" />
-                              )}
+                              {renderStatusIndicator(msg)}
                             </div>
                           </div>
                         );
@@ -259,49 +291,44 @@ export default function ChatArea({
 
       {/* Error alert if send failed */}
       {sendError && (
-        <div className="px-5 py-2 bg-error/10 border-t border-error/20 text-error text-xs flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-            <span>Delivery failed: {sendError}</span>
-          </div>
+        <div className="mx-6 mb-2 p-2.5 rounded-lg bg-error/10 border border-error/20 flex items-center gap-2 text-xs text-error">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span className="truncate">{sendError}</span>
         </div>
       )}
 
-      {/* Input Bar */}
-      <footer className="p-4 border-t border-border bg-surface shrink-0">
-        <form onSubmit={handleSend} className="flex items-end gap-2 max-w-4xl mx-auto">
-          <button
-            type="button"
-            title="File transfer (Coming in Phase 3)"
-            className="p-2 rounded-lg text-muted hover:text-fg hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
-          >
-            <Paperclip className="w-4 h-4" />
-          </button>
-
-          {/* Text input area */}
-          <div className="flex-1 bg-bg border border-border focus-within:border-fg rounded-xl px-3 py-2 transition-colors">
+      {/* 3. Input Footer */}
+      <div className="p-4 border-t border-border bg-surface shrink-0">
+        <form onSubmit={handleSend} className="flex items-end gap-2">
+          <div className="flex-1 relative flex items-center">
             <textarea
               ref={textareaRef}
               rows={1}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Message ${peer.displayName}... (Press Enter to send, Shift+Enter for new line)`}
-              className="w-full bg-transparent text-xs text-fg placeholder-muted resize-none focus:outline-none max-h-32 leading-relaxed"
+              placeholder={`Message ${peer.displayName}...`}
+              className="w-full resize-none max-h-32 bg-bg border border-border rounded-xl px-4 py-2.5 text-xs text-fg placeholder:text-muted focus:outline-none focus:border-accent font-sans transition-colors"
             />
           </div>
 
-          {/* Send button with Accent Color */}
           <button
             type="submit"
             disabled={!inputText.trim() || isSending}
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
-            className="p-2.5 rounded-xl font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 disabled:opacity-30 disabled:cursor-not-allowed shadow-xs"
+            className={`p-2.5 rounded-xl flex items-center justify-center transition-all ${
+              inputText.trim() && !isSending
+                ? 'bg-accent text-accent-fg hover:opacity-90 shadow-sm cursor-pointer'
+                : 'bg-surface-hover text-muted cursor-not-allowed border border-border'
+            }`}
           >
-            <Send className="w-4 h-4" />
+            {isSending ? (
+              <Clock className="w-4 h-4 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
           </button>
         </form>
-      </footer>
-    </section>
+      </div>
+    </div>
   );
 }
