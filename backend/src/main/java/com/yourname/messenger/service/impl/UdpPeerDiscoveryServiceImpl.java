@@ -200,14 +200,16 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
         try {
             PeerPresencePacketDto packet = objectMapper.readValue(payload, PeerPresencePacketDto.class);
 
-            // Ignore broadcasts originating from this self instance ID or self IP and TCP port
-            if (selfInstanceId.equals(packet.getId()) || isSelfPeer(peerIp, packet.getTcpPort())) {
-                return;
-            }
-
             String peerIp = (packet.getAdvertisedIp() != null && !packet.getAdvertisedIp().trim().isEmpty())
                     ? packet.getAdvertisedIp().trim()
                     : senderIp;
+
+            // Ignore broadcasts originating from this self instance ID or self IP and TCP port
+            if (selfInstanceId.equals(packet.getId())
+                    || isSelfPeer(peerIp, packet.getTcpPort())
+                    || isSelfPeer(senderIp, packet.getTcpPort())) {
+                return;
+            }
 
             String peerId = peerIp + ":" + packet.getTcpPort();
 
