@@ -3,7 +3,7 @@ package com.yourname.messenger.repository.impl;
 import com.yourname.messenger.dto.MessagePayloadDto;
 import com.yourname.messenger.entity.MessageEntity;
 import com.yourname.messenger.repository.MessageRepository;
-import com.yourname.messenger.repository.jpa.JpaMessageRepository;
+import com.yourname.messenger.repository.jpa.MessageJpaRepository;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,12 +17,12 @@ import java.util.stream.Collectors;
  * Automatically saves messages to the local H2 file database (./data/messengerdb).
  */
 @Primary
-@Repository
-public class JpaMessageRepositoryImpl implements MessageRepository {
+@Repository("databaseMessageRepository")
+public class DatabaseMessageRepository implements MessageRepository {
 
-    private final JpaMessageRepository jpaRepository;
+    private final MessageJpaRepository jpaRepository;
 
-    public JpaMessageRepositoryImpl(JpaMessageRepository jpaRepository) {
+    public DatabaseMessageRepository(MessageJpaRepository jpaRepository) {
         this.jpaRepository = jpaRepository;
     }
 
@@ -100,18 +100,19 @@ public class JpaMessageRepositoryImpl implements MessageRepository {
 
     @Override
     @Transactional
-    public void clearConversation(String peerId) {
+    public void deleteByPeerId(String peerId) {
         if (peerId != null) {
             jpaRepository.deleteByPeerId(peerId);
         }
     }
 
     private MessagePayloadDto toDto(MessageEntity entity) {
+        if (entity == null) return null;
         return new MessagePayloadDto(
                 entity.getId(),
                 entity.getType(),
-                entity.getFrom(),
-                entity.getTo(),
+                entity.getSender(),
+                entity.getRecipient(),
                 entity.getBody(),
                 entity.getTimestamp(),
                 entity.isOutgoing(),
