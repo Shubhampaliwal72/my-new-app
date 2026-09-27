@@ -10,7 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
-public interface JpaMessageRepository extends JpaRepository<MessageEntity, String> {
+public interface MessageJpaRepository extends JpaRepository<MessageEntity, String> {
 
     List<MessageEntity> findByPeerIdOrderByTimestampAsc(String peerId);
 
