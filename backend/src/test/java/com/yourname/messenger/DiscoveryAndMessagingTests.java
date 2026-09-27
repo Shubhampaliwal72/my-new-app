@@ -154,6 +154,55 @@ class DiscoveryAndMessagingTests {
     }
 
     @Test
+    void testCorsHeadersForLanIpOrigin() throws Exception {
+        String lanOrigin = "http://172.20.10.2:3000";
+
+        // /api/health
+        mockMvc.perform(get("/api/health")
+                        .header("Origin", lanOrigin)
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", lanOrigin))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Credentials", "false"));
+
+        // /api/profile
+        mockMvc.perform(get("/api/profile")
+                        .header("Origin", lanOrigin)
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", lanOrigin));
+
+        // /api/peers/all
+        mockMvc.perform(get("/api/peers/all")
+                        .header("Origin", lanOrigin)
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", lanOrigin));
+
+        // /api/peers/manual
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/peers/manual")
+                        .header("Origin", lanOrigin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ipAddress\":\"172.20.10.5\",\"displayName\":\"LAN-Test\",\"tcpPort\":8889}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", lanOrigin));
+
+        // Preflight OPTIONS /api/messages
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options("/api/messages")
+                        .header("Origin", lanOrigin)
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", lanOrigin));
+
+        // /api/messages/{peerId}
+        mockMvc.perform(get("/api/messages/172.20.10.5:8889")
+                        .header("Origin", lanOrigin)
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Access-Control-Allow-Origin", lanOrigin));
+    }
+
+    @Test
     void testNetworkUtilsResolveLocalIpv4() {
         String ip = NetworkUtils.resolveLocalIpv4();
         assertNotNull(ip);

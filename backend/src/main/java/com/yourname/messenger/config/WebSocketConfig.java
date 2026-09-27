@@ -11,7 +11,9 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
  * Provides the communication bridge between the Spring Boot backend
  * and the frontend UI for incoming messages and presence events.
  *
- * Configured with consistent allowed origins matching WebConfig.
+ * Configured with dynamic origin matching (setAllowedOriginPatterns("*"))
+ * to accept WebSocket handshakes from any origin, including dynamic LAN IPs,
+ * mobile hotspots, file://, and localhost.
  */
 @Configuration
 @EnableWebSocketMessageBroker
@@ -27,11 +29,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // Native WebSocket endpoint for SimpleStompClient (new WebSocket(...))
         registry.addEndpoint("/ws-messenger")
-                .setAllowedOrigins("*");
+                .setAllowedOriginPatterns("*");
 
         // SockJS fallback endpoint
         registry.addEndpoint("/ws-messenger")
-                .setAllowedOrigins("*")
+                .setAllowedOriginPatterns("*")
                 .withSockJS();
     }
 }
