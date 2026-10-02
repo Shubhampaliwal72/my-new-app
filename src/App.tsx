@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import IdentityCard from './components/IdentityCard';
+import { resolveLocalIpv4 } from './utils/network';
 import {
   MessageSquare,
   Search,
@@ -14,18 +16,19 @@ import {
   Check,
   Wifi,
   X,
-  Plus,
-  Circle,
-  Clock,
   Settings,
   Sun,
   Moon,
-  Laptop,
   CheckCircle2,
   Palette,
-  User,
+  FileText,
+  Share2,
+  HardDrive,
+  Copy,
+  Info,
   Radio,
-  ArrowRight,
+  FolderUp,
+  Download,
 } from 'lucide-react';
 
 interface Peer {
@@ -35,6 +38,7 @@ interface Peer {
   tcpPort: number;
   status: 'ONLINE' | 'AWAY' | 'OFFLINE';
   lastSeenEpochMs: number;
+  deviceType?: 'laptop' | 'desktop' | 'mobile';
 }
 
 interface Message {
@@ -44,16 +48,87 @@ interface Message {
   body: string;
   timestamp: number;
   outgoing: boolean;
+  fileAttachment?: {
+    name: string;
+    size: string;
+    type: string;
+  };
+}
+
+interface SharedFile {
+  id: string;
+  name: string;
+  size: string;
+  sender: string;
+  senderIp: string;
+  timestamp: number;
+  status: 'completed' | 'transferring' | 'available';
+  progress?: number;
 }
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<'chats' | 'devices' | 'files' | 'settings'>('chats');
   const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
-  const [accentColor, setAccentColor] = useState<string>('#F5F5F5');
-  const [isOnboarded, setIsOnboarded] = useState<boolean>(true);
+  const [accentColor, setAccentColor] = useState<string>('#6366F1');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAddPeerOpen, setIsAddPeerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [myDisplayName, setMyDisplayName] = useState('Local Station');
+  const [myDisplayName, setMyDisplayName] = useState('My Station');
+  const [copiedIp, setCopiedIp] = useState(false);
+
+  const [myProfile, setMyProfile] = useState<{
+    displayName: string;
+    hostname: string;
+    ipAddress: string;
+    tcpPort: number;
+  }>({
+    displayName: 'My Station',
+    hostname: 'LYMORA-NODE-01',
+    ipAddress: '192.168.1.15',
+    tcpPort: 8889,
+  });
+
+  // Query backend /api/profile to ensure real IP is displayed.
+  // If the backend returns 127.0.0.1 or fails, update myProfile.ipAddress with resolveLocalIpv4().
+  useEffect(() => {
+    fetch('http://localhost:8080/api/profile')
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Profile API responded with HTTP ${res.status}`);
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (data && data.ipAddress && data.ipAddress !== '127.0.0.1') {
+          setMyProfile((prev) => ({
+            ...prev,
+            displayName: data.displayName || prev.displayName,
+            ipAddress: data.ipAddress,
+            hostname: data.hostname || prev.hostname,
+          }));
+          setMyDisplayName(data.displayName || 'My Station');
+        } else {
+          // Backend returned 127.0.0.1 or missing IP: resolve true active LAN IP
+          const detectedIp = resolveLocalIpv4();
+          setMyProfile((prev) => ({
+            ...prev,
+            displayName: data?.displayName || prev.displayName,
+            ipAddress: detectedIp || prev.ipAddress,
+            hostname: data?.hostname || prev.hostname,
+          }));
+        }
+      })
+      .catch((err) => {
+        console.warn('API profile fetch failed, resolving local network IP via resolveLocalIpv4():', err);
+        const detectedIp = resolveLocalIpv4();
+        if (detectedIp) {
+          setMyProfile((prev) => ({
+            ...prev,
+            ipAddress: detectedIp,
+          }));
+        }
+      });
+  }, []);
 
   const [peers, setPeers] = useState<Peer[]>([
     {
@@ -63,16 +138,28 @@ export default function App() {
       tcpPort: 8889,
       status: 'ONLINE',
       lastSeenEpochMs: Date.now() - 1200,
+      deviceType: 'laptop',
     },
     {
       id: '192.168.1.78:8889',
-      displayName: 'Workstation-Bob',
+      displayName: 'Studio-Workstation',
       ipAddress: '192.168.1.78',
       tcpPort: 8889,
       status: 'ONLINE',
       lastSeenEpochMs: Date.now() - 2500,
+      deviceType: 'desktop',
+    },
+    {
+      id: '192.168.1.99:8889',
+      displayName: 'Pixel-Hotspot-Dev',
+      ipAddress: '192.168.1.99',
+      tcpPort: 8889,
+      status: 'AWAY',
+      lastSeenEpochMs: Date.now() - 1000 * 60 * 18,
+      deviceType: 'mobile',
     },
   ]);
+
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>('192.168.1.42:8889');
 
   const [messages, setMessages] = useState<Record<string, Message[]>>({
@@ -81,41 +168,65 @@ export default function App() {
         id: '1',
         from: 'MacBook-Pro-Alice',
         to: 'me',
-        body: 'Hey! Connected over LAN.',
-        timestamp: Date.now() - 1000 * 60 * 60 * 25, // Yesterday
+        body: 'Hello from across the office! Connected via Lymora LAN.',
+        timestamp: Date.now() - 1000 * 60 * 60 * 25,
         outgoing: false,
       },
       {
         id: '2',
         from: 'me',
         to: '192.168.1.42:8889',
-        body: 'Awesome, direct TCP socket delivery verified.',
-        timestamp: Date.now() - 1000 * 60 * 60 * 24, // Yesterday
+        body: 'Great to see you on the network. Fast direct TCP socket delivery is working smoothly.',
+        timestamp: Date.now() - 1000 * 60 * 60 * 24,
         outgoing: true,
       },
       {
         id: '3',
         from: 'MacBook-Pro-Alice',
         to: 'me',
-        body: 'Testing grouped messages! Notice the day divider above.',
-        timestamp: Date.now() - 1000 * 60 * 5, // Today
+        body: 'Zero cloud latency! Are we sharing files over LAN today?',
+        timestamp: Date.now() - 1000 * 60 * 5,
         outgoing: false,
       },
+    ],
+    '192.168.1.78:8889': [
       {
-        id: '4',
-        from: 'MacBook-Pro-Alice',
+        id: 's1',
+        from: 'Studio-Workstation',
         to: 'me',
-        body: 'Second consecutive message in cluster without repeating avatar.',
-        timestamp: Date.now() - 1000 * 60 * 4, // Today
+        body: 'Ready for batch sync. LAN throughput is running over 85 MB/s.',
+        timestamp: Date.now() - 1000 * 60 * 30,
         outgoing: false,
       },
     ],
   });
 
+  const [sharedFiles, setSharedFiles] = useState<SharedFile[]>([
+    {
+      id: 'f-101',
+      name: 'architecture_diagram_v2.png',
+      size: '4.2 MB',
+      sender: 'MacBook-Pro-Alice',
+      senderIp: '192.168.1.42',
+      timestamp: Date.now() - 1000 * 60 * 14,
+      status: 'completed',
+    },
+    {
+      id: 'f-102',
+      name: 'dataset_backup_2026.zip',
+      size: '142.8 MB',
+      sender: 'Studio-Workstation',
+      senderIp: '192.168.1.78',
+      timestamp: Date.now() - 1000 * 60 * 60 * 2,
+      status: 'completed',
+    },
+  ]);
+
   const [inputText, setInputText] = useState('');
   const [manualIp, setManualIp] = useState('');
   const [manualPort, setManualPort] = useState('8889');
   const [manualName, setManualName] = useState('');
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const selectedPeer = peers.find((p) => p.id === selectedPeerId) || null;
 
@@ -155,11 +266,12 @@ export default function App() {
     const peerId = `${cleanIp}:${port}`;
     const newPeer: Peer = {
       id: peerId,
-      displayName: manualName.trim() || `Peer-${cleanIp}`,
+      displayName: manualName.trim() || `Device-${cleanIp}`,
       ipAddress: cleanIp,
       tcpPort: port,
       status: 'ONLINE',
       lastSeenEpochMs: Date.now(),
+      deviceType: 'laptop',
     };
 
     setPeers((prev) => [newPeer, ...prev.filter((p) => p.id !== peerId)]);
@@ -167,11 +279,24 @@ export default function App() {
     setManualIp('');
     setManualName('');
     setIsAddPeerOpen(false);
+    setActiveTab('chats');
+  };
+
+  const handleCopyIp = () => {
+    navigator.clipboard.writeText(`${myProfile.ipAddress}:${myProfile.tcpPort}`);
+    setCopiedIp(true);
+    setTimeout(() => setCopiedIp(false), 2000);
+  };
+
+  const handleRefreshDiscovery = () => {
+    setIsRefreshing(true);
+    setTimeout(() => {
+      setIsRefreshing(false);
+    }, 800);
   };
 
   const isLight = themeMode === 'light';
-  const effectiveAccent = accentColor === '#F5F5F5' && isLight ? '#18181B' : accentColor;
-  const isAccentLight = ['#F5F5F5', '#F59E0B'].includes(effectiveAccent);
+  const effectiveAccent = accentColor;
 
   // Group messages by day
   const getDayLabel = (epoch: number) => {
@@ -198,75 +323,86 @@ export default function App() {
 
   return (
     <div
-      className={`flex flex-col h-screen w-screen font-sans selection:bg-[#F5F5F5] selection:text-[#0A0A0A] ${
-        isLight ? 'bg-[#FAFAFA] text-[#111111]' : 'bg-[#0A0A0A] text-[#F5F5F5]'
+      className={`flex flex-col h-screen w-screen font-sans antialiased overflow-hidden select-none ${
+        isLight
+          ? 'bg-[#F8FAFC] text-slate-900'
+          : 'bg-[#090A10] text-slate-100'
       }`}
     >
-      {/* 1. DISTINCT TOP BAR */}
+      {/* 1. TOP APP BAR */}
       <header
-        className={`h-14 border-b px-5 flex items-center justify-between shrink-0 select-none z-20 ${
-          isLight ? 'bg-[#FFFFFF] border-[#E5E5E5]' : 'bg-[#141414] border-[#2A2A2A]'
+        className={`h-14 border-b px-4 sm:px-6 flex items-center justify-between shrink-0 z-30 transition-colors ${
+          isLight
+            ? 'bg-white/95 border-slate-200/80 backdrop-blur-md'
+            : 'bg-[#0D101A]/95 border-[#1A2033] backdrop-blur-md'
         }`}
       >
-        {/* Left: Brand Logo & Title */}
-        <div className="flex items-center gap-3 w-72 shrink-0">
-          <div
-            style={{
-              backgroundColor: effectiveAccent,
-              color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
-            }}
-            className="w-8 h-8 rounded-lg font-bold text-xs flex items-center justify-center tracking-wider shadow-sm"
-          >
-            LM
+        {/* Brand & Network Presence */}
+        <div className="flex items-center gap-3.5">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center text-white font-black text-sm tracking-wider shadow-sm shadow-indigo-500/20">
+            L
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-sm tracking-tight">LAN Messenger</span>
-              <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+              <span className="font-bold text-sm tracking-tight">Lymora LAN</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20 animate-pulse" />
             </div>
-            <div className="text-[10px] text-[#A3A3A3] font-mono flex items-center gap-1.5">
-              <span>P2P Direct Sockets</span>
+            <div className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5">
+              <span>lymora.in</span>
               <span>·</span>
-              <span>{peers.length} Online</span>
+              <span>LAN Engine Active</span>
             </div>
           </div>
         </div>
 
-        {/* Center: Global Search Bar */}
-        <div className="flex-1 max-w-md mx-4">
+        {/* Global Search Bar */}
+        <div className="flex-1 max-w-sm mx-4 hidden md:block">
           <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 text-[#A3A3A3] absolute left-3 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search peers by name or IP..."
+              placeholder="Search devices or messages..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={`w-full pl-9 pr-3 py-1.5 border rounded-lg text-xs transition-colors focus:outline-none ${
+              className={`w-full pl-9 pr-3 py-1.5 border rounded-xl text-xs transition-all focus:outline-none ${
                 isLight
-                  ? 'bg-[#F4F4F5] border-[#E4E4E7] text-[#18181B]'
-                  : 'bg-[#0A0A0A] border-[#2A2A2A] text-[#F5F5F5]'
+                  ? 'bg-slate-100/90 border-slate-200 text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
+                  : 'bg-[#131722] border-[#222A40] text-slate-200 focus:bg-[#181D2B] focus:ring-2 focus:ring-indigo-500/30'
               }`}
             />
           </div>
         </div>
 
-        {/* Right: Actions */}
+        {/* Quick Top Actions */}
         <div className="flex items-center gap-2 shrink-0">
           <button
-            onClick={() => setIsAddPeerOpen(true)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
-              isLight ? 'border-[#E4E4E7] bg-[#FFFFFF]' : 'border-[#2A2A2A] bg-[#141414]'
+            onClick={handleRefreshDiscovery}
+            title="Scan local network for devices"
+            className={`p-2 rounded-xl border text-xs transition-colors flex items-center gap-1.5 cursor-pointer ${
+              isLight
+                ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                : 'border-[#1E2538] bg-[#121624] hover:bg-[#191F33] text-slate-300'
             }`}
           >
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-indigo-500' : ''}`} />
+            <span className="hidden sm:inline font-medium">Scan LAN</span>
+          </button>
+
+          <button
+            onClick={() => setIsAddPeerOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-xs transition-all cursor-pointer"
+          >
             <UserPlus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Connect IP</span>
+            <span className="hidden sm:inline">Add Device</span>
           </button>
 
           <button
             onClick={() => setIsSettingsOpen(true)}
-            title="Settings & Appearance"
-            className={`p-1.5 rounded-lg border cursor-pointer ${
-              isLight ? 'border-[#E4E4E7] bg-[#FFFFFF]' : 'border-[#2A2A2A] bg-[#141414]'
+            title="Device & Network Settings"
+            className={`p-2 rounded-xl border text-xs transition-colors cursor-pointer ${
+              isLight
+                ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                : 'border-[#1E2538] bg-[#121624] hover:bg-[#191F33] text-slate-300'
             }`}
           >
             <Settings className="w-4 h-4" />
@@ -274,438 +410,703 @@ export default function App() {
         </div>
       </header>
 
-      {/* 2. MAIN SPLIT BODY */}
+      {/* 2. MAIN APPLICATION WORKSPACE */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar */}
-        <aside
-          className={`w-80 h-full border-r flex flex-col shrink-0 select-none ${
-            isLight ? 'bg-[#FFFFFF] border-[#E5E5E5]' : 'bg-[#141414] border-[#2A2A2A]'
+        {/* Navigation Rail */}
+        <nav
+          className={`w-16 sm:w-20 border-r flex flex-col items-center py-4 justify-between shrink-0 select-none ${
+            isLight
+              ? 'bg-white border-slate-200'
+              : 'bg-[#0B0E17] border-[#181D2D]'
           }`}
         >
-          {/* Identity card */}
-          <div className={`p-3.5 border-b flex items-center justify-between ${isLight ? 'border-[#E5E5E5]' : 'border-[#2A2A2A]'}`}>
-            <div className="flex items-center gap-2.5">
-              <div className="relative">
-                <div
-                  style={{
-                    backgroundColor: effectiveAccent,
-                    color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
-                  }}
-                  className="w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center shadow-xs"
-                >
-                  ME
-                </div>
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#22C55E] ring-2 ring-transparent" />
-              </div>
-              <div>
-                <div className="text-xs font-semibold">{myDisplayName}</div>
-                <div className="text-[10px] text-[#A3A3A3] font-mono">192.168.1.15:8889</div>
-              </div>
-            </div>
+          {/* Section Tabs */}
+          <div className="flex flex-col items-center gap-2 w-full px-2">
+            <button
+              onClick={() => setActiveTab('chats')}
+              className={`w-full py-2.5 rounded-xl flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                activeTab === 'chats'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : isLight
+                  ? 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-400 hover:bg-white/[0.04]'
+              }`}
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span className="text-[10px] font-medium tracking-tight">Chats</span>
+            </button>
 
             <button
-              onClick={() => setIsSettingsOpen(true)}
-              className="text-xs text-[#A3A3A3] hover:text-current cursor-pointer"
+              onClick={() => setActiveTab('devices')}
+              className={`w-full py-2.5 rounded-xl flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                activeTab === 'devices'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : isLight
+                  ? 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-400 hover:bg-white/[0.04]'
+              }`}
             >
-              Edit
+              <Radio className="w-4 h-4" />
+              <span className="text-[10px] font-medium tracking-tight">Devices</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('files')}
+              className={`w-full py-2.5 rounded-xl flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                activeTab === 'files'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : isLight
+                  ? 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-400 hover:bg-white/[0.04]'
+              }`}
+            >
+              <FolderUp className="w-4 h-4" />
+              <span className="text-[10px] font-medium tracking-tight">Files</span>
             </button>
           </div>
 
-          {/* Subheader */}
-          <div className="px-3.5 py-2 flex items-center justify-between text-[11px] font-semibold text-[#A3A3A3] uppercase tracking-wider">
-            <span>LAN Contacts ({filteredPeers.length})</span>
-            <span className="text-[10px] normal-case text-[#22C55E]">2 active</span>
+          {/* Theme Quick Switcher */}
+          <div className="flex flex-col items-center gap-2">
+            <button
+              onClick={() => setThemeMode(isLight ? 'dark' : 'light')}
+              title={`Switch to ${isLight ? 'Dark' : 'Light'} mode`}
+              className={`p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                isLight
+                  ? 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                  : 'border-[#1E2538] text-slate-300 hover:bg-[#181D2E]'
+              }`}
+            >
+              {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </button>
+          </div>
+        </nav>
+
+        {/* Sidebar: Online Devices & Chats List */}
+        <aside
+          className={`w-80 sm:w-88 border-r flex flex-col shrink-0 select-none ${
+            isLight
+              ? 'bg-[#FBFBFC] border-slate-200'
+              : 'bg-[#0E111C] border-[#181D2D]'
+          }`}
+        >
+          {/* Identity Card: "This Device" */}
+          <div className={`p-3 border-b ${isLight ? 'border-slate-200' : 'border-[#181D2D]'}`}>
+            <IdentityCard
+              displayName={myProfile.displayName}
+              hostname={myProfile.hostname}
+              ipAddress={myProfile.ipAddress}
+              tcpPort={myProfile.tcpPort}
+              status="ONLINE"
+              isSelf
+              isLight={isLight}
+              rightAction={
+                <button
+                  onClick={handleCopyIp}
+                  title="Copy Local IP"
+                  className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                    isLight
+                      ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                      : 'border-[#222A40] bg-[#141824] hover:bg-[#1C2233] text-slate-300'
+                  }`}
+                >
+                  {copiedIp ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              }
+            />
           </div>
 
-          {/* Peers List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-[#2A2A2A]/20">
+          {/* List Subheader */}
+          <div
+            className={`px-4 py-2.5 flex items-center justify-between text-[11px] font-semibold tracking-wider uppercase border-b ${
+              isLight
+                ? 'bg-slate-100/60 border-slate-200/70 text-slate-500'
+                : 'bg-[#111422]/60 border-[#181D2D] text-slate-400'
+            }`}
+          >
+            <span>Connected Devices ({filteredPeers.length})</span>
+            <span className="flex items-center gap-1.5 text-emerald-500 font-mono normal-case text-[10px]">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{filteredPeers.filter((p) => p.status === 'ONLINE').length} Active</span>
+            </span>
+          </div>
+
+          {/* Devices List */}
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
             {filteredPeers.map((peer) => {
               const isSelected = selectedPeerId === peer.id;
               const pMsgs = messages[peer.id] || [];
               const lastMsg = pMsgs[pMsgs.length - 1];
 
               return (
-                <div
+                <IdentityCard
                   key={peer.id}
-                  onClick={() => setSelectedPeerId(peer.id)}
-                  className={`px-3.5 py-3 flex items-center gap-3 cursor-pointer transition-colors relative ${
-                    isSelected
-                      ? isLight
-                        ? 'bg-[#F4F4F5] border-l-2 border-[#18181B]'
-                        : 'bg-[#1F1F1F] border-l-2 border-[#F5F5F5]'
-                      : 'hover:opacity-80'
-                  }`}
-                >
-                  <div
-                    style={
-                      isSelected
-                        ? {
-                            backgroundColor: effectiveAccent,
-                            color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
-                          }
-                        : {}
-                    }
-                    className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                      isSelected
-                        ? ''
-                        : isLight
-                        ? 'bg-[#E4E4E7] text-[#18181B]'
-                        : 'bg-[#1F1F1F] text-[#F5F5F5]'
-                    }`}
-                  >
-                    {peer.displayName.substring(0, 2).toUpperCase()}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold truncate">{peer.displayName}</span>
-                      <span className="text-[9px] uppercase px-1 py-0.2 rounded font-mono text-[#22C55E] bg-[#22C55E]/10">
-                        {peer.status}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-[#A3A3A3] truncate mt-0.5">
-                      {lastMsg ? lastMsg.body : `${peer.ipAddress}:${peer.tcpPort}`}
-                    </div>
-                  </div>
-                </div>
+                  displayName={peer.displayName}
+                  hostname={peer.id}
+                  ipAddress={peer.ipAddress}
+                  tcpPort={peer.tcpPort}
+                  status={peer.status}
+                  isSelected={isSelected}
+                  isLight={isLight}
+                  subtitle={lastMsg ? (lastMsg.outgoing ? `You: ${lastMsg.body}` : lastMsg.body) : undefined}
+                  rightAction={
+                    <span
+                      className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-md ${
+                        peer.status === 'ONLINE'
+                          ? 'text-emerald-500 bg-emerald-500/10'
+                          : 'text-amber-400 bg-amber-400/10'
+                      }`}
+                    >
+                      {peer.status}
+                    </span>
+                  }
+                  onClick={() => {
+                    setSelectedPeerId(peer.id);
+                    setActiveTab('chats');
+                  }}
+                />
               );
             })}
           </div>
 
-          {/* Footer */}
-          <div className={`p-3 border-t flex items-center justify-between text-[11px] text-[#A3A3A3] ${isLight ? 'border-[#E5E5E5]' : 'border-[#2A2A2A]'}`}>
-            <span className="flex items-center gap-1.5 font-medium">
-              <Circle className="w-2 h-2 fill-[#22C55E] text-[#22C55E]" />
-              <span>Local Engine Active</span>
-            </span>
+          {/* Sidebar Footer Info */}
+          <div
+            className={`p-3 border-t flex items-center justify-between text-[11px] ${
+              isLight ? 'border-slate-200 text-slate-500' : 'border-[#181D2D] text-slate-400'
+            }`}
+          >
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span className="font-medium text-xs">Direct TCP Port {myProfile.tcpPort}</span>
+            </div>
             <button
               onClick={() => setIsAddPeerOpen(true)}
-              className="hover:underline cursor-pointer"
+              className="text-indigo-500 hover:text-indigo-400 font-medium cursor-pointer"
             >
-              + Manual IP
+              + Quick Add
             </button>
           </div>
         </aside>
 
-        {/* Chat Area */}
-        {selectedPeer ? (
-          <section className="flex-1 h-full flex flex-col overflow-hidden">
-            {/* Peer Header */}
-            <header className={`h-14 border-b px-5 flex items-center justify-between shrink-0 ${isLight ? 'bg-[#FFFFFF] border-[#E5E5E5]' : 'bg-[#141414] border-[#2A2A2A]'}`}>
-              <div className="flex items-center gap-3">
+        {/* Main Content Area: Tab switching between Chats, Devices, and Files */}
+        {activeTab === 'chats' && (
+          selectedPeer ? (
+            <main className="flex-1 h-full flex flex-col overflow-hidden">
+              {/* Chat Peer Header */}
+              <header
+                className={`h-14 border-b px-5 flex items-center justify-between shrink-0 ${
+                  isLight
+                    ? 'bg-white border-slate-200'
+                    : 'bg-[#0E111C] border-[#181D2D]'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center font-bold text-xs text-white shadow-xs">
+                    {selectedPeer.displayName.substring(0, 2).toUpperCase()}
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold">{selectedPeer.displayName}</div>
+                    <div className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5">
+                      <span>{selectedPeer.ipAddress}:{selectedPeer.tcpPort}</span>
+                      <span>·</span>
+                      <span className="text-emerald-500">Direct TCP Link</span>
+                    </div>
+                  </div>
+                </div>
+
                 <div
-                  style={{
-                    backgroundColor: effectiveAccent,
-                    color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
-                  }}
-                  className="w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center shadow-xs"
+                  className={`px-3 py-1 rounded-xl border text-[11px] font-mono flex items-center gap-1.5 ${
+                    isLight
+                      ? 'border-slate-200 bg-slate-50 text-slate-600'
+                      : 'border-[#1E2538] bg-[#121624] text-slate-300'
+                  }`}
                 >
-                  {selectedPeer.displayName.substring(0, 2).toUpperCase()}
+                  <Wifi className="w-3 h-3 text-emerald-500" />
+                  <span>Low Latency LAN</span>
                 </div>
-                <div>
-                  <div className="text-xs font-semibold">{selectedPeer.displayName}</div>
-                  <div className="text-[11px] text-[#A3A3A3] font-mono">
-                    {selectedPeer.ipAddress}:{selectedPeer.tcpPort} · Direct TCP
-                  </div>
-                </div>
-              </div>
+              </header>
 
-              <div className="px-2.5 py-1 rounded border text-[11px] text-[#A3A3A3] font-mono flex items-center gap-1.5">
-                <Wifi className="w-3 h-3 text-[#22C55E]" />
-                <span>P2P Channel Active</span>
-              </div>
-            </header>
-
-            {/* Stream with Day Dividers & Grouped Timestamps */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-6">
-              {dayGroups.map((group, gIdx) => (
-                <div key={gIdx} className="space-y-4">
-                  {/* Day Divider Pill */}
-                  <div className="flex items-center justify-center my-3 relative">
-                    <div className={`absolute inset-0 flex items-center ${isLight ? 'border-[#E5E5E5]' : 'border-[#2A2A2A]'}`}>
-                      <div className="w-full border-t border-inherit" />
+              {/* Chat Stream */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-6">
+                {dayGroups.map((group, gIdx) => (
+                  <div key={gIdx} className="space-y-4">
+                    {/* Clean unboxed day separator */}
+                    <div className="flex items-center justify-center my-3 relative">
+                      <div className={`absolute inset-0 flex items-center ${isLight ? 'border-slate-200' : 'border-[#181D2D]'}`}>
+                        <div className="w-full border-t border-inherit" />
+                      </div>
+                      <div
+                        className={`relative px-3 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider ${
+                          isLight
+                            ? 'bg-[#F8FAFC] text-slate-400'
+                            : 'bg-[#090A10] text-slate-500'
+                        }`}
+                      >
+                        {group.label}
+                      </div>
                     </div>
-                    <div className={`relative px-3 py-1 rounded-full border text-[10px] font-semibold text-[#A3A3A3] uppercase tracking-wider ${isLight ? 'bg-[#FFFFFF] border-[#E5E5E5]' : 'bg-[#141414] border-[#2A2A2A]'}`}>
-                      {group.label}
-                    </div>
-                  </div>
 
-                  {/* Messages */}
-                  <div className="space-y-2">
-                    {group.msgs.map((msg, mIdx) => {
-                      const isNextSameSender =
-                        mIdx < group.msgs.length - 1 && group.msgs[mIdx + 1].outgoing === msg.outgoing;
-
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`flex flex-col ${msg.outgoing ? 'items-end' : 'items-start'}`}
-                        >
-                          {!msg.outgoing && (mIdx === 0 || group.msgs[mIdx - 1].outgoing !== msg.outgoing) && (
-                            <span className="text-[10px] font-semibold text-[#A3A3A3] px-1 mb-1">
-                              {msg.from}
-                            </span>
-                          )}
-
+                    {/* Messages in Group */}
+                    <div className="space-y-2">
+                      {group.msgs.map((msg, mIdx) => {
+                        return (
                           <div
-                            className={`max-w-[70%] rounded-2xl px-4 py-2 text-xs shadow-sm break-words border ${
-                              msg.outgoing
-                                ? isLight
-                                  ? 'bg-[#E4E4E7] text-[#18181B] border-[#D4D4D8] rounded-br-xs'
-                                  : 'bg-[#262626] text-[#F5F5F5] border-[#3A3A3A] rounded-br-xs'
-                                : isLight
-                                ? 'bg-[#FFFFFF] text-[#18181B] border-[#E4E4E7] rounded-bl-xs'
-                                : 'bg-[#141414] text-[#F5F5F5] border-[#2A2A2A] rounded-bl-xs'
-                            }`}
+                            key={msg.id}
+                            className={`flex flex-col ${msg.outgoing ? 'items-end' : 'items-start'}`}
                           >
-                            <p className="whitespace-pre-wrap leading-relaxed">{msg.body}</p>
-
-                            {/* Grouped Timestamp */}
-                            <div className="flex items-center justify-end gap-1 mt-1 text-[9px] text-[#A3A3A3] font-mono">
-                              <span>
-                                {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {!msg.outgoing && (mIdx === 0 || group.msgs[mIdx - 1].outgoing !== msg.outgoing) && (
+                              <span className="text-[10px] font-semibold text-slate-400 px-1 mb-1">
+                                {msg.from}
                               </span>
-                              {msg.outgoing && <Check className="w-3 h-3 text-[#22C55E]" />}
+                            )}
+
+                            <div
+                              className={`max-w-[75%] sm:max-w-[65%] rounded-2xl px-4 py-2.5 text-xs shadow-xs break-words transition-all ${
+                                msg.outgoing
+                                  ? 'bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white rounded-br-sm'
+                                  : isLight
+                                  ? 'bg-white text-slate-900 border border-slate-200 rounded-bl-sm shadow-xs'
+                                  : 'bg-[#141825] text-slate-100 border border-[#20273B] rounded-bl-sm shadow-xs'
+                              }`}
+                            >
+                              <p className="whitespace-pre-wrap leading-relaxed">{msg.body}</p>
+
+                              {/* Timestamp & Receipt */}
+                              <div
+                                className={`flex items-center justify-end gap-1 mt-1 text-[10px] font-mono ${
+                                  msg.outgoing ? 'text-indigo-200' : 'text-slate-400'
+                                }`}
+                              >
+                                <span>
+                                  {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                                {msg.outgoing && <Check className="w-3.5 h-3.5 text-indigo-200" />}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
+
+              {/* Chat Input Dock */}
+              <footer
+                className={`p-4 border-t ${
+                  isLight
+                    ? 'bg-white border-slate-200'
+                    : 'bg-[#0E111C] border-[#181D2D]'
+                }`}
+              >
+                <form onSubmit={handleSendMessage} className="flex items-end gap-2.5 max-w-4xl mx-auto">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('files')}
+                    title="Send a file over LAN"
+                    className={`p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                      isLight
+                        ? 'border-slate-200 hover:bg-slate-100 text-slate-600'
+                        : 'border-[#1E2538] hover:bg-[#161B2B] text-slate-300'
+                    }`}
+                  >
+                    <Paperclip className="w-4 h-4" />
+                  </button>
+
+                  <div
+                    className={`flex-1 border rounded-xl px-3 py-2 transition-all ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-200 focus-within:bg-white focus-within:ring-2 focus-within:ring-indigo-500/20'
+                        : 'bg-[#121624] border-[#1E2538] focus-within:bg-[#161A2B] focus-within:ring-2 focus-within:ring-indigo-500/30'
+                    }`}
+                  >
+                    <textarea
+                      rows={1}
+                      value={inputText}
+                      onChange={(e) => setInputText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSendMessage(e);
+                        }
+                      }}
+                      placeholder={`Message ${selectedPeer.displayName}... (Enter to send)`}
+                      className="w-full bg-transparent text-xs resize-none focus:outline-none max-h-32 leading-relaxed"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={!inputText.trim()}
+                    className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-xs transition-all"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </form>
+              </footer>
+            </main>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
+              <MessageSquare className="w-12 h-12 mb-3 opacity-30 text-indigo-400" />
+              <p className="text-sm font-semibold text-slate-300">No Chat Selected</p>
+              <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                Pick a device from the left panel to begin instant peer-to-peer messaging.
+              </p>
             </div>
+          )
+        )}
 
-            {/* Input Bar */}
-            <footer className={`p-4 border-t ${isLight ? 'bg-[#FFFFFF] border-[#E5E5E5]' : 'bg-[#141414] border-[#2A2A2A]'}`}>
-              <form onSubmit={handleSendMessage} className="flex items-end gap-2 max-w-4xl mx-auto">
+        {/* Tab 2: Nearby Devices Overview */}
+        {activeTab === 'devices' && (
+          <main className="flex-1 h-full overflow-y-auto p-6 sm:p-8">
+            <div className="max-w-4xl mx-auto space-y-6">
+              <div>
+                <h2 className="text-base font-bold tracking-tight">Nearby Network Devices</h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Active devices detected on your current local area network via UDP multicast and ARP.
+                </p>
+              </div>
+
+              {/* Devices Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {peers.map((peer) => (
+                  <div
+                    key={peer.id}
+                    className={`p-4 rounded-2xl border transition-all ${
+                      isLight
+                        ? 'bg-white border-slate-200 hover:border-indigo-300 shadow-xs'
+                        : 'bg-[#111422] border-[#1D2336] hover:border-indigo-500/40 shadow-xs'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+                          {peer.displayName.substring(0, 2).toUpperCase()}
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-semibold">{peer.displayName}</h4>
+                          <span className="text-[11px] text-slate-400 font-mono mt-0.5 block">
+                            {peer.ipAddress}:{peer.tcpPort}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+                          peer.status === 'ONLINE'
+                            ? 'text-emerald-500 bg-emerald-500/10'
+                            : 'text-amber-400 bg-amber-400/10'
+                        }`}
+                      >
+                        {peer.status}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-inherit flex items-center justify-between text-xs">
+                      <span className="text-slate-400 text-[11px]">
+                        Last seen {Math.round((Date.now() - peer.lastSeenEpochMs) / 1000)}s ago
+                      </span>
+                      <button
+                        onClick={() => {
+                          setSelectedPeerId(peer.id);
+                          setActiveTab('chats');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-xs transition-colors cursor-pointer"
+                      >
+                        Open Chat
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </main>
+        )}
+
+        {/* Tab 3: Fast File Share */}
+        {activeTab === 'files' && (
+          <main className="flex-1 h-full overflow-y-auto p-6 sm:p-8">
+            <div className="max-w-4xl mx-auto space-y-6">
+              <div>
+                <h2 className="text-base font-bold tracking-tight">LAN File Transfer</h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Share files directly across devices on this Wi-Fi or Ethernet at maximum gigabit speeds.
+                </p>
+              </div>
+
+              {/* Drag and Drop Card */}
+              <div
+                className={`p-8 rounded-2xl border-2 border-dashed text-center flex flex-col items-center justify-center transition-all ${
+                  isLight
+                    ? 'border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50/70'
+                    : 'border-indigo-500/30 bg-indigo-950/10 hover:bg-indigo-950/20'
+                }`}
+              >
+                <FolderUp className="w-10 h-10 text-indigo-500 mb-3" />
+                <h3 className="text-xs font-semibold">Drop files here to send over LAN</h3>
+                <p className="text-[11px] text-slate-400 mt-1 max-w-sm">
+                  Files are transferred directly device-to-device through local TCP sockets with zero cloud uploads.
+                </p>
                 <button
-                  type="button"
-                  title="Attach file (Phase 3)"
-                  className="p-2 rounded-lg text-[#A3A3A3] hover:text-current cursor-pointer"
-                >
-                  <Paperclip className="w-4 h-4" />
-                </button>
-
-                <div className={`flex-1 border rounded-xl px-3 py-2 ${isLight ? 'bg-[#F4F4F5] border-[#E4E4E7]' : 'bg-[#0A0A0A] border-[#2A2A2A]'}`}>
-                  <textarea
-                    rows={1}
-                    value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        handleSendMessage(e);
-                      }
-                    }}
-                    placeholder={`Message ${selectedPeer.displayName}... (Enter to send)`}
-                    className="w-full bg-transparent text-xs resize-none focus:outline-none max-h-32"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={!inputText.trim()}
-                  style={{
-                    backgroundColor: effectiveAccent,
-                    color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
+                  onClick={() => {
+                    const sampleName = `document_share_${Date.now().toString().slice(-4)}.pdf`;
+                    setSharedFiles((prev) => [
+                      {
+                        id: `f-${Date.now()}`,
+                        name: sampleName,
+                        size: '8.4 MB',
+                        sender: myProfile.displayName,
+                        senderIp: myProfile.ipAddress,
+                        timestamp: Date.now(),
+                        status: 'completed',
+                      },
+                      ...prev,
+                    ]);
                   }}
-                  className="p-2.5 rounded-xl font-semibold cursor-pointer disabled:opacity-30 shadow-xs"
+                  className="mt-4 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-xs transition-colors cursor-pointer"
                 >
-                  <Send className="w-4 h-4" />
+                  Choose File to Send
                 </button>
-              </form>
-            </footer>
-          </section>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-[#A3A3A3]">
-            <MessageSquare className="w-10 h-10 mb-2 opacity-40" />
-            <p className="text-sm font-medium">Select a peer to chat</p>
-          </div>
+              </div>
+
+              {/* Shared Files List */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Recent LAN Transfers
+                </h3>
+                <div className="space-y-2">
+                  {sharedFiles.map((f) => (
+                    <div
+                      key={f.id}
+                      className={`p-3.5 rounded-xl border flex items-center justify-between transition-colors ${
+                        isLight
+                          ? 'bg-white border-slate-200'
+                          : 'bg-[#111422] border-[#1D2336]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-indigo-600/10 text-indigo-500 flex items-center justify-center">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold">{f.name}</div>
+                          <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                            {f.size} · From {f.sender} ({f.senderIp})
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <span className="text-[10px] font-mono text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                          Completed
+                        </span>
+                        <button
+                          title="Save File"
+                          className={`p-2 rounded-lg border text-xs transition-colors cursor-pointer ${
+                            isLight
+                              ? 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                              : 'border-[#222A40] hover:bg-[#181D2E] text-slate-300'
+                          }`}
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </main>
         )}
       </div>
 
-      {/* 3. SETTINGS MODAL (Theme mode + Custom Accent Color with Live Preview) */}
+      {/* 3. PREFERENCES & SETTINGS MODAL */}
       {isSettingsOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className={`border rounded-xl w-full max-w-xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] ${isLight ? 'bg-[#FFFFFF] border-[#E5E5E5]' : 'bg-[#141414] border-[#2A2A2A]'}`}>
-            <div className={`flex items-center justify-between px-6 py-4 border-b ${isLight ? 'border-[#E5E5E5]' : 'border-[#2A2A2A]'}`}>
+          <div
+            className={`border rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl flex flex-col max-h-[90vh] transition-all ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#111422] border-[#20273C]'
+            }`}
+          >
+            <div className={`flex items-center justify-between px-6 py-4 border-b ${isLight ? 'border-slate-200' : 'border-[#1E253A]'}`}>
               <div className="flex items-center gap-2.5">
-                <Palette className="w-4 h-4" />
-                <h3 className="text-sm font-semibold">Preferences &amp; Theme</h3>
+                <Settings className="w-4 h-4 text-indigo-500" />
+                <h3 className="text-sm font-semibold">Lymora LAN Settings</h3>
               </div>
-              <button onClick={() => setIsSettingsOpen(false)} className="cursor-pointer">
+              <button
+                onClick={() => setIsSettingsOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-current cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Station Display Name */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-400 block">
+                  Device Display Name
+                </label>
+                <input
+                  type="text"
+                  value={myDisplayName}
+                  onChange={(e) => {
+                    setMyDisplayName(e.target.value);
+                    setMyProfile((prev) => ({ ...prev, displayName: e.target.value }));
+                  }}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
+                    isLight
+                      ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
+                      : 'bg-[#0D101A] border-[#1E253A] text-slate-100 focus:bg-[#131726] focus:ring-2 focus:ring-indigo-500/30'
+                  }`}
+                />
+              </div>
+
+              {/* Local Network Info Card */}
+              <div className={`p-4 rounded-xl border space-y-2.5 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0D101A] border-[#1E253A]'}`}>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">Active LAN IP</span>
+                  <span className="font-mono font-medium">{myProfile.ipAddress}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">TCP Socket Port</span>
+                  <span className="font-mono font-medium">{myProfile.tcpPort}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">Host Identification</span>
+                  <span className="font-mono font-medium">{myProfile.hostname}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">Domain</span>
+                  <span className="font-mono font-medium text-indigo-500">lymora.in</span>
+                </div>
+              </div>
+
               {/* Theme Mode */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold uppercase tracking-wider block">Theme Mode</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-400 block">
+                  Interface Appearance
+                </label>
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     onClick={() => setThemeMode('dark')}
-                    className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-xs font-semibold cursor-pointer ${
-                      themeMode === 'dark' ? 'border-[#F5F5F5] bg-[#1F1F1F]' : 'border-[#2A2A2A]'
+                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
+                      themeMode === 'dark'
+                        ? 'border-indigo-500 bg-indigo-950/30 text-white shadow-xs'
+                        : isLight
+                        ? 'border-slate-200 text-slate-700'
+                        : 'border-[#1E253A] text-slate-400'
                     }`}
                   >
                     <Moon className="w-4 h-4" /> Dark Mode
                   </button>
                   <button
                     onClick={() => setThemeMode('light')}
-                    className={`flex items-center justify-center gap-2 p-3 rounded-lg border text-xs font-semibold cursor-pointer ${
-                      themeMode === 'light' ? 'border-[#18181B] bg-[#E4E4E7]' : 'border-[#2A2A2A]'
+                    className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
+                      themeMode === 'light'
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-900 shadow-xs'
+                        : isLight
+                        ? 'border-slate-200 text-slate-700'
+                        : 'border-[#1E253A] text-slate-400'
                     }`}
                   >
                     <Sun className="w-4 h-4" /> Light Mode
                   </button>
                 </div>
               </div>
-
-              {/* Accent Color */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold uppercase tracking-wider block">Accent Color</label>
-                  <span className="text-[11px] font-mono">{accentColor}</span>
-                </div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  {['#F5F5F5', '#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#EF4444'].map((hex) => (
-                    <button
-                      key={hex}
-                      onClick={() => setAccentColor(hex)}
-                      style={{ backgroundColor: hex }}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-                        accentColor === hex ? 'ring-2 ring-offset-2 ring-current scale-105' : 'border border-[#2A2A2A]'
-                      }`}
-                    >
-                      {accentColor === hex && <Check className="w-4 h-4 text-[#0A0A0A]" />}
-                    </button>
-                  ))}
-                  <input
-                    type="color"
-                    value={accentColor}
-                    onChange={(e) => setAccentColor(e.target.value)}
-                    className="w-8 h-8 rounded-full border cursor-pointer bg-transparent"
-                  />
-                </div>
-
-                {/* Live Preview tile */}
-                <div className={`p-4 rounded-lg border mt-3 space-y-2 ${isLight ? 'bg-[#F4F4F5] border-[#E4E4E7]' : 'bg-[#0A0A0A] border-[#2A2A2A]'}`}>
-                  <span className="text-[10px] uppercase font-semibold text-[#A3A3A3] block">Live Preview</span>
-                  <div className="flex items-center gap-3">
-                    <div
-                      style={{
-                        backgroundColor: effectiveAccent,
-                        color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
-                      }}
-                      className="w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center"
-                    >
-                      JD
-                    </div>
-                    <span className="text-xs font-medium">Sample Interface Tile</span>
-                    <button
-                      style={{
-                        backgroundColor: effectiveAccent,
-                        color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
-                      }}
-                      className="px-3 py-1 rounded text-xs font-semibold ml-auto"
-                    >
-                      Primary Action
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Station Name */}
-              <div className="space-y-2 pt-2 border-t border-[#2A2A2A]/40">
-                <label className="text-xs font-semibold uppercase tracking-wider block">Station Name</label>
-                <input
-                  type="text"
-                  value={myDisplayName}
-                  onChange={(e) => setMyDisplayName(e.target.value)}
-                  className={`w-full px-3 py-2 border rounded-lg text-xs ${isLight ? 'bg-[#FFFFFF] border-[#E4E4E7]' : 'bg-[#0A0A0A] border-[#2A2A2A]'}`}
-                />
-              </div>
             </div>
 
-            <div className={`p-4 border-t flex justify-end ${isLight ? 'border-[#E5E5E5]' : 'border-[#2A2A2A]'}`}>
+            <div className={`p-4 border-t flex justify-end ${isLight ? 'border-slate-200' : 'border-[#1E253A]'}`}>
               <button
                 onClick={() => setIsSettingsOpen(false)}
-                className="px-4 py-1.5 rounded-lg bg-current text-current font-semibold text-xs cursor-pointer"
-                style={{
-                  backgroundColor: effectiveAccent,
-                  color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
-                }}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-colors cursor-pointer"
               >
-                Done
+                Save &amp; Close
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 4. MANUAL PEER MODAL */}
+      {/* 4. ADD DEVICE BY IP MODAL */}
       {isAddPeerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className={`border rounded-xl w-full max-w-md overflow-hidden shadow-2xl p-5 space-y-4 ${isLight ? 'bg-[#FFFFFF] border-[#E5E5E5]' : 'bg-[#141414] border-[#2A2A2A]'}`}>
+          <div
+            className={`border rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4 transition-all ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#111422] border-[#20273C]'
+            }`}
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Connect to Peer via IP</h3>
-              <button onClick={() => setIsAddPeerOpen(false)} className="cursor-pointer">
+              <div>
+                <h3 className="text-sm font-bold">Add Device by IP</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Directly connect to another device running Lymora LAN.
+                </p>
+              </div>
+              <button onClick={() => setIsAddPeerOpen(false)} className="p-1 text-slate-400 hover:text-current cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleAddManualPeer} className="space-y-3">
+            <form onSubmit={handleAddManualPeer} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-[#A3A3A3]">Peer IP Address *</label>
+                <label className="text-xs font-medium text-slate-400">Device IP Address *</label>
                 <input
                   type="text"
-                  placeholder="192.168.1.75"
+                  placeholder="e.g. 192.168.1.75"
                   value={manualIp}
                   onChange={(e) => setManualIp(e.target.value)}
                   required
-                  className={`w-full px-3 py-2 border rounded-lg text-xs ${isLight ? 'bg-[#F4F4F5] border-[#E4E4E7]' : 'bg-[#0A0A0A] border-[#2A2A2A]'}`}
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
+                    isLight
+                      ? 'bg-slate-50 border-slate-200 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
+                      : 'bg-[#0D101A] border-[#1E253A] focus:bg-[#131726] focus:ring-2 focus:ring-indigo-500/30'
+                  }`}
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-[#A3A3A3]">Port</label>
+                  <label className="text-xs font-medium text-slate-400">TCP Port</label>
                   <input
                     type="number"
                     value={manualPort}
                     onChange={(e) => setManualPort(e.target.value)}
-                    className={`w-full px-3 py-2 border rounded-lg text-xs ${isLight ? 'bg-[#F4F4F5] border-[#E4E4E7]' : 'bg-[#0A0A0A] border-[#2A2A2A]'}`}
+                    className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-200 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
+                        : 'bg-[#0D101A] border-[#1E253A] focus:bg-[#131726] focus:ring-2 focus:ring-indigo-500/30'
+                    }`}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-[#A3A3A3]">Name</label>
+                  <label className="text-xs font-medium text-slate-400">Device Name</label>
                   <input
                     type="text"
-                    placeholder="Alice"
+                    placeholder="e.g. Alice's PC"
                     value={manualName}
                     onChange={(e) => setManualName(e.target.value)}
-                    className={`w-full px-3 py-2 border rounded-lg text-xs ${isLight ? 'bg-[#F4F4F5] border-[#E4E4E7]' : 'bg-[#0A0A0A] border-[#2A2A2A]'}`}
+                    className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-200 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
+                        : 'bg-[#0D101A] border-[#1E253A] focus:bg-[#131726] focus:ring-2 focus:ring-indigo-500/30'
+                    }`}
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2.5 pt-3">
                 <button
                   type="button"
                   onClick={() => setIsAddPeerOpen(false)}
-                  className="px-3 py-1.5 rounded-lg border text-xs cursor-pointer"
+                  className={`px-3.5 py-2 rounded-xl border text-xs cursor-pointer ${
+                    isLight ? 'border-slate-200 hover:bg-slate-50' : 'border-[#1E253A] hover:bg-[#161B2B]'
+                  }`}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  style={{
-                    backgroundColor: effectiveAccent,
-                    color: isAccentLight ? '#0A0A0A' : '#FFFFFF',
-                  }}
-                  className="px-4 py-1.5 rounded-lg font-semibold text-xs cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-xs transition-colors cursor-pointer"
                 >
                   Connect &amp; Chat
                 </button>

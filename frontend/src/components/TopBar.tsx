@@ -30,20 +30,19 @@ export default function TopBar({
       {/* Left: App Logo & Title */}
       <div className="flex items-center gap-3 w-72 shrink-0">
         <div
-          style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
-          className="w-8 h-8 rounded-lg font-bold text-xs flex items-center justify-center tracking-wider shadow-sm"
+          className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 font-bold text-xs flex items-center justify-center tracking-wider text-white shadow-sm"
         >
-          LM
+          L
         </div>
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-bold text-sm tracking-tight text-fg">LAN Messenger</span>
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse" title="Engine Active" />
+            <span className="font-bold text-sm tracking-tight text-fg">Lymora LAN</span>
+            <span className="w-2 h-2 rounded-full bg-success animate-pulse" title="LAN Engine Active" />
           </div>
           <div className="text-[10px] text-muted font-mono flex items-center gap-1.5">
-            <span>P2P Direct Sockets</span>
+            <span>lymora.in</span>
             <span>·</span>
-            <span>{onlineCount} Peer(s) Online</span>
+            <span>{onlineCount} Device(s) Active</span>
           </div>
         </div>
       </div>
@@ -68,21 +67,21 @@ export default function TopBar({
         <button
           onClick={onRescan}
           disabled={isRescanning}
-          title="Broadcast UDP Presence to Subnet"
+          title="Scan local network for devices"
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-surface hover:bg-surface-hover text-xs text-fg transition-colors cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isRescanning ? 'animate-spin' : ''}`} />
-          <span className="hidden sm:inline">Rescan</span>
+          <span className="hidden sm:inline font-medium">Scan LAN</span>
         </button>
 
         {/* Connect via IP Button */}
         <button
           onClick={onOpenAddPeerModal}
-          title="Direct IP Connection Fallback"
+          title="Direct IP Connection"
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-surface hover:bg-surface-hover text-xs text-fg transition-colors cursor-pointer"
         >
           <UserPlus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Connect IP</span>
+          <span className="hidden sm:inline font-medium">Add Device</span>
         </button>
 
         {/* Settings Button */}

@@ -60,7 +60,26 @@ export default function ChatAppPage() {
       }
 
       if (profileResult.status === 'fulfilled') {
-        setMyProfile(profileResult.value);
+        const prof = { ...profileResult.value };
+        // If Electron bridge is active and IP is loopback/unresolved, query direct os.networkInterfaces() IP
+        if (typeof window !== 'undefined' && (window as any).electronAPI?.getLocalIp) {
+          try {
+            const detectedElectronIp = await (window as any).electronAPI.getLocalIp();
+            if (
+              detectedElectronIp &&
+              detectedElectronIp !== '127.0.0.1' &&
+              (!prof.ipAddress || prof.ipAddress === '127.0.0.1' || !prof.manualIpOverride)
+            ) {
+              if (!prof.manualIpOverride) {
+                prof.ipAddress = detectedElectronIp;
+              }
+              prof.autoDetectedIp = detectedElectronIp;
+            }
+          } catch (e) {
+            console.debug('Failed to get Electron IP:', e);
+          }
+        }
+        setMyProfile(prof);
         hasSuccess = true;
       }
 

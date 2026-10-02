@@ -468,10 +468,21 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
     @Override
     public PeerDto getSelfPeer() {
+        String activeIp = getActiveIp();
+        if (this.lastAutoDetectedIp == null || this.lastAutoDetectedIp.trim().isEmpty() || "127.0.0.1".equals(this.lastAutoDetectedIp)) {
+            String freshIp = NetworkUtils.resolveLocalIpv4();
+            if (freshIp != null && !freshIp.trim().isEmpty()) {
+                this.lastAutoDetectedIp = freshIp;
+                if (this.manualIpOverride == null || this.manualIpOverride.trim().isEmpty()) {
+                    activeIp = freshIp;
+                }
+            }
+        }
+
         PeerDto self = new PeerDto(
                 selfInstanceId,
                 selfDisplayName,
-                getActiveIp(),
+                activeIp,
                 properties.getNetwork().getTcpPort(),
                 "ONLINE",
                 System.currentTimeMillis()

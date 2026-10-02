@@ -201,6 +201,32 @@ export class MessengerApiClient {
   }
 
   /**
+   * Retrieves network interface diagnostics and resolved active IP details.
+   */
+  async getDiagnostics(): Promise<{
+    status: string;
+    activeIp: string;
+    autoDetectedIp: string;
+    manualIpOverride: string | null;
+    hostname: string;
+    resolvedViaNetworkUtils: string;
+    osName: string;
+    osVersion: string;
+    osArch: string;
+    interfaces: Array<{
+      name: string;
+      displayName: string;
+      isUp: boolean;
+      isLoopback: boolean;
+      isVirtual: boolean;
+      isEligible: boolean;
+      ipv4Addresses: string[];
+    }>;
+  }> {
+    return this.request('/api/diagnostics');
+  }
+
+  /**
    * Updates this user's display name and/or manual IP override.
    */
   async updateProfile(

@@ -4,6 +4,7 @@ import * as http from 'http';
 import * as net from 'net';
 import { spawn, ChildProcess, execSync } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
@@ -311,11 +312,161 @@ if (!gotTheLock) {
   }
 
   /**
+   * Iterates through available os.networkInterfaces() to filter for non-internal,
+   * IPv4 addresses across all network adapters (WiFi, Ethernet, Hotspot).
+   * Ensures that if the primary lookup fails, it falls back to a network diagnostic command,
+   * ensuring myProfile reliably reflects the active local network IP address.
+   */
+  function detectLocalNetworkIpv4(): string {
+    try {
+      const interfaces = os.networkInterfaces();
+      const candidates: { address: string; name: string; priority: number }[] = [];
+
+      const interfaceNames = Object.keys(interfaces);
+      for (let i = 0; i < interfaceNames.length; i++) {
+        const name = interfaceNames[i];
+        const netAddrs = interfaces[name];
+        if (!netAddrs) continue;
+        const lowerName = name.toLowerCase();
+
+        // Exclude virtual hypervisor/container bridges
+        if (
+          lowerName.includes('docker') ||
+          lowerName.includes('veth') ||
+          lowerName.includes('vmnet') ||
+          lowerName.includes('vboxnet') ||
+          lowerName.includes('virbr') ||
+          lowerName.includes('br-')
+        ) {
+          continue;
+        }
+
+        for (const addr of netAddrs) {
+          const isIpv4 = addr.family === 'IPv4' || (addr.family as any) === 4;
+          if (!isIpv4 || addr.internal) continue;
+
+          const ip = addr.address ? addr.address.trim() : '';
+          if (!ip || ip === '127.0.0.1' || ip.startsWith('169.254.') || ip === '0.0.0.0') {
+            continue;
+          }
+
+          let priority = 10;
+          const isWifiOrHotspot =
+            lowerName.includes('wi-fi') ||
+            lowerName.includes('wifi') ||
+            lowerName.includes('wlan') ||
+            lowerName.includes('wlp') ||
+            lowerName.includes('hotspot') ||
+            lowerName.includes('ap') ||
+            lowerName.includes('p2p') ||
+            lowerName.includes('tether') ||
+            lowerName.includes('rndis');
+          const isEthernet =
+            lowerName.includes('eth') ||
+            lowerName.includes('en') ||
+            lowerName.includes('ethernet') ||
+            lowerName.includes('local area connection');
+
+          const is192 = ip.startsWith('192.168.');
+          const is10 = ip.startsWith('10.');
+          const is172 = ip.startsWith('172.');
+
+          if (isWifiOrHotspot && (is192 || is10 || is172)) {
+            priority = 1;
+          } else if (isEthernet && (is192 || is10 || is172)) {
+            priority = 2;
+          } else if (is192 || is10 || is172) {
+            priority = 3;
+          } else if (isWifiOrHotspot || isEthernet) {
+            priority = 4;
+          }
+
+          candidates.push({ address: ip, name, priority });
+        }
+      }
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => a.priority - b.priority);
+        console.log(`[Electron] Active local IP detected via os.networkInterfaces(): ${candidates[0].address} (${candidates[0].name})`);
+        return candidates[0].address;
+      }
+    } catch (e: any) {
+      console.warn(`[Electron] Error querying os.networkInterfaces():`, e?.message);
+    }
+
+    // Fallback: execute native network diagnostic command
+    try {
+      const isWindows = process.platform === 'win32';
+      if (isWindows) {
+        try {
+          const psOutput = execSync(
+            `powershell.exe -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '169.254*' -and $_.IPAddress -ne '127.0.0.1' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -ExpandProperty IPAddress -First 1)"`,
+            { timeout: 2000, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }
+          ).trim();
+          if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(psOutput)) {
+            console.log(`[Electron] Resolved local IP via PowerShell command fallback: ${psOutput}`);
+            return psOutput;
+          }
+        } catch {}
+
+        try {
+          const ipconfigOutput = execSync('ipconfig', {
+            timeout: 2000,
+            encoding: 'utf-8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+          });
+          const match = ipconfigOutput.match(/IPv4 Address[ .:]*:[ ]*([0-9.]+)/);
+          if (match && match[1] && match[1] !== '127.0.0.1') {
+            console.log(`[Electron] Resolved local IP via ipconfig fallback: ${match[1]}`);
+            return match[1];
+          }
+        } catch {}
+      } else {
+        try {
+          const ipRouteOutput = execSync(`ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7}'`, {
+            timeout: 2000,
+            encoding: 'utf-8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+          }).trim();
+          if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ipRouteOutput)) {
+            console.log(`[Electron] Resolved local IP via ip route command fallback: ${ipRouteOutput}`);
+            return ipRouteOutput;
+          }
+        } catch {}
+
+        try {
+          const hostnameOutput = execSync(`hostname -I | awk '{print $1}'`, {
+            timeout: 2000,
+            encoding: 'utf-8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+          }).trim();
+          if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostnameOutput)) {
+            console.log(`[Electron] Resolved local IP via hostname command fallback: ${hostnameOutput}`);
+            return hostnameOutput;
+          }
+        } catch {}
+      }
+    } catch (err: any) {
+      console.warn(`[Electron] Diagnostic command fallback failed:`, err?.message);
+    }
+
+    return '127.0.0.1';
+  }
+
+  /**
    * Sets up IPC handlers for frontend communication.
    */
   function setupIpc() {
     ipcMain.handle('ping-backend', async () => {
       return await checkBackendHealth();
+    });
+
+    ipcMain.handle('get-local-ip', () => {
+      return detectLocalNetworkIpv4();
+    });
+
+    ipcMain.handle('get-network-interfaces', () => {
+      return os.networkInterfaces();
     });
 
     ipcMain.handle('get-backend-status', () => {
