@@ -136,11 +136,31 @@ if (!gotTheLock) {
     }
 
     // Determine path to JAR depending on environment
-    let jarPath: string;
+    let jarPath = '';
+    const jarNames = ['messenger-backend-1.0.0.jar', 'messenger-backend-0.0.1-SNAPSHOT.jar'];
+
     if (IS_DEV) {
-      jarPath = path.resolve(__dirname, '../../backend/target/messenger-backend-0.0.1-SNAPSHOT.jar');
+      for (const name of jarNames) {
+        const candidate = path.resolve(__dirname, '../../backend/target', name);
+        if (fs.existsSync(candidate)) {
+          jarPath = candidate;
+          break;
+        }
+      }
+      if (!jarPath) {
+        jarPath = path.resolve(__dirname, '../../backend/target/messenger-backend-1.0.0.jar');
+      }
     } else {
-      jarPath = path.join(process.resourcesPath, 'backend', 'messenger-backend-0.0.1-SNAPSHOT.jar');
+      for (const name of jarNames) {
+        const candidate = path.join(process.resourcesPath, 'backend', name);
+        if (fs.existsSync(candidate)) {
+          jarPath = candidate;
+          break;
+        }
+      }
+      if (!jarPath) {
+        jarPath = path.join(process.resourcesPath, 'backend', 'messenger-backend-1.0.0.jar');
+      }
     }
 
     if (!fs.existsSync(jarPath)) {
@@ -149,9 +169,28 @@ if (!gotTheLock) {
       return;
     }
 
-    console.log(`[Electron] Spawning Spring Boot backend from: ${jarPath}`);
+    // Determine Java executable: bundled JRE from jlink/jpackage if present, else system 'java'
+    let javaExecutable = 'java';
+    const bundledJreWin = path.join(process.resourcesPath, 'jre', 'bin', 'java.exe');
+    const bundledJreNix = path.join(process.resourcesPath, 'jre', 'bin', 'java');
+    const bundledJreMac = path.join(process.resourcesPath, 'jre', 'Contents', 'Home', 'bin', 'java');
 
-    backendProcess = spawn('java', ['-jar', jarPath, `--server.port=${BACKEND_PORT}`], {
+    if (process.platform === 'win32' && fs.existsSync(bundledJreWin)) {
+      javaExecutable = bundledJreWin;
+    } else if (process.platform === 'darwin' && fs.existsSync(bundledJreMac)) {
+      javaExecutable = bundledJreMac;
+    } else if (fs.existsSync(bundledJreNix)) {
+      javaExecutable = bundledJreNix;
+    }
+
+    console.log(`[Electron] Spawning Spring Boot backend via [${javaExecutable}] from: ${jarPath}`);
+
+    backendProcess = spawn(javaExecutable, [
+      '-jar',
+      jarPath,
+      `--server.port=${BACKEND_PORT}`,
+      '--server.address=0.0.0.0'
+    ], {
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: false,
     });

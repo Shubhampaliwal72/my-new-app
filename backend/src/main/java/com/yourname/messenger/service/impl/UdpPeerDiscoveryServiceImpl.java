@@ -100,10 +100,10 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
             socket = new DatagramSocket(null);
             socket.setReuseAddress(true);
             socket.setBroadcast(true);
-            socket.bind(new InetSocketAddress(properties.getNetwork().getDiscoveryPort()));
-            log.info("[DiscoveryService] UDP DatagramSocket bound to port {}", properties.getNetwork().getDiscoveryPort());
-        } catch (SocketException e) {
-            log.error("[DiscoveryService] Failed to bind UDP discovery socket on port {}: {}",
+            socket.bind(new InetSocketAddress(InetAddress.getByName("0.0.0.0"), properties.getNetwork().getDiscoveryPort()));
+            log.info("[DiscoveryService] UDP DatagramSocket bound to 0.0.0.0:{}", properties.getNetwork().getDiscoveryPort());
+        } catch (Exception e) {
+            log.error("[DiscoveryService] Failed to bind UDP discovery socket on 0.0.0.0:{}: {}",
                     properties.getNetwork().getDiscoveryPort(), e.getMessage());
         }
     }
@@ -255,8 +255,14 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
         try {
             PeerPresencePacketDto packet = objectMapper.readValue(payload, PeerPresencePacketDto.class);
 
-            String peerIp = (packet.getAdvertisedIp() != null && !packet.getAdvertisedIp().trim().isEmpty())
-                    ? packet.getAdvertisedIp().trim()
+            String advertised = packet.getAdvertisedIp() != null ? packet.getAdvertisedIp().trim() : null;
+            // If the peer advertises 127.0.0.1, localhost, 0.0.0.0, or blank, fallback to physical sender IP
+            String peerIp = (advertised != null && !advertised.isEmpty()
+                    && !"127.0.0.1".equals(advertised)
+                    && !"localhost".equalsIgnoreCase(advertised)
+                    && !"0.0.0.0".equals(advertised)
+                    && !advertised.startsWith("127."))
+                    ? advertised
                     : senderIp;
 
             // Ignore broadcasts originating from this self instance ID or self IP and TCP port
@@ -376,11 +382,17 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     private Set<InetAddress> getBroadcastAddresses() {
         Set<InetAddress> addresses = new HashSet<>();
         try {
+            // General IPv4 broadcast
             addresses.add(InetAddress.getByName("255.255.255.255"));
+
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
             while (interfaces != null && interfaces.hasMoreElements()) {
                 NetworkInterface iface = interfaces.nextElement();
-                if (!NetworkUtils.isEligibleInterface(iface)) continue;
+                try {
+                    if (iface.isLoopback() || !iface.isUp()) continue;
+                } catch (Exception ignored) {
+                    continue;
+                }
 
                 for (InterfaceAddress ifaceAddr : iface.getInterfaceAddresses()) {
                     InetAddress broadcast = ifaceAddr.getBroadcast();
