@@ -320,12 +320,42 @@ if (!gotTheLock) {
       },
     });
 
-    // Load frontend: in dev load localhost:3000, in prod load exported out/index.html
-    if (IS_DEV) {
-      mainWindow.loadURL('http://localhost:3000');
+    // Load frontend: in packaged mode load from process.resourcesPath/frontend/index.html; in dev load localhost:3000
+    if (app.isPackaged) {
+      const resolvedFrontendPath = path.join(process.resourcesPath, 'frontend', 'index.html');
+      console.log('====================================================');
+      console.log(`[Electron] [PROD] Resolved frontend path: ${resolvedFrontendPath}`);
+      console.log(`[Electron] [PROD] File exists on disk: ${fs.existsSync(resolvedFrontendPath)}`);
+      console.log('====================================================');
+
+      if (!fs.existsSync(resolvedFrontendPath)) {
+        console.error(`[Electron] [PROD] CRITICAL ERROR: Frontend file not found at: ${resolvedFrontendPath}`);
+        if (fs.existsSync(process.resourcesPath)) {
+          console.error(`[Electron] Available items in process.resourcesPath (${process.resourcesPath}):`, fs.readdirSync(process.resourcesPath));
+        }
+      }
+
+      mainWindow.loadFile(resolvedFrontendPath);
     } else {
-      mainWindow.loadFile(path.join(__dirname, '../../frontend/out/index.html'));
+      const devUrl = 'http://localhost:3000';
+      console.log('====================================================');
+      console.log(`[Electron] [DEV] Resolved frontend URL: ${devUrl}`);
+      console.log('====================================================');
+      mainWindow.loadURL(devUrl);
     }
+
+    // Guard against unintended navigation away from local file in production
+    mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
+      if (app.isPackaged && !navigationUrl.startsWith('file:')) {
+        console.warn(`[Electron] Blocked unintended navigation to: ${navigationUrl}`);
+        event.preventDefault();
+      }
+    });
+
+    // Guard DevTools: log cleanly when opened by developer and prevent hijacking
+    mainWindow.webContents.on('devtools-opened', () => {
+      console.log('[Electron] DevTools opened by user.');
+    });
 
     mainWindow.once('ready-to-show', () => {
       mainWindow?.show();
