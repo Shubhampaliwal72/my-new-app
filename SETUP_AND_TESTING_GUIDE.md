@@ -1,270 +1,310 @@
-# Lymora LAN (v1.0.0) — Two-Machine Setup & Testing Guide
-**Domain:** `lymora.in` | **System:** Decentralized Local-First P2P LAN Messenger
-
-This guide provides exhaustive, step-by-step instructions to build, package, install, and test **Lymora LAN** across two separate physical computers on the same Local Area Network (Wi-Fi, Ethernet, or Mobile Hotspot).
+# Lymora LAN (v1.0.0) — Windows Two-Machine Setup & Testing Guide
+**Operating System:** Windows 10 & Windows 11 (64-bit)  
+**Target:** Two separate Windows PCs (PC-1 and PC-2) on the same Wi-Fi / LAN  
+**Product:** Lymora LAN — Serverless Peer-to-Peer Desktop Messenger (`lymora.in`)
 
 ---
 
 ## Table of Contents
-1. [Network & Hardware Requirements](#1-network--hardware-requirements)
-2. [Step 1: Build the v1.0.0 Production Installers](#step-1-build-the-v100-production-installers)
-3. [Step 2: Transfer & Install on Both Machines](#step-2-transfer--install-on-both-machines)
-4. [Step 3: Network & Firewall Configuration](#step-3-network--firewall-configuration)
-5. [Step 4: End-to-End Testing Procedure](#step-4-end-to-end-testing-procedure)
-6. [Alternative: Fast Developer Mode on Both Machines](#alternative-fast-developer-mode-on-both-machines)
-7. [Troubleshooting & Diagnostics](#troubleshooting--diagnostics)
+1. [Network Setup (Before You Begin)](#1-network-setup-before-you-begin)
+2. [Choose Your Testing Method](#2-choose-your-testing-method)
+3. [METHOD A: Build the Production Windows Installer (.exe)](#3-method-a-build-the-production-windows-installer-exe)
+4. [METHOD B: Instant Developer Mode (No Installer Needed)](#4-method-b-instant-developer-mode-no-installer-needed)
+5. [Windows Defender Firewall Setup (Crucial!)](#5-windows-defender-firewall-setup-crucial)
+6. [Step-by-Step Testing Procedure Between PC-1 & PC-2](#6-step-by-step-testing-procedure-between-pc-1--pc-2)
+7. [Windows Troubleshooting & Handy Commands](#7-windows-troubleshooting--handy-commands)
 
 ---
 
-## 1. Network & Hardware Requirements
+## 1. Network Setup (Before You Begin)
 
-### Machine Requirements
-- **Machine A (e.g., Windows Laptop or Mac):** Primary test station
-- **Machine B (e.g., Second Laptop or Desktop):** Peer test station
-- **Operating Systems Supported:**
-  - Windows 10 / 11 (64-bit)
-  - macOS 11+ (Intel or Apple Silicon)
-  - Linux (Ubuntu 20.04+, Debian, Fedora, Arch)
+Both Windows PCs **MUST** be connected to the exact same local network.
 
-### Network Connection
-Both machines **MUST** be connected to the same local network:
-- **Option 1 (Home/Office Wi-Fi):** Both devices connected to the same Wi-Fi router.
-- **Option 2 (Mobile Hotspot):** One phone or laptop creates a mobile hotspot; both machines connect to it. *(Recommended if your home router has strict client isolation).*
-- **Option 3 (Direct Ethernet):** Both machines plugged into the same switch or connected via an Ethernet cable.
+### Recommended Setup:
+- **Best Option (Mobile Hotspot):** Turn on Hotspot on your Android/iPhone. Connect both PC-1 and PC-2 to this phone hotspot.
+  - *Why?* Mobile hotspots allow direct peer-to-peer traffic and never block local UDP broadcast or TCP sockets.
+- **Home / Office Wi-Fi Option:** Connect both PC-1 and PC-2 to your home Wi-Fi router.
+  - *Note:* If your office or apartment Wi-Fi has "AP Isolation" or "Guest Mode" enabled, devices cannot see each other. Use a Mobile Hotspot instead.
 
-### Port Allocation Reference
-| Port | Protocol | Purpose |
-|------|----------|---------|
-| `8080` | HTTP / WebSocket | Local Spring Boot REST API & STOMP WebSocket |
-| `8888` | UDP Broadcast | Automated LAN peer discovery & presence announcement |
-| `8889` | TCP Socket | Direct peer-to-peer message delivery & read receipts |
-| `3000` | HTTP | Frontend UI (Dev mode only) |
+### Find Your IP on Each PC (PowerShell):
+Open **PowerShell** on each PC and run:
+```powershell
+ipconfig
+```
+Look for **IPv4 Address** under `Wireless LAN adapter Wi-Fi` (or `Ethernet adapter`):
+- **PC-1:** e.g. `192.168.1.15`
+- **PC-2:** e.g. `192.168.1.42`
+*(Both should start with the same numbers, e.g., `192.168.1.x`)*
 
 ---
 
-## Step 1: Build the v1.0.0 Production Installers
+## 2. Choose Your Testing Method
 
-You can perform this step on your development computer. The packaging pipeline will bundle the Spring Boot backend, a tailored minimal 57MB JRE via `jlink`, and the desktop application via `electron-builder`.
+| Feature | Method A (Production Installer) | Method B (Developer Mode) |
+|---|---|---|
+| **What it creates** | A standalone `Lymora-LAN-Setup-1.0.0.exe` installer | Runs live in dev terminals from source code |
+| **PC-2 requirements** | **Zero!** No Java or Node.js needed on PC-2 (JRE is bundled inside the installer) | PC-2 needs Java 17 and Node.js installed |
+| **Setup Time** | ~2 minutes to build, then double-click install on PC-2 | Instant launch in Command Prompt |
+| **Best For** | Final release testing, testing on friends/colleagues' PCs | Quick debugging and code tweaks |
 
-### 1.1 Prerequisites on the Build Machine
-- **Java:** JDK 17+ (with `jlink` available in PATH)
-- **Maven:** 3.8+ (or use `./mvnw`)
-- **Node.js:** v18 or v20+ with npm
+---
 
-### 1.2 Build the Backend & Minimal JRE
-From the repository root directory, run:
+## 3. METHOD A: Build the Production Windows Installer (.exe)
 
-```bash
-# On Linux / macOS:
-npm run package:backend
-# (Or: bash scripts/package-backend.sh)
+Perform this on your **main build PC (PC-1)**.
 
-# On Windows:
+### Prerequisites on Build PC:
+- **Node.js** (v18 or v20+) installed: check with `node -v`
+- **Java JDK 17+** installed: check with `java -version` and `jlink --version`
+- **Maven** installed: check with `mvn -v`
+
+---
+
+### Step A.1: Open Command Prompt or PowerShell in the Root Folder
+Open `cmd.exe` or `powershell.exe` and navigate to the project root directory:
+
+```cmd
+cd C:\path\to\your\project-folder
+```
+*(Verify you see `package.json`, `backend`, `frontend`, and `electron` folders by typing `dir`)*
+
+---
+
+### Step A.2: Build the Spring Boot Backend & Minimal Bundled JRE
+Run this single batch script from the **root folder**:
+
+```cmd
 scripts\package-backend.bat
 ```
 
-**What this does:**
-1. Compiles `backend/target/messenger-backend-1.0.0.jar`.
-2. Invokes `jlink` to produce `backend/target/custom-jre` (~57MB) containing only the exact modules needed (`java.base`, `java.logging`, `java.naming`, `java.desktop`, `java.management`, `java.security.jgss`, `java.instrument`, `java.sql`, `jdk.unsupported`).
-3. Ensures target machines **do not need any Java runtime pre-installed**.
+> **Alternative manual commands if you prefer running step-by-step:**
+> 1. `cd backend`
+> 2. `mvn clean package -DskipTests`
+> 3. `jlink --no-header-files --no-man-pages --compress=2 --add-modules java.base,java.logging,java.naming,java.desktop,java.management,java.security.jgss,java.instrument,java.sql,jdk.unsupported --output target\custom-jre`
+> 4. `cd ..`
 
-### 1.3 Build the Desktop Installer
-From the repository root directory:
+**What happens:**
+- Creates `backend\target\messenger-backend-1.0.0.jar`
+- Creates a lightweight, minimal 57MB JRE inside `backend\target\custom-jre`
+- Target PCs **do not require any Java runtime installed**!
 
-```bash
-# Build the production Electron app with bundled JRE
-npm run package:dist
-```
+---
 
-To target a specific OS:
-```bash
+### Step A.3: Build the Windows Installer (.exe)
+From the **root folder**, run:
+
+```cmd
 cd electron
-
-# For Windows installer (.exe / NSIS setup + portable):
+npm install
 npm run dist:win
-
-# For macOS (.dmg):
-npm run dist:mac
-
-# For Linux (.AppImage / .deb):
-npm run dist:linux
 ```
 
-The compiled installers are created in:
+**Output Location:**
+When the build finishes, look in `electron\dist-installer\`:
 ```
-electron/dist-installer/
-  ├── Lymora-LAN-Setup-1.0.0.exe      (Windows Setup)
-  ├── Lymora-LAN-1.0.0-portable.exe   (Windows Standalone)
-  ├── Lymora-LAN-1.0.0-mac.dmg        (macOS)
-  └── Lymora-LAN-1.0.0-linux.AppImage (Linux)
+electron\dist-installer\
+  ├── Lymora-LAN-Setup-1.0.0.exe      <-- Full Windows Installer (with Desktop shortcut)
+  └── Lymora-LAN-1.0.0-portable.exe   <-- Portable Single Executable (no installation needed)
 ```
 
 ---
 
-## Step 2: Transfer & Install on Both Machines
-
-1. Copy the generated installer from `electron/dist-installer/` to a USB flash drive, or transfer via shared folder / AirDrop / local network:
-   - **Machine A:** Copy `Lymora-LAN-Setup-1.0.0.exe` (or `.dmg`/`.AppImage`).
-   - **Machine B:** Copy the installer suitable for Machine B's OS.
-2. **Install on Machine A:**
-   - Double-click the installer and follow the prompt.
-   - Launch **Lymora LAN**.
-3. **Install on Machine B:**
-   - Run the installer and launch **Lymora LAN**.
+### Step A.4: Install & Run on Both PCs
+1. **On PC-1:**
+   - Double-click `electron\dist-installer\Lymora-LAN-Setup-1.0.0.exe` to install and launch it.
+2. **On PC-2:**
+   - Copy `Lymora-LAN-Setup-1.0.0.exe` (or `Lymora-LAN-1.0.0-portable.exe`) via a USB thumb drive, network share, or Google Drive/Discord to PC-2.
+   - Double-click to install and launch it.
+   - **PC-2 does NOT need Node or Java installed!**
 
 ---
 
-## Step 3: Network & Firewall Configuration
+## 4. METHOD B: Instant Developer Mode (No Installer Needed)
 
-Because Lymora LAN communicates directly over local UDP broadcast (`8888`) and TCP sockets (`8889`), OS firewalls must allow local traffic.
+If both PC-1 and PC-2 have Java 17 and Node.js installed, you can run directly from source without creating installers.
 
-### Windows (Machine A & B)
-1. When launching Lymora LAN for the first time, Windows Defender Firewall will show a popup:
-   > *"Windows Defender Firewall has blocked some features of this app on all public and private networks."*
-2. Check the box for **"Private networks, such as my home or work network"**.
+Copy the project folder to both PCs. On **EACH** PC, open **TWO** separate PowerShell / Command Prompt windows:
+
+### Terminal 1: Start the Backend (Spring Boot)
+1. Open PowerShell / CMD.
+2. Navigate to the `backend` folder:
+   ```cmd
+   cd C:\path\to\your\project-folder\backend
+   ```
+3. Run:
+   ```cmd
+   mvn spring-boot:run
+   ```
+4. **Expected Output:**
+   ```
+   [DiscoveryService] UDP DatagramSocket bound to 0.0.0.0:8888
+   [MessagingService] TCP ServerSocket bound and listening on 0.0.0.0:8889
+   Tomcat started on port 8080 (http) with context path ''
+   ```
+   *(Keep this terminal open!)*
+
+---
+
+### Terminal 2: Start Electron Desktop App
+1. Open a **second** PowerShell / CMD window.
+2. Navigate to the `electron` folder:
+   ```cmd
+   cd C:\path\to\your\project-folder\electron
+   ```
+3. Run:
+   ```cmd
+   npm install
+   npm run dev
+   ```
+4. **Expected Output:**
+   - The desktop app window opens automatically!
+   - You will see the **Lymora LAN** interface.
+
+*(Repeat Terminal 1 & 2 on PC-2)*
+
+---
+
+## 5. Windows Defender Firewall Setup (Crucial!)
+
+When you run Lymora LAN for the first time on **either PC**, Windows Firewall will show this prompt:
+
+![Windows Firewall Prompt](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/images/windows-firewall-alert.png)
+
+> *"Windows Defender Firewall has blocked some features of this app"*
+
+1. **Check the box:** `Private networks, such as my home or work network`
+2. **Uncheck (optional):** `Public networks`
 3. Click **"Allow access"**.
-4. *(Optional Manual Fix if blocked)*:
-   - Open **Windows Defender Firewall** > **Allow an app through firewall**.
-   - Ensure `Lymora LAN` or `java.exe` has checkmarks under **Private**.
 
-### macOS (Machine A & B)
-1. Go to **System Settings** > **Network** > **Firewall**.
-2. If Firewall is turned ON, click **Options...** and ensure `Lymora LAN` is set to **"Allow incoming connections"**.
+---
 
-### Linux (Machine A & B)
-If using `ufw`, allow local LAN traffic or open the application ports:
-```bash
-sudo ufw allow 8888/udp comment 'Lymora LAN UDP Discovery'
-sudo ufw allow 8889/tcp comment 'Lymora LAN TCP Messaging'
-sudo ufw allow 8080/tcp comment 'Lymora LAN Web Service'
+### One-Click PowerShell Firewall Fix (Run on Both PCs if Blocked):
+If you clicked cancel or aren't sure, open **PowerShell as Administrator** on both PCs and run this command:
+
+```powershell
+New-NetFirewallRule -DisplayName "Lymora LAN UDP Discovery" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow
+New-NetFirewallRule -DisplayName "Lymora LAN TCP Messaging" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow
+New-NetFirewallRule -DisplayName "Lymora LAN Web API" -Direction Inbound -LocalPort 8080 -Protocol TCP -Action Allow
+```
+This guarantees Windows Firewall will never drop discovery packets or message sockets.
+
+---
+
+## 6. Step-by-Step Testing Procedure Between PC-1 & PC-2
+
+Follow this sequence to test all features:
+
+### Test 6.1: Verify Detected IP Address
+1. Look at **PC-1** top-left card **"This Device"**:
+   - Check the IP shown: e.g., `192.168.1.15:8889`
+   - Check the hostname: e.g., `DESKTOP-ALICE`
+2. Look at **PC-2** top-left card **"This Device"**:
+   - Check the IP shown: e.g., `192.168.1.42:8889`
+   - Check the hostname: e.g., `DESKTOP-BOB`
+3. *Both IPs must be real LAN addresses, not `127.0.0.1`.*
+
+---
+
+### Test 6.2: Automatic Peer Discovery
+1. Keep the app open on both PCs.
+2. Look at the left sidebar under **"Connected Devices"**:
+   - On **PC-1**, you should see **PC-2** appear automatically with a green `ONLINE` status dot within 3–5 seconds!
+   - On **PC-2**, you should see **PC-1** appear automatically.
+3. Click the **"Scan LAN"** button at any time to trigger an instant broadcast rescan.
+
+---
+
+### Test 6.3: Fallback Manual IP Pairing
+*(Only needed if your router blocks UDP broadcast packets)*
+1. On **PC-1**, click the **`+` (Add Device by IP)** button at the top of the sidebar.
+2. In the popup, enter PC-2's IP:
+   - **IP Address:** `192.168.1.42`
+   - **TCP Port:** `8889`
+3. Click **"Add Device"**.
+4. PC-2 is immediately paired and appears in the list!
+
+---
+
+### Test 6.4: Real-Time Chat & Delivery Receipts
+1. On **PC-1**, click on **PC-2** in the device list.
+2. In the chat composer at the bottom, type:
+   `"Hello Bob from PC-1 over LAN!"` and press **Enter**.
+3. **Check PC-1:**
+   - Message status immediately shows **`DELIVERED`** with a double-check icon (`✓✓`).
+4. **Check PC-2:**
+   - The message appears instantly on screen!
+   - If PC-2 had the window minimized, a native Windows toast notification slides in from the bottom-right corner.
+5. On **PC-2**, reply:
+   `"Hey Alice, receiving your messages loud and clear on PC-2!"`
+6. Verify PC-1 receives the reply in under 10 milliseconds.
+
+---
+
+### Test 6.5: Direct P2P File Transfer
+1. On **PC-1**, click the **Paperclip icon** (or switch to the **"Files"** tab).
+2. Select any file (a photo `.jpg`, document `.pdf`, or text file).
+3. Click **Send File**.
+4. On **PC-2**, verify the file card appears with the file name, size, and download button.
+
+---
+
+### Test 6.6: App Restart & History Persistence
+1. Close the application on **PC-1** and **PC-2**.
+2. Relaunch Lymora LAN on both PCs.
+3. Click on the chat conversation:
+   - All previous messages, timestamps, and delivery statuses are still there!
+   - Data is stored locally in `backend\data\messengerdb.mv.db` (embedded H2 database).
+
+---
+
+## 7. Windows Troubleshooting & Handy Commands
+
+### Q1: The devices don't see each other automatically
+1. **Check ping:** On PC-1, open Command Prompt and type:
+   ```cmd
+   ping 192.168.1.42
+   ```
+   *(Replace with PC-2's actual IP)*
+   - If ping times out: Both PCs are on different Wi-Fi networks OR your router has "AP Client Isolation" enabled.
+   - **Solution:** Turn on Mobile Hotspot on your smartphone and connect both laptops to the hotspot.
+
+2. **Check port connectivity with PowerShell:**
+   On PC-1, run:
+   ```powershell
+   Test-NetConnection -ComputerName 192.168.1.42 -Port 8889
+   ```
+   If it returns `TcpTestSucceeded : True`, the TCP messaging socket is open and ready!
+
+### Q2: Port 8080 or 8889 is already in use
+If an earlier test process was left running in the background, open Command Prompt and kill all Java instances:
+```cmd
+taskkill /F /IM java.exe
 ```
 
----
-
-## Step 4: End-to-End Testing Procedure
-
-Now test real-time communication between Machine A and Machine B.
-
-### Test 4.1: Verify Active IP on Both Machines
-1. On **Machine A**, look at the top-left **"This Device"** card:
-   - Note the IP address shown (e.g., `192.168.1.15:8889`).
-   - Verify it is a valid LAN IP (starts with `192.168.x.x`, `10.x.x.x`, or `172.x.x.x`), **not** `127.0.0.1`.
-2. On **Machine B**, check the **"This Device"** card:
-   - Note the IP address shown (e.g., `192.168.1.42:8889`).
-
-### Test 4.2: Automated Peer Discovery
-1. Keep both applications open.
-2. Within **3 to 5 seconds**, Machine B should automatically appear in Machine A's sidebar under **"Connected Devices"** (and vice-versa).
-3. Confirm that:
-   - Display name and computer hostname are accurately shown.
-   - Status badge shows a green dot (`ONLINE`).
-   - Clicking **"Scan LAN"** refreshes the peer list immediately.
-
-### Test 4.3: Manual Pairing (Router Isolation Fallback)
-If your router has strict client isolation that blocks UDP broadcast:
-1. On Machine A, copy Machine B's IP address (e.g., `192.168.1.42`).
-2. On Machine A, click **"Add Device by IP"** (`+` button).
-3. Enter `192.168.1.42` (port `8889`) and click **Add Device**.
-4. Machine B immediately appears in your active list!
-
-### Test 4.4: Real-Time Bidirectional Messaging
-1. On **Machine A**, click on Machine B from the **Connected Devices** list.
-2. Type `"Hello from Machine A over LAN!"` and press **Enter** (or click Send).
-3. On **Machine A**, notice the message status starts as `SENT` then immediately updates to `DELIVERED` with double checkmarks.
-4. On **Machine B**, verify:
-   - The message pops up instantly in the chat view.
-   - If the app window was minimized, an OS desktop notification appears.
-   - The unread counter badge updates.
-5. On **Machine B**, reply with `"Received loud and clear from Machine B!"`.
-6. Confirm Machine A receives the reply instantly.
-
-### Test 4.5: High-Speed File Transfer
-1. Select the chat between Machine A and Machine B.
-2. In the chat composer, click the **Paperclip icon** (or switch to the **"Files"** tab).
-3. Pick a test file (e.g., an image or PDF) and send it.
-4. Verify that Machine B receives the file link with full name, size, and download options.
-
-### Test 4.6: Network Disconnection & Reconnection Test
-1. Disconnect **Machine B** from Wi-Fi for 20 seconds.
-2. On **Machine A**, notice Machine B's status transitions to `AWAY` / `OFFLINE` once the ping threshold expires.
-3. Reconnect **Machine B** to Wi-Fi.
-4. Machine B's background network adapter watcher detects the link, re-broadcasts, and Machine A shows Machine B back **`ONLINE`** automatically without restarting either app.
-
-### Test 4.7: Persistence Across Restarts
-1. Close **Lymora LAN** on both machines.
-2. Re-open **Lymora LAN** on Machine A and Machine B.
-3. Open the previous chat:
-   - Confirm all previous messages and timestamps are still intact.
-   - Data is stored securely in `./data/messengerdb` (embedded H2 database) on each machine.
-
----
-
-## Alternative: Fast Developer Mode on Both Machines
-
-If you want to test code changes directly without generating installers every time:
-
-### Machine A
-```bash
-# 1. Start backend
-cd backend
-mvn spring-boot:run
-
-# 2. In a separate terminal, start frontend/Electron
-npm run dev
+### Q3: How to check which ports are currently listening
+In Command Prompt:
+```cmd
+netstat -ano | findstr "8080 8888 8889"
 ```
-
-### Machine B (Clone or copy project folder)
-```bash
-# 1. Start backend
-cd backend
-mvn spring-boot:run
-
-# 2. In a separate terminal, start frontend/Electron
-npm run dev
-```
+You should see:
+- `0.0.0.0:8080` LISTENING
+- `0.0.0.0:8888` (UDP Datagram)
+- `0.0.0.0:8889` LISTENING
 
 ---
 
-## Troubleshooting & Diagnostics
+## Summary of All Commands by Directory
 
-### Issue 1: Machine B does not appear automatically in Discovery
-1. **Test basic ping connectivity:**
-   - From Machine A terminal/command prompt:
-     ```bash
-     ping <Machine-B-IP>
-     ```
-   - If ping fails, your Wi-Fi router has **"AP Isolation" / "Client Isolation"** turned on.
-2. **Workaround for AP Isolation:**
-   - Use a **Mobile Hotspot**: Turn on hotspot on your mobile phone and connect both laptops to that hotspot. This guarantees peer-to-peer packet forwarding.
-   - Or use **"Add Device by IP"** in Lymora LAN to connect directly via unicast TCP.
+### Build PC (PC-1)
+| Step | Where to run (Directory) | Command |
+|---|---|---|
+| Package backend & JRE | `C:\path\to\your\project-folder` | `scripts\package-backend.bat` |
+| Build Windows Installer | `C:\path\to\your\project-folder\electron` | `npm run dist:win` |
+| Installer Output | `C:\path\to\your\project-folder\electron\dist-installer` | Double-click `Lymora-LAN-Setup-1.0.0.exe` |
 
-### Issue 2: Message shows `FAILED` or `Connection Refused`
-1. Confirm Machine B is running and shows `192.168.x.x:8889` in its "This Device" card.
-2. Verify TCP port `8889` is listening on Machine B:
-   - **Windows:** `netstat -ano | findstr 8889`
-   - **macOS / Linux:** `lsof -i :8889`
-3. Test TCP connectivity from Machine A to Machine B:
-   - **Windows PowerShell:**
-     ```powershell
-     Test-NetConnection -ComputerName <Machine-B-IP> -Port 8889
-     ```
-   - **Linux / macOS:**
-     ```bash
-     nc -zv <Machine-B-IP> 8889
-     ```
-   - If `TcpTestSucceeded : False`, verify Windows Defender Firewall on Machine B (allow port 8889).
-
-### Issue 3: Backend says port 8080 or 8889 in use
-- On Windows: Run `taskkill /F /IM java.exe` to stop any lingering background Java process.
-- On macOS/Linux: Run `killall -9 java`.
-
----
-
-## Summary Checklist
-
-- [x] Both machines connected to the same Wi-Fi / Hotspot
-- [x] Both firewalls allowed private network traffic on ports `8888` & `8889`
-- [x] "This Device" shows true LAN IP (not `127.0.0.1`)
-- [x] Auto-discovery displays peer device within 5 seconds
-- [x] Bidirectional chat delivers messages with `DELIVERED` receipts
-- [x] Messages persist after closing and relaunching the application
+### Test PC (PC-2)
+| Step | Action |
+|---|---|
+| Transfer | Copy `Lymora-LAN-Setup-1.0.0.exe` via USB drive or network share |
+| Install | Double-click installer and click **Allow** on Windows Firewall prompt |
+| Run | Launch **Lymora LAN** from Desktop or Start Menu |
