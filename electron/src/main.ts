@@ -37,6 +37,18 @@ if (!gotTheLock) {
     }
   });
 
+  function writeLaunchLog(msg: string) {
+    console.log(msg);
+    try {
+      const userDataDir = app.getPath('userData');
+      if (!fs.existsSync(userDataDir)) {
+        fs.mkdirSync(userDataDir, { recursive: true });
+      }
+      const logFilePath = path.join(userDataDir, 'launch.log');
+      fs.appendFileSync(logFilePath, `[${new Date().toISOString()}] ${msg}\n`);
+    } catch {}
+  }
+
   /**
    * Checks if the Spring Boot backend is healthy by issuing an HTTP GET to /api/health.
    */
@@ -323,24 +335,28 @@ if (!gotTheLock) {
     // Load frontend: in packaged mode load from process.resourcesPath/frontend/index.html; in dev load localhost:3000
     if (app.isPackaged) {
       const resolvedFrontendPath = path.join(process.resourcesPath, 'frontend', 'index.html');
-      console.log('====================================================');
-      console.log(`[Electron] [PROD] Resolved frontend path: ${resolvedFrontendPath}`);
-      console.log(`[Electron] [PROD] File exists on disk: ${fs.existsSync(resolvedFrontendPath)}`);
-      console.log('====================================================');
+      const fileExists = fs.existsSync(resolvedFrontendPath);
+      const logFileLocation = path.join(app.getPath('userData'), 'launch.log');
 
-      if (!fs.existsSync(resolvedFrontendPath)) {
-        console.error(`[Electron] [PROD] CRITICAL ERROR: Frontend file not found at: ${resolvedFrontendPath}`);
+      writeLaunchLog('====================================================');
+      writeLaunchLog(`[Electron] [PROD] Resolved frontend path: ${resolvedFrontendPath}`);
+      writeLaunchLog(`[Electron] [PROD] File exists on disk: ${fileExists}`);
+      writeLaunchLog(`[Electron] [PROD] Persistent log file: ${logFileLocation}`);
+      writeLaunchLog('====================================================');
+
+      if (!fileExists) {
+        writeLaunchLog(`[Electron] [PROD] CRITICAL ERROR: Frontend file not found at: ${resolvedFrontendPath}`);
         if (fs.existsSync(process.resourcesPath)) {
-          console.error(`[Electron] Available items in process.resourcesPath (${process.resourcesPath}):`, fs.readdirSync(process.resourcesPath));
+          writeLaunchLog(`[Electron] Available items in process.resourcesPath (${process.resourcesPath}): ${JSON.stringify(fs.readdirSync(process.resourcesPath))}`);
         }
       }
 
       mainWindow.loadFile(resolvedFrontendPath);
     } else {
       const devUrl = 'http://localhost:3000';
-      console.log('====================================================');
-      console.log(`[Electron] [DEV] Resolved frontend URL: ${devUrl}`);
-      console.log('====================================================');
+      writeLaunchLog('====================================================');
+      writeLaunchLog(`[Electron] [DEV] Resolved frontend URL: ${devUrl}`);
+      writeLaunchLog('====================================================');
       mainWindow.loadURL(devUrl);
     }
 
@@ -602,6 +618,26 @@ if (!gotTheLock) {
         },
       });
     });
+
+    // In packaged mode, intercept any accidental root-relative file requests (e.g. file:///C:/_next/...)
+    // and seamlessly resolve them relative to process.resourcesPath/frontend/
+    if (app.isPackaged) {
+      session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+        const url = details.url;
+        if (url.startsWith('file:') && url.includes('/_next/')) {
+          const frontendPrefix = path.join(process.resourcesPath, 'frontend').replace(/\\/g, '/');
+          if (!url.includes(frontendPrefix)) {
+            const nextIdx = url.indexOf('/_next/');
+            const relPath = url.substring(nextIdx + 1);
+            const targetPath = path.join(process.resourcesPath, 'frontend', relPath).replace(/\\/g, '/');
+            const redirectedUrl = (process.platform === 'win32' ? 'file:///' : 'file://') + targetPath;
+            console.log(`[Electron] Seamlessly redirected root asset: ${url} -> ${redirectedUrl}`);
+            return callback({ redirectURL: redirectedUrl });
+          }
+        }
+        callback({});
+      });
+    }
 
     setupIpc();
     createTray();
