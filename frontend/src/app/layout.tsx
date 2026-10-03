@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import '../styles/globals.scss';
-import { ThemeProvider } from '../context/ThemeContext';
+import ClientProviders from '../components/ClientProviders';
 
 export const metadata: Metadata = {
-  title: 'LAN Messenger',
-  description: 'P2P LAN Desktop Messenger',
+  title: 'Lymora LAN',
+  description: 'Secure, serverless peer-to-peer desktop LAN messenger',
 };
 
 export default function RootLayout({
@@ -15,7 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-bg text-fg min-h-screen antialiased select-none overflow-hidden">
-        <ThemeProvider>{children}</ThemeProvider>
+        <ClientProviders>{children}</ClientProviders>
       </body>
     </html>
   );
