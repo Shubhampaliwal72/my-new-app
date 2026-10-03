@@ -1,19 +1,76 @@
 {
-  "name": "messenger-electron",
-  "version": "0.1.0",
+  "name": "lymoralan-desktop",
+  "productName": "Lymora LAN",
+  "version": "1.0.0",
+  "description": "Secure, serverless peer-to-peer desktop LAN messenger by lymora.in",
+  "author": "Lymora LAN Team",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
     "dev": "tsc && electron .",
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "npm run build && electron-builder",
+    "dist:dir": "npm run build && electron-builder --dir",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:linux": "npm run build && electron-builder --linux"
+  },
+  "build": {
+    "appId": "in.lymora.lan",
+    "productName": "Lymora LAN",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/target/custom-jre",
+        "to": "jre",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../backend/target/messenger-backend-1.0.0.jar",
+        "to": "backend/messenger-backend-1.0.0.jar"
+      },
+      {
+        "from": "../frontend/out",
+        "to": "frontend",
+        "filter": ["**/*"]
+      }
+    ],
+    "win": {
+      "target": ["nsis", "portable"],
+      "artifactName": "Lymora-LAN-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Lymora LAN"
+    },
+    "mac": {
+      "target": ["dmg", "zip"],
+      "category": "public.app-category.utilities",
+      "artifactName": "Lymora-LAN-${version}-mac.${ext}"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Network",
+      "artifactName": "Lymora-LAN-${version}-linux.${ext}"
+    }
   },
   "dependencies": {
     "electron-is-dev": "^3.0.1"
   },
   "devDependencies": {
+    "@types/node": "^20.14.0",
     "electron": "^33.2.0",
-    "typescript": "^5.6.3",
-    "@types/node": "^20.14.0"
+    "typescript": "^5.6.3"
   }
 }

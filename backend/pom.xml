@@ -12,7 +12,7 @@
 
   <groupId>com.yourname.messenger</groupId>
   <artifactId>messenger-backend</artifactId>
-  <version>0.0.1-SNAPSHOT</version>
+  <version>1.0.0</version>
   <name>messenger-backend</name>
   <description>P2P LAN Messenger Spring Boot Backend</description>
 

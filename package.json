@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
@@ -12,7 +12,9 @@
     "build:backend": "cd backend && mvn clean package -DskipTests",
     "build:frontend": "cd frontend && npm install && npm run build",
     "build:electron": "cd electron && npm install && npm run build",
-    "electron": "cd electron && npm run dev"
+    "electron": "cd electron && npm run dev",
+    "package:backend": "bash scripts/package-backend.sh",
+    "package:dist": "cd electron && npm run dist"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

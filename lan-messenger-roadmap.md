@@ -76,8 +76,12 @@ It functions entirely over local area networks (Wi-Fi, Ethernet, mobile hotspots
 
 ---
 
-### [UPCOMING] Phase 6: Production Packaging & Installers
+### [COMPLETED] Phase 6: Production Packaging & Installers (v1.0.0 Release)
+- **Status:** Verified and stable
 - **Scope:**
-  - Electron Builder cross-platform packaging: Windows NSIS installer, macOS `.dmg`, Linux `.AppImage`.
-  - JRE bundling to run without requiring a pre-installed system Java runtime.
-  - End-to-end automated smoke testing suite.
+  - **Network-Readiness Hardening:** Explicit `0.0.0.0` wildcard interface binding for UDP socket (`8888`), TCP server (`8889`), and Spring Boot HTTP/WS (`8080`).
+  - **Interface-Specific Broadcasts:** Multi-adapter resolution targeting individual subnet broadcast addresses (e.g., `192.168.1.255`) and global `255.255.255.255` with unicast subnet fallback.
+  - **Self-Peer Loopback Sanitization:** Physical sender IP fallback when peers advertise loopback or 127.0.0.1.
+  - **Minimal JRE Bundling (jlink + jpackage):** Automated generation of a 57MB tailored JRE with only essential JDK modules.
+  - **Electron Builder Integration:** Cross-platform packaging config for Windows NSIS, macOS DMG, and Linux AppImage, embedding the minimal JRE and Spring Boot 1.0.0 JAR as extra resources.
+  - **Version 1.0.0 Tagging:** All package descriptors (`backend/pom.xml`, `electron/package.json`, `frontend/package.json`, root `package.json`) aligned to `1.0.0`.

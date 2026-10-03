@@ -66,8 +66,8 @@ export default function AddPeerModal({ isOpen, onClose, onPeerAdded }: AddPeerMo
               <Wifi className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-fg">Connect to Peer via IP</h3>
-              <p className="text-[11px] text-muted">Direct TCP fallback for manual LAN connection</p>
+              <h3 className="text-sm font-semibold text-fg">Add Device by IP</h3>
+              <p className="text-[11px] text-muted">Connect directly to another device running Lymora LAN</p>
             </div>
           </div>
           <button

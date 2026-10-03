@@ -3,23 +3,40 @@ package com.yourname.messenger.util;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Utility for active network interface detection, default route / gateway routing,
- * and system hostname resolution.
+ * OS network diagnostic command fallbacks, and system hostname resolution.
+ * Supports Wi-Fi, Ethernet, Mobile Hotspot (iOS/Android/Windows Wi-Fi Direct), and ad-hoc networks.
  */
 public final class NetworkUtils {
 
     private static final Logger log = LoggerFactory.getLogger(NetworkUtils.class);
 
-    // Well-known public DNS targets used to query the OS kernel routing table.
+    private static final Pattern IPV4_PATTERN = Pattern.compile(
+            "\\b(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\." +
+            "(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\." +
+            "(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\." +
+            "(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\b"
+    );
+
+    // Public DNS targets used to query the OS kernel routing table.
     // In UDP, socket.connect() sends NO packets over the wire; it triggers an OS routing lookup
     // to identify the interface carrying the default gateway for outbound traffic.
     private static final byte[][] DEFAULT_ROUTE_TARGETS = new byte[][] {
@@ -58,10 +75,13 @@ public final class NetworkUtils {
 
     /**
      * Resolves the primary active IPv4 address based on current network context.
-     * 1. First preference: The interface actively used by the OS default route/gateway
-     *    (handles Wi-Fi, Ethernet, and Hotspot switches dynamically).
-     * 2. Excludes virtual adapters (docker, veth, vbox, vmnet, wsl) and VPN tunnels.
-     * 3. Fallback: Active physical interface with site-local IPv4.
+     * 1. Query kernel routing table for the active default route interface.
+     * 2. Physical & hotspot interface enumeration with prioritized site-local sorting
+     *    (reliably supports Wi-Fi, Ethernet, and Mobile Hotspot).
+     * 3. Fallback: OS network diagnostic command execution (powershell/ipconfig on Windows,
+     *    ip route / hostname -I on Linux/macOS).
+     * 4. InetAddress.getLocalHost() fallback.
+     * 5. Final fallback: "127.0.0.1".
      */
     public static String resolveLocalIpv4() {
         // Step 1: Query kernel routing table for the active default route interface
@@ -69,26 +89,22 @@ public final class NetworkUtils {
             try (DatagramSocket testSocket = new DatagramSocket()) {
                 testSocket.connect(InetAddress.getByAddress(target), 53);
                 InetAddress localAddr = testSocket.getLocalAddress();
-                if (localAddr instanceof Inet4Address inet4 &&
-                        !inet4.isLoopbackAddress() &&
-                        !inet4.isAnyLocalAddress() &&
-                        !inet4.isLinkLocalAddress()) {
-
+                if (localAddr instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
                     NetworkInterface iface = NetworkInterface.getByInetAddress(inet4);
                     if (iface != null && isEligibleInterface(iface)) {
-                        log.debug("[NetworkUtils] Active default route IP: {} via interface '{}'",
-                                inet4.getHostAddress(), iface.getName());
-                        return inet4.getHostAddress();
+                        String ip = inet4.getHostAddress();
+                        log.debug("[NetworkUtils] Active default route IP: {} via interface '{}'", ip, iface.getName());
+                        return ip;
                     }
                 }
             } catch (Exception ignored) {
-                // Route target not reachable; try next or fall back to interface scan
+                // Route target not reachable (e.g., offline LAN or hotspot without WAN); try next
             }
         }
 
-        // Step 2: Fallback to physical interface enumeration (for offline LANs / ad-hoc networks)
-        List<Inet4Address> siteLocalCandidates = new ArrayList<>();
-        List<Inet4Address> otherCandidates = new ArrayList<>();
+        // Step 2: Enumerate interfaces with prioritized filtering (Wi-Fi, Ethernet, Hotspot)
+        List<Inet4Address> primaryCandidates = new ArrayList<>();
+        List<Inet4Address> secondaryCandidates = new ArrayList<>();
 
         try {
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
@@ -101,14 +117,18 @@ public final class NetworkUtils {
                 Enumeration<InetAddress> addresses = iface.getInetAddresses();
                 while (addresses.hasMoreElements()) {
                     InetAddress addr = addresses.nextElement();
-                    if (addr instanceof Inet4Address inet4 &&
-                            !addr.isLoopbackAddress() &&
-                            !addr.isAnyLocalAddress() &&
-                            !addr.isLinkLocalAddress()) {
-                        if (inet4.isSiteLocalAddress()) {
-                            siteLocalCandidates.add(inet4);
+                    if (addr instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
+                        String hostAddr = inet4.getHostAddress();
+                        // Priority 1: standard LAN subnets (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+                        if (isPrivateSubnet(hostAddr)) {
+                            // If adapter explicitly indicates Wi-Fi, Ethernet, or Hotspot, prioritize it
+                            if (isPreferredAdapter(iface)) {
+                                primaryCandidates.add(0, inet4);
+                            } else {
+                                primaryCandidates.add(inet4);
+                            }
                         } else {
-                            otherCandidates.add(inet4);
+                            secondaryCandidates.add(inet4);
                         }
                     }
                 }
@@ -117,49 +137,216 @@ public final class NetworkUtils {
             log.warn("[NetworkUtils] Failed to enumerate network interfaces: {}", e.getMessage());
         }
 
-        if (!siteLocalCandidates.isEmpty()) {
-            return siteLocalCandidates.get(0).getHostAddress();
-        }
-        if (!otherCandidates.isEmpty()) {
-            return otherCandidates.get(0).getHostAddress();
+        if (!primaryCandidates.isEmpty()) {
+            String ip = primaryCandidates.get(0).getHostAddress();
+            log.debug("[NetworkUtils] Resolved local IPv4 via interface enumeration (primary): {}", ip);
+            return ip;
         }
 
-        // Step 3: Last resort fallback
+        if (!secondaryCandidates.isEmpty()) {
+            String ip = secondaryCandidates.get(0).getHostAddress();
+            log.debug("[NetworkUtils] Resolved local IPv4 via interface enumeration (secondary): {}", ip);
+            return ip;
+        }
+
+        // Step 3: Fallback to native OS network diagnostic command
+        String commandIp = resolveIpViaDiagnosticCommand();
+        if (commandIp != null && !commandIp.isEmpty() && !"127.0.0.1".equals(commandIp)) {
+            log.info("[NetworkUtils] Resolved local IPv4 via OS diagnostic command fallback: {}", commandIp);
+            return commandIp;
+        }
+
+        // Step 4: Hostname address lookup fallback
         try {
             InetAddress localHost = InetAddress.getLocalHost();
-            if (localHost instanceof Inet4Address inet4 && !localHost.isLoopbackAddress()) {
+            if (localHost instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
                 return inet4.getHostAddress();
             }
         } catch (Exception ignored) {}
 
+        // Step 5: Isolated loopback fallback
         return "127.0.0.1";
     }
 
     /**
-     * Determines whether a network interface is an eligible physical adapter.
-     * Rejects down, loopback, virtual (docker, vbox, vmware, wsl, etc.), and VPN tunnel interfaces.
+     * Executes a native OS network diagnostic command to detect the active local IPv4 address
+     * when standard socket and interface enumeration cannot determine the route.
+     */
+    public static String resolveIpViaDiagnosticCommand() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+
+        if (os.contains("win")) {
+            // Windows: try PowerShell Get-NetIPAddress first
+            String psResult = runCommand("powershell.exe -NoProfile -Command \"Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '169.254*' -and $_.IPAddress -ne '127.0.0.1' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -ExpandProperty IPAddress -First 1\"");
+            if (isValidIpv4String(psResult)) {
+                return psResult.trim();
+            }
+
+            // Fallback to route print or ipconfig
+            String routeResult = runCommand("route print 0.0.0.0");
+            if (routeResult != null) {
+                // Find lines with 0.0.0.0 default route: 0.0.0.0 0.0.0.0 <Gateway> <InterfaceIP>
+                String[] lines = routeResult.split("\n");
+                for (String line : lines) {
+                    line = line.trim();
+                    if (line.startsWith("0.0.0.0")) {
+                        Matcher matcher = IPV4_PATTERN.matcher(line);
+                        List<String> matches = new ArrayList<>();
+                        while (matcher.find()) {
+                            matches.add(matcher.group());
+                        }
+                        // Default route row typically: 0.0.0.0 0.0.0.0 Gateway Interface Metric
+                        if (matches.size() >= 4) {
+                            String ifaceIp = matches.get(3);
+                            if (isValidIpv4String(ifaceIp)) {
+                                return ifaceIp;
+                            }
+                        }
+                    }
+                }
+            }
+
+            String ipconfigResult = runCommand("ipconfig");
+            if (ipconfigResult != null) {
+                Matcher matcher = Pattern.compile("IPv4 Address[ .:]*:[ ]*([0-9.]+)").matcher(ipconfigResult);
+                while (matcher.find()) {
+                    String ip = matcher.group(1);
+                    if (isValidIpv4String(ip)) {
+                        return ip;
+                    }
+                }
+            }
+        } else {
+            // Linux / macOS: try ip route get 1.1.1.1 or hostname -I
+            String ipRouteResult = runCommand("ip -4 route get 1.1.1.1");
+            if (ipRouteResult != null) {
+                Matcher matcher = Pattern.compile("src\\s+([0-9.]+)").matcher(ipRouteResult);
+                if (matcher.find()) {
+                    String ip = matcher.group(1);
+                    if (isValidIpv4String(ip)) {
+                        return ip;
+                    }
+                }
+            }
+
+            String hostnameIResult = runCommand("hostname -I");
+            if (hostnameIResult != null) {
+                Matcher matcher = IPV4_PATTERN.matcher(hostnameIResult);
+                while (matcher.find()) {
+                    String ip = matcher.group();
+                    if (isValidIpv4String(ip)) {
+                        return ip;
+                    }
+                }
+            }
+
+            String ifconfigResult = runCommand("ifconfig");
+            if (ifconfigResult != null) {
+                Matcher matcher = Pattern.compile("inet (?:addr:)?([0-9.]+)").matcher(ifconfigResult);
+                while (matcher.find()) {
+                    String ip = matcher.group(1);
+                    if (isValidIpv4String(ip)) {
+                        return ip;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static String runCommand(String commandLine) {
+        try {
+            Process process = Runtime.getRuntime().exec(commandLine);
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line).append("\n");
+                }
+            }
+            process.waitFor();
+            return sb.toString().trim();
+        } catch (Exception e) {
+            log.debug("[NetworkUtils] Command '{}' execution failed: {}", commandLine, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Determines whether a network interface is an eligible adapter.
+     * Rejects loopback, down, virtual container bridges (docker, vbox, vmware, wsl), and VPN tunnels.
+     * EXPLICITLY PERMITS Mobile Hotspot, Wi-Fi Direct, Wi-Fi, Ethernet, and USB tethering.
      */
     public static boolean isEligibleInterface(NetworkInterface iface) {
         try {
-            if (iface == null || !iface.isUp() || iface.isLoopback() || iface.isVirtual()) {
+            if (iface == null) {
                 return false;
             }
 
-            String name = iface.getName().toLowerCase();
-            String displayName = iface.getDisplayName() != null ? iface.getDisplayName().toLowerCase() : "";
-
-            // Filter out virtual/docker/vmware/vbox/wsl/hyper-v adapters
-            if (name.contains("docker") || name.contains("veth") || name.contains("vmnet") ||
-                name.contains("vbox") || name.contains("wsl") || name.contains("virbr") ||
-                name.contains("dummy") || name.contains("pseudo") ||
-                displayName.contains("virtual") || displayName.contains("pseudo") ||
-                displayName.contains("vmware") || displayName.contains("vbox") ||
-                displayName.contains("virtualbox") || displayName.contains("hyper-v") ||
-                displayName.contains("host-only") || displayName.contains("wsl")) {
+            // Loopback interfaces are never eligible for LAN peer communication
+            if (iface.isLoopback()) {
                 return false;
             }
 
-            // Filter out VPN tunnels (OpenVPN, WireGuard, Tailscale, ZeroTier, IPsec, etc.)
+            // Safe up check (some OS adapters throw SocketException or report down incorrectly)
+            boolean isUp = false;
+            try {
+                isUp = iface.isUp();
+            } catch (SocketException ignored) {
+                // If isUp() throws, check if it actually holds non-loopback IPv4 addresses
+                Enumeration<InetAddress> addrs = iface.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress a = addrs.nextElement();
+                    if (a instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
+                        isUp = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!isUp) {
+                return false;
+            }
+
+            String name = iface.getName().toLowerCase(Locale.ROOT);
+            String displayName = iface.getDisplayName() != null ? iface.getDisplayName().toLowerCase(Locale.ROOT) : "";
+
+            // 1. Explicitly check for Mobile Hotspot, Wi-Fi Direct, and Tethering
+            // On Windows: "Microsoft Wi-Fi Direct Virtual Adapter" or "Microsoft Hosted Network Virtual Adapter"
+            // On Android/Linux: "ap0", "p2p-wlan0", "rndis0", "usb0"
+            // On macOS: "iPhone USB", "iPad", "Personal Hotspot"
+            boolean isHotspotOrTethering =
+                    displayName.contains("wi-fi direct") ||
+                    displayName.contains("wifi direct") ||
+                    displayName.contains("hotspot") ||
+                    displayName.contains("hosted network") ||
+                    displayName.contains("tether") ||
+                    displayName.contains("rndis") ||
+                    name.contains("ap") ||
+                    name.contains("p2p") ||
+                    name.contains("rndis") ||
+                    name.contains("usb");
+
+            // 2. Filter out container hypervisors and virtual bridges (Docker, VMware, VirtualBox, WSL)
+            // Note: If isHotspotOrTethering is true, we DO NOT filter it out even if it has "virtual" in its name!
+            if (!isHotspotOrTethering) {
+                if (iface.isVirtual()) {
+                    return false;
+                }
+
+                if (name.contains("docker") || name.contains("veth") || name.contains("vmnet") ||
+                    name.contains("vbox") || name.contains("wsl") || name.contains("virbr") ||
+                    name.contains("br-") || name.contains("dummy") || name.contains("pseudo") ||
+                    displayName.contains("docker") || displayName.contains("vmware") ||
+                    displayName.contains("vbox") || displayName.contains("virtualbox") ||
+                    displayName.contains("hyper-v") || displayName.contains("host-only") ||
+                    displayName.contains("wsl") || displayName.contains("virtual")) {
+                    return false;
+                }
+            }
+
+            // 3. Filter out VPN tunnels (OpenVPN, WireGuard, Tailscale, ZeroTier, IPsec, etc.)
             if (name.contains("tun") || name.contains("tap") || name.contains("utun") ||
                 name.contains("wg") || name.contains("wireguard") || name.contains("tailscale") ||
                 name.contains("zerotier") || name.contains("ppp") || name.contains("ipsec") ||
@@ -177,5 +364,99 @@ public final class NetworkUtils {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private static boolean isPreferredAdapter(NetworkInterface iface) {
+        String name = iface.getName().toLowerCase(Locale.ROOT);
+        String displayName = iface.getDisplayName() != null ? iface.getDisplayName().toLowerCase(Locale.ROOT) : "";
+
+        return name.contains("wlan") || name.contains("wifi") || name.contains("wi-fi") ||
+               name.contains("eth") || name.contains("en") || name.contains("ap") ||
+               displayName.contains("wi-fi") || displayName.contains("wireless") ||
+               displayName.contains("ethernet") || displayName.contains("hotspot") ||
+               displayName.contains("local area connection");
+    }
+
+    private static boolean isValidLocalIpv4(Inet4Address addr) {
+        if (addr == null || addr.isLoopbackAddress() || addr.isAnyLocalAddress() || addr.isLinkLocalAddress()) {
+            return false;
+        }
+        String ip = addr.getHostAddress();
+        return isValidIpv4String(ip);
+    }
+
+    public static boolean isValidIpv4String(String ip) {
+        if (ip == null || ip.trim().isEmpty()) {
+            return false;
+        }
+        ip = ip.trim();
+        if (ip.equals("127.0.0.1") || ip.equals("0.0.0.0") || ip.startsWith("169.254.")) {
+            return false;
+        }
+        return IPV4_PATTERN.matcher(ip).matches();
+    }
+
+    private static boolean isPrivateSubnet(String ip) {
+        if (ip == null) return false;
+        // 192.168.0.0/16
+        if (ip.startsWith("192.168.")) return true;
+        // 10.0.0.0/8
+        if (ip.startsWith("10.")) return true;
+        // 172.16.0.0/12 (172.16.x.x - 172.31.x.x)
+        if (ip.startsWith("172.")) {
+            String[] parts = ip.split("\\.");
+            if (parts.length >= 2) {
+                try {
+                    int second = Integer.parseInt(parts[1]);
+                    return second >= 16 && second <= 31;
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Gathers diagnostic details for all network interfaces on the host.
+     * Consumed by /api/diagnostics endpoint.
+     */
+    public static List<Map<String, Object>> getNetworkInterfacesDetails() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface iface = interfaces.nextElement();
+                Map<String, Object> map = new HashMap<>();
+                map.put("name", iface.getName());
+                map.put("displayName", iface.getDisplayName());
+                
+                boolean isUp = false;
+                try { isUp = iface.isUp(); } catch (Exception ignored) {}
+                map.put("isUp", isUp);
+
+                boolean isLoopback = false;
+                try { isLoopback = iface.isLoopback(); } catch (Exception ignored) {}
+                map.put("isLoopback", isLoopback);
+
+                boolean isVirtual = false;
+                try { isVirtual = iface.isVirtual(); } catch (Exception ignored) {}
+                map.put("isVirtual", isVirtual);
+
+                map.put("isEligible", isEligibleInterface(iface));
+
+                List<String> ipv4s = new ArrayList<>();
+                Enumeration<InetAddress> addrs = iface.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress a = addrs.nextElement();
+                    if (a instanceof Inet4Address) {
+                        ipv4s.add(a.getHostAddress());
+                    }
+                }
+                map.put("ipv4Addresses", ipv4s);
+                list.add(map);
+            }
+        } catch (Exception e) {
+            log.warn("[NetworkUtils] Error gathering interface diagnostics: {}", e.getMessage());
+        }
+        return list;
     }
 }

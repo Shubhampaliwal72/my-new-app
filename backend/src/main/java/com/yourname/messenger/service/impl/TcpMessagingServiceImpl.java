@@ -17,6 +17,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.io.*;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
@@ -76,9 +77,9 @@ public class TcpMessagingServiceImpl implements MessagingService {
         if (running.compareAndSet(false, true)) {
             int port = properties.getNetwork().getTcpPort();
             try {
-                serverSocket = new ServerSocket(port);
+                serverSocket = new ServerSocket(port, 50, InetAddress.getByName("0.0.0.0"));
                 serverSocket.setReuseAddress(true);
-                log.info("[MessagingService] TCP ServerSocket bound and listening on port {}", port);
+                log.info("[MessagingService] TCP ServerSocket bound and listening on 0.0.0.0:{}", port);
 
                 // Start accept loop in managed ExecutorService
                 listenerExecutor.submit(this::acceptLoop);
