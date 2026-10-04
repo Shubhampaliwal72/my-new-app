@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
+import { Star } from 'lucide-react';
 
 export interface IdentityCardProps {
-  displayName: string;
+  displayName?: string | null;
   hostname?: string | null;
   ipAddress: string;
   tcpPort?: number | null;
@@ -16,6 +17,8 @@ export interface IdentityCardProps {
   avatarUrl?: string | null;
   unreadCount?: number;
   effectiveAccent?: string;
+  isFavorite?: boolean;
+  onToggleFavorite?: (e: React.MouseEvent) => void;
   onClick?: () => void;
   className?: string;
 }
@@ -40,11 +43,9 @@ function isNumericOrIdString(str?: string | null): boolean {
 }
 
 /**
- * Reusable IdentityCard component for Lymora LAN.
- * Accepts displayName, hostname, ipAddress, tcpPort, status, isSelf, isSelected,
- * subtitle, rightAction, and isLight.
- * Displays a circular avatar (initials-based if no photo) on the left,
- * and the displayName/IP/port details on the right using consistent design tokens.
+ * IdentityCard component:
+ * Primary line: Hostname (or custom displayName if set)
+ * Below it: IP address and port (e.g. 192.168.1.15:8889), or message preview if provided.
  */
 export default function IdentityCard({
   displayName,
@@ -59,12 +60,23 @@ export default function IdentityCard({
   isLight = false,
   avatarUrl,
   unreadCount,
+  isFavorite = false,
+  onToggleFavorite,
   onClick,
   className = '',
 }: IdentityCardProps) {
   const isOnline = status === 'ONLINE' || isSelf;
-  const initials = isSelf ? 'ME' : getInitials(displayName || hostname || 'User');
-  const title = displayName || hostname || (isSelf ? 'This Device' : 'Peer Device');
+
+  const rawHost = hostname && !isNumericOrIdString(hostname) ? hostname.trim() : '';
+  const rawName = displayName && displayName.trim() ? displayName.trim() : '';
+
+  // Hostname is the primary title as requested by user
+  let primaryTitle = rawHost;
+  if (!primaryTitle || primaryTitle === 'DESKTOP-LAN') {
+    primaryTitle = rawName || (isSelf ? 'This Device' : 'Peer Device');
+  }
+
+  const initials = isSelf ? 'ME' : getInitials(primaryTitle || 'User');
   const portSuffix = tcpPort ? `:${tcpPort}` : '';
   const cleanIp = ipAddress && ipAddress.trim() ? ipAddress.trim() : '127.0.0.1';
   const formattedIp = `${cleanIp}${portSuffix}`;
@@ -72,39 +84,37 @@ export default function IdentityCard({
   return (
     <div
       onClick={onClick}
-      className={`group relative flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-full select-none transition-all duration-150 ${
+      className={`group relative flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl select-none transition-all duration-150 ${
         onClick ? 'cursor-pointer' : ''
       } ${
         isSelected
           ? isLight
-            ? 'bg-indigo-600/[0.08] text-indigo-950 shadow-xs ring-1 ring-indigo-600/20'
-            : 'bg-indigo-500/[0.12] text-white shadow-xs ring-1 ring-indigo-400/20'
-          : onClick
-          ? isLight
-            ? 'hover:bg-slate-100/80 text-slate-800'
-            : 'hover:bg-white/[0.04] text-slate-200'
-          : ''
+            ? 'bg-emerald-500/10 text-slate-900 shadow-xs border-l-4 border-emerald-600 ring-1 ring-emerald-500/20'
+            : 'bg-[#202c33]/90 text-white shadow-xs border-l-4 border-emerald-500 ring-1 ring-white/5'
+          : isLight
+          ? 'hover:bg-slate-100/90 text-slate-800'
+          : 'hover:bg-[#202c33]/40 text-slate-200'
       } ${className}`}
     >
-      {/* Left: Circular Avatar (initials-based if no photo) */}
-      <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
+      {/* Left: Circular Avatar with live status indicator dot */}
+      <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
         <div className="relative shrink-0">
           {avatarUrl ? (
             <img
               src={avatarUrl}
-              alt={title}
-              className="w-8 h-8 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10"
+              alt={primaryTitle}
+              className="w-10 h-10 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10"
             />
           ) : (
             <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[11px] tracking-wider transition-transform duration-150 group-hover:scale-105 ${
+              className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs tracking-wider transition-transform duration-150 ${
                 isSelf
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'bg-emerald-600 text-white shadow-xs'
                   : isSelected
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? 'bg-emerald-500 text-slate-950 font-extrabold shadow-xs'
                   : isLight
-                  ? 'bg-slate-100 text-slate-700 border border-slate-200'
-                  : 'bg-[#181D2C] text-slate-300 border border-white/5'
+                  ? 'bg-slate-200 text-slate-700 border border-slate-300'
+                  : 'bg-[#2a3942] text-slate-200 border border-white/5'
               }`}
             >
               {initials}
@@ -113,8 +123,8 @@ export default function IdentityCard({
 
           {/* Status Indicator Dot */}
           <span
-            className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ${
-              isLight ? 'ring-white' : 'ring-[#0E111C]'
+            className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${
+              isLight ? 'ring-white' : 'ring-[#111b21]'
             } ${
               isOnline
                 ? 'bg-emerald-500'
@@ -125,59 +135,72 @@ export default function IdentityCard({
           />
         </div>
 
-        {/* Right of Avatar: Display Name, IP, Port, and Details */}
+        {/* Center: Contact Info */}
         <div className="min-w-0 flex-1">
+          {/* Top Line: Hostname (or custom name) */}
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               <span
                 className={`text-xs font-semibold font-sans truncate tracking-tight ${
                   isSelected
                     ? isLight
-                      ? 'text-indigo-950 font-bold'
+                      ? 'text-emerald-950 font-bold'
                       : 'text-white font-bold'
                     : isLight
                     ? 'text-slate-900'
                     : 'text-slate-100'
                 }`}
               >
-                {isSelf ? (hostname || displayName || 'My Station') : title}
+                {primaryTitle}
               </span>
               {isSelf && (
-                <span className="text-[9px] font-sans text-indigo-400 font-medium shrink-0">
+                <span className="text-[10px] font-sans text-emerald-500 dark:text-emerald-400 font-semibold shrink-0">
                   (You)
                 </span>
               )}
             </div>
 
-            {unreadCount && unreadCount > 0 ? (
-              <span className="shrink-0 min-w-4 px-1 h-4 rounded-full bg-indigo-600 text-[9px] font-bold text-white flex items-center justify-center font-mono">
-                {unreadCount}
-              </span>
-            ) : null}
+            {/* Favorite & Unread badges */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  onClick={onToggleFavorite}
+                  className={`p-0.5 rounded transition-opacity ${
+                    isFavorite
+                      ? 'text-amber-400 opacity-100'
+                      : 'text-slate-500 opacity-0 group-hover:opacity-100 hover:text-amber-400'
+                  }`}
+                  title={isFavorite ? 'Unfavorite' : 'Add to Favorites'}
+                >
+                  <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
+                </button>
+              )}
+
+              {unreadCount && unreadCount > 0 ? (
+                <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-emerald-500 text-[10px] font-extrabold text-slate-950 flex items-center justify-center font-mono shadow-xs">
+                  {unreadCount}
+                </span>
+              ) : null}
+            </div>
           </div>
 
-          {/* Clean Unboxed Secondary Metadata: Muted IP, Port, and Hostname in font-mono */}
-          <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate mt-0.5 flex items-center gap-1.5 font-mono tracking-tight">
-            <span>{formattedIp}</span>
-            {hostname && !isNumericOrIdString(hostname) && (
-              <>
-                <span className="text-slate-400 dark:text-slate-600">·</span>
-                <span className={`truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  {isSelf ? `Host: ${hostname}` : hostname}
-                </span>
-              </>
-            )}
-            {subtitle && (
-              <>
-                <span className="text-slate-400 dark:text-slate-600">·</span>
-                <span className={`truncate normal-case font-sans ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{subtitle}</span>
-              </>
+          {/* Below it: IP address & port (or message preview) */}
+          <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5 flex items-center gap-1.5 font-sans tracking-tight">
+            {subtitle ? (
+              <span className={`truncate ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                {subtitle}
+              </span>
+            ) : (
+              <span className="font-mono text-[10px] text-slate-400 dark:text-slate-400">
+                {formattedIp}
+              </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* Right Action (e.g., Status Pill, Quick Connect) */}
+      {/* Right Action */}
       {rightAction && (
         <div className="shrink-0 flex items-center pl-1">
           {rightAction}

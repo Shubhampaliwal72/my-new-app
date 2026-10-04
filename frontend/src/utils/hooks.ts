@@ -31,14 +31,34 @@ export interface UseNetworkInterfaceOptions {
  */
 export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const pollIntervalMs = options?.pollIntervalMs ?? 3000;
-  const initialDisplayName = options?.initialDisplayName || 'My Station';
+  const initialDisplayName = options?.initialDisplayName || '';
+
+  const getInitialHost = () => {
+    if (typeof window !== 'undefined' && window.location?.hostname) {
+      const h = window.location.hostname;
+      if (h && h !== 'localhost' && h !== '127.0.0.1' && !/^[0-9.:]+$/.test(h)) {
+        return h;
+      }
+    }
+    return 'DESKTOP-LAN';
+  };
+
+  const getInitialIp = () => {
+    if (typeof window !== 'undefined' && window.location?.hostname) {
+      const h = window.location.hostname;
+      if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) {
+        return h;
+      }
+    }
+    return '';
+  };
 
   const [myProfile, setMyProfile] = useState<StationProfile>({
-    displayName: initialDisplayName,
-    hostname: 'DESKTOP-LAN',
-    ipAddress: '',
+    displayName: initialDisplayName || getInitialHost(),
+    hostname: getInitialHost(),
+    ipAddress: getInitialIp(),
     tcpPort: CONFIG.tcpMessagePort,
-    autoDetectedIp: '',
+    autoDetectedIp: getInitialIp(),
     manualIpOverride: null,
   });
 
