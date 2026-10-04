@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { resolveLocalIpv4 } from './network';
+import { CONFIG } from '../config/env';
 
 export interface StationProfile {
   displayName: string;
@@ -36,7 +37,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
     displayName: initialDisplayName,
     hostname: 'DESKTOP-LAN',
     ipAddress: '',
-    tcpPort: 8889,
+    tcpPort: CONFIG.tcpMessagePort,
     autoDetectedIp: '',
     manualIpOverride: null,
   });
@@ -108,7 +109,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
 
         // 3. Clean, cache-busting fetch to backend /api/network/refresh
         const timestamp = Date.now();
-        const res = await fetch(`http://localhost:8080/api/network/refresh?_t=${timestamp}`, {
+        const res = await fetch(`${CONFIG.backendUrl}/api/network/refresh?_t=${timestamp}`, {
           method: 'POST',
           cache: 'no-store',
           headers: {
@@ -180,7 +181,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         } else {
           // If /api/network/refresh was unreachable, query /api/network/adapters as fallback
           try {
-            const adaptersRes = await fetch(`http://localhost:8080/api/network/adapters?_t=${timestamp}`).catch(() => null);
+            const adaptersRes = await fetch(`${CONFIG.backendUrl}/api/network/adapters?_t=${timestamp}`).catch(() => null);
             if (adaptersRes && adaptersRes.ok) {
               const list = await adaptersRes.json().catch(() => null);
               if (Array.isArray(list) && list.length > 0 && isMountedRef.current) {
@@ -238,7 +239,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const applyManualIp = useCallback(
     async (ipToUse: string) => {
       try {
-        await fetch('http://localhost:8080/api/profile', {
+        await fetch(`${CONFIG.backendUrl}/api/profile`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -279,7 +280,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
       if (!newName.trim()) return;
       try {
         setMyProfile((prev) => ({ ...prev, displayName: newName }));
-        await fetch('http://localhost:8080/api/profile', {
+        await fetch(`${CONFIG.backendUrl}/api/profile`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -316,7 +317,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
 
       // 2. Silent backend check with catch
       const timestamp = Date.now();
-      fetch(`http://localhost:8080/api/network/refresh?_t=${timestamp}`, {
+      fetch(`${CONFIG.backendUrl}/api/network/refresh?_t=${timestamp}`, {
         method: 'GET',
         cache: 'no-store',
         headers: {
