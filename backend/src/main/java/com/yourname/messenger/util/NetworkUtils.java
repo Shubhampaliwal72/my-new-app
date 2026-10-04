@@ -12,6 +12,7 @@ import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
@@ -194,7 +195,7 @@ public final class NetworkUtils {
                     }
                 }
                 if (!routes.isEmpty()) {
-                    routes.sort(Comparator.comparingInt(RouteEntry::metric));
+                    routes.sort(java.util.Comparator.comparingInt(RouteEntry::metric));
                     String bestIp = routes.get(0).ifaceIp();
                     log.info("[NetworkUtils] Active Windows default route IP from 'route print' (metric {}): {}",
                             routes.get(0).metric(), bestIp);
