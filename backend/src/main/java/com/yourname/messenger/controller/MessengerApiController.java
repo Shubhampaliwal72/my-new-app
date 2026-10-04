@@ -30,9 +30,9 @@ public class MessengerApiController {
     }
 
     /**
-     * GET /api/peers/all: Retrieves all known peers (online & offline).
+     * GET /api/peers and /api/peers/all: Retrieves all known peers (online & offline).
      */
-    @GetMapping("/peers/all")
+    @GetMapping({"/peers", "/peers/all"})
     public ResponseEntity<List<PeerDto>> getAllPeers() {
         return ResponseEntity.ok(messengerFacade.getAllKnownPeers());
     }

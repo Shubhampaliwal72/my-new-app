@@ -29,6 +29,16 @@ export function getInitials(name: string): string {
   return name.substring(0, 2).toUpperCase();
 }
 
+function isNumericOrIdString(str?: string | null): boolean {
+  if (!str) return true;
+  const s = str.trim();
+  return (
+    /^\d+$/.test(s) ||
+    /^[0-9.:]+$/.test(s) ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
+  );
+}
+
 /**
  * Reusable IdentityCard component for Lymora LAN.
  * Accepts displayName, hostname, ipAddress, tcpPort, status, isSelf, isSelected,
@@ -139,7 +149,7 @@ export default function IdentityCard({
           {/* Clean Unboxed Metadata: IP, Port, Hostname, and Subtitle */}
           <div className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1.5 font-mono">
             <span>{formattedIp}</span>
-            {!isSelf && hostname && hostname !== displayName && (
+            {!isSelf && hostname && hostname !== displayName && !isNumericOrIdString(hostname) && (
               <>
                 <span className="text-slate-600">·</span>
                 <span className="truncate">{hostname}</span>

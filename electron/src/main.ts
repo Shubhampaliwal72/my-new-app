@@ -659,6 +659,14 @@ if (!gotTheLock) {
       return detectLocalNetworkIpv4();
     });
 
+    ipcMain.handle('get-hostname', () => {
+      const host = os.hostname() || process.env.COMPUTERNAME || process.env.HOSTNAME || '';
+      if (host && !host.includes('127.0.0.1') && !/^\d+$/.test(host)) {
+        return host;
+      }
+      return 'DESKTOP-LAN';
+    });
+
     ipcMain.handle('get-all-adapters', () => {
       const isWindows = process.platform === 'win32';
       const results: { name: string; ip: string; hasGateway: boolean; isPreferred: boolean }[] = [];

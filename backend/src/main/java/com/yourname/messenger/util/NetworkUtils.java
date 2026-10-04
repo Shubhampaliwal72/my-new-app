@@ -52,26 +52,50 @@ public final class NetworkUtils {
     /**
      * Resolves the computer's system hostname (e.g., "SHUBHAM-PC").
      * Checks OS environment variables (COMPUTERNAME, HOSTNAME) first,
-     * then queries InetAddress.getLocalHost().getHostName().
+     * native OS command execution ("hostname"), and InetAddress.getLocalHost().
+     * Filters out raw numbers, IP addresses, or loopback identifiers.
      */
     public static String resolveHostname() {
+        // 1. Windows environment variable (e.g. "SHUBHAM-PC")
         String host = System.getenv("COMPUTERNAME");
-        if (host != null && !host.trim().isEmpty()) {
-            return host.trim();
-        }
-        host = System.getenv("HOSTNAME");
-        if (host != null && !host.trim().isEmpty()) {
+        if (isValidHostname(host)) {
             return host.trim();
         }
 
+        // 2. Native OS 'hostname' command execution
+        String cmdHost = runCommand("hostname");
+        if (isValidHostname(cmdHost)) {
+            return cmdHost.trim();
+        }
+
+        // 3. Linux/macOS environment variable
+        host = System.getenv("HOSTNAME");
+        if (isValidHostname(host)) {
+            return host.trim();
+        }
+
+        // 4. Java InetAddress lookup
         try {
             String inetHost = InetAddress.getLocalHost().getHostName();
-            if (inetHost != null && !inetHost.trim().isEmpty() && !inetHost.equalsIgnoreCase("localhost")) {
+            if (isValidHostname(inetHost)) {
                 return inetHost.trim();
             }
         } catch (Exception ignored) {}
 
-        return "localhost";
+        return "DESKTOP-LAN";
+    }
+
+    private static boolean isValidHostname(String host) {
+        if (host == null) return false;
+        String h = host.trim();
+        if (h.isEmpty() || h.equalsIgnoreCase("localhost") || h.equalsIgnoreCase("127.0.0.1") || h.equalsIgnoreCase("0.0.0.0")) {
+            return false;
+        }
+        // Reject if hostname is just numbers, dots, colons, or looks like an IP address
+        if (h.matches("^[0-9.:]+$")) {
+            return false;
+        }
+        return true;
     }
 
     /**

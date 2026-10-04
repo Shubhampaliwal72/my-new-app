@@ -64,15 +64,23 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
       let resolvedIp = '';
 
       try {
-        // 1. Check native Electron kernel routing table (instant & reliable on desktop)
-        if (typeof window !== 'undefined' && (window as any).electronAPI?.getLocalIp) {
+        // 1. Check native Electron kernel routing table and hostname
+        if (typeof window !== 'undefined' && (window as any).electronAPI) {
           try {
-            const ipcIp = await (window as any).electronAPI.getLocalIp();
-            if (ipcIp && ipcIp !== '127.0.0.1' && !ipcIp.includes('Detecting')) {
-              resolvedIp = ipcIp;
-              if (isMountedRef.current) {
-                setMyProfile((prev) => (prev.ipAddress !== ipcIp ? { ...prev, ipAddress: ipcIp } : prev));
-                setNetworkStatus('ACTIVE');
+            if ((window as any).electronAPI.getLocalIp) {
+              const ipcIp = await (window as any).electronAPI.getLocalIp();
+              if (ipcIp && ipcIp !== '127.0.0.1' && !ipcIp.includes('Detecting')) {
+                resolvedIp = ipcIp;
+                if (isMountedRef.current) {
+                  setMyProfile((prev) => (prev.ipAddress !== ipcIp ? { ...prev, ipAddress: ipcIp } : prev));
+                  setNetworkStatus('ACTIVE');
+                }
+              }
+            }
+            if ((window as any).electronAPI.getHostname) {
+              const ipcHost = await (window as any).electronAPI.getHostname();
+              if (ipcHost && !/^\d+$/.test(ipcHost) && !/^[0-9.:]+$/.test(ipcHost) && isMountedRef.current) {
+                setMyProfile((prev) => ({ ...prev, hostname: ipcHost }));
               }
             }
           } catch {}
