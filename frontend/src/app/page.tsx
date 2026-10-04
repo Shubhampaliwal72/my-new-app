@@ -7,7 +7,7 @@
 
 import React, { useState, useEffect } from 'react';
 import IdentityCard from '../components/IdentityCard';
-import { resolveLocalIpv4 } from '../utils/network';
+import { useNetworkInterface } from '../utils/hooks';
 import {
   MessageSquare,
   Search,
@@ -72,57 +72,32 @@ export default function ChatAppPage() {
   const [myDisplayName, setMyDisplayName] = useState('My Station');
   const [copiedIp, setCopiedIp] = useState(false);
 
-  const [myProfile, setMyProfile] = useState<{
-    displayName: string;
-    hostname: string;
-    ipAddress: string;
-    tcpPort: number;
-  }>({
-    displayName: 'My Station',
-    hostname: 'LYMORA-NODE-01',
-    ipAddress: '192.168.1.15',
-    tcpPort: 8889,
+  const [customIpInput, setCustomIpInput] = useState('');
+
+  const {
+    myProfile,
+    setMyProfile,
+    networkStatus,
+    isRefreshingNetwork,
+    networkRefreshToast,
+    detectedAdapters,
+    isManualOverride,
+    refreshNetwork: handleRefreshNetwork,
+    applyManualIp,
+    updateDisplayName,
+  } = useNetworkInterface({
+    initialDisplayName: 'My Station',
+    onIpChange: (newIp) => {
+      console.log(`[Lymora LAN] Active network IP changed to: ${newIp}`);
+    },
   });
 
-  // Query backend /api/profile to ensure real IP is displayed.
+  // Keep myDisplayName in sync with myProfile.displayName
   useEffect(() => {
-    fetch('http://localhost:8080/api/profile')
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error(`Profile API responded with HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data) => {
-        if (data && data.ipAddress && data.ipAddress !== '127.0.0.1') {
-          setMyProfile((prev) => ({
-            ...prev,
-            displayName: data.displayName || prev.displayName,
-            ipAddress: data.ipAddress,
-            hostname: data.hostname || prev.hostname,
-          }));
-          setMyDisplayName(data.displayName || 'My Station');
-        } else {
-          const detectedIp = resolveLocalIpv4();
-          setMyProfile((prev) => ({
-            ...prev,
-            displayName: data?.displayName || prev.displayName,
-            ipAddress: detectedIp || prev.ipAddress,
-            hostname: data?.hostname || prev.hostname,
-          }));
-        }
-      })
-      .catch((err) => {
-        console.debug('Local profile fetch fallback to interface detection:', err);
-        const detectedIp = resolveLocalIpv4();
-        if (detectedIp) {
-          setMyProfile((prev) => ({
-            ...prev,
-            ipAddress: detectedIp,
-          }));
-        }
-      });
-  }, []);
+    if (myProfile.displayName && myProfile.displayName !== myDisplayName) {
+      setMyDisplayName(myProfile.displayName);
+    }
+  }, [myProfile.displayName, myDisplayName]);
 
   // Peers state
   const [peers, setPeers] = useState<Peer[]>([
@@ -391,12 +366,28 @@ export default function ChatAppPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="font-bold text-sm tracking-tight">Lymora LAN</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20 animate-pulse" />
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  networkStatus === 'ACTIVE'
+                    ? 'bg-emerald-500 ring-2 ring-emerald-500/20 animate-pulse'
+                    : 'bg-amber-400 ring-2 ring-amber-400/20 animate-pulse'
+                }`}
+              />
             </div>
             <div className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5">
               <span>lymora.in</span>
               <span>·</span>
-              <span>LAN Engine Active</span>
+              <span
+                className={
+                  networkStatus === 'ACTIVE'
+                    ? 'text-emerald-500'
+                    : 'text-amber-400'
+                }
+              >
+                {networkStatus === 'ACTIVE'
+                  ? 'LAN Engine Active'
+                  : 'Searching for Network'}
+              </span>
             </div>
           </div>
         </div>
@@ -546,17 +537,31 @@ export default function ChatAppPage() {
               isSelf
               isLight={isLight}
               rightAction={
-                <button
-                  onClick={handleCopyIp}
-                  title="Copy Local IP"
-                  className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
-                    isLight
-                      ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
-                      : 'border-[#222A40] bg-[#141824] hover:bg-[#1C2233] text-slate-300'
-                  }`}
-                >
-                  {copiedIp ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={handleRefreshNetwork}
+                    disabled={isRefreshingNetwork}
+                    title="Refresh Network & IP Detection"
+                    className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                      isLight
+                        ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                        : 'border-[#222A40] bg-[#141824] hover:bg-[#1C2233] text-slate-300'
+                    }`}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingNetwork ? 'animate-spin text-indigo-500' : ''}`} />
+                  </button>
+                  <button
+                    onClick={handleCopyIp}
+                    title="Copy Local IP"
+                    className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                      isLight
+                        ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                        : 'border-[#222A40] bg-[#141824] hover:bg-[#1C2233] text-slate-300'
+                    }`}
+                  >
+                    {copiedIp ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
               }
             />
           </div>
@@ -997,7 +1002,7 @@ export default function ChatAppPage() {
                   value={myDisplayName}
                   onChange={(e) => {
                     setMyDisplayName(e.target.value);
-                    setMyProfile((prev) => ({ ...prev, displayName: e.target.value }));
+                    updateDisplayName(e.target.value);
                   }}
                   className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
                     isLight
@@ -1024,6 +1029,130 @@ export default function ChatAppPage() {
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400">Domain</span>
                   <span className="font-mono font-medium text-indigo-500">lymora.in</span>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200/50 dark:border-[#1E253A]/50">
+                  <button
+                    onClick={handleRefreshNetwork}
+                    disabled={isRefreshingNetwork}
+                    className="w-full py-2.5 px-4 rounded-xl border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 hover:text-indigo-300 font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingNetwork ? 'animate-spin' : ''}`} />
+                    <span>{isRefreshingNetwork ? 'Re-scanning Network Routing...' : 'Refresh Network Info'}</span>
+                  </button>
+                  {networkRefreshToast && (
+                    <div className="mt-2 text-center text-[11px] font-mono text-emerald-400 bg-emerald-500/10 py-1.5 px-3 rounded-lg border border-emerald-500/20">
+                      ✓ {networkRefreshToast}
+                    </div>
+                  )}
+                  <p className="mt-1.5 text-[10px] text-slate-500 text-center">
+                    Forces an immediate re-detection of active Windows routing when switching between Wi-Fi and Mobile Hotspot.
+                  </p>
+                </div>
+
+                {/* Detected Adapters on This PC */}
+                {detectedAdapters.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-slate-200/50 dark:border-[#1E253A]/50">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                      Detected PC Adapters (Click to Switch)
+                    </label>
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                      {detectedAdapters.map((ad, idx) => {
+                        const isCurrent = myProfile.ipAddress === ad.ip;
+                        return (
+                          <div
+                            key={idx}
+                            className={`flex items-center justify-between p-2 rounded-lg border text-xs ${
+                              isCurrent
+                                ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-400'
+                                : isLight
+                                ? 'border-slate-200 bg-white text-slate-700'
+                                : 'border-[#1E253A] bg-[#111422] text-slate-300'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 pr-2">
+                              <div className="font-semibold truncate text-[11px] flex items-center gap-1.5">
+                                <span className="truncate">{ad.name}</span>
+                                {ad.hasGateway && (
+                                  <span className="text-[9px] px-1 py-0.2 bg-emerald-500/20 text-emerald-400 rounded shrink-0">
+                                    Gateway
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-mono text-[10px] opacity-75">{ad.ip}</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => applyManualIp(ad.ip)}
+                              className={`px-2 py-1 rounded text-[10px] font-semibold cursor-pointer shrink-0 transition-colors ${
+                                isCurrent
+                                  ? 'bg-indigo-600 text-white'
+                                  : 'border border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10'
+                              }`}
+                            >
+                              {isCurrent ? 'Active' : 'Use This IP'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Manual IP Override Box */}
+                <div className="space-y-2 pt-2 border-t border-slate-200/50 dark:border-[#1E253A]/50">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                      Manual IP Override
+                    </label>
+                    {isManualOverride && (
+                      <span className="text-[9px] font-mono text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded">
+                        Manual Override Active
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="e.g. 192.168.43.100"
+                      value={customIpInput}
+                      onChange={(e) => setCustomIpInput(e.target.value)}
+                      className={`flex-1 px-3 py-1.5 border rounded-xl text-xs font-mono transition-colors focus:outline-none ${
+                        isLight
+                          ? 'bg-white border-slate-200 text-slate-900 focus:ring-2 focus:ring-indigo-500/20'
+                          : 'bg-[#111422] border-[#1E253A] text-slate-100 focus:ring-2 focus:ring-indigo-500/30'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (customIpInput.trim()) {
+                          applyManualIp(customIpInput.trim());
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-colors cursor-pointer shrink-0"
+                    >
+                      Set IP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomIpInput('');
+                        applyManualIp('auto');
+                      }}
+                      title="Reset to Windows Auto-Detection"
+                      className={`px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                        isLight
+                          ? 'border-slate-200 hover:bg-slate-100 text-slate-600'
+                          : 'border-[#1E253A] hover:bg-[#161B2B] text-slate-400'
+                      }`}
+                    >
+                      Auto
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500">
+                    If automatic detection selects the wrong interface, pick your adapter above or type your exact IP here.
+                  </p>
                 </div>
               </div>
 
