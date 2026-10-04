@@ -6,7 +6,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import IdentityCard from '../components/IdentityCard';
+import IdentityCard, { getInitials } from '../components/IdentityCard';
 import { useNetworkInterface } from '../utils/hooks';
 import {
   MessageSquare,
@@ -26,6 +26,11 @@ import {
   Radio,
   FolderUp,
   Download,
+  ChevronDown,
+  Activity,
+  FolderArchive,
+  AlertCircle,
+  Plus,
 } from 'lucide-react';
 
 interface Peer {
@@ -65,12 +70,12 @@ interface SharedFile {
 }
 
 export default function ChatAppPage() {
-  const [activeTab, setActiveTab] = useState<'chats' | 'devices' | 'files'>('chats');
+  const [activeTab, setActiveTab] = useState<'chats' | 'diagnostics' | 'files'>('chats');
   const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAddPeerOpen, setIsAddPeerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [myDisplayName, setMyDisplayName] = useState('My Station');
+  const [myDisplayName, setMyDisplayName] = useState('');
   const [copiedIp, setCopiedIp] = useState(false);
 
   const [customIpInput, setCustomIpInput] = useState('');
@@ -103,36 +108,8 @@ export default function ChatAppPage() {
     }
   }, [myProfile.displayName, myProfile.hostname, myDisplayName]);
 
-  // Peers state
-  const [peers, setPeers] = useState<Peer[]>([
-    {
-      id: '192.168.1.42:8889',
-      displayName: 'MacBook-Pro-Alice',
-      ipAddress: '192.168.1.42',
-      tcpPort: 8889,
-      status: 'ONLINE',
-      lastSeenEpochMs: Date.now() - 1200,
-      deviceType: 'laptop',
-    },
-    {
-      id: '192.168.1.78:8889',
-      displayName: 'Studio-Workstation',
-      ipAddress: '192.168.1.78',
-      tcpPort: 8889,
-      status: 'ONLINE',
-      lastSeenEpochMs: Date.now() - 2500,
-      deviceType: 'desktop',
-    },
-    {
-      id: '192.168.1.99:8889',
-      displayName: 'Pixel-Hotspot-Dev',
-      ipAddress: '192.168.1.99',
-      tcpPort: 8889,
-      status: 'AWAY',
-      lastSeenEpochMs: Date.now() - 1000 * 60 * 18,
-      deviceType: 'mobile',
-    },
-  ]);
+  // Peers state - dynamically populated by real LAN broadcasts
+  const [peers, setPeers] = useState<Peer[]>([]);
 
   // Periodic backend sync for real peers if Spring Boot is active
   useEffect(() => {
@@ -141,16 +118,8 @@ export default function ChatAppPage() {
         const res = await fetch('http://localhost:8080/api/peers');
         if (res.ok) {
           const remotePeers: Peer[] = await res.json();
-          if (Array.isArray(remotePeers) && remotePeers.length > 0) {
-            setPeers((prev) => {
-              const merged = [...remotePeers];
-              for (const p of prev) {
-                if (!merged.some((m) => m.id === p.id)) {
-                  merged.push(p);
-                }
-              }
-              return merged;
-            });
+          if (Array.isArray(remotePeers)) {
+            setPeers(remotePeers);
           }
         }
       } catch {}
@@ -161,67 +130,37 @@ export default function ChatAppPage() {
     return () => clearInterval(interval);
   }, []);
 
-  const [selectedPeerId, setSelectedPeerId] = useState<string | null>('192.168.1.42:8889');
+  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
 
-  const [messages, setMessages] = useState<Record<string, Message[]>>({
-    '192.168.1.42:8889': [
-      {
-        id: '1',
-        from: 'MacBook-Pro-Alice',
-        to: 'me',
-        body: 'Hello from across the office! Connected via Lymora LAN.',
-        timestamp: Date.now() - 1000 * 60 * 60 * 25,
-        outgoing: false,
-      },
-      {
-        id: '2',
-        from: 'me',
-        to: '192.168.1.42:8889',
-        body: 'Great to see you on the network. Fast direct TCP socket delivery is working smoothly.',
-        timestamp: Date.now() - 1000 * 60 * 60 * 24,
-        outgoing: true,
-      },
-      {
-        id: '3',
-        from: 'MacBook-Pro-Alice',
-        to: 'me',
-        body: 'Zero cloud latency! Are we sharing files over LAN today?',
-        timestamp: Date.now() - 1000 * 60 * 5,
-        outgoing: false,
-      },
-    ],
-    '192.168.1.78:8889': [
-      {
-        id: 's1',
-        from: 'Studio-Workstation',
-        to: 'me',
-        body: 'Ready for batch sync. LAN throughput is running over 85 MB/s.',
-        timestamp: Date.now() - 1000 * 60 * 30,
-        outgoing: false,
-      },
-    ],
-  });
+  // Keep selectedPeerId valid when peers list updates
+  useEffect(() => {
+    if (selectedPeerId && !peers.some((p) => p.id === selectedPeerId)) {
+      setSelectedPeerId(null);
+    }
+  }, [peers, selectedPeerId]);
 
-  const [sharedFiles, setSharedFiles] = useState<SharedFile[]>([
-    {
-      id: 'f-101',
-      name: 'architecture_diagram_v2.png',
-      size: '4.2 MB',
-      sender: 'MacBook-Pro-Alice',
-      senderIp: '192.168.1.42',
-      timestamp: Date.now() - 1000 * 60 * 14,
-      status: 'completed',
-    },
-    {
-      id: 'f-102',
-      name: 'dataset_backup_2026.zip',
-      size: '142.8 MB',
-      sender: 'Studio-Workstation',
-      senderIp: '192.168.1.78',
-      timestamp: Date.now() - 1000 * 60 * 60 * 2,
-      status: 'completed',
-    },
-  ]);
+  const [messages, setMessages] = useState<Record<string, Message[]>>({});
+  const [sharedFiles, setSharedFiles] = useState<SharedFile[]>([]);
+
+  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const profileMenuRef = React.useRef<HTMLDivElement>(null);
+
+  // Close profile dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    if (isProfileMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [isProfileMenuOpen]);
+
+  const isActuallyConnected =
+    (myProfile.ipAddress && myProfile.ipAddress !== '127.0.0.1') || networkStatus === 'ACTIVE';
 
   const [inputText, setInputText] = useState('');
   const [manualIp, setManualIp] = useState('');
@@ -354,151 +293,227 @@ export default function ChatAppPage() {
           : 'bg-[#090A10] text-slate-100'
       }`}
     >
-      {/* 1. TOP APP BAR */}
+      {/* 1. COMPACT TOP STATUS & TOOLBAR */}
       <header
-        className={`h-14 border-b px-4 sm:px-5 flex items-center justify-between shrink-0 z-30 transition-colors ${
+        className={`h-13 border-b px-4 flex items-center justify-between shrink-0 select-none transition-colors ${
           isLight
-            ? 'bg-white/95 border-slate-200/80 backdrop-blur-md'
-            : 'bg-[#0D101A]/95 border-[#1A2033] backdrop-blur-md'
+            ? 'bg-white border-slate-200'
+            : 'bg-[#0E111C] border-[#181D2D]'
         }`}
       >
-        {/* Brand & Network Presence */}
+        {/* Left: Branding & Connection Status */}
         <div className="flex items-center gap-3">
-          <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-xs">
-            L
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-xs font-sans">
+              L
+            </div>
+            <span className="font-bold text-xs sm:text-sm tracking-tight text-slate-100 font-sans">
+              Lymora LAN
+            </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-xs sm:text-sm tracking-tight text-slate-100">Lymora LAN</span>
+
+          <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400">
+            <span className="text-slate-600">·</span>
+            <div className="flex items-center gap-1.5">
               <span
-                className={`w-2 h-2 rounded-full ${
-                  networkStatus === 'ACTIVE'
-                    ? 'bg-emerald-500 ring-2 ring-emerald-500/20'
-                    : 'bg-amber-400 ring-2 ring-amber-400/20 animate-pulse'
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isActuallyConnected
+                    ? 'bg-emerald-500'
+                    : isRefreshingNetwork
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-slate-500'
                 }`}
               />
-            </div>
-            <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5">
-              <span>lymora.in</span>
-              <span>·</span>
               <span
-                className={
-                  networkStatus === 'ACTIVE'
+                className={`font-sans text-xs font-medium ${
+                  isActuallyConnected
                     ? 'text-emerald-400'
-                    : 'text-amber-400'
-                }
+                    : isRefreshingNetwork
+                    ? 'text-amber-400'
+                    : 'text-slate-400'
+                }`}
               >
-                {networkStatus === 'ACTIVE'
-                  ? 'LAN Engine Active'
-                  : 'Searching for Network'}
+                {isActuallyConnected
+                  ? 'Connected'
+                  : isRefreshingNetwork
+                  ? 'Detecting LAN...'
+                  : 'Offline / Standalone'}
               </span>
+              {isActuallyConnected && myProfile.ipAddress && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {myProfile.ipAddress}:{myProfile.tcpPort || 8889}
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Global Search Bar */}
-        <div className="flex-1 max-w-xs mx-4 hidden md:block">
-          <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search devices or messages..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className={`w-full pl-9 pr-3 py-1.5 border rounded-xl text-xs transition-all focus:outline-none ${
-                isLight
-                  ? 'bg-slate-100/90 border-slate-200 text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
-                  : 'bg-[#121624] border-[#1E2538] text-slate-200 focus:bg-[#161B2B] focus:ring-2 focus:ring-indigo-500/30'
-              }`}
-            />
+        {/* Center: Expandable Search Bar */}
+        {isSearchExpanded ? (
+          <div className="flex-1 max-w-sm mx-3 animate-in fade-in-50 duration-150">
+            <div className="relative flex items-center">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+              <input
+                autoFocus
+                type="text"
+                placeholder="Search devices or messages..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setIsSearchExpanded(false);
+                  }
+                }}
+                className={`w-full pl-9 pr-8 py-1.5 border rounded-xl text-xs font-sans transition-all focus:outline-none ${
+                  isLight
+                    ? 'bg-slate-100 border-slate-300 text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
+                    : 'bg-[#121624] border-[#1E2538] text-slate-100 focus:bg-[#161B2B] focus:ring-2 focus:ring-indigo-500/30'
+                }`}
+              />
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setIsSearchExpanded(false);
+                }}
+                className="absolute right-2.5 p-0.5 text-slate-400 hover:text-slate-200 cursor-pointer"
+                title="Close Search (Esc)"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex-1" />
+        )}
 
-        {/* Header Right: Actions & My Station Profile Card */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-          <button
-            onClick={handleRefreshDiscovery}
-            title="Scan local network for devices"
-            className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs transition-colors flex items-center gap-1.5 cursor-pointer ${
-              isLight
-                ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                : 'border-[#1E2538] bg-[#121624] hover:bg-[#191F33] text-slate-300'
-            }`}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`} />
-            <span className="hidden xl:inline font-medium">Scan</span>
-          </button>
+        {/* Right: Actions & Simplified Account Avatar Menu */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Collapsible Search Trigger */}
+          {!isSearchExpanded && (
+            <button
+              onClick={() => setIsSearchExpanded(true)}
+              title="Search devices or messages"
+              className={`p-1.5 rounded-xl border text-xs transition-colors cursor-pointer ${
+                isLight
+                  ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                  : 'border-[#1E2538] bg-[#121624] hover:bg-[#181D2D] text-slate-300'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+          )}
 
+          {/* Add Device Button */}
           <button
             onClick={() => setIsAddPeerOpen(true)}
             title="Add Device manually by IP"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-xs transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs font-sans shadow-xs transition-all cursor-pointer"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Add Device</span>
           </button>
 
-          {/* User Station Profile Card (Header Right) */}
-          <div
-            className={`flex items-center gap-2.5 pl-2.5 pr-1.5 py-1 rounded-xl border transition-all ${
+          {/* Theme Toggle Button */}
+          <button
+            onClick={() => setThemeMode(isLight ? 'dark' : 'light')}
+            title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+            className={`p-1.5 rounded-xl border text-xs transition-colors cursor-pointer ${
               isLight
-                ? 'bg-slate-50 border-slate-200 text-slate-800'
-                : 'bg-[#121624] border-[#1E2538] text-slate-100 hover:border-slate-700'
+                ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                : 'border-[#1E2538] bg-[#121624] hover:bg-[#181D2D] text-slate-300'
             }`}
           >
-            {/* Avatar with Status Dot */}
-            <div className="relative shrink-0">
-              <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center">
-                ME
-              </div>
-              <span
-                className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ${
-                  isLight ? 'ring-white' : 'ring-[#121624]'
-                } ${networkStatus === 'ACTIVE' ? 'bg-emerald-500' : 'bg-amber-400'}`}
-              />
-            </div>
+            {isLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+          </button>
 
-            {/* Station Identity Info */}
-            <div className="flex flex-col text-left leading-tight">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold max-w-[110px] truncate text-slate-100">
-                  {myDisplayName || myProfile.hostname || 'My Station'}
-                </span>
-                <span className="text-[9px] text-indigo-400 font-semibold">(You)</span>
+          {/* Account / Profile Avatar Dropdown Menu */}
+          <div className="relative" ref={profileMenuRef}>
+            <button
+              onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
+              title="Station Profile & Network Controls"
+              className={`flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-xl border transition-all cursor-pointer ${
+                isLight
+                  ? 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-800'
+                  : 'bg-[#121624] border-[#1E2538] hover:border-slate-600 text-slate-100'
+              }`}
+            >
+              <div className="relative">
+                <div className="w-6 h-6 rounded-lg bg-indigo-600 text-white font-bold text-[11px] flex items-center justify-center font-sans">
+                  {getInitials(myDisplayName || myProfile.hostname || 'User')}
+                </div>
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ${
+                    isLight ? 'ring-white' : 'ring-[#121624]'
+                  } ${isActuallyConnected ? 'bg-emerald-500' : 'bg-amber-400'}`}
+                />
               </div>
-              <div className="text-[10px] font-mono text-slate-400">
-                {myProfile.ipAddress || '127.0.0.1'}:{myProfile.tcpPort || 8889}
-              </div>
-            </div>
+              <ChevronDown className="w-3 h-3 text-slate-400" />
+            </button>
 
-            {/* Quick Actions: Re-scan, Copy IP, Settings */}
-            <div className="flex items-center gap-0.5 pl-1.5 border-l border-slate-200 dark:border-[#1E2538]">
-              <button
-                type="button"
-                onClick={handleRefreshNetwork}
-                disabled={isRefreshingNetwork}
-                title="Re-scan Network Routing"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/[0.08] transition-colors cursor-pointer disabled:opacity-50"
+            {/* Profile Dropdown Popover */}
+            {isProfileMenuOpen && (
+              <div
+                className={`absolute right-0 mt-2 w-64 rounded-2xl border shadow-xl p-3 z-50 animate-in fade-in-50 zoom-in-95 ${
+                  isLight
+                    ? 'bg-white border-slate-200 text-slate-800'
+                    : 'bg-[#121624] border-[#1E2538] text-slate-100'
+                }`}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingNetwork ? 'animate-spin text-indigo-400' : ''}`} />
-              </button>
-              <button
-                type="button"
-                onClick={handleCopyIp}
-                title="Copy Station IP"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/[0.08] transition-colors cursor-pointer"
-              >
-                {copiedIp ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsSettingsOpen(true)}
-                title="Lymora LAN Settings"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/[0.08] transition-colors cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5" />
-              </button>
-            </div>
+                {/* Station Identity Header */}
+                <div className="pb-2.5 border-b border-inherit space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-xs font-sans truncate">
+                      {myDisplayName || myProfile.hostname || 'My Station'}
+                    </span>
+                    <span className="text-[9px] font-sans text-indigo-400 font-semibold">(You)</span>
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-400 truncate flex items-center gap-1.5">
+                    <span>{myProfile.ipAddress || '127.0.0.1'}:{myProfile.tcpPort || 8889}</span>
+                    <span>·</span>
+                    <span className="truncate text-slate-500">{myProfile.hostname || 'DESKTOP-LAN'}</span>
+                  </div>
+                </div>
+
+                {/* Quick Actions */}
+                <div className="pt-2 space-y-1 text-xs">
+                  <button
+                    onClick={() => {
+                      handleRefreshDiscovery();
+                      setIsProfileMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/5 text-left transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-indigo-400' : 'text-slate-400'}`} />
+                    <span className="font-sans">Scan Network for Peers</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      handleCopyIp();
+                      setIsProfileMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/5 text-left transition-colors cursor-pointer"
+                  >
+                    {copiedIp ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
+                    <span className="font-sans">{copiedIp ? 'Address Copied!' : 'Copy IP Address'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setIsSettingsOpen(true);
+                      setIsProfileMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/5 text-left transition-colors cursor-pointer"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="font-sans">Network & Station Settings</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -531,18 +546,18 @@ export default function ChatAppPage() {
             </button>
 
             <button
-              onClick={() => setActiveTab('devices')}
-              title="Devices"
+              onClick={() => setActiveTab('diagnostics')}
+              title="Network Diagnostics & Topology"
               className={`w-full py-2 rounded-xl flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                activeTab === 'devices'
+                activeTab === 'diagnostics'
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : isLight
                   ? 'text-slate-600 hover:bg-slate-100'
                   : 'text-slate-400 hover:bg-white/[0.04]'
               }`}
             >
-              <Radio className="w-4 h-4" />
-              <span className="text-[9px] font-medium tracking-tight">Devices</span>
+              <Activity className="w-4 h-4" />
+              <span className="text-[9px] font-sans font-medium tracking-tight">Network</span>
             </button>
 
             <button
@@ -606,41 +621,62 @@ export default function ChatAppPage() {
           </div>
 
           {/* Devices List */}
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
-            {filteredPeers.map((peer) => {
-              const isSelected = selectedPeerId === peer.id;
-              const pMsgs = messages[peer.id] || [];
-              const lastMsg = pMsgs[pMsgs.length - 1];
+          <div className="flex-1 overflow-y-auto p-2 space-y-1 flex flex-col">
+            {filteredPeers.length === 0 ? (
+              <div className="p-6 text-center space-y-3 my-auto flex flex-col items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
+                  <Radio className="w-5 h-5 animate-pulse" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-200 font-sans">No devices found yet</p>
+                  <p className="text-[11px] text-slate-400 mt-1 leading-relaxed font-sans max-w-[200px]">
+                    Listening for peer broadcasts on UDP port 8888. Make sure other devices are on the same Wi-Fi or subnet.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setIsAddPeerOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium font-sans transition-colors cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Device Manually</span>
+                </button>
+              </div>
+            ) : (
+              filteredPeers.map((peer) => {
+                const isSelected = selectedPeerId === peer.id;
+                const pMsgs = messages[peer.id] || [];
+                const lastMsg = pMsgs[pMsgs.length - 1];
 
-              return (
-                <IdentityCard
-                  key={peer.id}
-                  displayName={peer.displayName}
-                  hostname={peer.hostname && !/^[0-9.:]+$/.test(peer.hostname) && !peer.hostname.includes(peer.ipAddress) ? peer.hostname : (peer.displayName || 'Peer')}
-                  ipAddress={peer.ipAddress}
-                  tcpPort={peer.tcpPort}
-                  status={peer.status}
-                  isSelected={isSelected}
-                  isLight={isLight}
-                  subtitle={lastMsg ? (lastMsg.outgoing ? `You: ${lastMsg.body}` : lastMsg.body) : undefined}
-                  rightAction={
-                    <span
-                      className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-md ${
-                        peer.status === 'ONLINE'
-                          ? 'text-emerald-500 bg-emerald-500/10'
-                          : 'text-amber-400 bg-amber-400/10'
-                      }`}
-                    >
-                      {peer.status}
-                    </span>
-                  }
-                  onClick={() => {
-                    setSelectedPeerId(peer.id);
-                    setActiveTab('chats');
-                  }}
-                />
-              );
-            })}
+                return (
+                  <IdentityCard
+                    key={peer.id}
+                    displayName={peer.displayName}
+                    hostname={peer.hostname && !/^[0-9.:]+$/.test(peer.hostname) && !peer.hostname.includes(peer.ipAddress) ? peer.hostname : (peer.displayName || 'Peer')}
+                    ipAddress={peer.ipAddress}
+                    tcpPort={peer.tcpPort}
+                    status={peer.status}
+                    isSelected={isSelected}
+                    isLight={isLight}
+                    subtitle={lastMsg ? (lastMsg.outgoing ? `You: ${lastMsg.body}` : lastMsg.body) : undefined}
+                    rightAction={
+                      <span
+                        className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md ${
+                          peer.status === 'ONLINE'
+                            ? 'text-emerald-400 bg-emerald-500/10'
+                            : 'text-amber-400 bg-amber-400/10'
+                        }`}
+                      >
+                        {peer.status}
+                      </span>
+                    }
+                    onClick={() => {
+                      setSelectedPeerId(peer.id);
+                      setActiveTab('chats');
+                    }}
+                  />
+                );
+              })
+            )}
           </div>
 
           {/* Sidebar Footer Info */}
@@ -679,24 +715,18 @@ export default function ChatAppPage() {
                     {selectedPeer.displayName.substring(0, 2).toUpperCase()}
                   </div>
                   <div>
-                    <div className="text-xs font-semibold text-slate-100">{selectedPeer.displayName}</div>
-                    <div className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5">
+                    <div className="text-sm font-semibold font-sans text-slate-100 tracking-tight">{selectedPeer.displayName}</div>
+                    <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5 mt-0.5">
                       <span>{selectedPeer.ipAddress}:{selectedPeer.tcpPort}</span>
                       <span>·</span>
-                      <span className="text-emerald-400">Direct TCP Link</span>
+                      <span className="text-emerald-400 font-sans">Direct Link</span>
                     </div>
                   </div>
                 </div>
 
-                <div
-                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-mono flex items-center gap-1.5 ${
-                    isLight
-                      ? 'border-slate-200 bg-slate-50 text-slate-600'
-                      : 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
-                  }`}
-                >
-                  <Wifi className="w-3 h-3 text-emerald-400" />
-                  <span>Low Latency LAN</span>
+                <div className="text-[11px] font-sans flex items-center gap-1.5 text-emerald-400">
+                  <Wifi className="w-3.5 h-3.5" />
+                  <span>Gigabit LAN</span>
                 </div>
               </header>
 
@@ -822,76 +852,204 @@ export default function ChatAppPage() {
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
               <MessageSquare className="w-12 h-12 mb-3 opacity-30 text-indigo-400" />
-              <p className="text-sm font-semibold text-slate-300">No Chat Selected</p>
-              <p className="text-xs text-slate-500 mt-1 max-w-xs">
-                Pick a device from the left panel to begin instant peer-to-peer messaging.
+              <p className="text-sm font-semibold text-slate-200 font-sans">
+                {peers.length === 0 ? 'No Devices Connected' : 'No Chat Selected'}
               </p>
+              <p className="text-xs text-slate-400 mt-1 max-w-sm font-sans leading-relaxed">
+                {peers.length === 0
+                  ? 'Lymora is actively listening on UDP port 8888. Once another station runs Lymora on your local network, it will be discovered automatically.'
+                  : 'Select a peer from the left sidebar to start low-latency direct TCP messaging.'}
+              </p>
+              {peers.length === 0 && (
+                <button
+                  onClick={() => setIsAddPeerOpen(true)}
+                  className="mt-4 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs font-sans shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Add Device Manually</span>
+                </button>
+              )}
             </div>
           )
         )}
 
-        {/* Tab 2: Nearby Devices Overview */}
-        {activeTab === 'devices' && (
+        {/* Tab 2: Network Diagnostics & Topology (Repurposed from redundant devices list) */}
+        {activeTab === 'diagnostics' && (
           <main className="flex-1 h-full overflow-y-auto p-6 sm:p-8">
             <div className="max-w-4xl mx-auto space-y-6">
-              <div>
-                <h2 className="text-base font-bold tracking-tight">Nearby Network Devices</h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Active devices detected on your current local area network via UDP multicast and ARP.
-                </p>
+              {/* Header */}
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-bold font-sans tracking-tight">Network Diagnostics & Topology</h2>
+                  <p className="text-xs font-sans text-slate-400 mt-1">
+                    Real-time local interface binding, socket transport ports, and subnet discovery routing.
+                  </p>
+                </div>
+                <button
+                  onClick={handleRefreshNetwork}
+                  disabled={isRefreshingNetwork}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-sans font-medium flex items-center gap-2 cursor-pointer transition-colors ${
+                    isLight
+                      ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                      : 'border-[#1E2538] bg-[#121624] hover:bg-[#181D2D] text-slate-200'
+                  }`}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingNetwork ? 'animate-spin text-indigo-400' : ''}`} />
+                  <span>Re-scan Interfaces</span>
+                </button>
               </div>
 
-              {/* Devices Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {peers.map((peer) => (
-                  <div
-                    key={peer.id}
-                    className={`p-4 rounded-2xl border transition-all ${
-                      isLight
-                        ? 'bg-white border-slate-200 hover:border-indigo-300 shadow-xs'
-                        : 'bg-[#111422] border-[#1D2336] hover:border-indigo-500/40 shadow-xs'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white font-bold text-xs flex items-center justify-center shadow-xs">
-                          {peer.displayName.substring(0, 2).toUpperCase()}
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-semibold">{peer.displayName}</h4>
-                          <span className="text-[11px] text-slate-400 font-mono mt-0.5 block">
-                            {peer.ipAddress}:{peer.tcpPort}
-                          </span>
-                        </div>
-                      </div>
+              {/* Station Binding Overview Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div
+                  className={`p-4 rounded-2xl border ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#111422] border-[#1D2336]'
+                  }`}
+                >
+                  <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400 block">
+                    Active Station IP
+                  </span>
+                  <div className="text-sm font-semibold font-mono text-emerald-400 mt-1 truncate">
+                    {myProfile.ipAddress || 'Not Assigned'}
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-500 mt-0.5 block truncate">
+                    Host: {myProfile.hostname || 'DESKTOP-LAN'}
+                  </span>
+                </div>
 
-                      <span
-                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
-                          peer.status === 'ONLINE'
-                            ? 'text-emerald-500 bg-emerald-500/10'
-                            : 'text-amber-400 bg-amber-400/10'
+                <div
+                  className={`p-4 rounded-2xl border ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#111422] border-[#1D2336]'
+                  }`}
+                >
+                  <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400 block">
+                    Socket Transport
+                  </span>
+                  <div className="text-sm font-semibold font-mono text-slate-100 mt-1">
+                    TCP :{myProfile.tcpPort || 8889}
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-500 mt-0.5 block">
+                    UDP Discovery :{8888}
+                  </span>
+                </div>
+
+                <div
+                  className={`p-4 rounded-2xl border ${
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#111422] border-[#1D2336]'
+                  }`}
+                >
+                  <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400 block">
+                    Discovered Peers
+                  </span>
+                  <div className="text-sm font-semibold font-sans text-slate-100 mt-1">
+                    {peers.length} Known Station{peers.length === 1 ? '' : 's'}
+                  </div>
+                  <span className="text-[10px] font-sans text-emerald-400 mt-0.5 block">
+                    {peers.filter((p) => p.status === 'ONLINE').length} Active Online
+                  </span>
+                </div>
+              </div>
+
+              {/* Physical Operating System Adapters */}
+              <div
+                className={`p-5 rounded-2xl border space-y-3 ${
+                  isLight ? 'bg-white border-slate-200' : 'bg-[#111422] border-[#1D2336]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold font-sans uppercase tracking-wider text-slate-300">
+                    Physical Network Adapters
+                  </h3>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {detectedAdapters.length} Interface{detectedAdapters.length === 1 ? '' : 's'} Found
+                  </span>
+                </div>
+
+                {detectedAdapters.length === 0 ? (
+                  <div className="p-4 text-center rounded-xl bg-slate-900/30 border border-slate-800/40 text-slate-400 text-xs font-sans">
+                    No physical adapters returned by system query. Refresh or enter IP manually in Settings.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {detectedAdapters.map((adapter, idx) => (
+                      <div
+                        key={idx}
+                        className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                          isLight
+                            ? 'bg-slate-50 border-slate-200'
+                            : 'bg-[#0E111C] border-[#181D2D]'
                         }`}
                       >
-                        {peer.status}
-                      </span>
-                    </div>
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-lg bg-indigo-600/10 text-indigo-400 flex items-center justify-center font-mono text-[10px] font-bold">
+                            NIC
+                          </div>
+                          <div>
+                            <span className="font-semibold font-sans text-slate-200 block">
+                              {adapter.name}
+                            </span>
+                            <span className="font-mono text-[11px] text-slate-400">
+                              {adapter.ip}
+                            </span>
+                          </div>
+                        </div>
 
-                    <div className="mt-4 pt-3 border-t border-inherit flex items-center justify-between text-xs">
-                      <span className="text-slate-400 text-[11px]">
-                        Last seen {Math.round((Date.now() - peer.lastSeenEpochMs) / 1000)}s ago
-                      </span>
-                      <button
-                        onClick={() => {
-                          setSelectedPeerId(peer.id);
-                          setActiveTab('chats');
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-xs transition-colors cursor-pointer"
-                      >
-                        Open Chat
-                      </button>
-                    </div>
+                        <div className="flex items-center gap-2">
+                          {adapter.hasGateway && (
+                            <span className="text-[9px] font-sans font-medium text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-md">
+                              Gateway Route
+                            </span>
+                          )}
+                          {myProfile.ipAddress === adapter.ip ? (
+                            <span className="text-[9px] font-sans font-medium text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md flex items-center gap-1">
+                              <Check className="w-3 h-3" />
+                              <span>Active Bound</span>
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => applyManualIp(adapter.ip)}
+                              className="text-[10px] font-sans font-medium text-slate-400 hover:text-indigo-400 transition-colors px-2 py-0.5 rounded hover:bg-white/5 cursor-pointer"
+                            >
+                              Use Interface
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+              </div>
+
+              {/* Subnet Sweep & Presence Daemon */}
+              <div
+                className={`p-5 rounded-2xl border space-y-3 ${
+                  isLight ? 'bg-white border-slate-200' : 'bg-[#111422] border-[#1D2336]'
+                }`}
+              >
+                <h3 className="text-xs font-bold font-sans uppercase tracking-wider text-slate-300">
+                  Subnet Discovery Protocol
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-900/30 border border-slate-800/40 space-y-1">
+                    <span className="text-slate-400 font-sans text-[11px]">Presence Multicast</span>
+                    <p className="font-mono text-slate-200 text-xs">224.0.0.251:8888 (Broadcast 255.255.255.255)</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-900/30 border border-slate-800/40 space-y-1">
+                    <span className="text-slate-400 font-sans text-[11px]">Unicast Sweep (AP Isolation Bypass)</span>
+                    <p className="font-mono text-slate-200 text-xs">Direct Probe 1..254 across /24 subnet</p>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end">
+                  <button
+                    onClick={handleRefreshDiscovery}
+                    disabled={isRefreshing}
+                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs font-sans shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                    <span>Broadcast Presence & Sweep Subnet</span>
+                  </button>
+                </div>
               </div>
             </div>
           </main>
@@ -945,49 +1103,61 @@ export default function ChatAppPage() {
 
               {/* Shared Files List */}
               <div className="space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                <h3 className="text-xs font-bold font-sans uppercase tracking-wider text-slate-400">
                   Recent LAN Transfers
                 </h3>
-                <div className="space-y-2">
-                  {sharedFiles.map((f) => (
-                    <div
-                      key={f.id}
-                      className={`p-3.5 rounded-xl border flex items-center justify-between transition-colors ${
-                        isLight
-                          ? 'bg-white border-slate-200'
-                          : 'bg-[#111422] border-[#1D2336]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-indigo-600/10 text-indigo-500 flex items-center justify-center">
-                          <FileText className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="text-xs font-semibold">{f.name}</div>
-                          <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                            {f.size} · From {f.sender} ({f.senderIp})
+                {sharedFiles.length === 0 ? (
+                  <div className="p-8 text-center rounded-2xl border border-dashed border-slate-700/60 flex flex-col items-center justify-center space-y-2">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
+                      <FolderArchive className="w-5 h-5" />
+                    </div>
+                    <p className="text-xs font-semibold text-slate-300 font-sans">No transfers yet</p>
+                    <p className="text-[11px] text-slate-400 max-w-xs font-sans leading-relaxed">
+                      Files shared with or received from peer devices on your network will be listed here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {sharedFiles.map((f) => (
+                      <div
+                        key={f.id}
+                        className={`p-3.5 rounded-xl border flex items-center justify-between transition-colors ${
+                          isLight
+                            ? 'bg-white border-slate-200'
+                            : 'bg-[#111422] border-[#1D2336]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-lg bg-indigo-600/10 text-indigo-500 flex items-center justify-center">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="text-xs font-semibold font-sans">{f.name}</div>
+                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                              {f.size} · From {f.sender} ({f.senderIp})
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-3">
-                        <span className="text-[10px] font-mono text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-md">
-                          Completed
-                        </span>
-                        <button
-                          title="Save File"
-                          className={`p-2 rounded-lg border text-xs transition-colors cursor-pointer ${
-                            isLight
-                              ? 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                              : 'border-[#222A40] hover:bg-[#181D2E] text-slate-300'
-                          }`}
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <span className="text-[10px] font-sans text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                            Completed
+                          </span>
+                          <button
+                            title="Save File"
+                            className={`p-2 rounded-lg border text-xs transition-colors cursor-pointer ${
+                              isLight
+                                ? 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                                : 'border-[#222A40] hover:bg-[#181D2E] text-slate-300'
+                            }`}
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </main>
@@ -1048,19 +1218,50 @@ export default function ChatAppPage() {
               {/* Local Network Info Card */}
               <div className={`p-4 rounded-xl border space-y-2.5 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0D101A] border-[#1E253A]'}`}>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400">Active LAN IP</span>
-                  <span className="font-mono font-medium text-emerald-400">{myProfile.ipAddress || 'Detecting...'}</span>
+                  <span className="text-slate-400 font-sans">Active LAN IP</span>
+                  {myProfile.ipAddress && myProfile.ipAddress !== '127.0.0.1' ? (
+                    <span className="font-mono font-medium text-emerald-400">{myProfile.ipAddress}</span>
+                  ) : isRefreshingNetwork ? (
+                    <span className="font-mono text-amber-400 text-xs flex items-center gap-1.5">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      <span>Detecting LAN IP...</span>
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-amber-400 text-xs flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" />
+                        <span>No LAN IP detected</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRefreshNetwork}
+                        className="text-[10px] text-indigo-400 hover:text-indigo-300 font-sans underline cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {(!myProfile.ipAddress || myProfile.ipAddress === '127.0.0.1') && !isRefreshingNetwork && (
+                  <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 space-y-1 font-sans">
+                    <p className="font-medium">No local Wi-Fi or Ethernet connection detected.</p>
+                    <p className="text-amber-400/80">
+                      Ensure your computer is connected to a local router or hotspot, or use <strong>Manual IP Override</strong> below.
+                    </p>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400">TCP Socket Port</span>
+                  <span className="text-slate-400 font-sans">TCP Socket Port</span>
                   <span className="font-mono font-medium">{myProfile.tcpPort}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400">Host Identification</span>
+                  <span className="text-slate-400 font-sans">Host Identification</span>
                   <span className="font-mono font-medium">{myProfile.hostname}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400">Domain</span>
+                  <span className="text-slate-400 font-sans">Domain</span>
                   <span className="font-mono font-medium text-indigo-500">lymora.in</span>
                 </div>
 
@@ -1257,14 +1458,14 @@ export default function ChatAppPage() {
 
             <form onSubmit={handleAddManualPeer} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-400">Device IP Address *</label>
+                <label className="text-xs font-sans font-medium text-slate-400">Device IP Address *</label>
                 <input
                   type="text"
                   placeholder="e.g. 192.168.1.75"
                   value={manualIp}
                   onChange={(e) => setManualIp(e.target.value)}
                   required
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
+                  className={`w-full px-3.5 py-2 border rounded-xl text-xs font-mono transition-colors focus:outline-none ${
                     isLight
                       ? 'bg-slate-50 border-slate-200 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
                       : 'bg-[#0D101A] border-[#1E253A] focus:bg-[#131726] focus:ring-2 focus:ring-indigo-500/30'
@@ -1274,12 +1475,12 @@ export default function ChatAppPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-400">TCP Port</label>
+                  <label className="text-xs font-sans font-medium text-slate-400">TCP Port</label>
                   <input
                     type="number"
                     value={manualPort}
                     onChange={(e) => setManualPort(e.target.value)}
-                    className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
+                    className={`w-full px-3.5 py-2 border rounded-xl text-xs font-mono transition-colors focus:outline-none ${
                       isLight
                         ? 'bg-slate-50 border-slate-200 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
                         : 'bg-[#0D101A] border-[#1E253A] focus:bg-[#131726] focus:ring-2 focus:ring-indigo-500/30'
@@ -1287,13 +1488,13 @@ export default function ChatAppPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-400">Device Name</label>
+                  <label className="text-xs font-sans font-medium text-slate-400">Device Name (Optional)</label>
                   <input
                     type="text"
-                    placeholder="e.g. Alice's PC"
+                    placeholder="e.g. Office Laptop"
                     value={manualName}
                     onChange={(e) => setManualName(e.target.value)}
-                    className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
+                    className={`w-full px-3.5 py-2 border rounded-xl text-xs font-sans transition-colors focus:outline-none ${
                       isLight
                         ? 'bg-slate-50 border-slate-200 focus:bg-white focus:ring-2 focus:ring-indigo-500/20'
                         : 'bg-[#0D101A] border-[#1E253A] focus:bg-[#131726] focus:ring-2 focus:ring-indigo-500/30'

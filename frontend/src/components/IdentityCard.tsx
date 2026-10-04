@@ -129,36 +129,36 @@ export default function IdentityCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs font-semibold truncate tracking-tight text-slate-100 dark:text-slate-100">
+              <span className="text-xs font-semibold font-sans truncate tracking-tight text-slate-100 dark:text-slate-100">
                 {isSelf ? (hostname || displayName || 'My Station') : title}
               </span>
               {isSelf && (
-                <span className="text-[10px] text-indigo-400 font-medium shrink-0">
+                <span className="text-[9px] font-sans text-indigo-400 font-medium shrink-0">
                   (You)
                 </span>
               )}
             </div>
 
             {unreadCount && unreadCount > 0 ? (
-              <span className="shrink-0 w-4 h-4 rounded-full bg-indigo-600 text-[10px] font-bold text-white flex items-center justify-center">
+              <span className="shrink-0 w-4 h-4 rounded-full bg-indigo-600 text-[9px] font-bold text-white flex items-center justify-center font-mono">
                 {unreadCount}
               </span>
             ) : null}
           </div>
 
-          {/* Clean Unboxed Metadata: IP, Port, Hostname, and Subtitle */}
-          <div className="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1.5 font-mono">
+          {/* Clean Unboxed Secondary Metadata: Muted IP, Port, and Hostname in font-mono */}
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate mt-0.5 flex items-center gap-1.5 font-mono tracking-tight">
             <span>{formattedIp}</span>
             {!isSelf && hostname && hostname !== displayName && !isNumericOrIdString(hostname) && (
               <>
-                <span className="text-slate-600">·</span>
-                <span className="truncate">{hostname}</span>
+                <span className="text-slate-600 dark:text-slate-700">·</span>
+                <span className="truncate text-slate-400 dark:text-slate-500">{hostname}</span>
               </>
             )}
             {subtitle && (
               <>
-                <span className="text-slate-600">·</span>
-                <span className="truncate normal-case font-sans">{subtitle}</span>
+                <span className="text-slate-600 dark:text-slate-700">·</span>
+                <span className="truncate normal-case font-sans text-slate-400 dark:text-slate-400">{subtitle}</span>
               </>
             )}
           </div>
