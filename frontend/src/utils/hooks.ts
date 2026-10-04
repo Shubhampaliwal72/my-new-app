@@ -80,7 +80,14 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
             if ((window as any).electronAPI.getHostname) {
               const ipcHost = await (window as any).electronAPI.getHostname();
               if (ipcHost && !/^\d+$/.test(ipcHost) && !/^[0-9.:]+$/.test(ipcHost) && isMountedRef.current) {
-                setMyProfile((prev) => ({ ...prev, hostname: ipcHost }));
+                setMyProfile((prev) => {
+                  const shouldAdoptHost = !prev.displayName || prev.displayName === 'My Station' || prev.displayName.startsWith('User-');
+                  return {
+                    ...prev,
+                    hostname: ipcHost,
+                    displayName: shouldAdoptHost ? ipcHost : prev.displayName,
+                  };
+                });
               }
             }
           } catch {}
@@ -136,24 +143,37 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
             setNetworkStatus(isEngineActive ? 'ACTIVE' : 'SEARCHING');
             setIsManualOverride(!!data.manualIpOverride);
 
-            if (newIp) {
-              setMyProfile((prev) => {
-                const updated = {
-                  ...prev,
-                  displayName: data.displayName || prev.displayName,
-                  ipAddress: newIp,
-                  hostname: data.hostname || prev.hostname,
-                  tcpPort: data.tcpPort || prev.tcpPort,
-                  autoDetectedIp: data.autoDetectedIp || newIp,
-                  manualIpOverride: data.manualIpOverride ?? prev.manualIpOverride,
-                };
+            const resolvedHost = (data.hostname && !/^\d+$/.test(data.hostname) && !/^[0-9.:]+$/.test(data.hostname))
+              ? data.hostname
+              : undefined;
 
-                if (options?.onIpChange && newIp && newIp !== prevIpRef.current) {
-                  options.onIpChange(newIp, prevIpRef.current);
-                }
+            const resolvedName = (data.displayName && data.displayName !== 'My Station' && !data.displayName.startsWith('User-'))
+              ? data.displayName
+              : (resolvedHost || undefined);
+
+            setMyProfile((prev) => {
+              const effectiveHost = resolvedHost || prev.hostname;
+              const effectiveName = resolvedName || prev.displayName || effectiveHost || 'DESKTOP-LAN';
+              const updated = {
+                ...prev,
+                displayName: effectiveName,
+                ipAddress: newIp || prev.ipAddress,
+                hostname: effectiveHost,
+                tcpPort: data.tcpPort || prev.tcpPort,
+                autoDetectedIp: data.autoDetectedIp || newIp || prev.autoDetectedIp,
+                manualIpOverride: data.manualIpOverride ?? prev.manualIpOverride,
+              };
+
+              if (options?.onIpChange && newIp && newIp !== prevIpRef.current) {
+                options.onIpChange(newIp, prevIpRef.current);
+              }
+              if (newIp) {
                 prevIpRef.current = newIp;
-                return updated;
-              });
+              }
+              return updated;
+            });
+
+            if (newIp) {
               resolvedIp = newIp;
             }
           }

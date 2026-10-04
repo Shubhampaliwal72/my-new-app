@@ -87,18 +87,21 @@ export default function ChatAppPage() {
     applyManualIp,
     updateDisplayName,
   } = useNetworkInterface({
-    initialDisplayName: 'My Station',
+    initialDisplayName: '',
     onIpChange: (newIp) => {
       console.log(`[Lymora LAN] Active network IP changed to: ${newIp}`);
     },
   });
 
-  // Keep myDisplayName in sync with myProfile.displayName
+  // Automatically mirror the machine host identification into myDisplayName
   useEffect(() => {
-    if (myProfile.displayName && myProfile.displayName !== myDisplayName) {
-      setMyDisplayName(myProfile.displayName);
+    const target = myProfile.displayName || myProfile.hostname;
+    if (target && target !== myDisplayName) {
+      if (!myDisplayName || myDisplayName === 'My Station' || myDisplayName.startsWith('User-')) {
+        setMyDisplayName(target);
+      }
     }
-  }, [myProfile.displayName, myDisplayName]);
+  }, [myProfile.displayName, myProfile.hostname, myDisplayName]);
 
   // Peers state
   const [peers, setPeers] = useState<Peer[]>([
@@ -1015,12 +1018,18 @@ export default function ChatAppPage() {
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {/* Station Display Name */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-slate-400 block">
-                  Device Display Name
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Device Display Name
+                  </label>
+                  <span className="text-[10px] text-slate-500 font-mono">
+                    Host: {myProfile.hostname || 'DESKTOP-LAN'}
+                  </span>
+                </div>
                 <input
                   type="text"
                   value={myDisplayName}
+                  placeholder={myProfile.hostname || 'DESKTOP-LAN'}
                   onChange={(e) => {
                     setMyDisplayName(e.target.value);
                     updateDisplayName(e.target.value);
@@ -1031,6 +1040,9 @@ export default function ChatAppPage() {
                       : 'bg-[#0D101A] border-[#1E253A] text-slate-100 focus:bg-[#131726] focus:ring-2 focus:ring-indigo-500/30'
                   }`}
                 />
+                <p className="text-[10px] text-slate-500">
+                  Automatically set to your host machine identification ({myProfile.hostname || 'DESKTOP-LAN'}). You can edit it anytime.
+                </p>
               </div>
 
               {/* Local Network Info Card */}
