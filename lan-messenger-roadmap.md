@@ -12,6 +12,134 @@ LAN Messenger is a high-performance, decentralized, local-first peer-to-peer des
 
 ---
 
+## Environment Configuration Architecture (`.env` Integration)
+
+The project maintains a single, unified environment file located at the project root: `/.env`. This file serves as the single source of truth for both backend daemon services and the client user interface, avoiding hardcoded network ports, branding names, or identity defaults.
+
+### 1. Configuration File Structure (`/.env`)
+
+```env
+# ==============================================================================
+# LAN Messenger - Environment Configuration
+# ==============================================================================
+
+# Local HTTP/REST API and WebSocket server port for backend daemon
+HTTP_PORT=8080
+
+# UDP multicast & broadcast discovery port for automatic peer discovery
+UDP_DISCOVERY_PORT=8888
+
+# TCP socket transport port for peer-to-peer message streaming and direct file transfer
+TCP_MESSAGE_PORT=8889
+
+# Brand and window title displayed throughout the user interface
+APP_NAME=LAN Messenger
+
+# Default station display name identity source ('hostname' for system name or 'custom')
+DEFAULT_DISPLAY_NAME_SOURCE=hostname
+
+# Initial user interface color theme ('dark' or 'light')
+DEFAULT_THEME=dark
+
+# Primary theme brand accent color in hexadecimal format
+DEFAULT_ACCENT_COLOR=#4F46E5
+
+# ------------------------------------------------------------------------------
+# Frontend Client-Side Environment Variables (Next.js / Browser)
+# ------------------------------------------------------------------------------
+
+# Frontend HTTP/REST API connection port matching backend daemon
+NEXT_PUBLIC_HTTP_PORT=8080
+
+# Frontend peer UDP discovery port reference for diagnostics display
+NEXT_PUBLIC_UDP_DISCOVERY_PORT=8888
+
+# Frontend peer TCP transport port reference for direct socket connections
+NEXT_PUBLIC_TCP_MESSAGE_PORT=8889
+
+# Frontend application display name shown in TopBar, headers, and dialogs
+NEXT_PUBLIC_APP_NAME=LAN Messenger
+
+# Frontend initial station display identity strategy
+NEXT_PUBLIC_DEFAULT_DISPLAY_NAME_SOURCE=hostname
+
+# Frontend default theme preference
+NEXT_PUBLIC_DEFAULT_THEME=dark
+
+# Frontend default brand accent color
+NEXT_PUBLIC_DEFAULT_ACCENT_COLOR=#4F46E5
+```
+
+### 2. How the Backend Consumes `.env`
+The Spring Boot backend daemon binds dynamically to these values in `backend/src/main/resources/application.properties`:
+- `server.port=${HTTP_PORT:${SERVER_PORT:8080}}`: Sets the REST/WebSocket daemon port.
+- `spring.application.name=${APP_NAME:messenger-backend}`: Internal Spring application identifier.
+- `messenger.user.display-name=${DEFAULT_DISPLAY_NAME:${MESSENGER_USER_NAME:}}`: Custom station name fallback.
+- `messenger.identity.source=${DEFAULT_DISPLAY_NAME_SOURCE:hostname}`: Determines whether to use machine hostname (`hostname`) or custom name.
+- `messenger.network.discovery-port=${UDP_DISCOVERY_PORT:${MESSENGER_DISCOVERY_PORT:8888}}`: Port for UDP multicast and broadcast discovery datagrams.
+- `messenger.network.tcp-port=${TCP_MESSAGE_PORT:${MESSENGER_TCP_PORT:8889}}`: ServerSocket port for direct peer-to-peer message streaming.
+
+### 3. How the Frontend Consumes `.env`
+The frontend client uses a centralized configuration module at `frontend/src/config/env.ts`, exposing the typed `CONFIG` object across all components:
+- `CONFIG.appName`: Resolves `process.env.NEXT_PUBLIC_APP_NAME` or `process.env.APP_NAME` (fallback `'LAN Messenger'`).
+- `CONFIG.httpPort`: Resolves `NEXT_PUBLIC_HTTP_PORT` (fallback `'8080'`).
+- `CONFIG.udpDiscoveryPort`: Resolves `NEXT_PUBLIC_UDP_DISCOVERY_PORT` (fallback `8888`).
+- `CONFIG.tcpMessagePort`: Resolves `NEXT_PUBLIC_TCP_MESSAGE_PORT` (fallback `8889`).
+- `CONFIG.defaultTheme`: Resolves `NEXT_PUBLIC_DEFAULT_THEME` (`'dark'` or `'light'`).
+- `CONFIG.defaultAccentColor`: Resolves `NEXT_PUBLIC_DEFAULT_ACCENT_COLOR` (fallback `'#4F46E5'`).
+- `CONFIG.backendUrl`: Automatically computed as `http://localhost:${CONFIG.httpPort}`.
+- `CONFIG.wsUrl`: Automatically computed as `ws://localhost:${CONFIG.httpPort}/ws-messenger`.
+
+For the Vite AI Studio live preview bridge, `vite.config.ts` includes `envPrefix: ['VITE_', 'NEXT_PUBLIC_']` so `NEXT_PUBLIC_*` variables are exposed to `import.meta.env` without needing separate `.env` files.
+
+### 4. Step-by-Step Directions & Workflow Instructions
+
+#### Direction 1: Initial Setup
+- The root `/.env` is the only environment file required. All `.env.example` files have been merged and removed to maintain a single source of truth.
+- Modify values directly in `/.env` to configure your default ports, branding name, or theme before starting development.
+
+#### Direction 2: Running Two Stations on a Single PC (Multi-Instance Testing)
+To test peer discovery, direct messaging, and file sharing on a single developer machine without conflicts:
+
+1. **Instance 1 (Primary Station):**
+   - Uses the default configuration in `/.env` (`HTTP_PORT=8080`, `UDP_DISCOVERY_PORT=8888`, `TCP_MESSAGE_PORT=8889`).
+   - Run backend:
+     ```bash
+     cd backend && mvn spring-boot:run
+     ```
+   - Run frontend:
+     ```bash
+     cd frontend && npm run dev
+     ```
+
+2. **Instance 2 (Secondary Station):**
+   - Override the ports and station name in the terminal session before launch:
+     ```bash
+     # Windows PowerShell
+     $env:HTTP_PORT="8081"; $env:TCP_MESSAGE_PORT="8890"; $env:DEFAULT_DISPLAY_NAME="Station-Beta"; cd backend; mvn spring-boot:run
+     
+     # macOS / Linux / Git Bash
+     HTTP_PORT=8081 TCP_MESSAGE_PORT=8890 DEFAULT_DISPLAY_NAME="Station-Beta" mvn spring-boot:run -f backend/pom.xml
+     ```
+   - In a second terminal, launch the frontend on port 3001 pointing to backend 8081:
+     ```bash
+     NEXT_PUBLIC_HTTP_PORT=8081 NEXT_PUBLIC_TCP_MESSAGE_PORT=8890 npm run dev --prefix frontend -- -p 3001
+     ```
+   - Both stations share UDP discovery port `8888` (UDP datagram multicasting allows binding `SO_REUSEADDR`) and will immediately discover each other on loopback or physical LAN, establishing direct TCP peer connections between `8889` and `8890`.
+
+#### Direction 3: Rebranding & Customizing Station Identity
+- **App Name:** Update `APP_NAME` and `NEXT_PUBLIC_APP_NAME` in `/.env`. The TopBar logo, page title, connection status messages, and empty-state hints will automatically reflect the new name.
+- **Theme:** Set `DEFAULT_THEME=light` or `DEFAULT_THEME=dark` in `/.env` to define the default appearance for fresh installations before users select an in-app toggle.
+- **Accent Color:** Change `DEFAULT_ACCENT_COLOR` (e.g., `#2563EB` for blue, `#10B981` for emerald) to alter the primary brand tint.
+
+#### Direction 4: Verifying Active Configuration
+To confirm that your environment variables are active and wired up:
+1. Open the application and navigate to the **Network Diagnostics** tab (`Network` in the sidebar).
+2. The **Station Endpoint** card will display the active TCP Port, Discovery Port, and Hostname read from `CONFIG`.
+3. If an override port is in use, it will be clearly displayed next to the IP address (e.g., `192.168.1.15:8890`).
+
+---
+
 ## Detailed Implementation Status & Completed Features
 
 ### [COMPLETED] Phase 0: Foundation & Build Orchestration

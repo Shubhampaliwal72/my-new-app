@@ -1,7 +1,33 @@
-# Lymora LAN (v1.0.0) — Windows Two-Machine Setup & Testing Guide
+# LAN Messenger (v1.0.0) — Windows Two-Machine Setup & Testing Guide
 **Operating System:** Windows 10 & Windows 11 (64-bit)  
 **Target:** Two separate Windows PCs (PC-1 and PC-2) on the same Wi-Fi / LAN  
-**Product:** Lymora LAN — Serverless Peer-to-Peer Desktop Messenger (`lymora.in`)
+**Product:** LAN Messenger — Serverless Peer-to-Peer Desktop Messenger
+
+---
+
+## Environment Configuration (`/.env`)
+
+Before running or building, ensure the single root `/.env` file is present in the project directory. The backend daemon and frontend UI automatically read their ports, identity defaults, and branding from this file:
+
+```env
+HTTP_PORT=8080
+UDP_DISCOVERY_PORT=8888
+TCP_MESSAGE_PORT=8889
+APP_NAME=LAN Messenger
+DEFAULT_DISPLAY_NAME_SOURCE=hostname
+DEFAULT_THEME=dark
+DEFAULT_ACCENT_COLOR=#4F46E5
+
+NEXT_PUBLIC_HTTP_PORT=8080
+NEXT_PUBLIC_UDP_DISCOVERY_PORT=8888
+NEXT_PUBLIC_TCP_MESSAGE_PORT=8889
+NEXT_PUBLIC_APP_NAME=LAN Messenger
+NEXT_PUBLIC_DEFAULT_DISPLAY_NAME_SOURCE=hostname
+NEXT_PUBLIC_DEFAULT_THEME=dark
+NEXT_PUBLIC_DEFAULT_ACCENT_COLOR=#4F46E5
+```
+
+- To customize ports (e.g. running 2 stations on 1 computer), update `/.env` or supply environment variable overrides in your terminal before launching.
 
 ---
 
@@ -158,7 +184,7 @@ Copy the project folder to both PCs. On **EACH** PC, open **TWO** separate Power
    ```
 4. **Expected Output:**
    - The desktop app window opens automatically!
-   - You will see the **Lymora LAN** interface.
+   - You will see the **LAN Messenger** interface.
 
 *(Repeat Terminal 1 & 2 on PC-2)*
 
@@ -166,7 +192,7 @@ Copy the project folder to both PCs. On **EACH** PC, open **TWO** separate Power
 
 ## 5. Windows Defender Firewall Setup (Crucial!)
 
-When you run Lymora LAN for the first time on **either PC**, Windows Firewall will show this prompt:
+When you run LAN Messenger for the first time on **either PC**, Windows Firewall will show this prompt:
 
 ![Windows Firewall Prompt](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/images/windows-firewall-alert.png)
 
@@ -182,9 +208,9 @@ When you run Lymora LAN for the first time on **either PC**, Windows Firewall wi
 If you clicked cancel or aren't sure, open **PowerShell as Administrator** on both PCs and run this command:
 
 ```powershell
-New-NetFirewallRule -DisplayName "Lymora LAN UDP Discovery" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow
-New-NetFirewallRule -DisplayName "Lymora LAN TCP Messaging" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow
-New-NetFirewallRule -DisplayName "Lymora LAN Web API" -Direction Inbound -LocalPort 8080 -Protocol TCP -Action Allow
+New-NetFirewallRule -DisplayName "LAN Messenger UDP Discovery" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow
+New-NetFirewallRule -DisplayName "LAN Messenger TCP Messaging" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow
+New-NetFirewallRule -DisplayName "LAN Messenger Web API" -Direction Inbound -LocalPort 8080 -Protocol TCP -Action Allow
 ```
 This guarantees Windows Firewall will never drop discovery packets or message sockets.
 
@@ -250,7 +276,7 @@ Follow this sequence to test all features:
 
 ### Test 6.6: App Restart & History Persistence
 1. Close the application on **PC-1** and **PC-2**.
-2. Relaunch Lymora LAN on both PCs.
+2. Relaunch LAN Messenger on both PCs.
 3. Click on the chat conversation:
    - All previous messages, timestamps, and delivery statuses are still there!
    - Data is stored locally in `backend\data\messengerdb.mv.db` (embedded H2 database).
@@ -300,11 +326,11 @@ You should see:
 |---|---|---|
 | Package backend & JRE | `C:\path\to\your\project-folder` | `scripts\package-backend.bat` |
 | Build Windows Installer | `C:\path\to\your\project-folder\electron` | `npm run dist:win` |
-| Installer Output | `C:\path\to\your\project-folder\electron\dist-installer` | Double-click `Lymora-LAN-Setup-1.0.0.exe` |
+| Installer Output | `C:\path\to\your\project-folder\electron\dist-installer` | Double-click `LAN-Messenger-Setup-1.0.0.exe` |
 
 ### Test PC (PC-2)
 | Step | Action |
 |---|---|
-| Transfer | Copy `Lymora-LAN-Setup-1.0.0.exe` via USB drive or network share |
+| Transfer | Copy `LAN-Messenger-Setup-1.0.0.exe` via USB drive or network share |
 | Install | Double-click installer and click **Allow** on Windows Firewall prompt |
-| Run | Launch **Lymora LAN** from Desktop or Start Menu |
+| Run | Launch **LAN Messenger** from Desktop or Start Menu |

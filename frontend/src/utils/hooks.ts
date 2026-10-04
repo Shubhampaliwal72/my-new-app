@@ -107,79 +107,104 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           } catch {}
         }
 
-        // 3. Clean, cache-busting fetch to backend /api/network/refresh
+        // 3. Clean, cache-busting fetch to backend /api/network/refresh and /api/profile
         const timestamp = Date.now();
-        const res = await fetch(`${CONFIG.backendUrl}/api/network/refresh?_t=${timestamp}`, {
-          method: 'POST',
-          cache: 'no-store',
-          headers: {
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0',
-          },
-        }).catch(() => null);
+        let data: any = null;
 
-        if (res && res.ok) {
-          const data = await res.json().catch(() => null);
-          if (data && isMountedRef.current) {
-            // Update physical adapters list if provided by backend
-            if (Array.isArray(data.adapters) && data.adapters.length > 0) {
-              setDetectedAdapters(data.adapters);
-              if (!resolvedIp && (!data.ipAddress || data.ipAddress === '127.0.0.1')) {
-                resolvedIp = data.adapters[0].ip;
+        try {
+          const res = await fetch(`${CONFIG.backendUrl}/api/network/refresh?_t=${timestamp}`, {
+            method: 'GET',
+            cache: 'no-store',
+            headers: {
+              'Cache-Control': 'no-cache, no-store, must-revalidate',
+              'Pragma': 'no-cache',
+            },
+          });
+          if (res.ok) {
+            data = await res.json().catch(() => null);
+          }
+        } catch {}
+
+        // Fallback to /api/profile if /api/network/refresh was unreachable or lacked details
+        if (!data || !data.hostname || !data.ipAddress) {
+          try {
+            const profRes = await fetch(`${CONFIG.backendUrl}/api/profile?_t=${timestamp}`, {
+              method: 'GET',
+              cache: 'no-store',
+            });
+            if (profRes.ok) {
+              const profData = await profRes.json().catch(() => null);
+              if (profData) {
+                data = {
+                  ...profData,
+                  ...data,
+                  hostname: profData.hostname || data?.hostname,
+                  ipAddress: profData.ipAddress || data?.ipAddress,
+                  displayName: profData.displayName || data?.displayName,
+                };
               }
             }
+          } catch {}
+        }
 
-            const backendIp = data.ipAddress;
-            const newIp =
-              (backendIp && backendIp !== '127.0.0.1')
-                ? backendIp
-                : (resolvedIp || backendIp || prevIpRef.current);
-
-            const isEngineActive =
-              data.lanEngineActive ||
-              data.status === 'ACTIVE' ||
-              (!!newIp && newIp !== '127.0.0.1' && newIp !== '');
-
-            setNetworkStatus(isEngineActive ? 'ACTIVE' : 'SEARCHING');
-            setIsManualOverride(!!data.manualIpOverride);
-
-            const resolvedHost = (data.hostname && !/^\d+$/.test(data.hostname) && !/^[0-9.:]+$/.test(data.hostname))
-              ? data.hostname
-              : undefined;
-
-            const resolvedName = (data.displayName && data.displayName !== 'My Station' && !data.displayName.startsWith('User-'))
-              ? data.displayName
-              : (resolvedHost || undefined);
-
-            setMyProfile((prev) => {
-              const effectiveHost = resolvedHost || prev.hostname;
-              const effectiveName = resolvedName || prev.displayName || effectiveHost || 'DESKTOP-LAN';
-              const updated = {
-                ...prev,
-                displayName: effectiveName,
-                ipAddress: newIp || prev.ipAddress,
-                hostname: effectiveHost,
-                tcpPort: data.tcpPort || prev.tcpPort,
-                autoDetectedIp: data.autoDetectedIp || newIp || prev.autoDetectedIp,
-                manualIpOverride: data.manualIpOverride ?? prev.manualIpOverride,
-              };
-
-              if (options?.onIpChange && newIp && newIp !== prevIpRef.current) {
-                options.onIpChange(newIp, prevIpRef.current);
-              }
-              if (newIp) {
-                prevIpRef.current = newIp;
-              }
-              return updated;
-            });
-
-            if (newIp) {
-              resolvedIp = newIp;
+        if (data && isMountedRef.current) {
+          // Update physical adapters list if provided by backend
+          if (Array.isArray(data.adapters) && data.adapters.length > 0) {
+            setDetectedAdapters(data.adapters);
+            if (!resolvedIp && (!data.ipAddress || data.ipAddress === '127.0.0.1')) {
+              resolvedIp = data.adapters[0].ip;
             }
           }
+
+          const backendIp = data.ipAddress;
+          const newIp =
+            (backendIp && backendIp !== '127.0.0.1')
+              ? backendIp
+              : (resolvedIp || backendIp || prevIpRef.current);
+
+          const isEngineActive =
+            data.lanEngineActive ||
+            data.status === 'ACTIVE' ||
+            (!!newIp && newIp !== '127.0.0.1' && newIp !== '');
+
+          setNetworkStatus(isEngineActive ? 'ACTIVE' : 'SEARCHING');
+          setIsManualOverride(!!data.manualIpOverride);
+
+          const resolvedHost = (data.hostname && !/^\d+$/.test(data.hostname) && !/^[0-9.:]+$/.test(data.hostname))
+            ? data.hostname
+            : (data.hostname || undefined);
+
+          const resolvedName = (data.displayName && data.displayName !== 'My Station' && !data.displayName.startsWith('User-'))
+            ? data.displayName
+            : (resolvedHost || undefined);
+
+          setMyProfile((prev) => {
+            const effectiveHost = resolvedHost || data.hostname || prev.hostname;
+            const effectiveName = resolvedName || data.displayName || prev.displayName || effectiveHost || 'DESKTOP-LAN';
+            const updated = {
+              ...prev,
+              displayName: effectiveName,
+              ipAddress: newIp || prev.ipAddress,
+              hostname: effectiveHost,
+              tcpPort: data.tcpPort || prev.tcpPort,
+              autoDetectedIp: data.autoDetectedIp || newIp || prev.autoDetectedIp,
+              manualIpOverride: data.manualIpOverride ?? prev.manualIpOverride,
+            };
+
+            if (options?.onIpChange && newIp && newIp !== prevIpRef.current) {
+              options.onIpChange(newIp, prevIpRef.current);
+            }
+            if (newIp) {
+              prevIpRef.current = newIp;
+            }
+            return updated;
+          });
+
+          if (newIp) {
+            resolvedIp = newIp;
+          }
         } else {
-          // If /api/network/refresh was unreachable, query /api/network/adapters as fallback
+          // If backend was unreachable, query /api/network/adapters as fallback
           try {
             const adaptersRes = await fetch(`${CONFIG.backendUrl}/api/network/adapters?_t=${timestamp}`).catch(() => null);
             if (adaptersRes && adaptersRes.ok) {
@@ -344,18 +369,21 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           setNetworkStatus(isEngineActive ? 'ACTIVE' : 'SEARCHING');
           setIsManualOverride(!!data.manualIpOverride);
 
-          if (ip) {
+          if (ip || data.hostname || data.displayName) {
             setMyProfile((prev) => {
+              const effectiveHost = data.hostname || prev.hostname;
+              const effectiveName = data.displayName || data.hostname || prev.displayName;
+              const effectiveIp = ip || prev.ipAddress;
               if (
-                prev.ipAddress !== ip ||
-                prev.hostname !== data.hostname ||
-                prev.displayName !== data.displayName
+                prev.ipAddress !== effectiveIp ||
+                prev.hostname !== effectiveHost ||
+                prev.displayName !== effectiveName
               ) {
                 return {
                   ...prev,
-                  displayName: data.displayName || prev.displayName,
-                  ipAddress: ip,
-                  hostname: data.hostname || prev.hostname,
+                  displayName: effectiveName,
+                  ipAddress: effectiveIp,
+                  hostname: effectiveHost,
                   tcpPort: data.tcpPort || prev.tcpPort,
                   autoDetectedIp: data.autoDetectedIp || prev.autoDetectedIp,
                   manualIpOverride: data.manualIpOverride ?? prev.manualIpOverride,
