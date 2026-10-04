@@ -100,6 +100,12 @@ public class MessengerApiController {
         PeerDto self = messengerFacade.getSelfProfile();
         Map<String, Object> map = new HashMap<>();
         String ip = self.getIpAddress();
+
+        List<Map<String, Object>> adapters = com.yourname.messenger.util.NetworkUtils.getAllPhysicalAdapters();
+        if ((ip == null || ip.trim().isEmpty() || "127.0.0.1".equals(ip.trim())) && !adapters.isEmpty()) {
+            ip = (String) adapters.get(0).get("ip");
+        }
+
         boolean isSocketActive = ip != null && !ip.trim().isEmpty() && !"127.0.0.1".equals(ip.trim());
 
         map.put("status", isSocketActive ? "ACTIVE" : "SEARCHING");
@@ -110,8 +116,17 @@ public class MessengerApiController {
         map.put("tcpPort", self.getTcpPort());
         map.put("autoDetectedIp", self.getAutoDetectedIp());
         map.put("manualIpOverride", self.getManualIpOverride());
+        map.put("adapters", adapters);
         map.put("timestamp", System.currentTimeMillis());
         return ResponseEntity.ok(map);
+    }
+
+    /**
+     * GET /api/network/adapters: Returns all detected physical network interfaces.
+     */
+    @GetMapping("/network/adapters")
+    public ResponseEntity<List<Map<String, Object>>> getNetworkAdapters() {
+        return ResponseEntity.ok(com.yourname.messenger.util.NetworkUtils.getAllPhysicalAdapters());
     }
 
     /**

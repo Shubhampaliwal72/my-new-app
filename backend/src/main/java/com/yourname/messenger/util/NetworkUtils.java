@@ -76,38 +76,36 @@ public final class NetworkUtils {
 
     /**
      * Resolves the primary active IPv4 address based on current network context.
-     * 1. Query kernel routing table for the active default route interface.
-     * 2. Physical & hotspot interface enumeration with prioritized site-local sorting
-     *    (reliably supports Wi-Fi, Ethernet, and Mobile Hotspot).
-     * 3. Fallback: OS network diagnostic command execution (powershell/ipconfig on Windows,
-     *    ip route / hostname -I on Linux/macOS).
+     * 1. Direct UDP socket connect lookup (identifies the active default route interface in 1ms).
+     * 2. OS diagnostic command execution (route print, ipconfig, powershell on Windows).
+     * 3. Physical & hotspot interface enumeration with prioritized site-local sorting.
      * 4. InetAddress.getLocalHost() fallback.
      * 5. Final fallback: "127.0.0.1".
      */
     public static String resolveLocalIpv4() {
-        // Step 1: Query native OS routing table / default gateway directly (Highest precision on Windows)
-        String diagIp = resolveIpViaDiagnosticCommand();
-        if (diagIp != null && !diagIp.trim().isEmpty() && !"127.0.0.1".equals(diagIp.trim())) {
-            log.info("[NetworkUtils] Resolved active local IPv4 via OS routing: {}", diagIp);
-            return diagIp.trim();
-        }
-
-        // Step 2: Query kernel routing table for the active default route interface via UDP socket connect
+        // Step 1: Query kernel routing table for the active default route interface via UDP socket connect
+        // This is the fastest and most accurate method across all operating systems.
         for (byte[] target : DEFAULT_ROUTE_TARGETS) {
             try (DatagramSocket testSocket = new DatagramSocket()) {
                 testSocket.connect(InetAddress.getByAddress(target), 53);
                 InetAddress localAddr = testSocket.getLocalAddress();
                 if (localAddr instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
-                    NetworkInterface iface = NetworkInterface.getByInetAddress(inet4);
-                    if (iface != null && isEligibleInterface(iface)) {
-                        String ip = inet4.getHostAddress();
-                        log.debug("[NetworkUtils] Active default route IP: {} via interface '{}'", ip, iface.getName());
+                    String ip = inet4.getHostAddress();
+                    if (!ip.startsWith("127.") && !ip.startsWith("169.254.") && !"0.0.0.0".equals(ip)) {
+                        log.info("[NetworkUtils] Resolved active outbound local IPv4 via kernel route: {}", ip);
                         return ip;
                     }
                 }
             } catch (Exception ignored) {
                 // Route target not reachable; try next
             }
+        }
+
+        // Step 2: Query native OS routing table / default gateway directly (Highest precision on Windows)
+        String diagIp = resolveIpViaDiagnosticCommand();
+        if (diagIp != null && !diagIp.trim().isEmpty() && !"127.0.0.1".equals(diagIp.trim())) {
+            log.info("[NetworkUtils] Resolved active local IPv4 via OS routing diagnostic: {}", diagIp);
+            return diagIp.trim();
         }
 
         // Step 3: Enumerate interfaces with prioritized filtering (Wi-Fi, Ethernet, Hotspot)
@@ -306,7 +304,15 @@ public final class NetworkUtils {
 
     private static String runCommand(String commandLine) {
         try {
-            Process process = Runtime.getRuntime().exec(commandLine);
+            ProcessBuilder pb;
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            if (os.contains("win")) {
+                pb = new ProcessBuilder("cmd.exe", "/c", commandLine);
+            } else {
+                pb = new ProcessBuilder("sh", "-c", commandLine);
+            }
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
             StringBuilder sb = new StringBuilder();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
@@ -314,7 +320,10 @@ public final class NetworkUtils {
                     sb.append(line).append("\n");
                 }
             }
-            process.waitFor();
+            boolean finished = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+            }
             return sb.toString().trim();
         } catch (Exception e) {
             log.debug("[NetworkUtils] Command '{}' execution failed: {}", commandLine, e.getMessage());
@@ -338,23 +347,18 @@ public final class NetworkUtils {
                 return false;
             }
 
-            // Safe up check (some OS adapters throw SocketException or report down incorrectly)
-            boolean isUp = false;
-            try {
-                isUp = iface.isUp();
-            } catch (SocketException ignored) {
-                // If isUp() throws, check if it actually holds non-loopback IPv4 addresses
-                Enumeration<InetAddress> addrs = iface.getInetAddresses();
-                while (addrs.hasMoreElements()) {
-                    InetAddress a = addrs.nextElement();
-                    if (a instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
-                        isUp = true;
-                        break;
-                    }
+            // Check if the interface actually holds a non-loopback, non-link-local IPv4 address
+            boolean hasValidIpv4 = false;
+            Enumeration<InetAddress> addrs = iface.getInetAddresses();
+            while (addrs.hasMoreElements()) {
+                InetAddress a = addrs.nextElement();
+                if (a instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
+                    hasValidIpv4 = true;
+                    break;
                 }
             }
 
-            if (!isUp) {
+            if (!hasValidIpv4) {
                 return false;
             }
 
@@ -507,5 +511,40 @@ public final class NetworkUtils {
             log.warn("[NetworkUtils] Error gathering interface diagnostics: {}", e.getMessage());
         }
         return list;
+    }
+
+    /**
+     * Resolves all active, non-virtual physical network adapters (Wi-Fi, Ethernet, Hotspot)
+     * with their associated IP addresses.
+     */
+    public static List<Map<String, Object>> getAllPhysicalAdapters() {
+        List<Map<String, Object>> adapters = new ArrayList<>();
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface iface = interfaces.nextElement();
+                if (!isEligibleInterface(iface)) continue;
+
+                Enumeration<InetAddress> addresses = iface.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    InetAddress addr = addresses.nextElement();
+                    if (addr instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
+                        String ip = inet4.getHostAddress();
+                        Map<String, Object> map = new HashMap<>();
+                        String displayName = iface.getDisplayName() != null && !iface.getDisplayName().isEmpty()
+                                ? iface.getDisplayName()
+                                : iface.getName();
+                        map.put("name", displayName);
+                        map.put("ip", ip);
+                        map.put("hasGateway", true);
+                        map.put("isPreferred", isPreferredAdapter(iface));
+                        adapters.add(map);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[NetworkUtils] Error discovering physical adapters: {}", e.getMessage());
+        }
+        return adapters;
     }
 }
