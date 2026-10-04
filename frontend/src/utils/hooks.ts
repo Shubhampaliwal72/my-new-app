@@ -26,7 +26,7 @@ export interface UseNetworkInterfaceOptions {
 /**
  * useNetworkInterface: Dedicated React hook for robust, real-time local network IP detection.
  * Periodically invokes /api/network/refresh and Electron IPC, force-updating myProfile
- * with un-cached routing data without repetitive console spam or disruptive error toasts.
+ * with un-cached routing data without repetitive console spam or blank IP fields.
  */
 export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const pollIntervalMs = options?.pollIntervalMs ?? 3000;
@@ -51,7 +51,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const isMountedRef = useRef<boolean>(true);
 
   /**
-   * Refreshes network state from Electron IPC and Spring Boot backend.
+   * Refreshes network state from Electron IPC, Spring Boot backend, and physical adapters.
    * @param isManual true if triggered by user button click (shows toast feedback)
    */
   const refreshNetwork = useCallback(
@@ -64,7 +64,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
       let resolvedIp = '';
 
       try {
-        // 1. Check native Electron kernel routing table (instant & reliable)
+        // 1. Check native Electron kernel routing table (instant & reliable on desktop)
         if (typeof window !== 'undefined' && (window as any).electronAPI?.getLocalIp) {
           try {
             const ipcIp = await (window as any).electronAPI.getLocalIp();
@@ -78,27 +78,20 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           } catch {}
         }
 
-        // 2. Query all physical PC adapters for selection
+        // 2. Query physical PC adapters via Electron if available
         if (typeof window !== 'undefined' && (window as any).electronAPI?.getAllAdapters) {
           try {
             const list = await (window as any).electronAPI.getAllAdapters();
             if (Array.isArray(list) && list.length > 0 && isMountedRef.current) {
               setDetectedAdapters(list);
-            }
-          } catch {}
-        } else {
-          try {
-            const osIfaces = await resolveLocalIpv4();
-            if (osIfaces.length > 0 && isMountedRef.current) {
-              setDetectedAdapters((prev) => {
-                if (prev.length > 0) return prev;
-                return osIfaces.map((i) => ({ name: i.name, ip: i.address, isPreferred: true }));
-              });
+              if (!resolvedIp && list[0]?.ip) {
+                resolvedIp = list[0].ip;
+              }
             }
           } catch {}
         }
 
-        // 3. Perform a clean, cache-busting fetch to backend /api/network/refresh
+        // 3. Clean, cache-busting fetch to backend /api/network/refresh
         const timestamp = Date.now();
         const res = await fetch(`http://localhost:8080/api/network/refresh?_t=${timestamp}`, {
           method: 'POST',
@@ -113,41 +106,81 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         if (res && res.ok) {
           const data = await res.json().catch(() => null);
           if (data && isMountedRef.current) {
+            // Update physical adapters list if provided by backend
+            if (Array.isArray(data.adapters) && data.adapters.length > 0) {
+              setDetectedAdapters(data.adapters);
+              if (!resolvedIp && (!data.ipAddress || data.ipAddress === '127.0.0.1')) {
+                resolvedIp = data.adapters[0].ip;
+              }
+            }
+
+            const backendIp = data.ipAddress;
             const newIp =
-              data.ipAddress && data.ipAddress !== '127.0.0.1' ? data.ipAddress : resolvedIp;
+              (backendIp && backendIp !== '127.0.0.1')
+                ? backendIp
+                : (resolvedIp || backendIp || prevIpRef.current);
+
             const isEngineActive =
-              data.lanEngineActive || data.status === 'ACTIVE' || (!!newIp && newIp !== '127.0.0.1');
+              data.lanEngineActive ||
+              data.status === 'ACTIVE' ||
+              (!!newIp && newIp !== '127.0.0.1' && newIp !== '');
 
             setNetworkStatus(isEngineActive ? 'ACTIVE' : 'SEARCHING');
             setIsManualOverride(!!data.manualIpOverride);
 
-            setMyProfile((prev) => {
-              const updated = {
-                ...prev,
-                displayName: data.displayName || prev.displayName,
-                ipAddress: newIp || prev.ipAddress,
-                hostname: data.hostname || prev.hostname,
-                tcpPort: data.tcpPort || prev.tcpPort,
-                autoDetectedIp: data.autoDetectedIp || prev.autoDetectedIp,
-                manualIpOverride: data.manualIpOverride ?? prev.manualIpOverride,
-              };
-
-              if (options?.onIpChange && newIp && newIp !== prevIpRef.current) {
-                options.onIpChange(newIp, prevIpRef.current);
-              }
-              prevIpRef.current = newIp || prevIpRef.current;
-              return updated;
-            });
-
             if (newIp) {
+              setMyProfile((prev) => {
+                const updated = {
+                  ...prev,
+                  displayName: data.displayName || prev.displayName,
+                  ipAddress: newIp,
+                  hostname: data.hostname || prev.hostname,
+                  tcpPort: data.tcpPort || prev.tcpPort,
+                  autoDetectedIp: data.autoDetectedIp || newIp,
+                  manualIpOverride: data.manualIpOverride ?? prev.manualIpOverride,
+                };
+
+                if (options?.onIpChange && newIp && newIp !== prevIpRef.current) {
+                  options.onIpChange(newIp, prevIpRef.current);
+                }
+                prevIpRef.current = newIp;
+                return updated;
+              });
               resolvedIp = newIp;
             }
           }
         } else {
-          // If backend is still booting or unreachable, keep Electron IP if present
-          if (isMountedRef.current && !resolvedIp) {
-            setNetworkStatus('SEARCHING');
-          }
+          // If /api/network/refresh was unreachable, query /api/network/adapters as fallback
+          try {
+            const adaptersRes = await fetch(`http://localhost:8080/api/network/adapters?_t=${timestamp}`).catch(() => null);
+            if (adaptersRes && adaptersRes.ok) {
+              const list = await adaptersRes.json().catch(() => null);
+              if (Array.isArray(list) && list.length > 0 && isMountedRef.current) {
+                setDetectedAdapters(list);
+                const bestIp = list[0].ip;
+                if (bestIp && !resolvedIp) {
+                  resolvedIp = bestIp;
+                  setMyProfile((prev) => ({ ...prev, ipAddress: bestIp }));
+                  setNetworkStatus('ACTIVE');
+                }
+              }
+            }
+          } catch {}
+        }
+
+        // 4. Fallback to network.ts if adapters are still empty
+        if (isMountedRef.current && detectedAdapters.length === 0) {
+          try {
+            const osIfaces = await resolveLocalIpv4();
+            if (osIfaces.length > 0 && isMountedRef.current) {
+              setDetectedAdapters(osIfaces.map((i) => ({ name: i.name, ip: i.address, isPreferred: true })));
+              if (!resolvedIp && osIfaces[0]?.address) {
+                resolvedIp = osIfaces[0].address;
+                setMyProfile((prev) => ({ ...prev, ipAddress: resolvedIp }));
+                setNetworkStatus('ACTIVE');
+              }
+            }
+          } catch {}
         }
 
         if (isManual && isMountedRef.current) {
@@ -168,7 +201,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         }
       }
     },
-    [options]
+    [options, detectedAdapters.length]
   );
 
   /**
@@ -177,7 +210,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const applyManualIp = useCallback(
     async (ipToUse: string) => {
       try {
-        const res = await fetch('http://localhost:8080/api/profile', {
+        await fetch('http://localhost:8080/api/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -266,14 +299,23 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (!data || !isMountedRef.current) return;
-          const ip = data.ipAddress;
+
+          if (Array.isArray(data.adapters) && data.adapters.length > 0) {
+            setDetectedAdapters((prev) => (prev.length === 0 ? data.adapters : prev));
+          }
+
+          const ip =
+            data.ipAddress && data.ipAddress !== '127.0.0.1'
+              ? data.ipAddress
+              : (data.adapters?.[0]?.ip || data.ipAddress);
+
           const isEngineActive =
             data.lanEngineActive || data.status === 'ACTIVE' || (!!ip && ip !== '127.0.0.1');
 
           setNetworkStatus(isEngineActive ? 'ACTIVE' : 'SEARCHING');
           setIsManualOverride(!!data.manualIpOverride);
 
-          if (ip && ip !== '127.0.0.1') {
+          if (ip) {
             setMyProfile((prev) => {
               if (
                 prev.ipAddress !== ip ||
@@ -295,7 +337,6 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           }
         })
         .catch(() => {
-          // Silent catch: do NOT spam console.warn or trigger error toasts in background
           if (isMountedRef.current) {
             setNetworkStatus('SEARCHING');
           }

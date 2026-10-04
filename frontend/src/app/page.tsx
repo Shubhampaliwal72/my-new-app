@@ -1036,7 +1036,7 @@ export default function ChatAppPage() {
               <div className={`p-4 rounded-xl border space-y-2.5 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0D101A] border-[#1E253A]'}`}>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400">Active LAN IP</span>
-                  <span className="font-mono font-medium">{myProfile.ipAddress}</span>
+                  <span className="font-mono font-medium text-emerald-400">{myProfile.ipAddress || 'Detecting...'}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400">TCP Socket Port</span>
