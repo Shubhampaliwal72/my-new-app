@@ -11,43 +11,52 @@ export interface NetworkInterfaceDetail {
 
 /**
  * Resolves available physical network interfaces reported by the operating system / Electron bridge,
- * filtering out loopback (127.0.0.1, ::1) and link-local (169.254.x.x) addresses.
- *
- * Runs cleanly without repetitive console spam.
+ * browser WebRTC candidates, or active window location.
+ * Filters out loopback (127.0.0.1, ::1) and link-local (169.254.x.x) addresses.
  */
 export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
   const detectedList: NetworkInterfaceDetail[] = [];
+  const seenIps = new Set<string>();
+
+  const addValidIp = (name: string, ip: string, hasGateway: boolean = false) => {
+    const clean = (ip || '').trim();
+    if (
+      clean &&
+      clean !== '127.0.0.1' &&
+      clean !== '::1' &&
+      clean !== '0.0.0.0' &&
+      !clean.startsWith('169.254.') &&
+      !seenIps.has(clean)
+    ) {
+      seenIps.add(clean);
+      detectedList.push({
+        name,
+        address: clean,
+        family: clean.includes(':') ? 'IPv6' : 'IPv4',
+        internal: false,
+        hasGateway,
+      });
+    }
+  };
 
   try {
     // 1. Check native Electron bridge if running inside desktop environment
     if (typeof window !== 'undefined' && (window as any).electronAPI) {
       const electronAPI = (window as any).electronAPI;
 
-      // Try getAllAdapters first (which includes gateway and adapter names)
+      // Try getAllAdapters first
       if (typeof electronAPI.getAllAdapters === 'function') {
         try {
           const adapters = await electronAPI.getAllAdapters();
           if (Array.isArray(adapters) && adapters.length > 0) {
             for (const ad of adapters) {
-              const ip = (ad.ip || '').trim();
-              if (ip && ip !== '127.0.0.1' && ip !== '::1' && !ip.startsWith('169.254.')) {
-                detectedList.push({
-                  name: ad.name || 'Network Adapter',
-                  address: ip,
-                  family: ip.includes(':') ? 'IPv6' : 'IPv4',
-                  internal: false,
-                  hasGateway: !!ad.hasGateway,
-                });
-              }
-            }
-            if (detectedList.length > 0) {
-              return detectedList;
+              addValidIp(ad.name || 'Network Adapter', ad.ip, !!ad.hasGateway);
             }
           }
         } catch {}
       }
 
-      // Try getNetworkInterfaces (standard os.networkInterfaces() from Electron main process)
+      // Try getNetworkInterfaces (standard os.networkInterfaces())
       if (typeof electronAPI.getNetworkInterfaces === 'function') {
         try {
           const raw = await electronAPI.getNetworkInterfaces();
@@ -55,23 +64,8 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
             for (const [name, addrs] of Object.entries<any>(raw)) {
               if (!Array.isArray(addrs)) continue;
               for (const addr of addrs) {
-                const ip = (addr.address || '').trim();
-                if (
-                  ip &&
-                  ip !== '127.0.0.1' &&
-                  ip !== '::1' &&
-                  !addr.internal &&
-                  !ip.startsWith('169.254.')
-                ) {
-                  detectedList.push({
-                    name,
-                    address: ip,
-                    family: addr.family || (ip.includes(':') ? 'IPv6' : 'IPv4'),
-                    internal: !!addr.internal,
-                    mac: addr.mac,
-                    netmask: addr.netmask,
-                    cidr: addr.cidr,
-                  });
+                if (!addr.internal) {
+                  addValidIp(name, addr.address, true);
                 }
               }
             }
@@ -79,25 +73,84 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
         } catch {}
       }
 
-      // If list is still empty, query getLocalIp
-      if (detectedList.length === 0 && typeof electronAPI.getLocalIp === 'function') {
+      // Query getLocalIp
+      if (typeof electronAPI.getLocalIp === 'function') {
         try {
           const singleIp = await electronAPI.getLocalIp();
-          if (singleIp && singleIp !== '127.0.0.1' && !singleIp.includes('Detecting')) {
-            detectedList.push({
-              name: 'Primary Adapter',
-              address: singleIp,
-              family: 'IPv4',
-              internal: false,
-              hasGateway: true,
-            });
+          if (singleIp && !singleIp.includes('Detecting')) {
+            addValidIp('Primary Adapter', singleIp, true);
           }
         } catch {}
       }
     }
+
+    // 2. Check window.location.hostname in browser if accessed via LAN IP (e.g. http://192.168.1.15:3000)
+    if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+      const host = window.location.hostname;
+      if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) {
+        addValidIp('Browser LAN Host', host, true);
+      }
+    }
+
+    // 3. WebRTC ICE Candidate local IP detection (supported in modern browsers)
+    if (typeof window !== 'undefined' && (window as any).RTCPeerConnection && detectedList.length === 0) {
+      try {
+        const webrtcIp = await getBrowserWebRtcCandidate();
+        if (webrtcIp) {
+          addValidIp('Wi-Fi / Ethernet', webrtcIp, true);
+        }
+      } catch {}
+    }
   } catch {}
 
   return detectedList;
+}
+
+/**
+ * Extracts local IPv4 address using browser WebRTC RTCPeerConnection without external STUN.
+ */
+function getBrowserWebRtcCandidate(): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const RTCPC = (window as any).RTCPeerConnection || (window as any).webkitRTCPeerConnection;
+      if (!RTCPC) {
+        resolve(null);
+        return;
+      }
+
+      const pc = new RTCPC({ iceServers: [] });
+      let resolved = false;
+
+      const finish = (ip: string | null) => {
+        if (!resolved) {
+          resolved = true;
+          try {
+            pc.close();
+          } catch {}
+          resolve(ip);
+        }
+      };
+
+      const timer = setTimeout(() => finish(null), 1200);
+
+      pc.onicecandidate = (event: any) => {
+        if (!event || !event.candidate || !event.candidate.candidate) return;
+        const cand = event.candidate.candidate;
+        const match = cand.match(/\b(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)\b/);
+        if (match) {
+          clearTimeout(timer);
+          finish(match[0]);
+        }
+      };
+
+      pc.createDataChannel('');
+      pc.createOffer()
+        .then((offer: any) => pc.setLocalDescription(offer))
+        .catch(() => finish(null));
+    } catch {
+      resolve(null);
+    }
+  });
 }
 
 /**
