@@ -69,7 +69,12 @@ public class MessengerApiController {
      */
     @GetMapping("/profile")
     public ResponseEntity<PeerDto> getProfile() {
-        return ResponseEntity.ok(messengerFacade.getSelfProfile());
+        PeerDto self = messengerFacade.getSelfProfile();
+        String dName = self.getDisplayName();
+        if (dName == null || dName.trim().isEmpty() || dName.startsWith("User-") || "My Station".equalsIgnoreCase(dName.trim())) {
+            self.setDisplayName((self.getHostname() != null && !self.getHostname().trim().isEmpty()) ? self.getHostname() : "DESKTOP-LAN");
+        }
+        return ResponseEntity.ok(self);
     }
 
     /**
@@ -78,7 +83,12 @@ public class MessengerApiController {
     @PostMapping("/profile/refresh")
     public ResponseEntity<PeerDto> refreshProfile() {
         messengerFacade.rescanNetwork();
-        return ResponseEntity.ok(messengerFacade.getSelfProfile());
+        PeerDto self = messengerFacade.getSelfProfile();
+        String dName = self.getDisplayName();
+        if (dName == null || dName.trim().isEmpty() || dName.startsWith("User-") || "My Station".equalsIgnoreCase(dName.trim())) {
+            self.setDisplayName((self.getHostname() != null && !self.getHostname().trim().isEmpty()) ? self.getHostname() : "DESKTOP-LAN");
+        }
+        return ResponseEntity.ok(self);
     }
 
     /**
@@ -99,10 +109,15 @@ public class MessengerApiController {
 
         boolean isSocketActive = ip != null && !ip.trim().isEmpty() && !"127.0.0.1".equals(ip.trim());
 
+        String dName = self.getDisplayName();
+        if (dName == null || dName.trim().isEmpty() || dName.startsWith("User-") || "My Station".equalsIgnoreCase(dName.trim())) {
+            dName = (self.getHostname() != null && !self.getHostname().trim().isEmpty()) ? self.getHostname() : "DESKTOP-LAN";
+        }
+
         map.put("status", isSocketActive ? "ACTIVE" : "SEARCHING");
         map.put("lanEngineActive", isSocketActive);
         map.put("ipAddress", ip != null ? ip : "");
-        map.put("displayName", self.getDisplayName() != null ? self.getDisplayName() : "My Station");
+        map.put("displayName", dName);
         map.put("hostname", self.getHostname() != null ? self.getHostname() : "");
         map.put("tcpPort", self.getTcpPort());
         map.put("autoDetectedIp", self.getAutoDetectedIp());
@@ -140,9 +155,15 @@ public class MessengerApiController {
         String ip = self.getIpAddress();
         boolean isSocketActive = ip != null && !ip.trim().isEmpty() && !"127.0.0.1".equals(ip.trim());
 
+        String dName = self.getDisplayName();
+        if (dName == null || dName.trim().isEmpty() || dName.startsWith("User-") || "My Station".equalsIgnoreCase(dName.trim())) {
+            dName = (self.getHostname() != null && !self.getHostname().trim().isEmpty()) ? self.getHostname() : "DESKTOP-LAN";
+        }
+
         statusMap.put("status", isSocketActive ? "ACTIVE" : "SEARCHING");
         statusMap.put("lanEngineActive", isSocketActive);
         statusMap.put("message", isSocketActive ? "LAN Engine Active" : "Searching for Network");
+        statusMap.put("displayName", dName);
         statusMap.put("ipAddress", ip != null ? ip : "");
         statusMap.put("hostname", self.getHostname() != null ? self.getHostname() : "");
         statusMap.put("tcpPort", self.getTcpPort());

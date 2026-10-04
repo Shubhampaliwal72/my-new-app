@@ -70,8 +70,13 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     public void startDiscovery() {
         if (running.compareAndSet(false, true)) {
             this.selfInstanceId = UUID.randomUUID().toString();
-            this.selfDisplayName = properties.getUser().getDisplayName();
             this.hostname = NetworkUtils.resolveHostname();
+            String configured = properties.getUser().getDisplayName();
+            if (configured == null || configured.trim().isEmpty() || configured.startsWith("User-") || "My Station".equalsIgnoreCase(configured.trim())) {
+                this.selfDisplayName = this.hostname;
+            } else {
+                this.selfDisplayName = configured.trim();
+            }
             this.lastAutoDetectedIp = NetworkUtils.resolveLocalIpv4();
 
             log.info(
