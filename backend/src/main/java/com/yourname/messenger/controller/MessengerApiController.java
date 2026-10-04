@@ -46,15 +46,6 @@ public class MessengerApiController {
     }
 
     /**
-     * POST /api/peers/rescan: Forces an active network re-check and UDP broadcast packet dispatch.
-     */
-    @PostMapping("/peers/rescan")
-    public ResponseEntity<Map<String, String>> rescanPeers() {
-        messengerFacade.rescanNetwork();
-        return ResponseEntity.ok(Map.of("status", "rescan_initiated"));
-    }
-
-    /**
      * POST /api/peers/manual: Manually registers a peer IP and port.
      */
     @PostMapping("/peers/manual")
