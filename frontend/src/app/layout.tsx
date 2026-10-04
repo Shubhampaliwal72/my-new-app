@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import '../styles/globals.scss';
-import ClientProviders from '../components/ClientProviders';
 
 export const metadata: Metadata = {
   title: 'Lymora LAN',
@@ -15,7 +14,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-bg text-fg min-h-screen antialiased select-none overflow-hidden">
-        <ClientProviders>{children}</ClientProviders>
+        {children}
       </body>
     </html>
   );
