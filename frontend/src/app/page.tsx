@@ -186,9 +186,21 @@ export default function ChatAppPage() {
 
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
 
+  // Self peer representation (always ONLINE as requested)
+  const selfPeer: Peer = useMemo(() => ({
+    id: 'self-station',
+    displayName: myDisplayName || myProfile.hostname || 'My Device',
+    hostname: myProfile.hostname || 'DESKTOP-LAN',
+    ipAddress: myProfile.ipAddress || '127.0.0.1',
+    tcpPort: myProfile.tcpPort || CONFIG.tcpMessagePort,
+    status: 'ONLINE',
+    lastSeenEpochMs: Date.now(),
+    deviceType: 'desktop',
+  }), [myDisplayName, myProfile.hostname, myProfile.ipAddress, myProfile.tcpPort]);
+
   // Keep selectedPeerId valid when peers list updates
   useEffect(() => {
-    if (selectedPeerId && !peers.some((p) => p.id === selectedPeerId)) {
+    if (selectedPeerId && selectedPeerId !== 'self-station' && !peers.some((p) => p.id === selectedPeerId)) {
       setSelectedPeerId(null);
     }
   }, [peers, selectedPeerId]);
@@ -199,12 +211,26 @@ export default function ChatAppPage() {
   const isActuallyConnected =
     (myProfile.ipAddress && myProfile.ipAddress !== '127.0.0.1') || networkStatus === 'ACTIVE';
 
-  const selectedPeer = peers.find((p) => p.id === selectedPeerId) || null;
+  const selectedPeer =
+    selectedPeerId === 'self-station'
+      ? selfPeer
+      : peers.find((p) => p.id === selectedPeerId) || null;
 
   // Filter peers based on search query and active WhatsApp-style chip filter
   const filteredPeers = useMemo(() => {
-    return peers.filter((p) => {
-      const q = searchQuery.toLowerCase().trim();
+    const q = searchQuery.toLowerCase().trim();
+
+    // Determine if self matches search query
+    const selfMatches =
+      !q ||
+      selfPeer.displayName.toLowerCase().includes(q) ||
+      (selfPeer.hostname && selfPeer.hostname.toLowerCase().includes(q)) ||
+      selfPeer.ipAddress.includes(q) ||
+      'you'.includes(q) ||
+      'myself'.includes(q) ||
+      'self'.includes(q);
+
+    const remotePeers = peers.filter((p) => {
       const matchesSearch =
         !q ||
         p.displayName.toLowerCase().includes(q) ||
@@ -226,7 +252,14 @@ export default function ChatAppPage() {
       }
       return true;
     });
-  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages]);
+
+    // Condition: Show local machine status on Online section ONLY (not All, Unread, or Favourites)
+    if (chatFilter === 'online' && selfMatches) {
+      return [selfPeer, ...remotePeers];
+    }
+
+    return remotePeers;
+  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, selfPeer]);
 
   // Compute unread counts
   const totalUnreadCount = useMemo(() => {
@@ -258,16 +291,18 @@ export default function ChatAppPage() {
       [selectedPeerId]: [...(prev[selectedPeerId] || []), newMsg],
     }));
 
-    // Post to Spring Boot backend if available
-    fetch(`${CONFIG.backendUrl}/api/messages`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetPeerId: selectedPeerId,
-        body: inputText.trim(),
-        type: 'text',
-      }),
-    }).catch(() => {});
+    if (selectedPeerId !== 'self-station') {
+      // Post to Spring Boot backend if available
+      fetch(`${CONFIG.backendUrl}/api/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetPeerId: selectedPeerId,
+          body: inputText.trim(),
+          type: 'text',
+        }),
+      }).catch(() => {});
+    }
 
     setInputText('');
   };
@@ -387,32 +422,62 @@ export default function ChatAppPage() {
         </div>
 
         {/* Right: Quick Global Actions */}
-        <div className="flex items-center gap-1.5">
-          {/* Scan / Refresh network button */}
-          <button
-            onClick={handleRefreshDiscovery}
-            title="Scan local network for peers"
-            className={`p-2 rounded-xl text-xs transition-colors cursor-pointer ${
-              isLight
-                ? 'hover:bg-slate-100 text-slate-600'
-                : 'hover:bg-[#202c33] text-slate-300'
-            }`}
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
-          </button>
+        <div className="flex items-center gap-2">
+          {/* Enhanced Scan / Refresh network button with interactive tooltip */}
+          <div className="relative group">
+            <button
+              onClick={handleRefreshDiscovery}
+              disabled={isRefreshing}
+              aria-label="Scan local network for devices"
+              className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer shadow-xs active:scale-95 ${
+                isRefreshing
+                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 ring-2 ring-emerald-500/20'
+                  : isLight
+                  ? 'bg-slate-100 hover:bg-slate-200/90 text-slate-700 hover:text-slate-950 border border-slate-200/80 hover:shadow-xs'
+                  : 'bg-[#202c33] hover:bg-[#2a3942] text-slate-200 hover:text-white border border-white/5 hover:border-white/10'
+              }`}
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 transition-transform duration-300 ${
+                  isRefreshing
+                    ? 'animate-spin text-emerald-400'
+                    : 'text-slate-400 group-hover:text-emerald-400 group-hover:rotate-90'
+                }`}
+              />
+              <span className="hidden sm:inline font-sans text-[11px] font-semibold tracking-tight">
+                {isRefreshing ? 'Scanning...' : 'Scan LAN'}
+              </span>
+            </button>
+
+            {/* Custom Enhanced Tooltip */}
+            <div className="pointer-events-none absolute -bottom-10 right-0 z-50 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/95 dark:bg-[#182229] text-white text-[11px] font-sans font-medium whitespace-nowrap shadow-xl border border-white/10 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 backdrop-blur-xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{isRefreshing ? 'Scanning LAN for devices...' : 'Rescan local network for devices'}</span>
+              <span className="text-[10px] text-slate-400 font-mono pl-1 border-l border-white/10">UDP {CONFIG.udpDiscoveryPort}</span>
+              {/* Tooltip arrow */}
+              <div className="absolute -top-1 right-3.5 w-2 h-2 bg-slate-950/95 dark:bg-[#182229] rotate-45 border-l border-t border-white/10" />
+            </div>
+          </div>
 
           {/* Theme Toggle Button */}
-          <button
-            onClick={() => setThemeMode(isLight ? 'dark' : 'light')}
-            title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-            className={`p-2 rounded-xl text-xs transition-colors cursor-pointer ${
-              isLight
-                ? 'hover:bg-slate-100 text-slate-600'
-                : 'hover:bg-[#202c33] text-slate-300'
-            }`}
-          >
-            {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4 text-amber-300" />}
-          </button>
+          <div className="relative group">
+            <button
+              onClick={() => setThemeMode(isLight ? 'dark' : 'light')}
+              aria-label={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+              className={`p-2 rounded-xl text-xs transition-all duration-200 cursor-pointer shadow-xs active:scale-95 ${
+                isLight
+                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80'
+                  : 'bg-[#202c33] hover:bg-[#2a3942] text-slate-300 border border-white/5'
+              }`}
+            >
+              {isLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5 text-amber-300" />}
+            </button>
+
+            {/* Tooltip for Theme */}
+            <div className="pointer-events-none absolute -bottom-9 right-0 z-50 px-2 py-0.5 rounded-md bg-slate-950/95 dark:bg-[#182229] text-white text-[10px] font-sans whitespace-nowrap shadow-xl border border-white/10 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200">
+              {isLight ? 'Dark Mode' : 'Light Mode'}
+            </div>
+          </div>
         </div>
       </header>
 
@@ -432,17 +497,21 @@ export default function ChatAppPage() {
             <button
               onClick={() => setActiveTab('chats')}
               title="Chats"
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer relative group ${
+              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
                 activeTab === 'chats'
-                  ? isLight
-                    ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
-                    : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
-                  : isLight
-                  ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                  ? `rounded-full ${
+                      isLight
+                        ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
+                        : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
+                    }`
+                  : `rounded-xl hover:rounded-full ${
+                      isLight
+                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                    }`
               }`}
             >
-              <MessageSquare className="w-5 h-5" />
+              <MessageSquare className="w-4 h-4" />
               {totalUnreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-[9px] font-bold text-slate-950 flex items-center justify-center">
                   {totalUnreadCount}
@@ -454,17 +523,21 @@ export default function ChatAppPage() {
             <button
               onClick={() => setActiveTab('diagnostics')}
               title="Network Diagnostics & Topology"
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer relative group ${
+              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
                 activeTab === 'diagnostics'
-                  ? isLight
-                    ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
-                    : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
-                  : isLight
-                  ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                  ? `rounded-full ${
+                      isLight
+                        ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
+                        : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
+                    }`
+                  : `rounded-xl hover:rounded-full ${
+                      isLight
+                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                    }`
               }`}
             >
-              <Activity className="w-5 h-5" />
+              <Activity className="w-4 h-4" />
             </button>
           </div>
 
@@ -474,17 +547,21 @@ export default function ChatAppPage() {
             <button
               onClick={() => setActiveTab('files')}
               title="Shared Media & Files"
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer relative group ${
+              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
                 activeTab === 'files'
-                  ? isLight
-                    ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
-                    : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
-                  : isLight
-                  ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                  ? `rounded-full ${
+                      isLight
+                        ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
+                        : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
+                    }`
+                  : `rounded-xl hover:rounded-full ${
+                      isLight
+                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                    }`
               }`}
             >
-              <FolderUp className="w-5 h-5" />
+              <FolderUp className="w-4 h-4" />
             </button>
 
             {/* Settings Tab */}
@@ -494,28 +571,38 @@ export default function ChatAppPage() {
                 setSettingsSubView('main');
               }}
               title="Settings"
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-                isLight
-                  ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer ${
+                isSettingsOpen
+                  ? `rounded-full ${
+                      isLight
+                        ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
+                        : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
+                    }`
+                  : `rounded-xl hover:rounded-full ${
+                      isLight
+                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                    }`
               }`}
             >
-              <Settings className="w-5 h-5" />
+              <Settings className="w-4 h-4" />
             </button>
 
             {/* Profile Avatar Icon (Station Identity at Bottom) */}
             <button
               onClick={() => setIsProfileOpen(true)}
               title={`Station: ${myDisplayName || myProfile.hostname || 'My Device'} - Click to view profile`}
-              className="relative w-10 h-10 rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer mt-1"
+              className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 hover:scale-105 cursor-pointer mt-1 ${
+                isProfileOpen ? 'ring-2 ring-emerald-500' : ''
+              }`}
             >
-              <div className="w-9 h-9 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center ring-2 ring-emerald-500/40 shadow-xs">
+              <div className="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center ring-2 ring-emerald-500/40 shadow-xs">
                 {getInitials(myDisplayName || myProfile.hostname || 'User')}
               </div>
               <span
                 className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${
                   isLight ? 'ring-white' : 'ring-[#111b21]'
-                } ${isActuallyConnected ? 'bg-emerald-500' : 'bg-amber-400'}`}
+                } bg-emerald-500`}
               />
             </button>
           </div>
@@ -633,7 +720,7 @@ export default function ChatAppPage() {
 
             <button
               onClick={() => setChatFilter('online')}
-              className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-all flex items-center gap-1 ${
+              className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-all flex items-center gap-1.5 ${
                 chatFilter === 'online'
                   ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold shadow-xs'
                   : isLight
@@ -643,6 +730,9 @@ export default function ChatAppPage() {
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>Online</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
+                {peers.filter((p) => p.status === 'ONLINE').length + 1}
+              </span>
             </button>
           </div>
 
@@ -679,6 +769,7 @@ export default function ChatAppPage() {
               </div>
             ) : (
               filteredPeers.map((peer) => {
+                const isSelf = peer.id === 'self-station';
                 const isSelected = selectedPeerId === peer.id;
                 const pMsgs = messages[peer.id] || [];
                 const lastMsg = pMsgs[pMsgs.length - 1];
@@ -687,25 +778,32 @@ export default function ChatAppPage() {
                 return (
                   <IdentityCard
                     key={peer.id}
-                    displayName={peer.displayName}
-                    hostname={peer.hostname && !/^[0-9.:]+$/.test(peer.hostname) && !peer.hostname.includes(peer.ipAddress) ? peer.hostname : (peer.displayName || 'Peer')}
+                    isSelf={isSelf}
+                    displayName={isSelf ? (myDisplayName || myProfile.hostname || 'My Device') : peer.displayName}
+                    hostname={isSelf ? (myProfile.hostname || 'DESKTOP-LAN') : (peer.hostname && !/^[0-9.:]+$/.test(peer.hostname) && !peer.hostname.includes(peer.ipAddress) ? peer.hostname : (peer.displayName || 'Peer'))}
                     ipAddress={peer.ipAddress}
                     tcpPort={peer.tcpPort}
-                    status={peer.status}
+                    status="ONLINE"
                     isSelected={isSelected}
                     isLight={isLight}
                     isFavorite={isFav}
                     onToggleFavorite={(e) => toggleFavorite(peer.id, e)}
-                    subtitle={lastMsg ? (lastMsg.outgoing ? `✓ ${lastMsg.body}` : lastMsg.body) : undefined}
+                    subtitle={
+                      lastMsg
+                        ? (lastMsg.outgoing ? `✓ ${lastMsg.body}` : lastMsg.body)
+                        : isSelf
+                        ? 'Message yourself · Active Link'
+                        : undefined
+                    }
                     rightAction={
                       <span
                         className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md ${
-                          peer.status === 'ONLINE'
-                            ? 'text-emerald-400 bg-emerald-500/10'
+                          peer.status === 'ONLINE' || isSelf
+                            ? 'text-emerald-400 bg-emerald-500/10 font-bold'
                             : 'text-amber-400 bg-amber-400/10'
                         }`}
                       >
-                        {peer.status}
+                        ONLINE
                       </span>
                     }
                     onClick={() => {
@@ -752,20 +850,22 @@ export default function ChatAppPage() {
                     <span
                       className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${
                         isLight ? 'ring-white' : 'ring-[#111b21]'
-                      } ${selectedPeer.status === 'ONLINE' ? 'bg-emerald-500' : 'bg-amber-400'}`}
+                      } ${selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? 'bg-emerald-500' : 'bg-amber-400'}`}
                     />
                   </div>
                   <div>
                     <div className={`text-sm font-semibold font-sans tracking-tight flex items-center gap-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                      <span>{selectedPeer.displayName}</span>
-                      {selectedPeer.hostname && (
+                      <span>{selectedPeer.id === 'self-station' ? `${selectedPeer.displayName} (You)` : selectedPeer.displayName}</span>
+                      {selectedPeer.hostname && selectedPeer.id !== 'self-station' && (
                         <span className="text-xs font-normal text-slate-400">({selectedPeer.hostname})</span>
                       )}
                     </div>
                     <div className="text-[11px] font-mono flex items-center gap-1.5 text-slate-400">
                       <span>{selectedPeer.ipAddress}:{selectedPeer.tcpPort || CONFIG.tcpMessagePort}</span>
                       <span>·</span>
-                      <span className="text-emerald-400 font-sans font-medium">Direct Peer Link</span>
+                      <span className="text-emerald-400 font-sans font-medium">
+                        {selectedPeer.id === 'self-station' ? 'Direct Station (You)' : 'Direct Peer Link'}
+                      </span>
                     </div>
                   </div>
                 </div>
