@@ -72,38 +72,38 @@ export default function IdentityCard({
   return (
     <div
       onClick={onClick}
-      className={`group relative flex items-center justify-between gap-3 p-2.5 rounded-xl select-none transition-all duration-150 ${
+      className={`group relative flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-full select-none transition-all duration-150 ${
         onClick ? 'cursor-pointer' : ''
       } ${
         isSelected
           ? isLight
-            ? 'bg-slate-100 text-slate-900 shadow-xs border border-slate-300'
-            : 'bg-[#151A27] text-white shadow-xs border border-indigo-500/30'
+            ? 'bg-indigo-600/[0.08] text-indigo-950 shadow-xs ring-1 ring-indigo-600/20'
+            : 'bg-indigo-500/[0.12] text-white shadow-xs ring-1 ring-indigo-400/20'
           : onClick
           ? isLight
-            ? 'hover:bg-slate-100/80 text-slate-800 border border-transparent'
-            : 'hover:bg-white/[0.04] text-slate-200 border border-transparent'
-          : 'border border-transparent'
+            ? 'hover:bg-slate-100/80 text-slate-800'
+            : 'hover:bg-white/[0.04] text-slate-200'
+          : ''
       } ${className}`}
     >
       {/* Left: Circular Avatar (initials-based if no photo) */}
-      <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
         <div className="relative shrink-0">
           {avatarUrl ? (
             <img
               src={avatarUrl}
               alt={title}
-              className="w-9 h-9 rounded-xl object-cover ring-1 ring-black/10 dark:ring-white/10"
+              className="w-8 h-8 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10"
             />
           ) : (
             <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs tracking-wider transition-transform duration-150 group-hover:scale-105 ${
+              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[11px] tracking-wider transition-transform duration-150 group-hover:scale-105 ${
                 isSelf
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : isSelected
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : isLight
-                  ? 'bg-slate-200 text-slate-700'
+                  ? 'bg-slate-100 text-slate-700 border border-slate-200'
                   : 'bg-[#181D2C] text-slate-300 border border-white/5'
               }`}
             >
@@ -113,7 +113,7 @@ export default function IdentityCard({
 
           {/* Status Indicator Dot */}
           <span
-            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ${
+            className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ${
               isLight ? 'ring-white' : 'ring-[#0E111C]'
             } ${
               isOnline
@@ -129,7 +129,17 @@ export default function IdentityCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs font-semibold font-sans truncate tracking-tight text-slate-100 dark:text-slate-100">
+              <span
+                className={`text-xs font-semibold font-sans truncate tracking-tight ${
+                  isSelected
+                    ? isLight
+                      ? 'text-indigo-950 font-bold'
+                      : 'text-white font-bold'
+                    : isLight
+                    ? 'text-slate-900'
+                    : 'text-slate-100'
+                }`}
+              >
                 {isSelf ? (hostname || displayName || 'My Station') : title}
               </span>
               {isSelf && (
@@ -140,7 +150,7 @@ export default function IdentityCard({
             </div>
 
             {unreadCount && unreadCount > 0 ? (
-              <span className="shrink-0 w-4 h-4 rounded-full bg-indigo-600 text-[9px] font-bold text-white flex items-center justify-center font-mono">
+              <span className="shrink-0 min-w-4 px-1 h-4 rounded-full bg-indigo-600 text-[9px] font-bold text-white flex items-center justify-center font-mono">
                 {unreadCount}
               </span>
             ) : null}
@@ -151,14 +161,14 @@ export default function IdentityCard({
             <span>{formattedIp}</span>
             {!isSelf && hostname && hostname !== displayName && !isNumericOrIdString(hostname) && (
               <>
-                <span className="text-slate-600 dark:text-slate-700">·</span>
-                <span className="truncate text-slate-400 dark:text-slate-500">{hostname}</span>
+                <span className="text-slate-400 dark:text-slate-600">·</span>
+                <span className={`truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{hostname}</span>
               </>
             )}
             {subtitle && (
               <>
-                <span className="text-slate-600 dark:text-slate-700">·</span>
-                <span className="truncate normal-case font-sans text-slate-400 dark:text-slate-400">{subtitle}</span>
+                <span className="text-slate-400 dark:text-slate-600">·</span>
+                <span className={`truncate normal-case font-sans ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>{subtitle}</span>
               </>
             )}
           </div>

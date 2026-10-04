@@ -1,7 +1,8 @@
 import { HealthResponse } from '../types/health';
 import { Peer, MessagePayload, SendMessageRequest } from '../types/messenger';
+import { CONFIG } from '../config/env';
 
-const BACKEND_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8080';
+const BACKEND_BASE_URL = CONFIG.backendUrl;
 
 /**
  * Detailed API Error with actionable diagnosis information.

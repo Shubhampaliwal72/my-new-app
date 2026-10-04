@@ -3,6 +3,8 @@
  * Connects directly to ws://localhost:8080/ws-messenger with auto-reconnect.
  */
 
+import { CONFIG } from '../config/env';
+
 type MessageHandler = (payload: any) => void;
 
 export class SimpleStompClient {
@@ -14,7 +16,7 @@ export class SimpleStompClient {
   private reconnectTimeout: any = null;
   private isDestroyed = false;
 
-  constructor(url: string = 'ws://localhost:8080/ws-messenger') {
+  constructor(url: string = CONFIG.wsUrl) {
     this.url = url;
   }
 
