@@ -1,93 +1,141 @@
-import * as os from 'os';
+export interface NetworkInterfaceDetail {
+  name: string;
+  address: string;
+  family: string;
+  internal: boolean;
+  mac?: string;
+  netmask?: string;
+  cidr?: string | null;
+  hasGateway?: boolean;
+}
 
 /**
- * Resolves the primary local IPv4 address by iterating through os.networkInterfaces().
- * Filters for non-internal, non-loopback IPv4 addresses and prioritizes active WiFi/Ethernet adapters.
+ * Resolves available physical network interfaces reported by the operating system / Electron bridge,
+ * filtering out loopback (127.0.0.1, ::1) and link-local (169.254.x.x) addresses.
+ *
+ * Runs cleanly without repetitive console spam.
  */
-export function resolveLocalIpv4(): string {
+export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
+  const detectedList: NetworkInterfaceDetail[] = [];
+
   try {
-    if (typeof window !== 'undefined' && (window as any).electronAPI?.getLocalIp) {
-      const cached = (window as any).__cachedLocalIp;
-      if (cached) return cached;
-    }
+    // 1. Check native Electron bridge if running inside desktop environment
+    if (typeof window !== 'undefined' && (window as any).electronAPI) {
+      const electronAPI = (window as any).electronAPI;
 
-    if (typeof os !== 'undefined' && typeof os.networkInterfaces === 'function') {
-      const interfaces = os.networkInterfaces();
-      const candidates: { address: string; name: string; priority: number }[] = [];
-
-      const ifaceNames = Object.keys(interfaces);
-      for (let i = 0; i < ifaceNames.length; i++) {
-        const name = ifaceNames[i];
-        const netAddrs = interfaces[name];
-        if (!netAddrs) continue;
-
-        const lowerName = name.toLowerCase();
-
-        // Exclude virtual/container hypervisors
-        if (
-          lowerName.includes('docker') ||
-          lowerName.includes('veth') ||
-          lowerName.includes('vmnet') ||
-          lowerName.includes('vboxnet') ||
-          lowerName.includes('virbr') ||
-          lowerName.includes('br-')
-        ) {
-          continue;
-        }
-
-        for (let j = 0; j < netAddrs.length; j++) {
-          const addr = netAddrs[j];
-          const isIpv4 = addr.family === 'IPv4' || (addr.family as any) === 4;
-          if (!isIpv4 || addr.internal) continue;
-
-          const ip = addr.address ? addr.address.trim() : '';
-          if (!ip || ip === '127.0.0.1' || ip.startsWith('169.254.') || ip === '0.0.0.0') {
-            continue;
+      // Try getAllAdapters first (which includes gateway and adapter names)
+      if (typeof electronAPI.getAllAdapters === 'function') {
+        try {
+          const adapters = await electronAPI.getAllAdapters();
+          if (Array.isArray(adapters) && adapters.length > 0) {
+            for (const ad of adapters) {
+              const ip = (ad.ip || '').trim();
+              if (ip && ip !== '127.0.0.1' && ip !== '::1' && !ip.startsWith('169.254.')) {
+                detectedList.push({
+                  name: ad.name || 'Network Adapter',
+                  address: ip,
+                  family: ip.includes(':') ? 'IPv6' : 'IPv4',
+                  internal: false,
+                  hasGateway: !!ad.hasGateway,
+                });
+              }
+            }
+            if (detectedList.length > 0) {
+              return detectedList;
+            }
           }
-
-          let priority = 10;
-          const isWifiOrHotspot =
-            lowerName.includes('wi-fi') ||
-            lowerName.includes('wifi') ||
-            lowerName.includes('wlan') ||
-            lowerName.includes('wlp') ||
-            lowerName.includes('hotspot') ||
-            lowerName.includes('ap') ||
-            lowerName.includes('p2p') ||
-            lowerName.includes('tether') ||
-            lowerName.includes('rndis');
-          const isEthernet =
-            lowerName.includes('eth') ||
-            lowerName.includes('en') ||
-            lowerName.includes('ethernet') ||
-            lowerName.includes('local area connection');
-
-          const is192 = ip.startsWith('192.168.');
-          const is10 = ip.startsWith('10.');
-          const is172 = ip.startsWith('172.');
-
-          if (isWifiOrHotspot && (is192 || is10 || is172)) {
-            priority = 1;
-          } else if (isEthernet && (is192 || is10 || is172)) {
-            priority = 2;
-          } else if (is192 || is10 || is172) {
-            priority = 3;
-          } else if (isWifiOrHotspot || isEthernet) {
-            priority = 4;
-          }
-
-          candidates.push({ address: ip, name, priority });
-        }
+        } catch {}
       }
 
-      if (candidates.length > 0) {
-        candidates.sort((a, b) => a.priority - b.priority);
-        return candidates[0].address;
+      // Try getNetworkInterfaces (standard os.networkInterfaces() from Electron main process)
+      if (typeof electronAPI.getNetworkInterfaces === 'function') {
+        try {
+          const raw = await electronAPI.getNetworkInterfaces();
+          if (raw && typeof raw === 'object') {
+            for (const [name, addrs] of Object.entries<any>(raw)) {
+              if (!Array.isArray(addrs)) continue;
+              for (const addr of addrs) {
+                const ip = (addr.address || '').trim();
+                if (
+                  ip &&
+                  ip !== '127.0.0.1' &&
+                  ip !== '::1' &&
+                  !addr.internal &&
+                  !ip.startsWith('169.254.')
+                ) {
+                  detectedList.push({
+                    name,
+                    address: ip,
+                    family: addr.family || (ip.includes(':') ? 'IPv6' : 'IPv4'),
+                    internal: !!addr.internal,
+                    mac: addr.mac,
+                    netmask: addr.netmask,
+                    cidr: addr.cidr,
+                  });
+                }
+              }
+            }
+          }
+        } catch {}
+      }
+
+      // If list is still empty, query getLocalIp
+      if (detectedList.length === 0 && typeof electronAPI.getLocalIp === 'function') {
+        try {
+          const singleIp = await electronAPI.getLocalIp();
+          if (singleIp && singleIp !== '127.0.0.1' && !singleIp.includes('Detecting')) {
+            detectedList.push({
+              name: 'Primary Adapter',
+              address: singleIp,
+              family: 'IPv4',
+              internal: false,
+              hasGateway: true,
+            });
+          }
+        } catch {}
       }
     }
-  } catch (err) {
-    console.warn('[resolveLocalIpv4] Interface enumeration error:', err);
+  } catch {}
+
+  return detectedList;
+}
+
+/**
+ * Synchronous fallback for legacy callers.
+ */
+export function resolveLocalIpv4Sync(): NetworkInterfaceDetail[] {
+  return [];
+}
+
+/**
+ * Helper to get primary active IPv4 string from detected interfaces.
+ */
+export async function resolvePrimaryLocalIpv4(): Promise<string> {
+  const allInterfaces = await resolveLocalIpv4();
+  const ipv4Only = allInterfaces.filter((i) => i.family === 'IPv4' || (i.family as any) === 4);
+
+  if (ipv4Only.length === 0) {
+    return '127.0.0.1';
   }
 
-  return '192.168.1.15';
+  const preferred = ipv4Only.find((i) => {
+    const lower = i.name.toLowerCase();
+    return (
+      (lower.includes('wi-fi') || lower.includes('wifi') || lower.includes('ethernet') || lower.includes('hotspot')) &&
+      !lower.includes('vbox') &&
+      !lower.includes('wsl') &&
+      !lower.includes('docker')
+    );
+  });
+
+  return preferred ? preferred.address : ipv4Only[0].address;
 }
+
+/**
+ * Namespace export for NetworkUtils matching Java and frontend references.
+ */
+export const NetworkUtils = {
+  resolveLocalIpv4,
+  resolveLocalIpv4Sync,
+  resolvePrimaryLocalIpv4,
+};

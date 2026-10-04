@@ -93,8 +93,8 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
             scheduledExecutor.scheduleAtFixedRate(this::pruneStalePeers, interval * 2, interval * 2,
                     TimeUnit.MILLISECONDS);
 
-            // Schedule periodic active network context re-check (every 10s)
-            scheduledExecutor.scheduleAtFixedRate(this::checkNetworkInterfaceChange, 10, 10, TimeUnit.SECONDS);
+            // Schedule periodic active network context re-check (every 3s for fast Wi-Fi/hotspot switching)
+            scheduledExecutor.scheduleAtFixedRate(this::checkNetworkInterfaceChange, 3, 3, TimeUnit.SECONDS);
         }
     }
 
@@ -160,10 +160,15 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
     @Override
     public void recheckNetworkAndRescan() {
-        checkNetworkInterfaceChange();
+        log.info("[DiscoveryService] Force network refresh triggered.");
+        String freshIp = NetworkUtils.resolveLocalIpv4();
+        if (freshIp != null && !freshIp.trim().isEmpty()) {
+            this.lastAutoDetectedIp = freshIp;
+        }
+        restartUdpSocket();
         broadcastPresence();
-
-        // Supplementary unicast sweep across current /24 subnet to bypass router client isolation
+        notifySelfUpdated();
+        notifyPeersUpdated();
         triggerSubnetSweep();
     }
 
@@ -491,15 +496,6 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     @Override
     public PeerDto getSelfPeer() {
         String activeIp = getActiveIp();
-        if (this.lastAutoDetectedIp == null || this.lastAutoDetectedIp.trim().isEmpty() || "127.0.0.1".equals(this.lastAutoDetectedIp)) {
-            String freshIp = NetworkUtils.resolveLocalIpv4();
-            if (freshIp != null && !freshIp.trim().isEmpty()) {
-                this.lastAutoDetectedIp = freshIp;
-                if (this.manualIpOverride == null || this.manualIpOverride.trim().isEmpty()) {
-                    activeIp = freshIp;
-                }
-            }
-        }
 
         PeerDto self = new PeerDto(
                 selfInstanceId,
@@ -557,10 +553,15 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
         if (manualIpOverride != null && !manualIpOverride.trim().isEmpty()) {
             return manualIpOverride.trim();
         }
-        if (lastAutoDetectedIp != null && !lastAutoDetectedIp.trim().isEmpty()) {
-            return lastAutoDetectedIp.trim();
+        String fresh = NetworkUtils.resolveLocalIpv4();
+        if (fresh != null && !fresh.trim().isEmpty() && !"127.0.0.1".equals(fresh)) {
+            if (!Objects.equals(fresh, this.lastAutoDetectedIp)) {
+                log.info("[DiscoveryService] Active IP dynamically refreshed: '{}' (was '{}')", fresh, this.lastAutoDetectedIp);
+                this.lastAutoDetectedIp = fresh;
+            }
+            return fresh;
         }
-        return NetworkUtils.resolveLocalIpv4();
+        return (lastAutoDetectedIp != null && !lastAutoDetectedIp.trim().isEmpty()) ? lastAutoDetectedIp.trim() : "127.0.0.1";
     }
 
     @Override

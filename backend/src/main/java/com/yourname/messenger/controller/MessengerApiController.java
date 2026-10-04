@@ -7,6 +7,7 @@ import com.yourname.messenger.facade.MessengerFacade;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -78,6 +79,68 @@ public class MessengerApiController {
     @GetMapping("/profile")
     public ResponseEntity<PeerDto> getProfile() {
         return ResponseEntity.ok(messengerFacade.getSelfProfile());
+    }
+
+    /**
+     * POST /api/profile/refresh: Forces an immediate network interface re-scan and returns fresh profile.
+     */
+    @PostMapping("/profile/refresh")
+    public ResponseEntity<PeerDto> refreshProfile() {
+        messengerFacade.rescanNetwork();
+        return ResponseEntity.ok(messengerFacade.getSelfProfile());
+    }
+
+    /**
+     * GET/POST /api/network/refresh: Performs a forced network interface re-scan and returns
+     * fresh, un-cached profile and IP details. Consumed by useNetworkInterface hook.
+     */
+    @RequestMapping(value = "/network/refresh", method = {RequestMethod.GET, RequestMethod.POST})
+    public ResponseEntity<Map<String, Object>> refreshNetwork() {
+        messengerFacade.rescanNetwork();
+        PeerDto self = messengerFacade.getSelfProfile();
+        Map<String, Object> map = new HashMap<>();
+        String ip = self.getIpAddress();
+        boolean isSocketActive = ip != null && !ip.trim().isEmpty() && !"127.0.0.1".equals(ip.trim());
+
+        map.put("status", isSocketActive ? "ACTIVE" : "SEARCHING");
+        map.put("lanEngineActive", isSocketActive);
+        map.put("ipAddress", ip != null ? ip : "");
+        map.put("displayName", self.getDisplayName() != null ? self.getDisplayName() : "My Station");
+        map.put("hostname", self.getHostname() != null ? self.getHostname() : "");
+        map.put("tcpPort", self.getTcpPort());
+        map.put("autoDetectedIp", self.getAutoDetectedIp());
+        map.put("manualIpOverride", self.getManualIpOverride());
+        map.put("timestamp", System.currentTimeMillis());
+        return ResponseEntity.ok(map);
+    }
+
+    /**
+     * POST /api/peers/rescan: Triggers network presence broadcast and subnet sweep.
+     */
+    @PostMapping("/peers/rescan")
+    public ResponseEntity<PeerDto> rescanNetwork() {
+        messengerFacade.rescanNetwork();
+        return ResponseEntity.ok(messengerFacade.getSelfProfile());
+    }
+
+    /**
+     * GET /api/status: Real-time network and socket binding status.
+     * Distinguishes between 'LAN Engine Active' and 'Searching for Network'.
+     */
+    @GetMapping("/status")
+    public ResponseEntity<Map<String, Object>> getStatus() {
+        PeerDto self = messengerFacade.getSelfProfile();
+        Map<String, Object> statusMap = new HashMap<>();
+        String ip = self.getIpAddress();
+        boolean isSocketActive = ip != null && !ip.trim().isEmpty() && !"127.0.0.1".equals(ip.trim());
+
+        statusMap.put("status", isSocketActive ? "ACTIVE" : "SEARCHING");
+        statusMap.put("lanEngineActive", isSocketActive);
+        statusMap.put("message", isSocketActive ? "LAN Engine Active" : "Searching for Network");
+        statusMap.put("ipAddress", ip != null ? ip : "");
+        statusMap.put("hostname", self.getHostname() != null ? self.getHostname() : "");
+        statusMap.put("tcpPort", self.getTcpPort());
+        return ResponseEntity.ok(statusMap);
     }
 
     /**

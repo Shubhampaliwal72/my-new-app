@@ -84,7 +84,14 @@ public final class NetworkUtils {
      * 5. Final fallback: "127.0.0.1".
      */
     public static String resolveLocalIpv4() {
-        // Step 1: Query kernel routing table for the active default route interface
+        // Step 1: Query native OS routing table / default gateway directly (Highest precision on Windows)
+        String diagIp = resolveIpViaDiagnosticCommand();
+        if (diagIp != null && !diagIp.trim().isEmpty() && !"127.0.0.1".equals(diagIp.trim())) {
+            log.info("[NetworkUtils] Resolved active local IPv4 via OS routing: {}", diagIp);
+            return diagIp.trim();
+        }
+
+        // Step 2: Query kernel routing table for the active default route interface via UDP socket connect
         for (byte[] target : DEFAULT_ROUTE_TARGETS) {
             try (DatagramSocket testSocket = new DatagramSocket()) {
                 testSocket.connect(InetAddress.getByAddress(target), 53);
@@ -98,11 +105,11 @@ public final class NetworkUtils {
                     }
                 }
             } catch (Exception ignored) {
-                // Route target not reachable (e.g., offline LAN or hotspot without WAN); try next
+                // Route target not reachable; try next
             }
         }
 
-        // Step 2: Enumerate interfaces with prioritized filtering (Wi-Fi, Ethernet, Hotspot)
+        // Step 3: Enumerate interfaces with prioritized filtering (Wi-Fi, Ethernet, Hotspot)
         List<Inet4Address> primaryCandidates = new ArrayList<>();
         List<Inet4Address> secondaryCandidates = new ArrayList<>();
 
@@ -119,9 +126,7 @@ public final class NetworkUtils {
                     InetAddress addr = addresses.nextElement();
                     if (addr instanceof Inet4Address inet4 && isValidLocalIpv4(inet4)) {
                         String hostAddr = inet4.getHostAddress();
-                        // Priority 1: standard LAN subnets (192.168.x.x, 10.x.x.x, 172.16-31.x.x)
                         if (isPrivateSubnet(hostAddr)) {
-                            // If adapter explicitly indicates Wi-Fi, Ethernet, or Hotspot, prioritize it
                             if (isPreferredAdapter(iface)) {
                                 primaryCandidates.add(0, inet4);
                             } else {
@@ -138,22 +143,11 @@ public final class NetworkUtils {
         }
 
         if (!primaryCandidates.isEmpty()) {
-            String ip = primaryCandidates.get(0).getHostAddress();
-            log.debug("[NetworkUtils] Resolved local IPv4 via interface enumeration (primary): {}", ip);
-            return ip;
+            return primaryCandidates.get(0).getHostAddress();
         }
 
         if (!secondaryCandidates.isEmpty()) {
-            String ip = secondaryCandidates.get(0).getHostAddress();
-            log.debug("[NetworkUtils] Resolved local IPv4 via interface enumeration (secondary): {}", ip);
-            return ip;
-        }
-
-        // Step 3: Fallback to native OS network diagnostic command
-        String commandIp = resolveIpViaDiagnosticCommand();
-        if (commandIp != null && !commandIp.isEmpty() && !"127.0.0.1".equals(commandIp)) {
-            log.info("[NetworkUtils] Resolved local IPv4 via OS diagnostic command fallback: {}", commandIp);
-            return commandIp;
+            return secondaryCandidates.get(0).getHostAddress();
         }
 
         // Step 4: Hostname address lookup fallback
@@ -176,45 +170,53 @@ public final class NetworkUtils {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
 
         if (os.contains("win")) {
-            // Windows: try PowerShell Get-NetIPAddress first
-            String psResult = runCommand("powershell.exe -NoProfile -Command \"Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '169.254*' -and $_.IPAddress -ne '127.0.0.1' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -ExpandProperty IPAddress -First 1\"");
-            if (isValidIpv4String(psResult)) {
-                return psResult.trim();
-            }
-
-            // Fallback to route print or ipconfig
+            // 1. route print 0.0.0.0: parse all active default routes, sort by metric ascending
             String routeResult = runCommand("route print 0.0.0.0");
             if (routeResult != null) {
-                // Find lines with 0.0.0.0 default route: 0.0.0.0 0.0.0.0 <Gateway> <InterfaceIP>
+                record RouteEntry(String ifaceIp, String gateway, int metric) {}
+                List<RouteEntry> routes = new ArrayList<>();
                 String[] lines = routeResult.split("\n");
                 for (String line : lines) {
                     line = line.trim();
                     if (line.startsWith("0.0.0.0")) {
-                        Matcher matcher = IPV4_PATTERN.matcher(line);
-                        List<String> matches = new ArrayList<>();
-                        while (matcher.find()) {
-                            matches.add(matcher.group());
-                        }
-                        // Default route row typically: 0.0.0.0 0.0.0.0 Gateway Interface Metric
-                        if (matches.size() >= 4) {
-                            String ifaceIp = matches.get(3);
-                            if (isValidIpv4String(ifaceIp)) {
-                                return ifaceIp;
-                            }
+                        String[] parts = line.split("\\s+");
+                        // Format: Destination Netmask Gateway Interface Metric
+                        if (parts.length >= 5 && "0.0.0.0".equals(parts[0])) {
+                            String gateway = parts[2];
+                            String ifaceIp = parts[3];
+                            try {
+                                int metric = Integer.parseInt(parts[4]);
+                                if (isValidIpv4String(ifaceIp) && !ifaceIp.startsWith("169.254.") && !ifaceIp.startsWith("127.")) {
+                                    routes.add(new RouteEntry(ifaceIp, gateway, metric));
+                                }
+                            } catch (NumberFormatException ignored) {}
                         }
                     }
+                }
+                if (!routes.isEmpty()) {
+                    routes.sort(Comparator.comparingInt(RouteEntry::metric));
+                    String bestIp = routes.get(0).ifaceIp();
+                    log.info("[NetworkUtils] Active Windows default route IP from 'route print' (metric {}): {}",
+                            routes.get(0).metric(), bestIp);
+                    return bestIp;
                 }
             }
 
+            // 2. ipconfig: parse section by section, find non-virtual adapter with active Default Gateway
             String ipconfigResult = runCommand("ipconfig");
             if (ipconfigResult != null) {
-                Matcher matcher = Pattern.compile("IPv4 Address[ .:]*:[ ]*([0-9.]+)").matcher(ipconfigResult);
-                while (matcher.find()) {
-                    String ip = matcher.group(1);
-                    if (isValidIpv4String(ip)) {
-                        return ip;
-                    }
+                String parsedIp = parseWindowsIpconfigText(ipconfigResult);
+                if (isValidIpv4String(parsedIp)) {
+                    log.info("[NetworkUtils] Active Windows interface IP from parsed ipconfig: {}", parsedIp);
+                    return parsedIp;
                 }
+            }
+
+            // 3. PowerShell query sorted by lowest metric
+            String psResult = runCommand("powershell.exe -NoProfile -Command \"(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1 | Get-NetIPAddress -ErrorAction SilentlyContinue | Where-Object { $_.AddressFamily -eq 'IPv4' -and $_.IPAddress -notlike '169.254*' -and $_.IPAddress -ne '127.0.0.1' } | Select-Object -ExpandProperty IPAddress -First 1)\"");
+            if (isValidIpv4String(psResult)) {
+                log.info("[NetworkUtils] Active Windows default route IP from PowerShell: {}", psResult.trim());
+                return psResult.trim();
             }
         } else {
             // Linux / macOS: try ip route get 1.1.1.1 or hostname -I
@@ -253,6 +255,52 @@ public final class NetworkUtils {
         }
 
         return null;
+    }
+
+    /**
+     * Parses Windows ipconfig output block-by-block to prioritize adapters with an active Default Gateway
+     * while ignoring disconnected media and virtual adapters (WSL, VirtualBox, Docker).
+     */
+    public static String parseWindowsIpconfigText(String output) {
+        if (output == null) return null;
+        String[] sections = output.split("\\r?\\n(?=[A-Za-z0-9])");
+        record AdapterInfo(String name, String ip, boolean hasGateway, boolean isPreferred, boolean isVirtual) {}
+        List<AdapterInfo> adapters = new ArrayList<>();
+
+        for (String section : sections) {
+            String lower = section.toLowerCase(Locale.ROOT);
+            if (lower.contains("media disconnected") || lower.contains("windows ip configuration")) {
+                continue;
+            }
+            Matcher ipMatcher = Pattern.compile("IPv4 Address[ .:]*:[ ]*([0-9.]+)").matcher(section);
+            Matcher gwMatcher = Pattern.compile("Default Gateway[ .:]*:[ ]*([0-9.]+)").matcher(section);
+
+            if (ipMatcher.find()) {
+                String ip = ipMatcher.group(1).trim();
+                boolean hasGw = gwMatcher.find() && isValidIpv4String(gwMatcher.group(1));
+                boolean isVirtual = lower.contains("docker") || lower.contains("vbox") ||
+                        lower.contains("virtual") || lower.contains("vmware") ||
+                        lower.contains("wsl") || lower.contains("hyper-v") || lower.contains("loopback");
+                boolean isPreferred = (lower.contains("wi-fi") || lower.contains("wifi") ||
+                        lower.contains("wireless") || lower.contains("ethernet") ||
+                        lower.contains("lan") || lower.contains("hotspot") ||
+                        lower.contains("ndis") || lower.contains("rndis") ||
+                        lower.contains("cellular") || lower.contains("tether")) && !isVirtual;
+
+                if (isValidIpv4String(ip)) {
+                    adapters.add(new AdapterInfo(section.lines().findFirst().orElse(""), ip, hasGw, isPreferred, isVirtual));
+                }
+            }
+        }
+
+        adapters.sort((a, b) -> {
+            if (a.hasGateway != b.hasGateway) return a.hasGateway ? -1 : 1;
+            if (a.isPreferred != b.isPreferred) return a.isPreferred ? -1 : 1;
+            if (a.isVirtual != b.isVirtual) return a.isVirtual ? 1 : -1;
+            return 0;
+        });
+
+        return adapters.isEmpty() ? null : adapters.get(0).ip;
     }
 
     private static String runCommand(String commandLine) {
