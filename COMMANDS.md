@@ -25,12 +25,31 @@
 
 ## 2. Port Allocations & Network Topology
 
-| Port | Protocol | Purpose | Direction |
-|---|---|---|---|
-| **8080** | HTTP / WS | Spring Boot REST API & STOMP WebSocket | Localhost / LAN |
-| **8888** | UDP | Peer Discovery (255.255.255.255 presence packets & /24 sweep) | LAN Broadcast & Unicast |
-| **8889** | TCP | Direct Peer-to-Peer Message & Receipt Exchange | Inbound / Outbound |
-| **3000** | HTTP | Next.js Frontend Development Server | Localhost / LAN |
+| Port | Protocol | Purpose | Direction | Default |
+|---|---|---|---|---|
+| **8080** | HTTP / WS | Spring Boot REST API & STOMP WebSocket | Localhost / LAN | `HTTP_PORT` |
+| **8888** | UDP | Peer Discovery (255.255.255.255 presence packets & /24 sweep) | LAN Broadcast & Unicast | `UDP_DISCOVERY_PORT` |
+| **8889** | TCP | Direct Peer-to-Peer Message & Receipt Exchange | Inbound / Outbound | `TCP_MESSAGE_PORT` |
+| **3000** | HTTP | Next.js Frontend Development Server | Localhost / LAN | `-p 3000` |
+
+### Environment Configuration (`/.env`)
+All ports, branding, and defaults are driven by the single root `/.env` file:
+- `HTTP_PORT` / `NEXT_PUBLIC_HTTP_PORT`: Backend REST & WebSocket port (default: `8080`)
+- `UDP_DISCOVERY_PORT` / `NEXT_PUBLIC_UDP_DISCOVERY_PORT`: Discovery broadcast/multicast port (default: `8888`)
+- `TCP_MESSAGE_PORT` / `NEXT_PUBLIC_TCP_MESSAGE_PORT`: Direct peer messaging port (default: `8889`)
+- `APP_NAME` / `NEXT_PUBLIC_APP_NAME`: Application brand name (default: `LAN Messenger`)
+- `DEFAULT_DISPLAY_NAME_SOURCE`: Hostname vs custom (default: `hostname`)
+- `DEFAULT_THEME`: UI theme on fresh installs (default: `dark`)
+- `DEFAULT_ACCENT_COLOR`: Brand accent hex color (default: `#4F46E5`)
+
+To override for multiple instances on one machine, pass environment variables directly:
+```bash
+# Terminal 1 (Station 2 backend on port 8081 / 8890):
+HTTP_PORT=8081 TCP_MESSAGE_PORT=8890 DEFAULT_DISPLAY_NAME="Station-2" mvn spring-boot:run -f backend/pom.xml
+
+# Terminal 2 (Station 2 frontend on port 3001 pointing to 8081):
+NEXT_PUBLIC_HTTP_PORT=8081 NEXT_PUBLIC_TCP_MESSAGE_PORT=8890 npm run dev --prefix frontend -- -p 3001
+```
 
 ---
 

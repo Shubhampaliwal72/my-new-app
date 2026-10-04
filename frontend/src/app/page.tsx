@@ -358,13 +358,21 @@ export default function ChatAppPage() {
                   ? 'Connected'
                   : isRefreshingNetwork
                   ? 'Detecting LAN...'
-                  : 'Offline / Standalone'}
+                  : 'Standalone'}
               </span>
-              {isActuallyConnected && myProfile.ipAddress && (
+              {(myProfile.ipAddress || isActuallyConnected) && (
                 <>
                   <span className={isLight ? 'text-slate-300' : 'text-slate-600'}>·</span>
                   <span className={`font-mono text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                    {myProfile.ipAddress}:{myProfile.tcpPort || CONFIG.tcpMessagePort}
+                    {myProfile.ipAddress || '127.0.0.1'}:{myProfile.tcpPort || CONFIG.tcpMessagePort}
+                  </span>
+                </>
+              )}
+              {myProfile.hostname && (
+                <>
+                  <span className={isLight ? 'text-slate-300' : 'text-slate-600'}>·</span>
+                  <span className={`font-mono text-[11px] font-semibold ${isLight ? 'text-indigo-600' : 'text-indigo-400'}`}>
+                    {myProfile.hostname}
                   </span>
                 </>
               )}
@@ -426,16 +434,6 @@ export default function ChatAppPage() {
               <Search className="w-3.5 h-3.5" />
             </button>
           )}
-
-          {/* Add Device Button */}
-          <button
-            onClick={() => setIsAddPeerOpen(true)}
-            title="Add Device manually by IP"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs font-sans shadow-xs transition-all cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Add Device</span>
-          </button>
 
           {/* Theme Toggle Button (Single Source of Truth) */}
           <button
@@ -619,12 +617,36 @@ export default function ChatAppPage() {
               : 'bg-[#0E111C] border-[#181D2D]'
           }`}
         >
-          {/* List Subheader */}
+          {/* Station Profile Card ("This Device") - Top-Left Visible Station Identity */}
+          <div className={`p-2.5 border-b ${isLight ? 'bg-white border-slate-200' : 'bg-[#0E111C] border-[#181D2D]'}`}>
+            <div className="flex items-center justify-between text-[10px] font-semibold tracking-wider uppercase mb-1.5 px-1">
+              <span className={isLight ? 'text-slate-500' : 'text-slate-400'}>This Device</span>
+              <span className="flex items-center gap-1 text-emerald-500 dark:text-emerald-400 font-mono text-[9px] lowercase">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>{isActuallyConnected ? 'online' : 'detecting'}</span>
+              </span>
+            </div>
+            <IdentityCard
+              isSelf={true}
+              displayName={myDisplayName || myProfile.displayName || myProfile.hostname || 'My Station'}
+              hostname={myProfile.hostname || 'DESKTOP-LAN'}
+              ipAddress={myProfile.ipAddress || '127.0.0.1'}
+              tcpPort={myProfile.tcpPort || CONFIG.tcpMessagePort}
+              status={isActuallyConnected ? 'ONLINE' : 'AWAY'}
+              isLight={isLight}
+              onClick={() => {
+                setIsSettingsOpen(true);
+                setSettingsSubView('main');
+              }}
+            />
+          </div>
+
+          {/* List Subheader with Single Canonical Add Device Button */}
           <div
             className={`px-4 py-2.5 flex items-center justify-between text-[11px] font-semibold tracking-wider uppercase border-b ${
               isLight
-                ? 'bg-white border-slate-200 text-slate-600'
-                : 'bg-[#0E111C] border-[#181D2D] text-slate-400'
+                ? 'bg-slate-50/60 border-slate-200 text-slate-600'
+                : 'bg-[#0D101A] border-[#181D2D] text-slate-400'
             }`}
           >
             <div className="flex items-center gap-2">
@@ -633,10 +655,14 @@ export default function ChatAppPage() {
                 {filteredPeers.length}
               </span>
             </div>
-            <span className="flex items-center gap-1.5 text-emerald-500 dark:text-emerald-400 font-mono normal-case text-[10px]">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>{filteredPeers.filter((p) => p.status === 'ONLINE').length} Active</span>
-            </span>
+            <button
+              onClick={() => setIsAddPeerOpen(true)}
+              title="Add device manually by IP address"
+              className="flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors cursor-pointer normal-case"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Device</span>
+            </button>
           </div>
 
           {/* Devices List */}
@@ -885,15 +911,6 @@ export default function ChatAppPage() {
                   ? `${CONFIG.appName} is actively listening on UDP port ${CONFIG.udpDiscoveryPort}. Once another station runs ${CONFIG.appName} on your local network, it will be discovered automatically.`
                   : 'Select a peer from the left sidebar to start low-latency direct TCP messaging.'}
               </p>
-              {peers.length === 0 && (
-                <button
-                  onClick={() => setIsAddPeerOpen(true)}
-                  className="mt-4 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs font-sans shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>Add Device Manually</span>
-                </button>
-              )}
             </div>
           )
         )}

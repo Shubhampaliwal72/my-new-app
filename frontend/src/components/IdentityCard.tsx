@@ -159,10 +159,12 @@ export default function IdentityCard({
           {/* Clean Unboxed Secondary Metadata: Muted IP, Port, and Hostname in font-mono */}
           <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate mt-0.5 flex items-center gap-1.5 font-mono tracking-tight">
             <span>{formattedIp}</span>
-            {!isSelf && hostname && hostname !== displayName && !isNumericOrIdString(hostname) && (
+            {hostname && !isNumericOrIdString(hostname) && (
               <>
                 <span className="text-slate-400 dark:text-slate-600">·</span>
-                <span className={`truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{hostname}</span>
+                <span className={`truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                  {isSelf ? `Host: ${hostname}` : hostname}
+                </span>
               </>
             )}
             {subtitle && (

@@ -36,8 +36,32 @@ const appName = readEnv('APP_NAME', 'LAN Messenger');
 const defaultDisplayNameSource = readEnv('DEFAULT_DISPLAY_NAME_SOURCE', 'hostname');
 const defaultTheme = (readEnv('DEFAULT_THEME', 'dark') === 'light' ? 'light' : 'dark') as 'dark' | 'light';
 const defaultAccentColor = readEnv('DEFAULT_ACCENT_COLOR', '#4F46E5');
-const backendUrl = readEnv('BACKEND_URL', `http://localhost:${httpPort}`);
-const wsUrl = readEnv('WS_URL', `ws://localhost:${httpPort}/ws-messenger`);
+function getComputedBackendUrl(port: string): string {
+  const explicit = readEnv('BACKEND_URL', '');
+  if (explicit) return explicit;
+  if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+    const host = window.location.hostname;
+    if (host && host !== 'localhost' && host !== '127.0.0.1') {
+      return `http://${host}:${port}`;
+    }
+  }
+  return `http://localhost:${port}`;
+}
+
+function getComputedWsUrl(port: string): string {
+  const explicit = readEnv('WS_URL', '');
+  if (explicit) return explicit;
+  if (typeof window !== 'undefined' && window.location && window.location.hostname) {
+    const host = window.location.hostname;
+    if (host && host !== 'localhost' && host !== '127.0.0.1') {
+      return `ws://${host}:${port}/ws-messenger`;
+    }
+  }
+  return `ws://localhost:${port}/ws-messenger`;
+}
+
+const backendUrl = getComputedBackendUrl(httpPort);
+const wsUrl = getComputedWsUrl(httpPort);
 
 export const CONFIG = {
   appName,
