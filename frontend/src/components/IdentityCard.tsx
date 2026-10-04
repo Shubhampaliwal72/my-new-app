@@ -7,13 +7,15 @@ export interface IdentityCardProps {
   hostname?: string | null;
   ipAddress: string;
   tcpPort?: number | null;
-  avatarUrl?: string | null;
   status?: 'ONLINE' | 'AWAY' | 'OFFLINE' | string;
   isSelf?: boolean;
   isSelected?: boolean;
-  rightAction?: React.ReactNode;
   subtitle?: string | null;
+  rightAction?: React.ReactNode;
+  isLight?: boolean;
+  avatarUrl?: string | null;
   unreadCount?: number;
+  effectiveAccent?: string;
   onClick?: () => void;
   className?: string;
 }
@@ -29,20 +31,23 @@ export function getInitials(name: string): string {
 
 /**
  * Reusable IdentityCard component for Lymora LAN.
- * Renders an avatar with live status, device/display name on top,
- * and clean network details (IP address and port) below.
+ * Accepts displayName, hostname, ipAddress, tcpPort, status, isSelf, isSelected,
+ * subtitle, rightAction, and isLight.
+ * Displays a circular avatar (initials-based if no photo) on the left,
+ * and the displayName/IP/port details on the right using consistent design tokens.
  */
 export default function IdentityCard({
   displayName,
   hostname,
   ipAddress,
   tcpPort,
-  avatarUrl,
   status = 'ONLINE',
   isSelf = false,
   isSelected = false,
-  rightAction,
   subtitle,
+  rightAction,
+  isLight = false,
+  avatarUrl,
   unreadCount,
   onClick,
   className = '',
@@ -61,53 +66,60 @@ export default function IdentityCard({
         onClick ? 'cursor-pointer' : ''
       } ${
         isSelected
-          ? 'bg-surface-hover border-l-2 border-indigo-500 shadow-xs'
+          ? isLight
+            ? 'bg-indigo-50/80 text-slate-900 shadow-xs ring-1 ring-indigo-200'
+            : 'bg-indigo-950/40 text-white shadow-xs ring-1 ring-indigo-500/40'
           : onClick
-          ? 'hover:bg-surface-hover/60'
+          ? isLight
+            ? 'hover:bg-slate-100/90 text-slate-800'
+            : 'hover:bg-white/[0.04] text-slate-200'
           : ''
       } ${className}`}
     >
-      {/* Left: Avatar & Device Details */}
+      {/* Left: Circular Avatar (initials-based if no photo) */}
       <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
-        {/* Circular Avatar */}
         <div className="relative shrink-0">
           {avatarUrl ? (
             <img
               src={avatarUrl}
               alt={title}
-              className="w-10 h-10 rounded-full object-cover border border-border"
+              className="w-10 h-10 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10"
             />
           ) : (
             <div
-              className={`w-10 h-10 rounded-full flex items-center justify-center font-semibold text-xs tracking-wider transition-transform duration-150 group-hover:scale-105 border ${
+              className={`w-10 h-10 rounded-full flex items-center justify-center font-semibold text-xs tracking-wider transition-transform duration-150 group-hover:scale-105 ${
                 isSelf
-                  ? 'bg-gradient-to-tr from-indigo-600 to-violet-500 text-white border-transparent shadow-sm'
+                  ? 'bg-gradient-to-tr from-indigo-600 to-violet-500 text-white shadow-sm'
                   : isSelected
-                  ? 'border-indigo-500 bg-surface text-fg'
-                  : 'border-border bg-surface text-fg'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : isLight
+                  ? 'bg-slate-200 text-slate-700'
+                  : 'bg-slate-800 text-slate-200 ring-1 ring-white/10'
               }`}
             >
               {initials}
             </div>
           )}
 
-          {/* Status Dot */}
+          {/* Status Indicator Dot */}
           <span
-            className={`absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-surface ${
+            className={`absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ${
+              isLight ? 'ring-white' : 'ring-[#0F1117]'
+            } ${
               isOnline
-                ? 'bg-success'
+                ? 'bg-emerald-500'
                 : status === 'AWAY'
                 ? 'bg-amber-400'
-                : 'bg-muted'
+                : 'bg-slate-400 dark:bg-slate-600'
             }`}
           />
         </div>
 
-        {/* Text Details */}
+        {/* Right of Avatar: Display Name, IP, Port, and Details */}
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs font-semibold text-fg truncate">
+              <span className="text-xs font-semibold truncate tracking-tight">
                 {title}
               </span>
               {isSelf && (
@@ -124,17 +136,18 @@ export default function IdentityCard({
             ) : null}
           </div>
 
-          <div className="text-[11px] text-muted truncate mt-0.5 flex items-center gap-1.5 font-mono">
+          {/* Clean Unboxed Metadata: IP, Port, Hostname, and Subtitle */}
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 flex items-center gap-1.5 font-mono">
             <span>{formattedIp}</span>
             {hostname && hostname !== displayName && (
               <>
-                <span className="text-muted/60">·</span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
                 <span className="truncate">{hostname}</span>
               </>
             )}
             {subtitle && (
               <>
-                <span className="text-muted/60">·</span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
                 <span className="truncate normal-case font-sans">{subtitle}</span>
               </>
             )}
@@ -142,7 +155,7 @@ export default function IdentityCard({
         </div>
       </div>
 
-      {/* Right Action */}
+      {/* Right Action (e.g., Quick Connect, Copy IP, or Status Tag) */}
       {rightAction && (
         <div className="shrink-0 flex items-center pl-1">
           {rightAction}

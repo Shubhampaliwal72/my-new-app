@@ -31,7 +31,9 @@
       {
         "from": "../backend/target/custom-jre",
         "to": "jre",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "../backend/target/messenger-backend-1.0.0.jar",
@@ -40,11 +42,16 @@
       {
         "from": "../frontend/out",
         "to": "frontend",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "win": {
-      "target": ["nsis", "portable"],
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "artifactName": "Lymora-LAN-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -55,12 +62,18 @@
       "shortcutName": "Lymora LAN"
     },
     "mac": {
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "category": "public.app-category.utilities",
       "artifactName": "Lymora-LAN-${version}-mac.${ext}"
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "category": "Network",
       "artifactName": "Lymora-LAN-${version}-linux.${ext}"
     }
@@ -70,7 +83,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
-    "electron": "^33.2.0",
+    "electron": "^32.3.3",
     "typescript": "^5.6.3"
   }
 }
