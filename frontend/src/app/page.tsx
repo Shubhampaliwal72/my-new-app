@@ -31,6 +31,7 @@ import {
 interface Peer {
   id: string;
   displayName: string;
+  hostname?: string;
   ipAddress: string;
   tcpPort: number;
   status: 'ONLINE' | 'AWAY' | 'OFFLINE';
@@ -612,7 +613,7 @@ export default function ChatAppPage() {
                 <IdentityCard
                   key={peer.id}
                   displayName={peer.displayName}
-                  hostname={peer.id}
+                  hostname={peer.hostname && !/^[0-9.:]+$/.test(peer.hostname) && !peer.hostname.includes(peer.ipAddress) ? peer.hostname : (peer.displayName || 'Peer')}
                   ipAddress={peer.ipAddress}
                   tcpPort={peer.tcpPort}
                   status={peer.status}

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   pingBackend: () => ipcRenderer.invoke('ping-backend'),
   getBackendStatus: () => ipcRenderer.invoke('get-backend-status'),
   getLocalIp: () => ipcRenderer.invoke('get-local-ip'),
+  getHostname: () => ipcRenderer.invoke('get-hostname'),
   getAllAdapters: () => ipcRenderer.invoke('get-all-adapters'),
   getNetworkInterfaces: () => ipcRenderer.invoke('get-network-interfaces'),
   onBackendReady: (callback: (data: { isReady: boolean }) => void) => {
