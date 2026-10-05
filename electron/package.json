@@ -29,15 +29,11 @@
     ],
     "extraResources": [
       {
-        "from": "../backend/target/custom-jre",
-        "to": "jre",
+        "from": "resources/backend",
+        "to": "backend",
         "filter": [
           "**/*"
         ]
-      },
-      {
-        "from": "../backend/target/messenger-backend-1.0.0.jar",
-        "to": "backend/messenger-backend-1.0.0.jar"
       },
       {
         "from": "../frontend/out",

@@ -106,7 +106,7 @@ if (!gotTheLock) {
    * Polls the backend /api/health until it responds with UP or times out.
    */
   async function waitForBackend(maxRetries = 30, intervalMs = 1000): Promise<boolean> {
-    console.log(`[Electron] Waiting for Spring Boot backend on ${HEALTH_URL}...`);
+    console.log(`[Electron] Waiting for Go backend on ${HEALTH_URL}...`);
     for (let i = 0; i < maxRetries; i++) {
       const isUp = await checkBackendHealth();
       if (isUp) {
@@ -115,19 +115,19 @@ if (!gotTheLock) {
       }
       await new Promise((resolve) => setTimeout(resolve, intervalMs));
     }
-    console.error('[Electron] Backend health check timed out.');
+    console.error('[Electron] Go backend health check timed out.');
     return false;
   }
 
   /**
-   * Spawns or reuses the Spring Boot JAR backend process.
+   * Spawns or reuses the native Go backend process.
    * Performs pre-flight port binding checks to eliminate orphaned process collisions.
    */
   async function initBackend(): Promise<void> {
-    // 1. Check if backend is already up and healthy (e.g. running via mvn or earlier instance)
+    // 1. Check if backend is already up and healthy (e.g. running via earlier instance)
     const alreadyHealthy = await checkBackendHealth();
     if (alreadyHealthy) {
-      console.log(`[Electron] Detected active healthy Spring Boot backend on port ${BACKEND_PORT}. Reusing existing instance.`);
+      console.log(`[Electron] Detected active healthy Go backend on port ${BACKEND_PORT}. Reusing existing instance.`);
       isBackendReused = true;
       return;
     }
@@ -139,84 +139,72 @@ if (!gotTheLock) {
     if (port8080Busy || port8889Busy) {
       const conflictMsg =
         `Port conflict detected: ${port8080Busy ? `HTTP ${BACKEND_PORT}` : ''} ${port8889Busy ? 'TCP 8889' : ''} is already bound by an existing process, but /api/health is unresponsive.\n\n` +
-        `An orphaned Java instance or another application is occupying the port.\n` +
-        `Please terminate the conflicting process or run 'taskkill /F /IM java.exe' before starting LAN Messenger.`;
+        `An orphaned process or another application is occupying the port.\n` +
+        `Please terminate the conflicting process or run 'taskkill /F /IM messenger-backend.exe' before starting LAN Messenger.`;
 
       console.error(`[Electron] ${conflictMsg}`);
       dialog.showErrorBox('Port Conflict / Lingering Process', conflictMsg);
       return;
     }
 
-    // Determine path to JAR depending on environment
-    let jarPath = '';
-    const jarNames = ['messenger-backend-1.0.0.jar', 'messenger-backend-0.0.1-SNAPSHOT.jar'];
+    // Determine path to native Go backend executable
+    const binName = process.platform === 'win32' ? 'messenger-backend.exe' : 'messenger-backend';
+    let binPath = '';
 
     if (IS_DEV) {
-      for (const name of jarNames) {
-        const candidate = path.resolve(__dirname, '../../backend/target', name);
+      const candidates = [
+        path.resolve(__dirname, '../../backend-go', binName),
+        path.resolve(__dirname, '../../backend-go/messenger-backend.exe'),
+        path.resolve(__dirname, '../../backend-go/messenger-backend'),
+        path.resolve(__dirname, '../resources/backend', binName),
+      ];
+      for (const candidate of candidates) {
         if (fs.existsSync(candidate)) {
-          jarPath = candidate;
+          binPath = candidate;
           break;
         }
-      }
-      if (!jarPath) {
-        jarPath = path.resolve(__dirname, '../../backend/target/messenger-backend-1.0.0.jar');
       }
     } else {
-      for (const name of jarNames) {
-        const candidate = path.join(process.resourcesPath, 'backend', name);
+      const candidates = [
+        path.join(process.resourcesPath, 'backend', binName),
+        path.join(process.resourcesPath, 'backend', 'messenger-backend.exe'),
+        path.join(process.resourcesPath, 'backend', 'messenger-backend'),
+      ];
+      for (const candidate of candidates) {
         if (fs.existsSync(candidate)) {
-          jarPath = candidate;
+          binPath = candidate;
           break;
         }
-      }
-      if (!jarPath) {
-        jarPath = path.join(process.resourcesPath, 'backend', 'messenger-backend-1.0.0.jar');
       }
     }
 
-    if (!fs.existsSync(jarPath)) {
-      console.warn(`[Electron] Backend JAR not found at: ${jarPath}`);
-      console.warn(`[Electron] Running in frontend-only or external backend mode.`);
+    if (!binPath || !fs.existsSync(binPath)) {
+      console.warn(`[Electron] Native Go backend binary not found at: ${binPath}`);
+      console.warn(`[Electron] Running in external backend mode.`);
       return;
     }
 
-    // Determine Java executable: bundled JRE from jlink/jpackage if present, else system 'java'
-    let javaExecutable = 'java';
-    const bundledJreWin = path.join(process.resourcesPath, 'jre', 'bin', 'java.exe');
-    const bundledJreNix = path.join(process.resourcesPath, 'jre', 'bin', 'java');
-    const bundledJreMac = path.join(process.resourcesPath, 'jre', 'Contents', 'Home', 'bin', 'java');
+    console.log(`[Electron] Spawning native Go backend from: ${binPath}`);
 
-    if (process.platform === 'win32' && fs.existsSync(bundledJreWin)) {
-      javaExecutable = bundledJreWin;
-    } else if (process.platform === 'darwin' && fs.existsSync(bundledJreMac)) {
-      javaExecutable = bundledJreMac;
-    } else if (fs.existsSync(bundledJreNix)) {
-      javaExecutable = bundledJreNix;
-    }
-
-    console.log(`[Electron] Spawning Spring Boot backend via [${javaExecutable}] from: ${jarPath}`);
-
-    backendProcess = spawn(javaExecutable, [
-      '-jar',
-      jarPath,
-      `--server.port=${BACKEND_PORT}`,
-      '--server.address=0.0.0.0'
-    ], {
+    backendProcess = spawn(binPath, [], {
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: false,
+      env: {
+        ...process.env,
+        HTTP_PORT: BACKEND_PORT,
+      },
     });
 
     backendProcess.stdout?.on('data', (data) => {
-      console.log(`[Spring Boot] ${data.toString().trim()}`);
+      console.log(`[Go-Backend] ${data.toString().trim()}`);
     });
 
     backendProcess.stderr?.on('data', (data) => {
-      console.error(`[Spring Boot ERROR] ${data.toString().trim()}`);
+      console.error(`[Go-Backend ERROR] ${data.toString().trim()}`);
     });
 
     backendProcess.on('close', (code) => {
-      console.log(`[Electron] Backend process exited with code ${code}`);
+      console.log(`[Electron] Go backend process exited with code ${code}`);
       backendProcess = null;
     });
 

@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "build:backend": "cd backend && mvn clean package -DskipTests",
+    "build:backend": "cd backend-go && go build -o messenger-backend main.go && GOOS=windows GOARCH=amd64 go build -o messenger-backend.exe main.go",
     "build:frontend": "cd frontend && npm install && npm run build",
     "build:electron": "cd electron && npm install && npm run build",
     "electron": "cd electron && npm run dev",

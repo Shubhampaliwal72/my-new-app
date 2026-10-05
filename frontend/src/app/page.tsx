@@ -9,6 +9,7 @@ import IdentityCard, { getInitials } from '../components/IdentityCard';
 import { useNetworkInterface } from '../utils/hooks';
 import { CONFIG } from '../config/env';
 import { messengerApi } from '../services/api';
+import { messengerSocket } from '../services/socket';
 import {
   MessageSquare,
   Search,
@@ -111,6 +112,12 @@ export default function ChatAppPage() {
   const [manualName, setManualName] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // Real-time peer typing indicators and timers
+  const [typingPeers, setTypingPeers] = useState<Map<string, number>>(new Map());
+  const peerTypingTimersRef = useRef<Map<string, any>>(new Map());
+  const myTypingDebounceTimerRef = useRef<any>(null);
+  const isLocallyTypingRef = useRef<boolean>(false);
+
   // Global Escape key handler to consistently close modals
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -141,6 +148,10 @@ export default function ChatAppPage() {
     );
   };
 
+  // Peers state - dynamically populated by real LAN broadcasts & auto-reconnection
+  const [peers, setPeers] = useState<Peer[]>([]);
+
+  // Real-time network interface detection & automated peer reconnection utility
   const {
     myProfile,
     networkStatus,
@@ -151,10 +162,29 @@ export default function ChatAppPage() {
     refreshNetwork: handleRefreshNetwork,
     applyManualIp,
     updateDisplayName,
+    offlinePeers,
+    offlinePeersCount,
+    isReconnectingPeers,
+    reconnectOfflinePeers,
+    reconnectPeer,
+    lastReconnectedPeer,
+    reconnectionStats,
   } = useNetworkInterface({
+    peers,
+    autoReconnectOfflinePeers: true,
+    reconnectIntervalMs: 8000,
     initialDisplayName: '',
     onIpChange: (newIp) => {
       console.log(`[LAN Messenger] Active network IP changed to: ${newIp}`);
+    },
+    onPeerReconnected: (reconnectedPeer) => {
+      setPeers((prev) =>
+        prev.map((p) =>
+          p.id === reconnectedPeer.id || p.ipAddress === reconnectedPeer.ipAddress
+            ? { ...p, status: 'ONLINE', lastSeenEpochMs: Date.now() }
+            : p
+        )
+      );
     },
   });
 
@@ -167,9 +197,6 @@ export default function ChatAppPage() {
       }
     }
   }, [myProfile.displayName, myProfile.hostname, myDisplayName]);
-
-  // Peers state - dynamically populated by real LAN broadcasts
-  const [peers, setPeers] = useState<Peer[]>([]);
 
   // Periodic backend sync for real peers if Spring Boot is active
   useEffect(() => {
@@ -201,6 +228,72 @@ export default function ChatAppPage() {
       clearInterval(interval);
     };
   }, []);
+
+  // Connect socket and listen for real-time peer typing status events
+  useEffect(() => {
+    messengerSocket.connect();
+
+    const unsubscribe = messengerSocket.on('typing', (data: any) => {
+      if (!data) return;
+      const senderId = data.peerId || data.from;
+      if (!senderId) return;
+
+      // Filter out self-events unless self-station testing
+      const isFromMe =
+        senderId === (myDisplayName || myProfile.hostname || myProfile.displayName) ||
+        senderId === myProfile.ipAddress;
+
+      if (isFromMe && data.targetPeerId !== 'self-station') {
+        return;
+      }
+
+      if (data.isTyping) {
+        setTypingPeers((prev) => {
+          const next = new Map(prev);
+          next.set(senderId, Date.now());
+          return next;
+        });
+
+        // Clear existing auto-clear timer for this sender
+        if (peerTypingTimersRef.current.has(senderId)) {
+          clearTimeout(peerTypingTimersRef.current.get(senderId));
+        }
+
+        // 2-second debounce for clearing the indicator
+        const timer = setTimeout(() => {
+          setTypingPeers((prev) => {
+            const next = new Map(prev);
+            next.delete(senderId);
+            return next;
+          });
+          peerTypingTimersRef.current.delete(senderId);
+        }, 2000);
+
+        peerTypingTimersRef.current.set(senderId, timer);
+      } else {
+        // Explicit typing: false event received
+        if (peerTypingTimersRef.current.has(senderId)) {
+          clearTimeout(peerTypingTimersRef.current.get(senderId));
+          peerTypingTimersRef.current.delete(senderId);
+        }
+        setTypingPeers((prev) => {
+          const next = new Map(prev);
+          next.delete(senderId);
+          return next;
+        });
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      // Clean up all pending debounce timers
+      peerTypingTimersRef.current.forEach((t) => clearTimeout(t));
+      peerTypingTimersRef.current.clear();
+      if (myTypingDebounceTimerRef.current) {
+        clearTimeout(myTypingDebounceTimerRef.current);
+      }
+    };
+  }, [myDisplayName, myProfile.displayName, myProfile.hostname, myProfile.ipAddress]);
 
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
 
@@ -304,6 +397,60 @@ export default function ChatAppPage() {
     setIsSendingMessage(false);
   };
 
+  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setInputText(val);
+
+    if (!selectedPeerId) return;
+
+    const myId = myDisplayName || myProfile.displayName || myProfile.ipAddress || 'self-station';
+
+    if (val.trim().length > 0) {
+      // Emit 'typing' event through socket whenever textarea has content
+      if (!isLocallyTypingRef.current) {
+        isLocallyTypingRef.current = true;
+        messengerSocket.emit('typing', {
+          peerId: myId,
+          from: myDisplayName || myProfile.displayName,
+          targetPeerId: selectedPeerId,
+          isTyping: true,
+        });
+        messengerApi.sendTypingStatus(selectedPeerId, true);
+      }
+
+      // 2-second debounce for clearing the indicator
+      if (myTypingDebounceTimerRef.current) {
+        clearTimeout(myTypingDebounceTimerRef.current);
+      }
+      myTypingDebounceTimerRef.current = setTimeout(() => {
+        isLocallyTypingRef.current = false;
+        messengerSocket.emit('typing', {
+          peerId: myId,
+          from: myDisplayName || myProfile.displayName,
+          targetPeerId: selectedPeerId,
+          isTyping: false,
+        });
+        messengerApi.sendTypingStatus(selectedPeerId, false);
+      }, 2000);
+    } else {
+      // When textarea is cleared, immediately clear indicator
+      if (isLocallyTypingRef.current) {
+        isLocallyTypingRef.current = false;
+        if (myTypingDebounceTimerRef.current) {
+          clearTimeout(myTypingDebounceTimerRef.current);
+          myTypingDebounceTimerRef.current = null;
+        }
+        messengerSocket.emit('typing', {
+          peerId: myId,
+          from: myDisplayName || myProfile.displayName,
+          targetPeerId: selectedPeerId,
+          isTyping: false,
+        });
+        messengerApi.sendTypingStatus(selectedPeerId, false);
+      }
+    }
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim() || !selectedPeerId || isSendingMessage) return;
@@ -312,6 +459,23 @@ export default function ChatAppPage() {
     const targetId = selectedPeerId;
     setInputText('');
     setSendErrorNotice(null);
+
+    // Immediately clear local typing debounce and broadcast stopped typing
+    if (myTypingDebounceTimerRef.current) {
+      clearTimeout(myTypingDebounceTimerRef.current);
+      myTypingDebounceTimerRef.current = null;
+    }
+    if (isLocallyTypingRef.current) {
+      isLocallyTypingRef.current = false;
+      const myId = myDisplayName || myProfile.displayName || myProfile.ipAddress || 'self-station';
+      messengerSocket.emit('typing', {
+        peerId: myId,
+        from: myDisplayName || myProfile.displayName,
+        targetPeerId: targetId,
+        isTyping: false,
+      });
+      messengerApi.sendTypingStatus(targetId, false);
+    }
 
     const tempMsgId = 'msg-' + Math.random().toString(36).substring(7);
     const newMsg: Message = {
@@ -888,22 +1052,36 @@ export default function ChatAppPage() {
                     isFavorite={isFav}
                     onToggleFavorite={(e) => toggleFavorite(peer.id, e)}
                     subtitle={
-                      lastMsg
+                      typingPeers.has(peer.id) || typingPeers.has(peer.displayName) || typingPeers.has(peer.ipAddress)
+                        ? 'typing...'
+                        : lastMsg
                         ? (lastMsg.outgoing ? `✓ ${lastMsg.body}` : lastMsg.body)
                         : isSelf
                         ? 'Message yourself · Active Link'
                         : undefined
                     }
                     rightAction={
-                      <span
-                        className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md ${
-                          peer.status === 'ONLINE' || isSelf
-                            ? 'text-emerald-400 bg-emerald-500/10 font-bold'
-                            : 'text-amber-400 bg-amber-400/10'
-                        }`}
-                      >
-                        ONLINE
-                      </span>
+                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <span
+                          className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md ${
+                            peer.status === 'ONLINE' || isSelf
+                              ? 'text-emerald-400 bg-emerald-500/10 font-bold'
+                              : 'text-amber-400 bg-amber-400/10'
+                          }`}
+                        >
+                          {peer.status === 'ONLINE' || isSelf ? 'ONLINE' : 'OFFLINE'}
+                        </span>
+                        {peer.status === 'OFFLINE' && !isSelf && (
+                          <button
+                            type="button"
+                            title="Re-ping offline peer now"
+                            onClick={() => reconnectPeer(peer)}
+                            className="p-0.5 text-slate-400 hover:text-emerald-400 transition-colors"
+                          >
+                            <RefreshCw className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </div>
                     }
                     onClick={() => {
                       setSelectedPeerId(peer.id);
@@ -959,13 +1137,24 @@ export default function ChatAppPage() {
                         <span className="text-xs font-normal text-slate-400">({selectedPeer.hostname})</span>
                       )}
                     </div>
-                    <div className="text-[11px] font-mono flex items-center gap-1.5 text-slate-400">
-                      <span>{selectedPeer.ipAddress}:{selectedPeer.tcpPort || CONFIG.tcpMessagePort}</span>
-                      <span>·</span>
-                      <span className="text-emerald-400 font-sans font-medium">
-                        {selectedPeer.id === 'self-station' ? 'Direct Station (You)' : 'Direct Peer Link'}
-                      </span>
-                    </div>
+                    {selectedPeer && (typingPeers.has(selectedPeer.id) || typingPeers.has(selectedPeer.displayName) || typingPeers.has(selectedPeer.ipAddress) || (selectedPeer.id === 'self-station' && isLocallyTypingRef.current)) ? (
+                      <div className="text-[11px] font-sans font-medium text-emerald-400 flex items-center gap-1.5 animate-pulse">
+                        <span className="flex items-center gap-0.5">
+                          <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
+                          <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
+                          <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-bounce" />
+                        </span>
+                        <span>typing...</span>
+                      </div>
+                    ) : (
+                      <div className="text-[11px] font-mono flex items-center gap-1.5 text-slate-400">
+                        <span>{selectedPeer.ipAddress}:{selectedPeer.tcpPort || CONFIG.tcpMessagePort}</span>
+                        <span>·</span>
+                        <span className="text-emerald-400 font-sans font-medium">
+                          {selectedPeer.id === 'self-station' ? 'Direct Station (You)' : 'Direct Peer Link'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1167,7 +1356,7 @@ export default function ChatAppPage() {
                     <textarea
                       rows={1}
                       value={inputText}
-                      onChange={(e) => setInputText(e.target.value)}
+                      onChange={handleTextareaChange}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault();
@@ -1307,6 +1496,67 @@ export default function ChatAppPage() {
                     {peers.filter((p) => p.status === 'ONLINE').length} Active Online
                   </span>
                 </div>
+              </div>
+
+              {/* Automated Offline Peer Reconnection Utility Card */}
+              <div
+                className={`p-5 rounded-2xl border space-y-3 ${
+                  isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#162127] border-[#222e35]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                      Automated Peer Reconnection Utility
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => reconnectOfflinePeers(true)}
+                    disabled={isReconnectingPeers}
+                    className="px-3 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isReconnectingPeers ? 'animate-spin' : ''}`} />
+                    <span>{isReconnectingPeers ? 'Pinging Targets...' : 'Re-ping Offline Peers'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block">Offline Targets</span>
+                    <span className="font-semibold font-mono text-amber-400 text-sm mt-0.5 block">
+                      {offlinePeersCount}
+                    </span>
+                  </div>
+                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block">Reconnected</span>
+                    <span className="font-semibold font-mono text-emerald-400 text-sm mt-0.5 block">
+                      {reconnectionStats.successfulReconnections}
+                    </span>
+                  </div>
+                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block">Total Pings</span>
+                    <span className="font-semibold font-mono text-slate-300 text-sm mt-0.5 block">
+                      {reconnectionStats.totalPingAttempts}
+                    </span>
+                  </div>
+                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block">Daemon Status</span>
+                    <span className="font-semibold text-emerald-400 text-xs mt-0.5 block">
+                      Active (8s loop)
+                    </span>
+                  </div>
+                </div>
+
+                {lastReconnectedPeer && (
+                  <div className="text-[11px] text-emerald-400/90 font-mono flex items-center gap-1.5 pt-1">
+                    <Check className="w-3.5 h-3.5" />
+                    <span>
+                      Recently restored link with {lastReconnectedPeer.displayName || lastReconnectedPeer.ipAddress} ({lastReconnectedPeer.ipAddress})
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Physical Operating System Adapters */}

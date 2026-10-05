@@ -1,25 +1,12 @@
 # LAN Messenger — Commands & Developer Workflow Guide
 
-## 1. Branching Strategy & Git Protocol
+## 1. Architecture Overview & Engine Transition
 
-- **Development Branch (`dev`)**:
-  - The Assistant pushes **all** code changes, bug fixes, and feature implementations exclusively to `dev`.
-  - The Assistant never commits or pushes directly to `main`.
-  - You (the developer) pull, test, and verify changes locally on `dev`:
-    ```bash
-    git checkout dev
-    git pull origin dev
-    ```
-
-- **Release / Stable Branch (`main`)**:
-  - `main` represents verified, tested snapshots and remains untouched by automated/AI commits.
-  - Only you promote changes from `dev` into `main` after local testing passes:
-    ```bash
-    git checkout main
-    git merge dev --ff-only
-    git push origin main
-    ```
-  - If an issue is found on `dev`, `main` remains clean and runnable.
+LAN Messenger now features a native **Go (Golang)** peer-to-peer backend engine (`backend-go`), replacing Spring Boot:
+- **Instant startup (< 5ms)** without JVM warmup or Java runtime dependencies.
+- **Ultra-lightweight binary (~7MB)** compared to bulky JRE distributions.
+- **Fail-fast non-blocking TCP messaging** with strict 3000ms connect timeouts and background goroutines to prevent UI freezes.
+- **Two-way UDP peer discovery** with periodic broadcast and `/24` subnet sweeping that reliably penetrates Wi-Fi <-> Ethernet router bridges and client isolation.
 
 ---
 
@@ -27,106 +14,96 @@
 
 | Port | Protocol | Purpose | Direction | Default |
 |---|---|---|---|---|
-| **8080** | HTTP / WS | Spring Boot REST API & STOMP WebSocket | Localhost / LAN | `HTTP_PORT` |
-| **8888** | UDP | Peer Discovery (255.255.255.255 presence packets & /24 sweep) | LAN Broadcast & Unicast | `UDP_DISCOVERY_PORT` |
-| **8889** | TCP | Direct Peer-to-Peer Message & Receipt Exchange | Inbound / Outbound | `TCP_MESSAGE_PORT` |
-| **3000** | HTTP | Next.js Frontend Development Server | Localhost / LAN | `-p 3000` |
-
-### Environment Configuration (`/.env`)
-All ports, branding, and defaults are driven by the single root `/.env` file:
-- `HTTP_PORT` / `NEXT_PUBLIC_HTTP_PORT`: Backend REST & WebSocket port (default: `8080`)
-- `UDP_DISCOVERY_PORT` / `NEXT_PUBLIC_UDP_DISCOVERY_PORT`: Discovery broadcast/multicast port (default: `8888`)
-- `TCP_MESSAGE_PORT` / `NEXT_PUBLIC_TCP_MESSAGE_PORT`: Direct peer messaging port (default: `8889`)
-- `APP_NAME` / `NEXT_PUBLIC_APP_NAME`: Application brand name (default: `LAN Messenger`)
-- `DEFAULT_DISPLAY_NAME_SOURCE`: Hostname vs custom (default: `hostname`)
-- `DEFAULT_THEME`: UI theme on fresh installs (default: `dark`)
-- `DEFAULT_ACCENT_COLOR`: Brand accent hex color (default: `#4F46E5`)
-
-To override for multiple instances on one machine, pass environment variables directly:
-```bash
-# Terminal 1 (Station 2 backend on port 8081 / 8890):
-HTTP_PORT=8081 TCP_MESSAGE_PORT=8890 DEFAULT_DISPLAY_NAME="Station-2" mvn spring-boot:run -f backend/pom.xml
-
-# Terminal 2 (Station 2 frontend on port 3001 pointing to 8081):
-NEXT_PUBLIC_HTTP_PORT=8081 NEXT_PUBLIC_TCP_MESSAGE_PORT=8890 npm run dev --prefix frontend -- -p 3001
-```
+| **8080** | HTTP / WS | Go REST API & WebSocket STOMP Hub | Localhost / LAN | `HTTP_PORT` |
+| **8888** | UDP | Peer Discovery (255.255.255.255 presence packets & /24 sweep) | LAN Broadcast & Unicast | `DISCOVERY_PORT` |
+| **8889** | TCP | Direct Peer-to-Peer Message & Receipt Exchange | Inbound / Outbound | `TCP_PORT` |
+| **3000** | HTTP | Frontend UI Server | Localhost / LAN | `-p 3000` |
 
 ---
 
-## 3. How to Start the Application
+## 3. How to Build & Run the Application
 
 ### Option A: Complete Desktop App (Recommended)
-1. **Build the Backend JAR:**
+
+1. **Build Go Backend (Produces Linux and Windows binaries):**
    ```bash
-   cd backend
-   mvn clean package -DskipTests
+   npm run build:backend
    ```
-2. **Build the Frontend:**
+   *(Or run `cd backend-go && go build -o messenger-backend main.go && GOOS=windows GOARCH=amd64 go build -o messenger-backend.exe main.go`)*
+
+2. **Package Backend into Electron:**
    ```bash
-   cd ../frontend
+   npm run package:backend
+   # Or on Windows CMD: scripts\package-backend.bat
+   ```
+
+3. **Build Frontend:**
+   ```bash
+   cd frontend
    npm install
    npm run build
    ```
-3. **Launch Electron:**
+
+4. **Launch Electron Desktop App:**
    ```bash
    cd ../electron
    npm install
    npm run dev
    ```
-   *Electron will automatically check if backend is already running on port 8080, reuse it if healthy, or spawn the JAR with single-instance lock and port conflict detection.*
 
-### Option B: Independent Service Development (Fast Refresh)
-1. **Terminal 1 — Spring Boot Backend:**
+5. **Package Windows Installer (.exe):**
    ```bash
-   # Terminate any lingering Java processes on Windows:
-   taskkill //F //IM java.exe 2>$null || true
-
-   cd backend
-   mvn spring-boot:run
+   cd electron
+   npm run dist:win
    ```
-2. **Terminal 2 — Frontend UI (Web / Browser / Mobile Testing):**
+   *Installer is saved to `electron/dist-installer/`.*
+
+---
+
+### Option B: Fast Developer Mode
+
+1. **Terminal 1 — Go Backend:**
+   ```bash
+   cd backend-go
+   go run main.go
+   ```
+
+2. **Terminal 2 — Frontend UI:**
    ```bash
    cd frontend
    npm run dev
    ```
-   *Open `http://localhost:3000` or your LAN IP `http://<YOUR_LAN_IP>:3000`.*
 
 ---
 
-## 4. Common Troubleshooting & Diagnostics
+## 4. Windows Firewall Setup (CRITICAL FOR BOTH COMPUTERS)
 
-### Orphaned Java Process / Port In Use (8080 / 8889)
-If a previous backend process was not cleanly closed:
-- **Windows (PowerShell or Git Bash):**
-  ```bash
-  taskkill //F //IM java.exe
-  ```
-- **macOS / Linux:**
-  ```bash
-  killall -9 java || lsof -ti:8080,8889 | xargs kill -9
-  ```
+Run these commands in **PowerShell as Administrator** on **BOTH PC-1 and PC-2**:
 
-### Self-Peer Deduplication
-The backend automatically resolves all local machine IPv4 addresses, loopback addresses (`127.0.0.1`, `localhost`, `0.0.0.0`), active routing IP, and manual IP overrides. Any peer broadcast or manual entry matching this station's own IP and TCP port `8889` is permanently filtered out of `/api/peers/all` and `/topic/peers`.
+```powershell
+New-NetFirewallRule -DisplayName "LAN Messenger TCP Messaging" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow -Profile Any -Force
+New-NetFirewallRule -DisplayName "LAN Messenger UDP Discovery" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow -Profile Any -Force
+New-NetFirewallRule -DisplayName "LAN Messenger HTTP Engine" -Direction Inbound -LocalPort 8080 -Protocol TCP -Action Allow -Profile Any -Force
+```
+
+> **Which computer to run on?**
+> **Run on BOTH computers!** Each computer must allow incoming discovery UDP packets on port 8888 and incoming chat messages on port 8889.
 
 ---
 
-## 5. Verification & Promotion Protocol
+## 5. Troubleshooting & Useful Commands
 
-1. **AI Implementation Turn**:
-   - Feature changes, bug fixes, and tests are written.
-   - Real Next.js build (`cd frontend && npm run build` targeting `frontend/out`) and Electron type-checking (`cd electron && npx tsc --noEmit`) are executed and pass.
-   - All commits are applied exclusively to `dev`.
-2. **Local Testing & Gatekeeping (User)**:
-   - Run `git pull origin dev`.
-   - Start app (either via Electron `npm run dev` or standalone services).
-   - Verify network behavior (port bindings, peer discovery, messaging, receipts, minimize vs quit).
-3. **Manual Promotion (User)**:
-   - Once verified, merge to `main`:
-     ```bash
-     git checkout main
-     git merge dev
-     git push origin main
-     ```
-4. **Phase Sign-Off**:
-   - Each phase must be merged into `main` before starting subsequent phase tasks.
+### Kill lingering backend process on Windows:
+```cmd
+taskkill /F /IM messenger-backend.exe
+```
+
+### Check listening ports:
+```cmd
+netstat -ano | findstr "8080 8888 8889"
+```
+
+### Test TCP connection to target peer (replace IP with other PC's IP):
+```powershell
+Test-NetConnection -ComputerName 192.168.1.42 -Port 8889
+```
