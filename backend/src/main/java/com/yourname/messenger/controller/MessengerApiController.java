@@ -4,12 +4,16 @@ import com.yourname.messenger.dto.MessagePayloadDto;
 import com.yourname.messenger.dto.PeerDto;
 import com.yourname.messenger.dto.SendMessageRequestDto;
 import com.yourname.messenger.facade.MessengerFacade;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 
 /**
  * Primary REST Controller exposing LAN Messenger APIs:
@@ -24,9 +28,13 @@ import java.util.Map;
 public class MessengerApiController {
 
     private final MessengerFacade messengerFacade;
+    private final ExecutorService taskExecutor;
 
-    public MessengerApiController(MessengerFacade messengerFacade) {
+    public MessengerApiController(
+            MessengerFacade messengerFacade,
+            @Qualifier("messagingTaskExecutor") ExecutorService taskExecutor) {
         this.messengerFacade = messengerFacade;
+        this.taskExecutor = taskExecutor;
     }
 
     /**
@@ -194,12 +202,29 @@ public class MessengerApiController {
     }
 
     /**
-     * POST /api/messages: Sends a message to a peer over TCP.
+     * POST /api/messages: Sends a message to a peer over TCP asynchronously.
+     * Releases Tomcat worker thread immediately so slow/unreachable connections
+     * never block backend HTTP request handling or cause UI lockups.
      */
     @PostMapping("/messages")
-    public ResponseEntity<MessagePayloadDto> sendMessage(@RequestBody SendMessageRequestDto request) {
-        MessagePayloadDto sentMessage = messengerFacade.sendMessage(request);
-        return ResponseEntity.ok(sentMessage);
+    public CompletableFuture<ResponseEntity<MessagePayloadDto>> sendMessage(@RequestBody SendMessageRequestDto request) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                MessagePayloadDto sentMessage = messengerFacade.sendMessage(request);
+                if ("FAILED".equalsIgnoreCase(sentMessage.getStatus())) {
+                    return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(sentMessage);
+                }
+                return ResponseEntity.ok(sentMessage);
+            } catch (Exception e) {
+                MessagePayloadDto fallback = new MessagePayloadDto();
+                fallback.setStatus("FAILED");
+                fallback.setBody(request.getBody());
+                fallback.setTo(request.getTargetPeerId());
+                fallback.setType(request.getType());
+                fallback.setTimestamp(System.currentTimeMillis());
+                return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(fallback);
+            }
+        }, taskExecutor);
     }
 
     /**

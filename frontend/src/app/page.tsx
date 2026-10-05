@@ -8,6 +8,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import IdentityCard, { getInitials } from '../components/IdentityCard';
 import { useNetworkInterface } from '../utils/hooks';
 import { CONFIG } from '../config/env';
+import { messengerApi } from '../services/api';
 import {
   MessageSquare,
   Search,
@@ -28,6 +29,9 @@ import {
   Download,
   Activity,
   AlertCircle,
+  AlertTriangle,
+  Clock,
+  Loader2,
   Plus,
   ArrowLeft,
   Star,
@@ -55,6 +59,8 @@ interface Message {
   body: string;
   timestamp: number;
   outgoing: boolean;
+  status?: 'SENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+  errorMessage?: string;
   fileAttachment?: {
     name: string;
     size: string;
@@ -167,21 +173,28 @@ export default function ChatAppPage() {
 
   // Periodic backend sync for real peers if Spring Boot is active
   useEffect(() => {
+    let isSubscribed = true;
+    let inFlight = false;
+
     const syncPeers = async () => {
+      if (inFlight) return; // Prevent stacked requests from exhausting Chromium socket pool
+      inFlight = true;
       try {
-        const res = await fetch(`${CONFIG.backendUrl}/api/peers`);
-        if (res.ok) {
-          const remotePeers: Peer[] = await res.json();
-          if (Array.isArray(remotePeers)) {
-            setPeers(remotePeers);
-          }
+        const remotePeers = await messengerApi.getOnlinePeers();
+        if (isSubscribed && Array.isArray(remotePeers)) {
+          setPeers(remotePeers);
         }
-      } catch {}
+      } catch {} finally {
+        inFlight = false;
+      }
     };
 
     syncPeers();
     const interval = setInterval(syncPeers, 3000);
-    return () => clearInterval(interval);
+    return () => {
+      isSubscribed = false;
+      clearInterval(interval);
+    };
   }, []);
 
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
@@ -273,41 +286,122 @@ export default function ChatAppPage() {
     return count;
   }, [messages]);
 
-  const handleSendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim() || !selectedPeerId) return;
+  // Message sending state for non-blocking UI and cancellation
+  const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const [sendErrorNotice, setSendErrorNotice] = useState<{ peerId: string; message: string } | null>(null);
+  const activeSendAbortRef = useRef<AbortController | null>(null);
 
+  const handleCancelSend = () => {
+    if (activeSendAbortRef.current) {
+      activeSendAbortRef.current.abort('User cancelled sending');
+      activeSendAbortRef.current = null;
+    }
+    setIsSendingMessage(false);
+  };
+
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputText.trim() || !selectedPeerId || isSendingMessage) return;
+
+    const currentText = inputText.trim();
+    const targetId = selectedPeerId;
+    setInputText('');
+    setSendErrorNotice(null);
+
+    const tempMsgId = 'msg-' + Math.random().toString(36).substring(7);
     const newMsg: Message = {
-      id: Math.random().toString(36).substring(7),
+      id: tempMsgId,
       from: 'me',
-      to: selectedPeerId,
-      body: inputText.trim(),
+      to: targetId,
+      body: currentText,
       timestamp: Date.now(),
       outgoing: true,
+      status: targetId === 'self-station' ? 'DELIVERED' : 'SENDING',
     };
 
     setMessages((prev) => ({
       ...prev,
-      [selectedPeerId]: [...(prev[selectedPeerId] || []), newMsg],
+      [targetId]: [...(prev[targetId] || []), newMsg],
     }));
 
-    if (selectedPeerId !== 'self-station') {
-      // Post to Spring Boot backend if available
-      fetch(`${CONFIG.backendUrl}/api/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          targetPeerId: selectedPeerId,
-          body: inputText.trim(),
-          type: 'text',
-        }),
-      }).catch(() => {});
+    if (targetId === 'self-station') {
+      return;
     }
 
-    setInputText('');
+    setIsSendingMessage(true);
+    const abortController = new AbortController();
+    activeSendAbortRef.current = abortController;
+
+    try {
+      const response = await messengerApi.sendMessage(
+        {
+          targetPeerId: targetId,
+          body: currentText,
+          type: 'text',
+        },
+        abortController.signal,
+        4500 // 4.5 second fail-fast timeout
+      );
+
+      const isDelivered = response && response.status !== 'FAILED';
+      setMessages((prev) => {
+        const peerMsgs = prev[targetId] || [];
+        return {
+          ...prev,
+          [targetId]: peerMsgs.map((m) =>
+            m.id === tempMsgId
+              ? {
+                  ...m,
+                  id: response.id || m.id,
+                  status: isDelivered ? 'DELIVERED' : 'FAILED',
+                  errorMessage: isDelivered ? undefined : 'Delivery failed: Peer unreachable on TCP 8889',
+                }
+              : m
+          ),
+        };
+      });
+
+      if (!isDelivered) {
+        setSendErrorNotice({
+          peerId: targetId,
+          message: `Delivery failed: Target peer at ${targetId} is unreachable. Check if Windows Firewall is blocking TCP 8889 or if device is offline.`,
+        });
+      }
+    } catch (err: any) {
+      const isAborted = abortController.signal.aborted;
+      const errorMsg = isAborted
+        ? 'Message sending cancelled.'
+        : `Delivery timed out: Peer at ${targetId} is unreachable. Check firewall (TCP 8889) or network connection.`;
+
+      setMessages((prev) => {
+        const peerMsgs = prev[targetId] || [];
+        return {
+          ...prev,
+          [targetId]: peerMsgs.map((m) =>
+            m.id === tempMsgId
+              ? {
+                  ...m,
+                  status: 'FAILED',
+                  errorMessage: errorMsg,
+                }
+              : m
+          ),
+        };
+      });
+
+      setSendErrorNotice({
+        peerId: targetId,
+        message: errorMsg,
+      });
+    } finally {
+      if (activeSendAbortRef.current === abortController) {
+        activeSendAbortRef.current = null;
+      }
+      setIsSendingMessage(false);
+    }
   };
 
-  const handleAddManualPeer = (e: React.FormEvent) => {
+  const handleAddManualPeer = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanIp = manualIp.trim();
     if (!cleanIp) return;
@@ -331,16 +425,12 @@ export default function ChatAppPage() {
     setIsAddPeerOpen(false);
     setActiveTab('chats');
 
-    // Also register on backend
-    fetch(`${CONFIG.backendUrl}/api/peers/manual`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ipAddress: cleanIp,
-        tcpPort: port,
-        displayName: newPeer.displayName,
-      }),
-    }).catch(() => {});
+    // Register on backend with fail-safe timeout
+    try {
+      await messengerApi.addManualPeer(cleanIp, newPeer.displayName, port);
+    } catch (err) {
+      console.warn('[AddManualPeer] Backend manual registration notice:', err);
+    }
   };
 
   const handleCopyIp = (e?: React.MouseEvent) => {
@@ -354,9 +444,13 @@ export default function ChatAppPage() {
     setTimeout(() => setCopiedIp(false), 2000);
   };
 
-  const handleRefreshDiscovery = () => {
+  const handleRefreshDiscovery = async () => {
     setIsRefreshing(true);
-    fetch(`${CONFIG.backendUrl}/api/peers/scan`, { method: 'POST' }).catch(() => {});
+    try {
+      await messengerApi.rescanPeers();
+    } catch (err) {
+      console.warn('[RefreshDiscovery] Rescan notice:', err);
+    }
     handleRefreshNetwork();
     setTimeout(() => {
       setIsRefreshing(false);
@@ -955,7 +1049,7 @@ export default function ChatAppPage() {
                             >
                               <p className="whitespace-pre-wrap leading-relaxed">{msg.body}</p>
 
-                              {/* Timestamp & WhatsApp Double Check */}
+                              {/* Timestamp & Delivery Status */}
                               <div
                                 className={`flex items-center justify-end gap-1 mt-1 text-[10px] font-mono ${
                                   msg.outgoing
@@ -969,9 +1063,27 @@ export default function ChatAppPage() {
                                   {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                 </span>
                                 {msg.outgoing && (
-                                  <CheckCheck className="w-3.5 h-3.5 text-emerald-400 inline-block" />
+                                  msg.status === 'SENDING' ? (
+                                    <span title="Sending over TCP..." className="inline-flex items-center">
+                                      <Clock className="w-3.5 h-3.5 text-amber-300 animate-pulse shrink-0" />
+                                    </span>
+                                  ) : msg.status === 'FAILED' ? (
+                                    <span title={msg.errorMessage || 'Failed to deliver'} className="inline-flex items-center">
+                                      <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                                    </span>
+                                  ) : (
+                                    <CheckCheck className="w-3.5 h-3.5 text-emerald-400 inline-block shrink-0" />
+                                  )
                                 )}
                               </div>
+
+                              {/* Delivery Error Notice below message if failed */}
+                              {msg.status === 'FAILED' && msg.errorMessage && (
+                                <div className="mt-1.5 text-[10px] text-rose-300 bg-rose-950/60 px-2 py-0.5 rounded border border-rose-500/30 flex items-center gap-1">
+                                  <AlertCircle className="w-3 h-3 text-rose-400 shrink-0" />
+                                  <span className="truncate">{msg.errorMessage}</span>
+                                </div>
+                              )}
                             </div>
                           </div>
                         );
@@ -989,6 +1101,24 @@ export default function ChatAppPage() {
                     : 'bg-[#202c33] border-[#222e35]'
                 }`}
               >
+                {/* Non-blocking error notification banner */}
+                {sendErrorNotice && sendErrorNotice.peerId === selectedPeer.id && (
+                  <div className="mb-2 px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between gap-2 max-w-5xl mx-auto animate-in fade-in">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span className="truncate">{sendErrorNotice.message}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSendErrorNotice(null)}
+                      className="p-1 hover:bg-amber-500/20 rounded-md text-amber-400 cursor-pointer shrink-0"
+                      title="Dismiss notification"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 <form onSubmit={handleSendMessage} className="flex items-center gap-2 max-w-5xl mx-auto">
                   <button
                     type="button"
@@ -1027,12 +1157,29 @@ export default function ChatAppPage() {
                     />
                   </div>
 
+                  {/* Cancel button if currently sending to slow/unreachable peer */}
+                  {isSendingMessage && (
+                    <button
+                      type="button"
+                      onClick={handleCancelSend}
+                      title="Cancel sending message"
+                      className="px-3 py-2 rounded-full text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 cursor-pointer transition-all flex items-center gap-1 shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Cancel</span>
+                    </button>
+                  )}
+
                   <button
                     type="submit"
-                    disabled={!inputText.trim()}
+                    disabled={!inputText.trim() || isSendingMessage}
                     className="w-10 h-10 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center font-semibold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-emerald-950/40 transition-all shrink-0"
                   >
-                    <Send className="w-4 h-4 ml-0.5" />
+                    {isSendingMessage ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    ) : (
+                      <Send className="w-4 h-4 ml-0.5" />
+                    )}
                   </button>
                 </form>
               </footer>
