@@ -31,4 +31,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setCloseAction: (action: 'minimize' | 'quit') => {
     ipcRenderer.send('set-close-action', action);
   },
+  fixFirewallElevation: () => ipcRenderer.invoke('fix-firewall-elevation'),
 });

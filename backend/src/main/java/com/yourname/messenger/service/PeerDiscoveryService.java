@@ -84,4 +84,10 @@ public interface PeerDiscoveryService {
      * Determines whether the given PeerDto corresponds to this local station.
      */
     boolean isSelfPeer(PeerDto peer);
+
+    /**
+     * Sends an immediate direct unicast UDP presence packet to a specific peer IP address.
+     * Essential for mobile hotspots (iOS/Android) and routers with client isolation.
+     */
+    void sendDirectPresenceTo(String ipAddress);
 }

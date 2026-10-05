@@ -764,10 +764,31 @@ if (!gotTheLock) {
         app.setBadgeCount(count);
       }
     });
+
+    ipcMain.handle('fix-firewall-elevation', async () => {
+      if (process.platform !== 'win32') return { success: true };
+      try {
+        const script = 'New-NetFirewallRule -DisplayName \\"LAN Messenger TCP Messaging\\" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow -Profile Any -Force; New-NetFirewallRule -DisplayName \\"LAN Messenger UDP Discovery\\" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow -Profile Any -Force';
+        execSync(`powershell.exe -NoProfile -Command "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -Command ${script}'"`, { stdio: 'ignore' });
+        return { success: true };
+      } catch (err: any) {
+        return { success: false, error: err.message };
+      }
+    });
+  }
+
+  function ensureWindowsFirewallRules(): void {
+    if (process.platform !== 'win32') return;
+    try {
+      execSync('netsh advfirewall firewall add rule name="LAN Messenger TCP Messaging" dir=in action=allow protocol=TCP localport=8889 profile=any', { stdio: 'ignore' });
+      execSync('netsh advfirewall firewall add rule name="LAN Messenger UDP Discovery" dir=in action=allow protocol=UDP localport=8888 profile=any', { stdio: 'ignore' });
+      console.log('[Electron] Windows Firewall inbound rules for 8888/8889 verified.');
+    } catch {}
   }
 
   // App lifecycle
   app.whenReady().then(async () => {
+    ensureWindowsFirewallRules();
     // Configure Content-Security-Policy
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       callback({
