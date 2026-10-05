@@ -341,12 +341,14 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   // Background polling setup
   useEffect(() => {
     isMountedRef.current = true;
+    let inFlight = false;
 
     // Initial silent refresh
     refreshNetwork(false);
 
     const intervalId = setInterval(() => {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || inFlight) return;
+      inFlight = true;
 
       // 1. Quick Electron IPC check
       if (typeof window !== 'undefined' && (window as any).electronAPI?.getLocalIp) {
@@ -360,18 +362,18 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           .catch(() => {});
       }
 
-      // 2. Silent backend check with catch
-      const timestamp = Date.now();
-      fetch(`${CONFIG.backendUrl}/api/network/refresh?_t=${timestamp}`, {
+      // 2. Silent backend check with fail-safe timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
+
+      fetch(`${CONFIG.backendUrl}/api/network/refresh`, {
         method: 'GET',
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache',
-        },
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
+          clearTimeout(timeoutId);
           if (!data || !isMountedRef.current) return;
 
           if (Array.isArray(data.adapters) && data.adapters.length > 0) {
@@ -414,11 +416,16 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           }
         })
         .catch(() => {
+          clearTimeout(timeoutId);
           if (isMountedRef.current) {
             setNetworkStatus('SEARCHING');
           }
+        })
+        .finally(() => {
+          clearTimeout(timeoutId);
+          inFlight = false;
         });
-    }, pollIntervalMs);
+    }, Math.max(pollIntervalMs, 4000));
 
     // Listen to Electron backend-ready notification
     if (typeof window !== 'undefined' && (window as any).electronAPI?.onBackendReady) {
