@@ -53,12 +53,22 @@ export class MessengerApiClient {
   }
 
   /**
-   * Internal request wrapper with detailed error diagnostics.
+   * Internal request wrapper with detailed error diagnostics and fail-fast timeouts.
    */
   private async request<T>(path: string, options: RequestInit = {}, customTimeoutMs = 4000): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), customTimeoutMs);
+    const timeoutId = setTimeout(() => controller.abort(new Error(`Request timed out after ${customTimeoutMs}ms`)), customTimeoutMs);
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        controller.abort(options.signal.reason);
+      } else {
+        options.signal.addEventListener('abort', () => {
+          controller.abort(options.signal?.reason);
+        });
+      }
+    }
 
     try {
       const response = await fetch(url, {
@@ -74,8 +84,9 @@ export class MessengerApiClient {
 
       if (!response.ok) {
         let errorDetails = '';
+        let errorJson: any = null;
         try {
-          const errorJson = await response.json();
+          errorJson = await response.json();
           errorDetails = errorJson.message || errorJson.error || JSON.stringify(errorJson);
         } catch {
           errorDetails = await response.text().catch(() => '');
@@ -91,11 +102,15 @@ export class MessengerApiClient {
           details: errorDetails,
         });
 
-        throw new ApiError(msg, {
+        // If the error response itself contains a valid payload (e.g. 504 Gateway Timeout returning FAILED message),
+        // we can attach it to the error for graceful recovery
+        const error = new ApiError(msg, {
           status: response.status,
           statusText: response.statusText,
           url,
         });
+        (error as any).payload = errorJson;
+        throw error;
       }
 
       // Check content type
@@ -111,14 +126,17 @@ export class MessengerApiClient {
         throw err;
       }
 
-      const isTimeout = err.name === 'AbortError' || err.name === 'TimeoutError';
+      const isUserCancel = options.signal?.aborted;
+      const isTimeout = !isUserCancel && (err.name === 'AbortError' || err.name === 'TimeoutError' || err.message?.includes('timed out'));
       const isFailedToFetch =
         err.name === 'TypeError' &&
         (err.message === 'Failed to fetch' || err.message.toLowerCase().includes('fetch'));
 
       let friendlyMessage = '';
-      if (isTimeout) {
-        friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend at ${this.baseUrl}. The backend may be booting up or unreachable.`;
+      if (isUserCancel) {
+        friendlyMessage = 'Request cancelled by user.';
+      } else if (isTimeout) {
+        friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend or peer. The target device or network socket may be unreachable.`;
       } else if (isFailedToFetch) {
         friendlyMessage = `Cannot reach backend at ${this.baseUrl} (Connection refused or CORS restriction). Verify the Spring Boot backend process is running on port 8080.`;
       } else {
@@ -128,13 +146,14 @@ export class MessengerApiClient {
       console.error(`[LAN Messenger Network Failure] ${options.method || 'GET'} ${url}:`, {
         originalError: err,
         isTimeout,
+        isUserCancel,
         isFailedToFetch,
         friendlyMessage,
       });
 
       throw new ApiError(friendlyMessage, {
         isTimeout,
-        isNetworkError: !isTimeout,
+        isNetworkError: !isTimeout && !isUserCancel,
         isCorsError: isFailedToFetch,
         url,
       });
@@ -255,8 +274,9 @@ export class MessengerApiClient {
 
   /**
    * Sends a 1-to-1 message to a peer over TCP.
+   * Uses a strict 5000ms timeout and supports manual cancellation via AbortSignal.
    */
-  async sendMessage(request: SendMessageRequest): Promise<MessagePayload> {
+  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 5000): Promise<MessagePayload> {
     return this.request<MessagePayload>(
       '/api/messages',
       {
@@ -265,8 +285,9 @@ export class MessengerApiClient {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(request),
+        signal,
       },
-      6000
+      customTimeoutMs
     );
   }
 

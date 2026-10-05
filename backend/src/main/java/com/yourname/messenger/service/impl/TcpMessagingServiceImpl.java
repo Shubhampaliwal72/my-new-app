@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.*;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
@@ -196,12 +197,15 @@ public class TcpMessagingServiceImpl implements MessagingService {
                 "SENT"
         );
 
-        // Send over TCP to target peer IP and TCP port
-        try (Socket socket = new Socket(targetPeer.getIpAddress(), targetPeer.getTcpPort());
-             BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
+        // Send over TCP to target peer IP and TCP port with strict connect timeout (fail-fast)
+        Socket socket = new Socket();
+        try (socket) {
+            // Fail fast with 3000ms connect timeout instead of blocking for OS TCP SYN timeout (20-120s)
+            socket.connect(new InetSocketAddress(targetPeer.getIpAddress(), targetPeer.getTcpPort()), 3000);
+            socket.setSoTimeout(4000); // 4 second timeout for delivery ACK
 
-            socket.setSoTimeout(5000); // 5 second timeout for delivery
+            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 
             String jsonPayload = objectMapper.writeValueAsString(message);
             writer.write(jsonPayload);
@@ -216,13 +220,13 @@ public class TcpMessagingServiceImpl implements MessagingService {
             message.setStatus("DELIVERED");
 
         } catch (IOException e) {
-            log.error("[MessagingService] Failed to send message to peer '{}' ({}:{}): {}",
+            log.warn("[MessagingService] Failed to deliver message to peer '{}' ({}:{}): {}",
                     targetPeer.getDisplayName(), targetPeer.getIpAddress(), targetPeer.getTcpPort(), e.getMessage());
             message.setStatus("FAILED");
-            // Persist as failed before throwing
+            // Persist as failed before returning
             messageRepository.save(message);
             messagingTemplate.convertAndSend("/topic/messages", message);
-            throw new RuntimeException("Failed to deliver message to peer: " + e.getMessage(), e);
+            return message;
         }
 
         // Persist outgoing message
@@ -240,11 +244,13 @@ public class TcpMessagingServiceImpl implements MessagingService {
 
         peerRepository.findById(targetPeerId).ifPresent(targetPeer -> {
             taskExecutor.submit(() -> {
-                try (Socket socket = new Socket(targetPeer.getIpAddress(), targetPeer.getTcpPort());
-                     BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
-                     BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
-
+                Socket socket = new Socket();
+                try (socket) {
+                    socket.connect(new InetSocketAddress(targetPeer.getIpAddress(), targetPeer.getTcpPort()), 2000);
                     socket.setSoTimeout(3000);
+
+                    BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
 
                     PeerDto self = discoveryService.getSelfPeer();
                     MessagePayloadDto receipt = new MessagePayloadDto(
