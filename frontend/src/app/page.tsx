@@ -180,9 +180,14 @@ export default function ChatAppPage() {
       if (inFlight) return; // Prevent stacked requests from exhausting Chromium socket pool
       inFlight = true;
       try {
-        const remotePeers = await messengerApi.getOnlinePeers();
+        const remotePeers = await messengerApi.getAllPeers();
         if (isSubscribed && Array.isArray(remotePeers)) {
-          setPeers(remotePeers);
+          setPeers((prev) => {
+            const map = new Map<string, Peer>();
+            prev.forEach((p) => map.set(p.id, p));
+            remotePeers.forEach((p) => map.set(p.id, p));
+            return Array.from(map.values());
+          });
         }
       } catch {} finally {
         inFlight = false;
@@ -1103,19 +1108,38 @@ export default function ChatAppPage() {
               >
                 {/* Non-blocking error notification banner */}
                 {sendErrorNotice && sendErrorNotice.peerId === selectedPeer.id && (
-                  <div className="mb-2 px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between gap-2 max-w-5xl mx-auto animate-in fade-in">
+                  <div className="mb-2 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 max-w-5xl mx-auto animate-in fade-in">
                     <div className="flex items-center gap-2 min-w-0">
                       <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                       <span className="truncate">{sendErrorNotice.message}</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSendErrorNotice(null)}
-                      className="p-1 hover:bg-amber-500/20 rounded-md text-amber-400 cursor-pointer shrink-0"
-                      title="Dismiss notification"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (typeof window !== 'undefined' && (window as any).electronAPI?.fixFirewallElevation) {
+                            try {
+                              await (window as any).electronAPI.fixFirewallElevation();
+                              setSendErrorNotice({
+                                peerId: selectedPeer.id,
+                                message: 'Firewall setup launched. Click "Yes" on the Windows elevation prompt to allow ports 8888 & 8889.',
+                              });
+                            } catch {}
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-300 font-medium text-[11px] cursor-pointer transition-colors border border-amber-500/40"
+                      >
+                        Fix Windows Firewall
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSendErrorNotice(null)}
+                        className="p-1 hover:bg-amber-500/20 rounded-md text-amber-400 cursor-pointer shrink-0"
+                        title="Dismiss notification"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 )}
 

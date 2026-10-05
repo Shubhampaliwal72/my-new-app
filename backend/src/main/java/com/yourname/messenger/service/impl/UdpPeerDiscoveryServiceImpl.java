@@ -95,6 +95,10 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
             // Schedule periodic stale peer pruning
             scheduledExecutor.scheduleAtFixedRate(this::pruneStalePeers, interval * 2, interval * 2, TimeUnit.MILLISECONDS);
 
+            // Schedule periodic active subnet sweep (initial 1s, then every 6s)
+            // Essential for iPhone/Android hotspots and routers with client isolation where broadcast is dropped
+            scheduledExecutor.scheduleAtFixedRate(this::triggerSubnetSweep, 1, 6, TimeUnit.SECONDS);
+
             // Schedule periodic active network context re-check (every 3s for fast Wi-Fi/hotspot switching)
             scheduledExecutor.scheduleAtFixedRate(this::checkNetworkInterfaceChange, 3, 3, TimeUnit.SECONDS);
         }
@@ -318,9 +322,47 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
                         peer.getDisplayName(), peer.getHostname(), peer.getIpAddress(), peer.getTcpPort());
             }
 
+            // Two-way handshake: Send direct unicast presence back to the peer that pinged us!
+            // This guarantees instant mutual discovery on iPhone/Android hotspots and client-isolated Wi-Fi
+            if (!"PONG".equalsIgnoreCase(packet.getType())) {
+                sendDirectPresencePong(peerIp);
+            }
+
             notifyPeersUpdated();
         } catch (Exception e) {
             log.debug("[DiscoveryService] Ignored invalid packet payload: {}", e.getMessage());
+        }
+    }
+
+    @Override
+    public void sendDirectPresenceTo(String ipAddress) {
+        sendDirectPresencePacket(ipAddress, "ONLINE");
+    }
+
+    private void sendDirectPresencePong(String ipAddress) {
+        sendDirectPresencePacket(ipAddress, "PONG");
+    }
+
+    private void sendDirectPresencePacket(String ipAddress, String packetType) {
+        if (!running.get() || socket == null || socket.isClosed() || ipAddress == null || ipAddress.trim().isEmpty()) return;
+        try {
+            PeerPresencePacketDto packet = new PeerPresencePacketDto(
+                    selfInstanceId,
+                    selfDisplayName,
+                    properties.getNetwork().getTcpPort(),
+                    "ONLINE"
+            );
+            packet.setType(packetType);
+            packet.setHostname(this.hostname);
+            packet.setAdvertisedIp(getActiveIp());
+            byte[] bytes = objectMapper.writeValueAsBytes(packet);
+
+            InetAddress targetAddr = InetAddress.getByName(ipAddress.trim());
+            DatagramPacket datagram = new DatagramPacket(bytes, bytes.length, targetAddr, properties.getNetwork().getDiscoveryPort());
+            socket.send(datagram);
+            log.info("[DiscoveryService] Sent direct unicast presence ({}) to {}", packetType, ipAddress);
+        } catch (Exception e) {
+            log.debug("[DiscoveryService] Could not send direct presence to {}: {}", ipAddress, e.getMessage());
         }
     }
 

@@ -84,6 +84,8 @@ public class MessengerFacadeImpl implements MessengerFacade {
                 System.currentTimeMillis()
         );
         peerRepository.save(peer);
+        // Immediately ping the peer over UDP discovery to establish two-way presence
+        discoveryService.sendDirectPresenceTo(ipAddress);
         return peer;
     }
 
