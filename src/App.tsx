@@ -1,5 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import ChatAppPage from '../frontend/src/app/page';
+import ChatAppPage from './ChatPage';
 
 interface Props {
   children?: ReactNode;
