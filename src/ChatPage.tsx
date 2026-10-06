@@ -5,11 +5,11 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import IdentityCard, { getInitials } from '../components/IdentityCard';
-import { useNetworkInterface } from '../utils/hooks';
-import { CONFIG } from '../config/env';
-import { messengerApi } from '../services/api';
-import { messengerSocket } from '../services/socket';
+import IdentityCard, { getInitials } from './components/IdentityCard';
+import { useNetworkInterface } from './utils/hooks';
+import { CONFIG } from './config/env';
+import { messengerApi } from './services/api';
+import { messengerSocket } from './services/socket';
 import {
   MessageSquare,
   Search,

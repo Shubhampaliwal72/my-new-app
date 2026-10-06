@@ -36,15 +36,15 @@ LAN Messenger consists of three tightly integrated components:
    - **Internal REST & WebSocket Hub (Port 8080 / 8085)**: Serves `/api/peers`, `/api/messages`, `/api/network/refresh`, and WebSocket `/ws-messenger` for real-time status and typing updates.
    - **Local Persistence**: Stores contacts and conversation history offline in `backend-go/data/messengerdb.json`.
 
-2. **Frontend UI (`frontend/` & `src/`)**:
-   - Built with **React 19**, **Tailwind CSS**, and **Lucide Icons**.
+2. **Frontend UI (`src/`)**:
+   - Single unified codebase built with **React 19**, **Tailwind CSS**, and **Lucide Icons**.
    - WhatsApp-style responsive interface featuring Dark/Light themes, searchable chat list, favorites, and unread badges.
    - **Real-Time Typing Status Indicator**: Live animated bouncing dots in the chat header with 2-second debounce.
    - **Automated Peer Reconnection Utility**: Integrated in `useNetworkInterface` hook; periodically checks and re-pings peers transitioning to `OFFLINE` status.
    - **Network Topology & Diagnostics Tab**: Real-time interface binding, IP detection, and manual station IP override.
 
 3. **Desktop Packaging (`electron/`)**:
-   - Cross-platform Electron runtime bundling the native Go binary into a standalone desktop application with Windows installer (`.exe`).
+   - Cross-platform Electron runtime bundling the native Go binary and Vite production build into a standalone desktop application with Windows installer (`.exe`).
 
 ---
 
@@ -54,7 +54,7 @@ LAN Messenger consists of three tightly integrated components:
 lan-messenger/
 ├── README.md                      # Primary global project documentation (this file)
 ├── metadata.json                  # AI Studio applet configuration & capabilities
-├── package.json                   # Root package script aggregator (Vite SPA)
+├── package.json                   # Root package script aggregator ("lan-messenger")
 ├── vite.config.ts                 # Vite bundler, proxy to port 8085, Go daemon hook
 ├── index.html                     # HTML5 web entry point
 │
@@ -65,30 +65,29 @@ lan-messenger/
 │   ├── messenger-backend.exe      # Compiled Windows 64-bit native binary
 │   └── data/                      # Local JSON storage (messengerdb.json)
 │
-├── frontend/                      # Web Client (Next.js & React SPA)
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── page.tsx           # Main WhatsApp-inspired chat workspace
-│   │   │   └── layout.tsx         # Root layout & meta tags
-│   │   ├── components/            # IdentityCard, Avatar, and UI components
-│   │   ├── config/env.ts          # Centralized network environment & port resolution
-│   │   ├── services/
-│   │   │   ├── api.ts             # REST client (messengerApi with timeout & error handling)
-│   │   │   ├── socket.ts          # Event-based socket client (messengerSocket)
-│   │   │   └── stomp.ts           # WebSocket & STOMP frame protocol implementation
-│   │   ├── types/                 # TypeScript interfaces (Peer, Message, NetworkAdapter)
-│   │   └── utils/
-│   │       ├── hooks.ts           # useNetworkInterface hook & auto-reconnection daemon
-│   │       └── network.ts         # IP resolution utilities
-│   └── package.json
+├── src/                           # Single Unified Frontend Codebase (React 19)
+│   ├── App.tsx                    # Root application entry with ErrorBoundary
+│   ├── ChatPage.tsx               # Main WhatsApp-inspired chat workspace
+│   ├── main.tsx                   # DOM mount point
+│   ├── index.css                  # Global Tailwind CSS styles
+│   ├── components/                # IdentityCard, Avatar, and UI components
+│   ├── config/env.ts              # Centralized network environment & port resolution
+│   ├── services/
+│   │   ├── api.ts                 # REST client (messengerApi with timeout & error handling)
+│   │   ├── socket.ts              # Event-based socket client (messengerSocket)
+│   │   └── stomp.ts               # WebSocket & STOMP frame protocol implementation
+│   ├── types/                     # TypeScript interfaces (Peer, Message, NetworkAdapter)
+│   ├── utils/
+│   │   ├── hooks.ts               # useNetworkInterface hook & auto-reconnection daemon
+│   │   └── network.ts             # IP resolution utilities
+│   └── context/                   # Theme and preferences context
 │
 ├── electron/                      # Desktop Electron Application
 │   ├── src/
 │   │   ├── main.ts                # Main process (manages backend lifecycle & IPC)
 │   │   └── preload.ts             # Secure IPC bridge (electronAPI)
 │   ├── resources/backend/         # Staged Go binaries for installer bundling
-│   ├── package.json
-│   └── electron-builder.yml       # Windows NSIS installer configuration
+│   └── package.json               # Electron runtime & packaging configuration
 │
 └── scripts/                       # Packaging Automation Scripts
     ├── package-backend.bat        # Windows compilation & staging script
@@ -158,15 +157,15 @@ npm run dev
 
 ---
 
-### Method 3: Standalone Next.js Frontend
+### Method 3: Standalone Production Web Build
 
-If you wish to test using the Next.js development server directly:
+To build and preview the optimized production web bundle:
 ```bash
-cd frontend
-npm install
-npm run dev
+npm run build
+npm run preview
 ```
-- Accessible at: **`http://localhost:3000`**
+- Compiles the entire React frontend into `./dist/` using Vite.
+- Accessible at: **`http://localhost:3000`** (or printed preview port).
 
 ---
 
