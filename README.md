@@ -110,20 +110,22 @@ To run LAN Messenger locally, ensure you have the following installed on your sy
 
 ## 4. How to Run on Your Local Machine
 
-### Method 1: Web Development Mode (Recommended for Testing & UI)
+The project is divided into three distinct modules: `frontend/`, `backend-go/`, and `electron/`.
 
-Run the Go backend in one terminal and the web application in another:
+### Method 1: Web Development Mode (Frontend + Go Backend)
 
-#### Terminal 1 — Start the Go Backend:
+Run the Go backend in one terminal and the web frontend in another:
+
+#### Terminal 1 — Start the Go Backend (`backend-go` folder):
 ```bash
 cd backend-go
 go run main.go
 ```
-*The Go backend will detect your active network IP, bind UDP port `8888`, TCP port `8889`, and launch the HTTP/WebSocket API on port `8080` (or `8085` if 8080 is occupied).*
+*The Go backend binds UDP discovery on port `8888`, TCP messaging on port `8889`, and launches the REST/WebSocket API on port `8085` (or `8080`).*
 
-#### Terminal 2 — Start the Frontend:
+#### Terminal 2 — Start the Frontend (`frontend` folder):
 ```bash
-# From the project root:
+cd frontend
 npm install
 npm run dev
 ```
@@ -132,27 +134,24 @@ npm run dev
 
 ---
 
-### Method 2: Native Desktop Electron App (Full Experience)
+### Method 2: Native Desktop Electron App (Full Desktop Window)
 
-To run LAN Messenger as a native desktop application with auto-managed backend processes and system tray:
+Run LAN Messenger as a native desktop application with window frame and tray:
 
-#### Step 1: Compile the Go binary:
-- **Windows**:
-  ```cmd
-  scripts\package-backend.bat
-  ```
-- **macOS / Linux**:
-  ```bash
-  bash scripts/package-backend.sh
-  ```
+#### Step 1: Ensure the Go backend executable is compiled or present:
+```bash
+cd backend-go
+go build -o messenger-backend.exe main.go
+```
+*(If you do not have Go installed, the pre-compiled `messenger-backend.exe` is already provided in the folder).*
 
-#### Step 2: Launch the Electron app:
+#### Step 2: Launch the Electron App (`electron` folder):
 ```bash
 cd electron
 npm install
 npm run dev
 ```
-*Electron will automatically start `messenger-backend`, verify its `/api/health` status, and load the desktop messenger window.*
+*Electron will automatically start `messenger-backend`, verify `/api/health`, and launch the desktop messenger window.*
 
 ---
 
@@ -160,47 +159,63 @@ npm run dev
 
 To build and preview the optimized production web bundle:
 ```bash
+cd frontend
+npm install
 npm run build
 npm run preview
 ```
-- Compiles the entire React frontend into `./dist/` using Vite.
-- Accessible at: **`http://localhost:3000`** (or printed preview port).
+- Compiles the React frontend into `frontend/dist/` using Vite.
+- Preview accessible at: **`http://localhost:3000`**.
 
 ---
 
 ## 5. How to Build the `.exe` File & Run on Two PCs (Step-by-Step)
 
-Here is the exact guide to build the standalone Windows `.exe` installer or portable executable, transfer it to both computers, and test live real-time peer-to-peer chatting over your local Wi-Fi or Ethernet.
+Here is the exact guide to build the standalone Windows `.exe` installer, transfer it to both computers, and test live real-time peer-to-peer chatting over your local Wi-Fi or Ethernet.
 
-### Part A: Building the `.exe` (On your primary development PC)
+### Option A: The 1-Click Automatic Builder (From Project Root)
 
-#### Option 1: Automatic 1-Click Script (Recommended for Windows)
-Simply double-click or run the included `build-exe.bat` script from the project root:
+Simply double-click or run `build-exe.bat` from your project root:
 ```cmd
 build-exe.bat
 ```
-*This automatically checks Node.js, runs `npm install` for missing packages, builds the Vite production bundle, checks/recompiles the Go backend, stages the executable, and packages the Windows installer!*
+*This automatically checks Node.js, installs frontend packages, compiles the Vite UI, verifies/compiles the Go backend, stages the binaries, installs Electron packages, and builds the Windows `.exe` installer!*
 
-#### Option 2: Using Terminal Commands
-If running commands manually from `cmd` or PowerShell:
-```bash
-# Step 1: Install root dependencies (required so 'vite' and build tools are installed)
+---
+
+### Option B: Folder-by-Folder Manual Commands
+
+If you prefer building each folder manually:
+
+#### Step 1: In the `frontend` folder
+```cmd
+cd frontend
 npm install
+npm run build
+```
+*(Installs frontend dependencies and compiles the React 19 UI into `frontend/dist`).*
 
-# Step 2: Build frontend, compile backend, and generate Windows installer
+#### Step 2: In the `backend-go` folder
+```cmd
+cd ..\backend-go
+go build -o messenger-backend.exe main.go
+```
+*(Compiles the native Windows Go binary. If you don't have the Go compiler, skip this step—the precompiled `messenger-backend.exe` is already present).*
+
+#### Step 3: In the `electron` folder
+```cmd
+cd ..\electron
+npm install
 npm run dist:win
 ```
+*(Installs Electron packaging tools and builds the `.exe` installer).*
 
-*What this command automatically does behind the scenes:*
-1. **Compiles the web UI** (`npm run build` generates production static assets into `./dist`).
-2. **Cross-compiles the native Go engine** (`GOOS=windows GOARCH=amd64 go build -o messenger-backend.exe main.go`).
-3. **Stages the binaries and assets** into `electron/resources/backend` and `electron/resources/frontend`.
-4. **Builds the Windows installer (`.exe`)** using `electron-builder`.
+---
 
 #### Output File Location:
 Once the build completes, find your installer and portable executable in:
 ```text
-electron/dist-installer/
+electron\dist-installer\
 ├── Lymora-LAN-Setup-1.0.0.exe   <-- Windows NSIS Setup Installer
 └── Lymora LAN 1.0.0.exe         <-- Standalone Portable Executable (No install needed)
 ```
@@ -300,60 +315,34 @@ You can verify all application features on a single computer:
 
 ### Test 2: Two-Machine Physical Network Testing (PC-1 and PC-2)
 
-Testing peer-to-peer discovery and messaging across two physical computers on the same Wi-Fi or Ethernet network:
-
-#### Step 1: Configure Windows Firewall on BOTH Computers
-By default, Windows Firewall blocks incoming UDP broadcasts and raw TCP sockets on newly compiled binaries. Run the following command on **BOTH PC-1 and PC-2**:
-
-1. Press `Windows Key + X` and select **PowerShell (Administrator)** or **Terminal (Administrator)**.
-2. Run these two firewall rules:
+1. **Firewall Settings**:
+   Run these PowerShell commands as Administrator on **both** PCs to allow local UDP and TCP communication:
    ```powershell
    New-NetFirewallRule -DisplayName "LAN-Messenger-UDP-8888" -Direction Inbound -Protocol UDP -LocalPort 8888 -Action Allow
    New-NetFirewallRule -DisplayName "LAN-Messenger-TCP-8889" -Direction Inbound -Protocol TCP -LocalPort 8889 -Action Allow
    ```
-
-#### Step 2: Start LAN Messenger on PC-1
-- Start the application on Computer 1.
-- Note PC-1's IP address displayed in the bottom-left or Diagnostics tab (e.g. `192.168.1.45`).
-
-#### Step 3: Start LAN Messenger on PC-2
-- Start the application on Computer 2.
-- Note PC-2's IP address (e.g. `192.168.1.88`).
-
-#### Step 4: Automatic Peer Discovery
-- Within 5 to 10 seconds, the UDP Discovery Service on port `8888` will broadcast packets and sweep the subnet.
-- PC-1 will automatically appear in PC-2's sidebar with an emerald green **`ONLINE`** badge.
-- PC-2 will automatically appear in PC-1's sidebar.
-
-#### Step 5: Manual Device Addition (Fallback)
-If your router has strict multicast filtering enabled, use the instant manual link:
-1. Click the **`+` (Add Device)** button in the sidebar.
-2. Enter the other computer's IP address (e.g., `192.168.1.88`) and port `8889`.
-3. Click **Connect Station**. A direct UDP presence packet and TCP probe will link the stations instantly.
-
-#### Step 6: Test Real-Time Communication
-- **Chatting**: Send a message from PC-1 to PC-2. The message arrives over TCP socket port `8889` in under 10 milliseconds.
-- **Typing Indicator**: Start typing on PC-1. PC-2 will display the live `typing...` status indicator in the header.
-- **File Transfer**: Click the paperclip icon in the header, select a file, and transfer it directly peer-to-peer.
-- **Offline Reconnection Test**: Close LAN Messenger on PC-2. PC-1 will mark PC-2 as `OFFLINE`. Re-open LAN Messenger on PC-2: the automated reconnection utility in `useNetworkInterface` will re-ping PC-2 and restore the link to `ONLINE` automatically.
+2. **Start on PC-1 and PC-2**:
+   Launch the app on both computers. Within 5–10 seconds, both computers discover each other via port 8888 and show an emerald green **`ONLINE`** badge.
+3. **Send Messages & Test Typing**:
+   Click on the peer to start chatting in real time. Typing emits live animated status indicators with a 2-second auto-clear debounce.
 
 ---
 
-## 7. Complete Commands Reference
+## 7. Complete Commands Reference by Folder
 
-| Task | Command | Description |
+| Folder | Command | Description |
 | :--- | :--- | :--- |
-| **Run Web Dev Server** | `npm run dev` | Starts the Vite development server on port 3000 |
-| **Run Go Backend** | `cd backend-go && go run main.go` | Starts the Go P2P engine directly |
-| **Build Go Binaries** | `npm run build:backend` | Cross-compiles Linux and Windows 64-bit binaries |
-| **Package Backend (Win)** | `scripts\package-backend.bat` | Compiles Go binary and stages it into Electron |
-| **Package Backend (Bash)**| `bash scripts/package-backend.sh`| Linux/macOS packaging script |
-| **Run Desktop Dev** | `cd electron && npm run dev` | Runs the Electron desktop app with live backend |
-| **Build Windows Installer**| `cd electron && npm run dist:win`| Builds `Lymora-LAN-Setup-1.0.0.exe` installer |
-| **Build Web App** | `npm run build` | Compiles production web bundle |
-| **Typecheck / Lint** | `npm run lint` | Runs `tsc --noEmit` across all TypeScript source files |
-| **Kill Lingering Backend** | `taskkill /F /IM messenger-backend.exe` | *(Windows)* Terminates any running Go backend process |
-| **Kill Lingering Backend** | `pkill -9 -f messenger-backend` | *(Linux/macOS)* Terminates any running Go backend process |
+| **`frontend/`** | `npm install` | Installs React 19, Vite, and frontend libraries |
+| **`frontend/`** | `npm run dev` | Runs the web interface in development mode (port 3000) |
+| **`frontend/`** | `npm run build` | Compiles frontend production bundle into `frontend/dist` |
+| **`backend-go/`**| `go run main.go` | Starts the Go P2P engine directly |
+| **`backend-go/`**| `go build -o messenger-backend.exe main.go` | Compiles native Windows Go binary |
+| **`electron/`**  | `npm install` | Installs Electron and `electron-builder` |
+| **`electron/`**  | `npm run dev` | Runs the desktop Electron app in development mode |
+| **`electron/`**  | `npm run dist:win` | Builds Windows Setup installer (`.exe`) |
+| **Root (`/`)**   | `build-exe.bat` | **1-Click automated script** to build the entire Windows installer |
+| **Root (`/`)**   | `npm run dev` | Starts Vite dev server from root |
+| **Root (`/`)**   | `npm run dist:win`| Runs the full multi-module build pipeline |
 
 ---
 
