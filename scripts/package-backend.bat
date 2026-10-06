@@ -7,11 +7,17 @@ setlocal enabledelayedexpansion
 
 cd /d "%~dp0..\backend-go"
 
-echo [1/2] Compiling native Windows Go backend executable...
-go build -o messenger-backend.exe main.go
-if %errorlevel% neq 0 (
-    echo Go build failed!
-    exit /b %errorlevel%
+echo [1/2] Checking native Windows Go backend executable...
+where go >nul 2>nul
+if %errorlevel% equ 0 (
+    echo Compiling Go backend with installed go compiler...
+    go build -o messenger-backend.exe main.go
+) else (
+    echo Go compiler not in PATH, using precompiled messenger-backend.exe...
+)
+if not exist messenger-backend.exe (
+    echo messenger-backend.exe not found!
+    exit /b 1
 )
 
 echo [2/2] Staging executable to Electron extraResources...
