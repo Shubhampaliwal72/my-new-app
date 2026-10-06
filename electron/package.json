@@ -36,7 +36,7 @@
         ]
       },
       {
-        "from": "../dist",
+        "from": "../frontend/dist",
         "to": "frontend",
         "filter": [
           "**/*"
