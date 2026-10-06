@@ -338,6 +338,21 @@ export class MessengerApiClient {
   }
 
   /**
+   * Broadcasts or relays typing status to a target peer.
+   */
+  async sendTypingStatus(targetPeerId: string, isTyping: boolean): Promise<void> {
+    try {
+      await this.request<void>('/api/messages/typing', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetPeerId, isTyping }),
+      });
+    } catch {}
+  }
+
+  /**
    * Retrieves conversation history with a peer.
    */
   async getConversation(peerId: string): Promise<MessagePayload[]> {

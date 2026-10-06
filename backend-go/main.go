@@ -793,6 +793,18 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 		return
 	}
 
+	if msg.Type == "TYPING" {
+		t.store.wsHub.broadcastTopic("/topic/typing", map[string]interface{}{
+			"peerId":       msg.From,
+			"targetPeerId": msg.To,
+			"isTyping":     msg.Body == "true" || msg.Body == "1",
+			"event":        "typing",
+			"timestamp":    time.Now().UnixMilli(),
+		})
+		_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
+		return
+	}
+
 	// Incoming message
 	msg.Outgoing = false
 	msg.Status = "DELIVERED"
@@ -1046,6 +1058,39 @@ func (h *WSHub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 					h.mu.Unlock()
 					break
 				}
+			}
+		} else if cmd == "SEND" {
+			dest := ""
+			bodyIndex := -1
+			for i, l := range lines[1:] {
+				if strings.HasPrefix(l, "destination:") {
+					dest = strings.TrimSpace(strings.TrimPrefix(l, "destination:"))
+				} else if strings.TrimSpace(l) == "" {
+					bodyIndex = i + 2
+					break
+				}
+			}
+			if dest != "" && bodyIndex > 0 && bodyIndex < len(lines) {
+				body := strings.TrimRight(strings.Join(lines[bodyIndex:], "\n"), "\x00\r\n ")
+				var payload interface{}
+				if err := json.Unmarshal([]byte(body), &payload); err == nil {
+					h.broadcastTopic(dest, payload)
+				} else {
+					h.broadcastTopic(dest, body)
+				}
+			}
+		} else if strings.HasPrefix(raw, "{") {
+			var payload map[string]interface{}
+			if err := json.Unmarshal([]byte(raw), &payload); err == nil {
+				evt, _ := payload["event"].(string)
+				if evt == "" {
+					evt, _ = payload["type"].(string)
+				}
+				dest := fmt.Sprintf("/topic/%s", evt)
+				if evt == "" {
+					dest = "/topic/events"
+				}
+				h.broadcastTopic(dest, payload)
 			}
 		}
 	}
@@ -1467,9 +1512,48 @@ func main() {
 		_ = json.NewEncoder(w).Encode(msg)
 	})
 
-	// /api/messages/{peerId} and /api/messages/{peerId}/read
+	// /api/messages/{peerId} and /api/messages/{peerId}/read and /api/messages/typing
 	mux.HandleFunc("/api/messages/", func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/messages/")
+		if path == "typing" {
+			if r.Method != http.MethodPost {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			var req struct {
+				TargetPeerID string `json:"targetPeerId"`
+				IsTyping     bool   `json:"isTyping"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			self := store.getSelfPeer()
+			payload := map[string]interface{}{
+				"peerId":       self.DisplayName,
+				"from":         self.DisplayName,
+				"targetPeerId": req.TargetPeerID,
+				"isTyping":     req.IsTyping,
+				"event":        "typing",
+				"timestamp":    time.Now().UnixMilli(),
+			}
+			wsHub.broadcastTopic("/topic/typing", payload)
+
+			if req.TargetPeerID != "" && req.TargetPeerID != "self-station" {
+				go func() {
+					isTypingStr := "false"
+					if req.IsTyping {
+						isTypingStr = "true"
+					}
+					_, _ = tcpService.SendMessage(req.TargetPeerID, isTypingStr, "TYPING")
+				}()
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true})
+			return
+		}
+
 		if strings.HasSuffix(path, "/read") {
 			peerID := strings.TrimSuffix(path, "/read")
 			store.markRead(peerID)
