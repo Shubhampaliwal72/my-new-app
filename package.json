@@ -10,8 +10,9 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "build:backend": "cd backend-go && go build -o messenger-backend main.go && GOOS=windows GOARCH=amd64 go build -o messenger-backend.exe main.go",
-    "build:frontend": "cd frontend && npm install && npm run build",
+    "stage:backend": "node -e \"const fs=require('fs'); fs.mkdirSync('electron/resources/backend',{recursive:true}); if(fs.existsSync('backend-go/messenger-backend.exe')) fs.copyFileSync('backend-go/messenger-backend.exe','electron/resources/backend/messenger-backend.exe'); if(fs.existsSync('backend-go/messenger-backend')) fs.copyFileSync('backend-go/messenger-backend','electron/resources/backend/messenger-backend'); console.log('Staged backend binaries into electron/resources/backend');\"",
     "build:electron": "cd electron && npm install && npm run build",
+    "dist:win": "npm run build && npm run build:backend && npm run stage:backend && cd electron && npm install && npm run dist:win",
     "electron": "cd electron && npm run dev",
     "package:backend": "bash scripts/package-backend.sh",
     "package:dist": "cd electron && npm run dist"
