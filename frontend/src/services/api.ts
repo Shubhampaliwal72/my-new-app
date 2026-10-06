@@ -138,18 +138,14 @@ export class MessengerApiClient {
       } else if (isTimeout) {
         friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend or peer. The target device or network socket may be unreachable.`;
       } else if (isFailedToFetch) {
-        friendlyMessage = `Cannot reach backend at ${this.baseUrl} (Connection refused or CORS restriction). Verify the Spring Boot backend process is running on port 8080.`;
+        friendlyMessage = `Cannot reach backend at ${this.baseUrl} (Connection refused or CORS restriction). Verify the Go backend process is running on port 8080.`;
       } else {
         friendlyMessage = `Network error: ${err.message || 'Unknown network error'}`;
       }
 
-      console.error(`[LAN Messenger Network Failure] ${options.method || 'GET'} ${url}:`, {
-        originalError: err,
-        isTimeout,
-        isUserCancel,
-        isFailedToFetch,
-        friendlyMessage,
-      });
+      if (!isUserCancel) {
+        console.warn(`[LAN Messenger Network Notice] ${options.method || 'GET'} ${url}:`, friendlyMessage);
+      }
 
       throw new ApiError(friendlyMessage, {
         isTimeout,
@@ -161,7 +157,7 @@ export class MessengerApiClient {
   }
 
   /**
-   * Pings the /api/health endpoint on the Spring Boot backend.
+   * Pings the /api/health endpoint on the Go backend.
    */
   async getHealth(): Promise<HealthResponse> {
     return this.request<HealthResponse>('/api/health');
@@ -183,14 +179,24 @@ export class MessengerApiClient {
    * Fetches the current list of online LAN peers.
    */
   async getOnlinePeers(): Promise<Peer[]> {
-    return this.request<Peer[]>('/api/peers');
+    try {
+      const peers = await this.request<Peer[]>('/api/peers');
+      return Array.isArray(peers) ? peers : [];
+    } catch {
+      return [];
+    }
   }
 
   /**
    * Fetches all known LAN peers (online and offline).
    */
   async getAllPeers(): Promise<Peer[]> {
-    return this.request<Peer[]>('/api/peers/all');
+    try {
+      const peers = await this.request<Peer[]>('/api/peers/all');
+      return Array.isArray(peers) ? peers : [];
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -198,6 +204,33 @@ export class MessengerApiClient {
    */
   async rescanPeers(): Promise<void> {
     await this.request<void>('/api/peers/rescan', { method: 'POST' });
+  }
+
+  /**
+   * Pings an offline peer via direct UDP packet and fast TCP probe to attempt reconnection.
+   */
+  async pingPeer(ipAddress: string, tcpPort: number = 8889, peerId?: string): Promise<{
+    success: boolean;
+    ipAddress?: string;
+    tcpPort?: number;
+    reachable?: boolean;
+    status?: string;
+    timestamp?: number;
+  }> {
+    return this.request<{
+      success: boolean;
+      ipAddress?: string;
+      tcpPort?: number;
+      reachable?: boolean;
+      status?: string;
+      timestamp?: number;
+    }>('/api/peers/ping', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ipAddress, tcpPort, peerId }),
+    });
   }
 
   /**

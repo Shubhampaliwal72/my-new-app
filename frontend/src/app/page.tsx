@@ -141,6 +141,10 @@ export default function ChatAppPage() {
     );
   };
 
+  // Peers state - dynamically populated by real LAN broadcasts & auto-reconnection
+  const [peers, setPeers] = useState<Peer[]>([]);
+
+  // Real-time network interface detection & automated peer reconnection utility
   const {
     myProfile,
     networkStatus,
@@ -151,10 +155,29 @@ export default function ChatAppPage() {
     refreshNetwork: handleRefreshNetwork,
     applyManualIp,
     updateDisplayName,
+    offlinePeers,
+    offlinePeersCount,
+    isReconnectingPeers,
+    reconnectOfflinePeers,
+    reconnectPeer,
+    lastReconnectedPeer,
+    reconnectionStats,
   } = useNetworkInterface({
+    peers,
+    autoReconnectOfflinePeers: true,
+    reconnectIntervalMs: 8000,
     initialDisplayName: '',
     onIpChange: (newIp) => {
       console.log(`[LAN Messenger] Active network IP changed to: ${newIp}`);
+    },
+    onPeerReconnected: (reconnectedPeer) => {
+      setPeers((prev) =>
+        prev.map((p) =>
+          p.id === reconnectedPeer.id || p.ipAddress === reconnectedPeer.ipAddress
+            ? { ...p, status: 'ONLINE', lastSeenEpochMs: Date.now() }
+            : p
+        )
+      );
     },
   });
 
@@ -167,9 +190,6 @@ export default function ChatAppPage() {
       }
     }
   }, [myProfile.displayName, myProfile.hostname, myDisplayName]);
-
-  // Peers state - dynamically populated by real LAN broadcasts
-  const [peers, setPeers] = useState<Peer[]>([]);
 
   // Periodic backend sync for real peers if Spring Boot is active
   useEffect(() => {
@@ -895,15 +915,27 @@ export default function ChatAppPage() {
                         : undefined
                     }
                     rightAction={
-                      <span
-                        className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md ${
-                          peer.status === 'ONLINE' || isSelf
-                            ? 'text-emerald-400 bg-emerald-500/10 font-bold'
-                            : 'text-amber-400 bg-amber-400/10'
-                        }`}
-                      >
-                        ONLINE
-                      </span>
+                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <span
+                          className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md ${
+                            peer.status === 'ONLINE' || isSelf
+                              ? 'text-emerald-400 bg-emerald-500/10 font-bold'
+                              : 'text-amber-400 bg-amber-400/10'
+                          }`}
+                        >
+                          {peer.status === 'ONLINE' || isSelf ? 'ONLINE' : 'OFFLINE'}
+                        </span>
+                        {peer.status === 'OFFLINE' && !isSelf && (
+                          <button
+                            type="button"
+                            title="Re-ping offline peer now"
+                            onClick={() => reconnectPeer(peer)}
+                            className="p-0.5 text-slate-400 hover:text-emerald-400 transition-colors"
+                          >
+                            <RefreshCw className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                      </div>
                     }
                     onClick={() => {
                       setSelectedPeerId(peer.id);
@@ -1307,6 +1339,67 @@ export default function ChatAppPage() {
                     {peers.filter((p) => p.status === 'ONLINE').length} Active Online
                   </span>
                 </div>
+              </div>
+
+              {/* Automated Offline Peer Reconnection Utility Card */}
+              <div
+                className={`p-5 rounded-2xl border space-y-3 ${
+                  isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#162127] border-[#222e35]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                      Automated Peer Reconnection Utility
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => reconnectOfflinePeers(true)}
+                    disabled={isReconnectingPeers}
+                    className="px-3 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isReconnectingPeers ? 'animate-spin' : ''}`} />
+                    <span>{isReconnectingPeers ? 'Pinging Targets...' : 'Re-ping Offline Peers'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block">Offline Targets</span>
+                    <span className="font-semibold font-mono text-amber-400 text-sm mt-0.5 block">
+                      {offlinePeersCount}
+                    </span>
+                  </div>
+                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block">Reconnected</span>
+                    <span className="font-semibold font-mono text-emerald-400 text-sm mt-0.5 block">
+                      {reconnectionStats.successfulReconnections}
+                    </span>
+                  </div>
+                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block">Total Pings</span>
+                    <span className="font-semibold font-mono text-slate-300 text-sm mt-0.5 block">
+                      {reconnectionStats.totalPingAttempts}
+                    </span>
+                  </div>
+                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block">Daemon Status</span>
+                    <span className="font-semibold text-emerald-400 text-xs mt-0.5 block">
+                      Active (8s loop)
+                    </span>
+                  </div>
+                </div>
+
+                {lastReconnectedPeer && (
+                  <div className="text-[11px] text-emerald-400/90 font-mono flex items-center gap-1.5 pt-1">
+                    <Check className="w-3.5 h-3.5" />
+                    <span>
+                      Recently restored link with {lastReconnectedPeer.displayName || lastReconnectedPeer.ipAddress} ({lastReconnectedPeer.ipAddress})
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Physical Operating System Adapters */}
