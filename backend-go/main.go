@@ -923,6 +923,7 @@ func (t *TCPMessaging) SendReadReceipt(targetPeerID, messageID string) {
 			return
 		}
 		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
 
 		data, err := json.Marshal(receipt)
 		if err == nil {

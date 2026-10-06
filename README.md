@@ -175,10 +175,20 @@ Here is the exact guide to build the standalone Windows `.exe` installer or port
 
 ### Part A: Building the `.exe` (On your primary development PC)
 
-You can build the complete bundled `.exe` in **one command**:
+#### Option 1: Automatic 1-Click Script (Recommended for Windows)
+Simply double-click or run the included `build-exe.bat` script from the project root:
+```cmd
+build-exe.bat
+```
+*This automatically checks Node.js, runs `npm install` for missing packages, builds the Vite production bundle, checks/recompiles the Go backend, stages the executable, and packages the Windows installer!*
 
+#### Option 2: Using Terminal Commands
+If running commands manually from `cmd` or PowerShell:
 ```bash
-# From the project root:
+# Step 1: Install root dependencies (required so 'vite' and build tools are installed)
+npm install
+
+# Step 2: Build frontend, compile backend, and generate Windows installer
 npm run dist:win
 ```
 
