@@ -53,10 +53,26 @@ LAN Messenger consists of three tightly integrated components:
 ```text
 lan-messenger/
 ├── README.md                      # Primary global project documentation (this file)
+├── build-exe.bat                  # 1-click Windows installer build script
 ├── metadata.json                  # AI Studio applet configuration & capabilities
-├── package.json                   # Root package script aggregator ("lan-messenger")
-├── vite.config.ts                 # Vite bundler, proxy to port 8085, Go daemon hook
-├── index.html                     # HTML5 web entry point
+├── package.json                   # Root orchestrator script aggregator
+│
+├── frontend/                      # Frontend Application (React 19 + Vite)
+│   ├── index.html                 # Web HTML entry point
+│   ├── package.json               # Frontend dependencies & scripts
+│   ├── vite.config.ts             # Vite bundler, proxy to port 8085
+│   ├── tsconfig.json              # Frontend TypeScript configuration
+│   └── src/                       # Frontend Source Code
+│       ├── App.tsx                # Root application entry with ErrorBoundary
+│       ├── ChatPage.tsx           # Main WhatsApp-inspired chat workspace
+│       ├── main.tsx               # DOM mount point
+│       ├── index.css              # Global Tailwind CSS styles
+│       ├── components/            # IdentityCard, Avatar, and UI components
+│       ├── config/env.ts          # Centralized network environment & port resolution
+│       ├── services/              # REST & WebSocket socket/API services
+│       ├── types/                 # TypeScript interfaces (Peer, Message, NetworkAdapter)
+│       ├── utils/                 # useNetworkInterface hook & auto-reconnection daemon
+│       └── context/               # Theme and preferences context
 │
 ├── backend-go/                    # Native Go Backend Engine
 │   ├── main.go                    # UDP discovery, TCP messaging, REST API, WebSocket hub
@@ -64,23 +80,6 @@ lan-messenger/
 │   ├── messenger-backend          # Compiled Linux native binary
 │   ├── messenger-backend.exe      # Compiled Windows 64-bit native binary
 │   └── data/                      # Local JSON storage (messengerdb.json)
-│
-├── src/                           # Single Unified Frontend Codebase (React 19)
-│   ├── App.tsx                    # Root application entry with ErrorBoundary
-│   ├── ChatPage.tsx               # Main WhatsApp-inspired chat workspace
-│   ├── main.tsx                   # DOM mount point
-│   ├── index.css                  # Global Tailwind CSS styles
-│   ├── components/                # IdentityCard, Avatar, and UI components
-│   ├── config/env.ts              # Centralized network environment & port resolution
-│   ├── services/
-│   │   ├── api.ts                 # REST client (messengerApi with timeout & error handling)
-│   │   ├── socket.ts              # Event-based socket client (messengerSocket)
-│   │   └── stomp.ts               # WebSocket & STOMP frame protocol implementation
-│   ├── types/                     # TypeScript interfaces (Peer, Message, NetworkAdapter)
-│   ├── utils/
-│   │   ├── hooks.ts               # useNetworkInterface hook & auto-reconnection daemon
-│   │   └── network.ts             # IP resolution utilities
-│   └── context/                   # Theme and preferences context
 │
 ├── electron/                      # Desktop Electron Application
 │   ├── src/
