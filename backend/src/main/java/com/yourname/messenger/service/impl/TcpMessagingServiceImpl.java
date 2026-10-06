@@ -115,6 +115,8 @@ public class TcpMessagingServiceImpl implements MessagingService {
              BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
              BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))) {
 
+            socket.setSoTimeout(5000); // 5 second timeout prevents worker threads from blocking indefinitely
+
             String rawLine = reader.readLine();
             if (rawLine != null && !rawLine.trim().isEmpty()) {
                 MessagePayloadDto incomingMessage = objectMapper.readValue(rawLine, MessagePayloadDto.class);

@@ -43,6 +43,7 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     private final ObjectMapper objectMapper;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean isSweeping = new AtomicBoolean(false);
     private DatagramSocket socket;
     private String selfInstanceId;
     private String selfDisplayName;
@@ -95,16 +96,19 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
             // Schedule periodic stale peer pruning
             scheduledExecutor.scheduleAtFixedRate(this::pruneStalePeers, interval * 2, interval * 2, TimeUnit.MILLISECONDS);
 
-            // Schedule periodic active subnet sweep (initial 1s, then every 6s)
-            // Essential for iPhone/Android hotspots and routers with client isolation where broadcast is dropped
-            scheduledExecutor.scheduleAtFixedRate(this::triggerSubnetSweep, 1, 6, TimeUnit.SECONDS);
+            // Schedule periodic active subnet sweep (initial 2s, then every 10s with fixed delay)
+            // Bridges Wi-Fi <-> Ethernet and penetrates mobile hotspots without thread starvation
+            scheduledExecutor.scheduleWithFixedDelay(this::triggerSubnetSweep, 2, 10, TimeUnit.SECONDS);
 
-            // Schedule periodic active network context re-check (every 3s for fast Wi-Fi/hotspot switching)
-            scheduledExecutor.scheduleAtFixedRate(this::checkNetworkInterfaceChange, 3, 3, TimeUnit.SECONDS);
+            // Schedule periodic active network context re-check (every 5s for fast Wi-Fi/hotspot switching)
+            scheduledExecutor.scheduleAtFixedRate(this::checkNetworkInterfaceChange, 5, 5, TimeUnit.SECONDS);
         }
     }
 
     private synchronized void bindUdpSocket() {
+        if (socket != null && !socket.isClosed()) {
+            return; // Socket is already bound to 0.0.0.0 and active across all adapters
+        }
         try {
             socket = new DatagramSocket(null);
             socket.setReuseAddress(true);
@@ -118,15 +122,11 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
     }
 
     private synchronized void restartUdpSocket() {
-        log.info("[DiscoveryService] Refreshing UDP socket on discovery port {}...", properties.getNetwork().getDiscoveryPort());
-        try {
-            if (socket != null && !socket.isClosed()) {
-                socket.close();
-            }
-        } catch (Exception e) {
-            log.debug("[DiscoveryService] Error closing socket during restart: {}", e.getMessage());
+        if (socket != null && !socket.isClosed()) {
+            // Do NOT tear down an active 0.0.0.0 socket during routine operations; prevents dropped packets
+            return;
         }
-
+        log.info("[DiscoveryService] Re-binding UDP socket on discovery port {}...", properties.getNetwork().getDiscoveryPort());
         bindUdpSocket();
     }
 
@@ -178,6 +178,8 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
 
     private void triggerSubnetSweep() {
         if (!running.get() || socket == null || socket.isClosed()) return;
+        // Strictly prevent multiple sweep tasks from piling up in executor
+        if (!isSweeping.compareAndSet(false, true)) return;
 
         listenerExecutor.submit(() -> {
             try {
@@ -186,9 +188,13 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
                     return;
                 }
 
-                int lastDotIndex = activeIp.lastIndexOf('.');
-                String subnetPrefix = activeIp.substring(0, lastDotIndex + 1); // e.g. "172.20.10."
-                int selfHostPart = Integer.parseInt(activeIp.substring(lastDotIndex + 1));
+                String[] parts = activeIp.split("\\.");
+                if (parts.length != 4) return;
+                byte[] baseIp = new byte[4];
+                for (int i = 0; i < 4; i++) {
+                    baseIp[i] = (byte) Integer.parseInt(parts[i]);
+                }
+                int selfHostPart = Integer.parseInt(parts[3]);
 
                 PeerPresencePacketDto packet = new PeerPresencePacketDto(
                         selfInstanceId,
@@ -200,30 +206,30 @@ public class UdpPeerDiscoveryServiceImpl implements PeerDiscoveryService {
                 packet.setAdvertisedIp(activeIp);
                 byte[] bytes = objectMapper.writeValueAsBytes(packet);
 
-                log.info("[DiscoveryService] Initiating supplementary unicast sweep for subnet prefix: {}*. (bypassing router client isolation)", subnetPrefix);
-
-                // Sweep the /24 subnet addresses 1..254
+                // Sweep the /24 subnet addresses 1..254 using zero-DNS getByAddress
                 for (int host = 1; host <= 254; host++) {
                     if (host == selfHostPart) continue; // Skip self IP
                     try {
-                        InetAddress targetAddr = InetAddress.getByName(subnetPrefix + host);
+                        byte[] targetBytes = new byte[] { baseIp[0], baseIp[1], baseIp[2], (byte) host };
+                        InetAddress targetAddr = InetAddress.getByAddress(targetBytes);
                         DatagramPacket datagram = new DatagramPacket(bytes, bytes.length, targetAddr, properties.getNetwork().getDiscoveryPort());
                         socket.send(datagram);
                     } catch (Exception ignored) {}
 
-                    // Small throttle to avoid flooding local interface buffer
-                    if (host % 32 == 0) {
+                    // Gentle throttle after scanning the primary router pool (1..40)
+                    if (host > 40 && host % 25 == 0) {
                         try {
-                            Thread.sleep(10);
+                            Thread.sleep(4);
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
                             break;
                         }
                     }
                 }
-                log.info("[DiscoveryService] Subnet sweep completed.");
             } catch (Exception e) {
                 log.debug("[DiscoveryService] Subnet sweep interrupted: {}", e.getMessage());
+            } finally {
+                isSweeping.set(false);
             }
         });
     }

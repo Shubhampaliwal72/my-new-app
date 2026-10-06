@@ -100,12 +100,19 @@ public class MessengerApiController {
     }
 
     /**
-     * GET/POST /api/network/refresh: Performs a forced network interface re-scan and returns
-     * fresh, un-cached profile and IP details. Consumed by useNetworkInterface hook.
+     * GET/POST /api/network/refresh:
+     * - POST: Performs an explicit forced network interface re-scan and subnet sweep.
+     * - GET: Returns current in-memory profile and adapter status without tearing down sockets or flooding the network.
      */
     @RequestMapping(value = "/network/refresh", method = {RequestMethod.GET, RequestMethod.POST})
-    public ResponseEntity<Map<String, Object>> refreshNetwork() {
-        messengerFacade.rescanNetwork();
+    public ResponseEntity<Map<String, Object>> refreshNetwork(
+            @RequestParam(required = false, defaultValue = "false") boolean force,
+            jakarta.servlet.http.HttpServletRequest request) {
+        // Only trigger heavy socket teardown/sweep on explicit POST or force=true
+        // Prevents routine polling from dropping sockets or causing CPU/thread exhaustion
+        if (force || (request != null && "POST".equalsIgnoreCase(request.getMethod()))) {
+            messengerFacade.rescanNetwork();
+        }
         PeerDto self = messengerFacade.getSelfProfile();
         Map<String, Object> map = new HashMap<>();
         String ip = self.getIpAddress();
