@@ -36,7 +36,7 @@
         ]
       },
       {
-        "from": "../frontend/out",
+        "from": "../dist",
         "to": "frontend",
         "filter": [
           "**/*"
@@ -80,6 +80,7 @@
   "devDependencies": {
     "@types/node": "^20.14.0",
     "electron": "^32.3.3",
+    "electron-builder": "^25.1.8",
     "typescript": "^5.6.3"
   }
 }

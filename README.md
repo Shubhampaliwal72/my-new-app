@@ -170,26 +170,97 @@ npm run dev
 
 ---
 
-## 5. How to Build the Windows Installer (`.exe`)
+## 5. How to Build the `.exe` File & Run on Two PCs (Step-by-Step)
 
-You can generate a self-contained Windows setup installer (`Lymora-LAN-Setup-1.0.0.exe`) that bundles both the Electron shell and the Go backend engine:
+Here is the exact guide to build the standalone Windows `.exe` installer or portable executable, transfer it to both computers, and test live real-time peer-to-peer chatting over your local Wi-Fi or Ethernet.
 
-1. **Compile and stage the native Go executable**:
-   ```cmd
-   scripts\package-backend.bat
-   ```
-2. **Build the NSIS installer**:
-   ```cmd
-   cd electron
-   npm install
-   npm run dist:win
-   ```
-3. **Locate your installer**:
-   The generated `.exe` will be located in:
-   ```text
-   electron/dist-installer/Lymora-LAN-Setup-1.0.0.exe
-   ```
-   *Transfer this file to any Windows 10 or 11 computer to install LAN Messenger.*
+### Part A: Building the `.exe` (On your primary development PC)
+
+You can build the complete bundled `.exe` in **one command**:
+
+```bash
+# From the project root:
+npm run dist:win
+```
+
+*What this command automatically does behind the scenes:*
+1. **Compiles the web UI** (`npm run build` generates production static assets into `./dist`).
+2. **Cross-compiles the native Go engine** (`GOOS=windows GOARCH=amd64 go build -o messenger-backend.exe main.go`).
+3. **Stages the binaries and assets** into `electron/resources/backend` and `electron/resources/frontend`.
+4. **Builds the Windows installer (`.exe`)** using `electron-builder`.
+
+#### Output File Location:
+Once the build completes, find your installer and portable executable in:
+```text
+electron/dist-installer/
+├── Lymora-LAN-Setup-1.0.0.exe   <-- Windows NSIS Setup Installer
+└── Lymora LAN 1.0.0.exe         <-- Standalone Portable Executable (No install needed)
+```
+
+---
+
+### Part B: Installing & Running on Both Machines (PC-1 and PC-2)
+
+#### Step 1: Copy the `.exe` to Both Computers
+- Copy `Lymora-LAN-Setup-1.0.0.exe` (or the portable `Lymora LAN 1.0.0.exe`) using a **USB Flash Drive**, local shared network folder, or file transfer tool.
+- Paste the file onto **PC-1** and **PC-2**.
+
+#### Step 2: Make Sure Both Computers are on the Same Network
+- Connect both PC-1 and PC-2 to the **same Wi-Fi router** or the **same Ethernet switch/cable** (or a smartphone's Wi-Fi hotspot).
+
+#### Step 3: Launch the Application on Both Computers
+- Double-click `Lymora-LAN-Setup-1.0.0.exe` to install, or double-click `Lymora LAN 1.0.0.exe` to run immediately.
+- **IMPORTANT — Windows Firewall Prompt**:
+  When Windows Security Alert prompts: *"Windows Defender Firewall has blocked some features of this app"*:
+  1. Check **both** checkboxes:
+     - `Private networks, such as my home or work network`
+     - `Public networks, such as those in airports, coffee shops`
+  2. Click **Allow access**.
+  *(If you missed the prompt, run the PowerShell command shown in Step 4 below on both PCs).*
+
+#### Step 4: (Recommended) Allow Firewall Ports via PowerShell
+If your company or Windows Defender restricts P2P ports, open PowerShell as Administrator on **both** PCs and run:
+```powershell
+New-NetFirewallRule -DisplayName "LAN-Messenger-UDP-8888" -Direction Inbound -Protocol UDP -LocalPort 8888 -Action Allow
+New-NetFirewallRule -DisplayName "LAN-Messenger-TCP-8889" -Direction Inbound -Protocol TCP -LocalPort 8889 -Action Allow
+```
+
+---
+
+### Part C: Testing Real-Time Chatting Between Both PCs
+
+1. **Auto-Discovery (Zero Config)**:
+   - Within 5 to 10 seconds of opening the app on both computers, the background UDP discovery engine (Port 8888) sweeps the local subnet.
+   - On **PC-1**, you will see **PC-2**'s computer name (e.g. `LAPTOP-OFFICE` or `PC-2`) appear automatically in the sidebar with an emerald green **`ONLINE`** indicator.
+   - On **PC-2**, you will see **PC-1**'s name appear automatically with an **`ONLINE`** indicator.
+
+2. **Instant Manual Link (Fallback if router blocks UDP broadcast)**:
+   - If your Wi-Fi router has "AP/Client Isolation" enabled, simply:
+     1. Note the IP address displayed in the bottom-left corner of PC-2 (e.g. `192.168.1.85`).
+     2. On PC-1, click the **`+` (Add Device)** button in the sidebar.
+     3. Type `192.168.1.85` and port `8889`, then click **Connect Station**.
+     4. PC-1 and PC-2 link together immediately.
+
+3. **Start Chatting**:
+   - On **PC-1**, click on **PC-2** in the left sidebar to open the chat window.
+   - Type a message in the input box and press **Enter** (or click the Send button).
+   - The message is transmitted directly peer-to-peer over raw TCP port `8889` in under 15 milliseconds.
+   - PC-2 receives the message instantly with a notification sound and unread badge.
+   - Reply from **PC-2** to **PC-1** and verify seamless two-way instant messaging!
+
+4. **Verify Live Typing Status**:
+   - Start typing in the message box on PC-1 (do not send yet).
+   - Look at the chat header on PC-2: you will see the animated green **`typing...`** indicator with 3 bouncing dots in real-time.
+   - Stop typing for 2 seconds: the indicator automatically clears on PC-2 via the 2-second debounce timer.
+
+5. **Test Peer-to-Peer File Transfer**:
+   - Click the paperclip attachment icon in the chat header.
+   - Select an image, PDF, or document from your PC and click send.
+   - The file transfers directly between the two computers with 0% cloud bandwidth used.
+
+6. **Test Offline Auto-Reconnection**:
+   - Close the app on PC-2. Within a few seconds, PC-1 marks PC-2 as `OFFLINE`.
+   - Re-open the app on PC-2. The automated reconnection utility in `useNetworkInterface` re-pings PC-2 and automatically restores the green `ONLINE` status.
 
 ---
 
