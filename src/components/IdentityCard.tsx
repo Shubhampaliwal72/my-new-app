@@ -84,16 +84,16 @@ export default function IdentityCard({
   return (
     <div
       onClick={onClick}
-      className={`group relative flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl select-none transition-all duration-150 ${
+      className={`group relative flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl select-none transition-all duration-200 backdrop-blur-md ${
         onClick ? 'cursor-pointer' : ''
       } ${
         isSelected
           ? isLight
-            ? 'bg-emerald-500/10 text-slate-900 shadow-xs border-l-4 border-emerald-600 ring-1 ring-emerald-500/20'
-            : 'bg-[#202c33]/90 text-white shadow-xs border-l-4 border-emerald-500 ring-1 ring-white/5'
+            ? 'bg-white/95 text-slate-900 shadow-md shadow-emerald-500/5 border border-emerald-500/40 ring-1 ring-emerald-500/25 scale-[1.01]'
+            : 'bg-slate-800/85 text-white shadow-lg shadow-emerald-500/10 border border-emerald-500/40 ring-1 ring-emerald-500/20 scale-[1.01]'
           : isLight
-          ? 'hover:bg-slate-100/90 text-slate-800'
-          : 'hover:bg-[#202c33]/40 text-slate-200'
+          ? 'bg-white/40 hover:bg-white/80 text-slate-800 border border-slate-200/50 hover:border-slate-300/80 hover:shadow-sm'
+          : 'bg-slate-900/35 hover:bg-slate-800/60 text-slate-200 border border-white/5 hover:border-white/10 hover:shadow-sm'
       } ${className}`}
     >
       {/* Left: Circular Avatar with live status indicator dot */}
@@ -103,33 +103,33 @@ export default function IdentityCard({
             <img
               src={avatarUrl}
               alt={primaryTitle}
-              className="w-10 h-10 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10"
+              className="w-10 h-10 rounded-full object-cover ring-2 ring-emerald-500/30"
             />
           ) : (
             <div
-              className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs tracking-wider transition-transform duration-150 ${
+              className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs tracking-wider transition-all duration-200 shadow-sm ${
                 isSelf
-                  ? 'bg-emerald-600 text-white shadow-xs'
+                  ? 'bg-gradient-to-tr from-teal-600 to-emerald-500 text-white shadow-emerald-500/20'
                   : isSelected
-                  ? 'bg-emerald-500 text-slate-950 font-extrabold shadow-xs'
+                  ? 'bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 font-extrabold shadow-emerald-500/30'
                   : isLight
-                  ? 'bg-slate-200 text-slate-700 border border-slate-300'
-                  : 'bg-[#2a3942] text-slate-200 border border-white/5'
+                  ? 'bg-slate-200/80 text-slate-700 border border-slate-300/60'
+                  : 'bg-slate-800/80 text-slate-200 border border-white/10'
               }`}
             >
               {initials}
             </div>
           )}
 
-          {/* Status Indicator Dot */}
+          {/* Status Indicator Dot with subtle aura glow */}
           <span
             className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${
-              isLight ? 'ring-white' : 'ring-[#111b21]'
+              isLight ? 'ring-white' : 'ring-slate-900'
             } ${
               isOnline
-                ? 'bg-emerald-500'
+                ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
                 : status === 'AWAY'
-                ? 'bg-amber-400'
+                ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]'
                 : 'bg-slate-500'
             }`}
           />
@@ -178,7 +178,7 @@ export default function IdentityCard({
               )}
 
               {unreadCount && unreadCount > 0 ? (
-                <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-emerald-500 text-[10px] font-extrabold text-slate-950 flex items-center justify-center font-mono shadow-xs">
+                <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-emerald-500 text-[10px] font-extrabold text-white flex items-center justify-center font-mono shadow-sm shadow-emerald-500/30">
                   {unreadCount}
                 </span>
               ) : null}
@@ -186,13 +186,13 @@ export default function IdentityCard({
           </div>
 
           {/* Below it: IP address & port (or message preview) */}
-          <div className="text-[11px] text-slate-400 dark:text-slate-400 truncate mt-0.5 flex items-center gap-1.5 font-sans tracking-tight">
+          <div className="text-[11px] truncate mt-0.5 flex items-center gap-1.5 font-sans tracking-tight">
             {subtitle ? (
-              <span className={`truncate ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+              <span className={`truncate ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                 {subtitle}
               </span>
             ) : (
-              <span className="font-mono text-[10px] text-slate-400 dark:text-slate-400">
+              <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500">
                 {formattedIp}
               </span>
             )}
