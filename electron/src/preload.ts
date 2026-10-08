@@ -12,6 +12,10 @@ export interface NotificationPayload {
  */
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
+  backendPort: 8085,
+  backendUrl: 'http://127.0.0.1:8085',
+  wsUrl: 'ws://127.0.0.1:8085/ws-messenger',
+  isPackaged: process.env.NODE_ENV === 'production' || !(process as any).defaultApp,
   pingBackend: () => ipcRenderer.invoke('ping-backend'),
   getBackendStatus: () => ipcRenderer.invoke('get-backend-status'),
   getLocalIp: () => ipcRenderer.invoke('get-local-ip'),

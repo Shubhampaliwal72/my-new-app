@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification,
 import * as path from 'path';
 import * as http from 'http';
 import * as net from 'net';
+import * as dgram from 'dgram';
 import { spawn, ChildProcess, execSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -13,14 +14,14 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let closeActionPreference: 'minimize' | 'quit' = 'minimize';
 
-const BACKEND_PORT = process.env.SERVER_PORT || '8080';
-const HEALTH_URL = `http://localhost:${BACKEND_PORT}/api/health`;
+const BACKEND_PORT = '8085';
+const HEALTH_URL = `http://127.0.0.1:${BACKEND_PORT}/api/health`;
 const IS_DEV = process.env.NODE_ENV !== 'production' && !app.isPackaged;
 
 /**
  * 1. Single Instance Lock Enforcement
  * Prevents multiple Electron launches from spawning duplicate backends
- * and competing for ports 8080, 8888, and 8889.
+ * and competing for ports 8085, 8888, and 8889.
  */
 const gotTheLock = app.requestSingleInstanceLock();
 
@@ -49,10 +50,79 @@ if (!gotTheLock) {
     } catch {}
   }
 
+  function showInWindowErrorPage(title: string, details: string, solution: string) {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const logPath = path.join(app.getPath('userData'), 'launch.log');
+    const safeTitle = title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeDetails = details.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeSolution = solution.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeLogPath = logPath.replace(/\\/g, '/');
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>LAN Messenger - Startup Alert</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: #0b141a;
+      color: #e9edef;
+      padding: 32px;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+    .card {
+      background: #111b21;
+      border: 1px solid #222e35;
+      border-radius: 16px;
+      max-width: 680px;
+      width: 100%;
+      padding: 28px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    }
+    h1 { color: #f87171; font-size: 20px; margin-top: 0; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    p { color: #94a3b8; font-size: 13px; line-height: 1.5; margin: 8px 0; }
+    pre { background: #0c1317; border: 1px solid #202c33; padding: 12px; border-radius: 8px; font-size: 11px; color: #fbbf24; overflow-x: auto; white-space: pre-wrap; font-family: Consolas, monospace; }
+    .solution { background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); padding: 14px; border-radius: 10px; font-size: 12px; color: #34d399; margin-top: 14px; line-height: 1.6; }
+    .footer { margin-top: 16px; display: flex; gap: 10px; align-items: center; }
+    button { background: #10b981; color: #fff; border: none; padding: 9px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 12px; }
+    button:hover { background: #059669; }
+    .hint { font-size: 11px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>⚠️ ${safeTitle}</h1>
+    <p>${safeSolution}</p>
+    <pre>${safeDetails}</pre>
+    <div class="solution">
+      <strong>Next Steps &amp; Troubleshooting:</strong><br/>
+      1. Press <b>Ctrl+Shift+I</b> or <b>F12</b> to inspect the console for detailed runtime logs.<br/>
+      2. Check if ports are occupied: <code>netstat -ano | findstr "8085 8888 8889"</code>.<br/>
+      3. Terminate any lingering background daemon: <code>taskkill /F /IM messenger-backend.exe</code>.<br/>
+      4. Persistent launch log written to: <br/><code>${safeLogPath}</code>
+    </div>
+    <div class="footer">
+      <button onclick="location.reload()">Reload Window</button>
+      <span class="hint">Press F12 at any time to open Developer Tools</span>
+    </div>
+  </div>
+</body>
+</html>`;
+
+    mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    mainWindow.show();
+  }
+
   /**
-   * Checks if the Spring Boot backend is healthy by issuing an HTTP GET to /api/health.
+   * Checks if the Go backend is healthy by issuing an HTTP GET to /api/health.
    */
-  function checkBackendHealth(): Promise<boolean> {
+  function checkBackendHealth(): Promise<{ ok: boolean; status?: string; error?: string }> {
     return new Promise((resolve) => {
       const req = http.get(HEALTH_URL, (res) => {
         let rawData = '';
@@ -61,23 +131,23 @@ if (!gotTheLock) {
           try {
             if (res.statusCode === 200) {
               const json = JSON.parse(rawData);
-              resolve(json.status === 'UP');
+              resolve({ ok: json.status === 'UP', status: json.status });
             } else {
-              resolve(false);
+              resolve({ ok: false, error: `HTTP ${res.statusCode}` });
             }
-          } catch {
-            resolve(false);
+          } catch (e: any) {
+            resolve({ ok: false, error: e.message });
           }
         });
       });
 
-      req.on('error', () => {
-        resolve(false);
+      req.on('error', (err) => {
+        resolve({ ok: false, error: err.message });
       });
 
-      req.setTimeout(1500, () => {
+      req.setTimeout(2000, () => {
         req.destroy();
-        resolve(false);
+        resolve({ ok: false, error: 'Timeout after 2000ms' });
       });
     });
   }
@@ -103,19 +173,44 @@ if (!gotTheLock) {
   }
 
   /**
+   * Tests whether a specific UDP port is currently occupied.
+   */
+  function isUdpPortInUse(port: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const socket = dgram.createSocket('udp4');
+      socket.once('error', (err: any) => {
+        if (err.code === 'EADDRINUSE') {
+          resolve(true);
+        } else {
+          resolve(false);
+        }
+      });
+      socket.once('listening', () => {
+        socket.close(() => resolve(false));
+      });
+      try {
+        socket.bind(port, '0.0.0.0');
+      } catch {
+        resolve(true);
+      }
+    });
+  }
+
+  /**
    * Polls the backend /api/health until it responds with UP or times out.
    */
-  async function waitForBackend(maxRetries = 30, intervalMs = 1000): Promise<boolean> {
-    console.log(`[Electron] Waiting for Go backend on ${HEALTH_URL}...`);
+  async function waitForBackend(maxRetries = 25, intervalMs = 800): Promise<boolean> {
+    writeLaunchLog(`[Electron] Polling backend health on ${HEALTH_URL}...`);
     for (let i = 0; i < maxRetries; i++) {
-      const isUp = await checkBackendHealth();
-      if (isUp) {
-        console.log(`[Electron] Backend verified UP on attempt ${i + 1}`);
+      const res = await checkBackendHealth();
+      if (res.ok) {
+        writeLaunchLog(`[Electron] Backend health check PASSED on attempt ${i + 1} (${HEALTH_URL} -> UP)`);
         return true;
       }
+      writeLaunchLog(`[Electron] Health check attempt ${i + 1}/${maxRetries} failed: ${res.error || 'unhealthy'}`);
       await new Promise((resolve) => setTimeout(resolve, intervalMs));
     }
-    console.error('[Electron] Go backend health check timed out.');
+    writeLaunchLog(`[Electron] Go backend health check timed out after ${maxRetries} attempts.`);
     return false;
   }
 
@@ -124,26 +219,41 @@ if (!gotTheLock) {
    * Performs pre-flight port binding checks to eliminate orphaned process collisions.
    */
   async function initBackend(): Promise<void> {
+    writeLaunchLog('----------------------------------------------------');
+    writeLaunchLog('[Electron] Initializing native Go backend lifecycle...');
+
     // 1. Check if backend is already up and healthy (e.g. running via earlier instance)
-    const alreadyHealthy = await checkBackendHealth();
-    if (alreadyHealthy) {
-      console.log(`[Electron] Detected active healthy Go backend on port ${BACKEND_PORT}. Reusing existing instance.`);
+    const initialHealth = await checkBackendHealth();
+    if (initialHealth.ok) {
+      writeLaunchLog(`[Electron] Detected active healthy Go backend on port ${BACKEND_PORT}. Reusing existing instance.`);
       isBackendReused = true;
       return;
     }
 
-    // 2. Check if ports 8080 or 8889 are already bound by an unresponsive or orphaned process
-    const port8080Busy = await isPortInUse(Number(BACKEND_PORT));
+    // 2. Pre-flight check on ports 8085, 8888, 8889
+    const port8085Busy = await isPortInUse(8085);
+    const port8888Busy = await isUdpPortInUse(8888);
     const port8889Busy = await isPortInUse(8889);
 
-    if (port8080Busy || port8889Busy) {
-      const conflictMsg =
-        `Port conflict detected: ${port8080Busy ? `HTTP ${BACKEND_PORT}` : ''} ${port8889Busy ? 'TCP 8889' : ''} is already bound by an existing process, but /api/health is unresponsive.\n\n` +
-        `An orphaned process or another application is occupying the port.\n` +
-        `Please terminate the conflicting process or run 'taskkill /F /IM messenger-backend.exe' before starting LAN Messenger.`;
+    writeLaunchLog(`[Electron] Pre-flight port audit: HTTP 8085: ${port8085Busy ? 'BUSY' : 'FREE'}, UDP 8888: ${port8888Busy ? 'BUSY' : 'FREE'}, TCP 8889: ${port8889Busy ? 'BUSY' : 'FREE'}`);
 
-      console.error(`[Electron] ${conflictMsg}`);
-      dialog.showErrorBox('Port Conflict / Lingering Process', conflictMsg);
+    if (port8085Busy || port8888Busy || port8889Busy) {
+      const conflictMsg =
+        `Port conflict detected!\n` +
+        `${port8085Busy ? ' - HTTP 8085 is already bound\n' : ''}` +
+        `${port8888Busy ? ' - UDP 8888 (Discovery) is already bound\n' : ''}` +
+        `${port8889Busy ? ' - TCP 8889 (Messaging) is already bound\n' : ''}\n` +
+        `Another copy of LAN Messenger or a development backend is already running.\n\n` +
+        `Please close other instances or terminate lingering processes with:\n` +
+        `taskkill /F /IM messenger-backend.exe`;
+
+      writeLaunchLog(`[Electron] CRITICAL PORT CONFLICT: ${conflictMsg.replace(/\n/g, ' ')}`);
+      dialog.showErrorBox('Port Conflict - Another Process Running', conflictMsg);
+      showInWindowErrorPage(
+        'Port Conflict Detected',
+        conflictMsg,
+        'Another process is occupying ports 8085, 8888, or 8889.'
+      );
       return;
     }
 
@@ -178,44 +288,60 @@ if (!gotTheLock) {
       }
     }
 
-    if (!binPath || !fs.existsSync(binPath)) {
-      console.warn(`[Electron] Native Go backend binary not found at: ${binPath}`);
-      console.warn(`[Electron] Running in external backend mode.`);
+    const backendExists = binPath ? fs.existsSync(binPath) : false;
+    writeLaunchLog(`[Electron] Resolved backend exe path: ${binPath}`);
+    writeLaunchLog(`[Electron] Backend exe exists on disk: ${backendExists}`);
+
+    if (!binPath || !backendExists) {
+      const err = `Native Go backend binary not found at: ${binPath || 'unresolved'}`;
+      writeLaunchLog(`[Electron] CRITICAL ERROR: ${err}`);
+      showInWindowErrorPage(
+        'Backend Executable Missing',
+        `Target path: ${binPath}\nResources folder contains: ${fs.existsSync(process.resourcesPath) ? JSON.stringify(fs.readdirSync(process.resourcesPath)) : 'Not found'}`,
+        'The backend executable messenger-backend.exe was not staged into resources/backend.'
+      );
       return;
     }
 
-    console.log(`[Electron] Spawning native Go backend from: ${binPath}`);
+    writeLaunchLog(`[Electron] Spawning Go backend child process: ${binPath}`);
 
-    backendProcess = spawn(binPath, [], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: false,
-      env: {
-        ...process.env,
-        HTTP_PORT: BACKEND_PORT,
-      },
-    });
+    try {
+      backendProcess = spawn(binPath, [], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: false,
+        env: {
+          ...process.env,
+          HTTP_PORT: BACKEND_PORT,
+        },
+      });
 
-    backendProcess.stdout?.on('data', (data) => {
-      console.log(`[Go-Backend] ${data.toString().trim()}`);
-    });
+      writeLaunchLog(`[Electron] Backend child process spawned successfully with PID: ${backendProcess.pid}`);
 
-    backendProcess.stderr?.on('data', (data) => {
-      console.error(`[Go-Backend ERROR] ${data.toString().trim()}`);
-    });
+      backendProcess.stdout?.on('data', (data) => {
+        const line = data.toString().trim();
+        if (line) writeLaunchLog(`[Go-Backend] ${line}`);
+      });
 
-    backendProcess.on('close', (code) => {
-      console.log(`[Electron] Go backend process exited with code ${code}`);
-      backendProcess = null;
-    });
+      backendProcess.stderr?.on('data', (data) => {
+        const line = data.toString().trim();
+        if (line) writeLaunchLog(`[Go-Backend ERROR] ${line}`);
+      });
 
-    backendProcess.on('error', (err) => {
-      console.error(`[Electron] Failed to start backend child process:`, err);
-    });
+      backendProcess.on('close', (code) => {
+        writeLaunchLog(`[Electron] Go backend process exited with code: ${code}`);
+        backendProcess = null;
+      });
+
+      backendProcess.on('error', (err) => {
+        writeLaunchLog(`[Electron] Failed to start backend child process: ${err.message}`);
+      });
+    } catch (spawnErr: any) {
+      writeLaunchLog(`[Electron] Exception spawning backend: ${spawnErr.message}`);
+    }
   }
 
   /**
    * Forcibly kills the backend child process and its entire process tree.
-   * On Windows, SIGTERM does not terminate Java subprocesses, leading to orphaned processes.
    * Uses taskkill /T /F on Windows and SIGKILL process-group kill on POSIX.
    */
   function killBackendProcess() {
@@ -225,14 +351,15 @@ if (!gotTheLock) {
 
     if (backendProcess && backendProcess.pid) {
       const pid = backendProcess.pid;
-      console.log(`[Electron] Forcibly terminating backend process tree (PID: ${pid})...`);
+      writeLaunchLog(`[Electron] Forcibly terminating backend process tree (PID: ${pid})...`);
       try {
         if (process.platform === 'win32') {
           try {
             execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore' });
-          } catch {
-            // Process may already have stopped
-          }
+          } catch {}
+          try {
+            execSync(`taskkill /F /IM messenger-backend.exe`, { stdio: 'ignore' });
+          } catch {}
         } else {
           try {
             process.kill(-pid, 'SIGKILL');
@@ -242,8 +369,8 @@ if (!gotTheLock) {
             } catch {}
           }
         }
-      } catch (err) {
-        console.error('[Electron] Error during backend cleanup:', err);
+      } catch (err: any) {
+        writeLaunchLog(`[Electron] Error during backend cleanup: ${err.message}`);
       } finally {
         backendProcess = null;
       }
@@ -328,7 +455,7 @@ if (!gotTheLock) {
 
       writeLaunchLog('====================================================');
       writeLaunchLog(`[Electron] [PROD] Resolved frontend path: ${resolvedFrontendPath}`);
-      writeLaunchLog(`[Electron] [PROD] File exists on disk: ${fileExists}`);
+      writeLaunchLog(`[Electron] [PROD] Frontend file exists on disk: ${fileExists}`);
       writeLaunchLog(`[Electron] [PROD] Persistent log file: ${logFileLocation}`);
       writeLaunchLog('====================================================');
 
@@ -337,9 +464,14 @@ if (!gotTheLock) {
         if (fs.existsSync(process.resourcesPath)) {
           writeLaunchLog(`[Electron] Available items in process.resourcesPath (${process.resourcesPath}): ${JSON.stringify(fs.readdirSync(process.resourcesPath))}`);
         }
+        showInWindowErrorPage(
+          'Frontend Bundle Missing',
+          `Target path: ${resolvedFrontendPath}\nAvailable resources: ${fs.existsSync(process.resourcesPath) ? JSON.stringify(fs.readdirSync(process.resourcesPath)) : 'Directory not found'}`,
+          'The UI production build index.html was not found inside the application package.'
+        );
+      } else {
+        mainWindow.loadFile(resolvedFrontendPath);
       }
-
-      mainWindow.loadFile(resolvedFrontendPath);
     } else {
       const devUrl = 'http://localhost:3000';
       writeLaunchLog('====================================================');
@@ -347,6 +479,24 @@ if (!gotTheLock) {
       writeLaunchLog('====================================================');
       mainWindow.loadURL(devUrl);
     }
+
+    // 2. Visible did-fail-load handler: NEVER LEAVE A BLANK WINDOW
+    mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+      writeLaunchLog(`[Electron] ERROR: Window failed to load URL: ${validatedURL} (Code: ${errorCode}, Description: ${errorDescription})`);
+      showInWindowErrorPage(
+        'Failed to Load Application Window',
+        `Error code: ${errorCode} (${errorDescription})\nAttempted URL: ${validatedURL}`,
+        'The application window encountered an error while loading the frontend files.'
+      );
+    });
+
+    // 3. Allow opening DevTools in the packaged build with Ctrl+Shift+I / F12
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+      if (input.key === 'F12' || (input.control && input.shift && (input.key === 'I' || input.key === 'i'))) {
+        mainWindow?.webContents.toggleDevTools();
+        event.preventDefault();
+      }
+    });
 
     // Guard against unintended navigation away from local file in production
     mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
@@ -871,11 +1021,11 @@ if (!gotTheLock) {
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self' file: data: 'unsafe-inline' 'unsafe-eval'; " +
-            "connect-src 'self' http://localhost:8080 http://127.0.0.1:8080 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:3000 ws://localhost:3000 http: ws: file:; " +
+            "default-src 'self' file: data: blob: 'unsafe-inline' 'unsafe-eval'; " +
+            "connect-src 'self' http://localhost:8085 http://127.0.0.1:8085 ws://localhost:8085 ws://127.0.0.1:8085 http://localhost:3000 ws://localhost:3000 http: ws: file:; " +
             "script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; " +
             "style-src 'self' file: 'unsafe-inline'; " +
-            "img-src 'self' file: data:;"
+            "img-src 'self' file: data: blob:;"
           ],
         },
       });

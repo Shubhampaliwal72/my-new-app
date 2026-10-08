@@ -8,11 +8,12 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
+    "verify:packaging": "node scripts/verify-packaging.cjs",
     "dev": "tsc && electron .",
     "start": "electron .",
-    "dist": "npm run build && npx electron-builder",
-    "dist:dir": "npm run build && npx electron-builder --dir",
-    "dist:win": "npm run build && npx electron-builder --win",
+    "dist": "npm run verify:packaging && npm run build && npx electron-builder",
+    "dist:dir": "npm run verify:packaging && npm run build && npx electron-builder --dir",
+    "dist:win": "npm run verify:packaging && npm run build && npx electron-builder --win",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:linux": "npm run build && electron-builder --linux"
   },
@@ -55,7 +56,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Lymora LAN"
+      "shortcutName": "Lymora LAN",
+      "include": "build/installer.nsh"
     },
     "mac": {
       "target": [

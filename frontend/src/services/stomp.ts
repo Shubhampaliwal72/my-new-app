@@ -33,26 +33,60 @@ export class SimpleStompClient {
   public connect(onConnected?: () => void) {
     if (this.isDestroyed) return;
 
-    try {
-      this.ws = new WebSocket(this.url);
+    // Prevent duplicate connection attempts while already CONNECTING or OPEN
+    if (this.ws) {
+      if (this.ws.readyState === WebSocket.CONNECTING) {
+        return;
+      }
+      if (this.ws.readyState === WebSocket.OPEN) {
+        if (this.isConnected && onConnected) {
+          onConnected();
+        }
+        return;
+      }
+      // If CLOSING or CLOSED, clean up handlers
+      try {
+        this.ws.onopen = null;
+        this.ws.onmessage = null;
+        this.ws.onclose = null;
+        this.ws.onerror = null;
+        this.ws.close();
+      } catch {}
+      this.ws = null;
+    }
 
-      this.ws.onopen = () => {
-        // Send STOMP CONNECT frame
-        const connectFrame = 'CONNECT\naccept-version:1.1,1.2\nheart-beat:10000,10000\n\n\0';
-        this.ws?.send(connectFrame);
+    try {
+      const socket = new WebSocket(this.url);
+      this.ws = socket;
+
+      socket.onopen = () => {
+        // Ensure this callback belongs to the active socket
+        if (this.ws !== socket) return;
+        if (socket.readyState === WebSocket.OPEN) {
+          try {
+            // Send STOMP CONNECT frame
+            const connectFrame = 'CONNECT\naccept-version:1.1,1.2\nheart-beat:10000,10000\n\n\0';
+            socket.send(connectFrame);
+          } catch (err) {
+            console.warn('Socket connect frame send ignored:', err);
+          }
+        }
       };
 
-      this.ws.onmessage = (event) => {
-        const raw = event.data.toString();
+      socket.onmessage = (event) => {
+        if (this.ws !== socket) return;
+        const raw = event.data?.toString() || '';
         this.handleFrame(raw, onConnected);
       };
 
-      this.ws.onclose = () => {
+      socket.onclose = () => {
+        if (this.ws !== socket) return;
         this.isConnected = false;
         this.scheduleReconnect();
       };
 
-      this.ws.onerror = () => {
+      socket.onerror = () => {
+        if (this.ws !== socket) return;
         this.isConnected = false;
       };
     } catch {
@@ -139,12 +173,16 @@ export class SimpleStompClient {
 
     // 1. Send over WebSocket if connected
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      if (this.isConnected) {
-        const dest = event === 'typing' ? '/topic/typing' : `/topic/${event}`;
-        const frame = `SEND\ndestination:${dest}\ncontent-type:application/json\n\n${JSON.stringify(eventPayload)}\0`;
-        this.ws.send(frame);
-      } else {
-        this.ws.send(JSON.stringify(eventPayload));
+      try {
+        if (this.isConnected) {
+          const dest = event === 'typing' ? '/topic/typing' : `/topic/${event}`;
+          const frame = `SEND\ndestination:${dest}\ncontent-type:application/json\n\n${JSON.stringify(eventPayload)}\0`;
+          this.ws.send(frame);
+        } else {
+          this.ws.send(JSON.stringify(eventPayload));
+        }
+      } catch (err) {
+        console.warn('Socket emit ignored:', err);
       }
     }
 
@@ -197,9 +235,13 @@ export class SimpleStompClient {
 
   public send(destination: string, payload: any) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isConnected) {
-      const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
-      const frame = `SEND\ndestination:${destination}\ncontent-type:application/json\n\n${body}\0`;
-      this.ws.send(frame);
+      try {
+        const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
+        const frame = `SEND\ndestination:${destination}\ncontent-type:application/json\n\n${body}\0`;
+        this.ws.send(frame);
+      } catch (err) {
+        console.warn('Socket send ignored:', err);
+      }
     }
   }
 
@@ -215,15 +257,23 @@ export class SimpleStompClient {
 
   private sendSubscribe(subId: string, destination: string) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      const frame = `SUBSCRIBE\nid:${subId}\ndestination:${destination}\nack:auto\n\n\0`;
-      this.ws.send(frame);
+      try {
+        const frame = `SUBSCRIBE\nid:${subId}\ndestination:${destination}\nack:auto\n\n\0`;
+        this.ws.send(frame);
+      } catch (err) {
+        console.warn('Socket subscribe ignored:', err);
+      }
     }
   }
 
   public unsubscribe(subId: string) {
     this.subscriptions.delete(subId);
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(`UNSUBSCRIBE\nid:${subId}\n\n\0`);
+      try {
+        this.ws.send(`UNSUBSCRIBE\nid:${subId}\n\n\0`);
+      } catch (err) {
+        console.warn('Socket unsubscribe ignored:', err);
+      }
     }
   }
 

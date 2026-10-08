@@ -229,6 +229,80 @@ export default function ChatAppPage() {
     };
   }, []);
 
+  // Diagnostics and Appear-Offline state
+  const [diagInfo, setDiagInfo] = useState<{
+    backendReachable: boolean;
+    udpBound: boolean;
+    tcpBound: boolean;
+    interfaceName: string;
+    ipAddress: string;
+    lastDiscoveryPacketSent: string;
+    lastDiscoveryPacketRecv: string;
+    peersFound: number;
+    appearOffline: boolean;
+  }>({
+    backendReachable: true,
+    udpBound: true,
+    tcpBound: true,
+    interfaceName: '',
+    ipAddress: '',
+    lastDiscoveryPacketSent: 'Active',
+    lastDiscoveryPacketRecv: 'Listening',
+    peersFound: 0,
+    appearOffline: false,
+  });
+
+  const [isAppearOffline, setIsAppearOffline] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchDiag = async () => {
+      try {
+        const res = await fetch(`${CONFIG.backendUrl}/api/diagnostics`);
+        if (res.ok && mounted) {
+          const data = await res.json();
+          setDiagInfo({
+            backendReachable: true,
+            udpBound: data.udpBound ?? true,
+            tcpBound: data.tcpBound ?? true,
+            interfaceName: data.interfaceName || myProfile.hostname || 'LAN Adapter',
+            ipAddress: data.ipAddress || myProfile.ipAddress || '127.0.0.1',
+            lastDiscoveryPacketSent: data.lastDiscoveryPacketSent || 'Active',
+            lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || 'Waiting...',
+            peersFound: data.peersFound ?? peers.length,
+            appearOffline: data.appearOffline ?? false,
+          });
+          if (data.appearOffline !== undefined) {
+            setIsAppearOffline(data.appearOffline);
+          }
+        }
+      } catch {
+        if (mounted) {
+          setDiagInfo((prev) => ({ ...prev, backendReachable: false }));
+        }
+      }
+    };
+    fetchDiag();
+    const interval = setInterval(fetchDiag, 4000);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, [myProfile.hostname, myProfile.ipAddress, peers.length]);
+
+  const toggleAppearOffline = async () => {
+    const nextVal = !isAppearOffline;
+    setIsAppearOffline(nextVal);
+    setDiagInfo((prev) => ({ ...prev, appearOffline: nextVal }));
+    try {
+      await fetch(`${CONFIG.backendUrl}/api/settings/appear-offline`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appearOffline: nextVal }),
+      });
+    } catch {}
+  };
+
   // Connect socket and listen for real-time peer typing status events
   useEffect(() => {
     messengerSocket.connect();
@@ -364,13 +438,9 @@ export default function ChatAppPage() {
       return true;
     });
 
-    // Condition: Show local machine status on Online section ONLY (not All, Unread, or Favourites)
-    if (chatFilter === 'online' && selfMatches) {
-      return [selfPeer, ...remotePeers];
-    }
-
+    // Requirement: Never list own machine in peers list
     return remotePeers;
-  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, selfPeer]);
+  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages]);
 
   // Compute unread counts
   const totalUnreadCount = useMemo(() => {
@@ -660,28 +730,52 @@ export default function ChatAppPage() {
 
   return (
     <div
-      className={`flex flex-col h-screen w-screen font-sans antialiased overflow-hidden select-none ${
+      className={`relative flex flex-col h-screen w-screen font-sans antialiased overflow-hidden select-none transition-colors duration-300 ${
         isLight
-          ? 'bg-[#F0F2F5] text-slate-900'
-          : 'bg-[#0c1317] text-slate-100'
+          ? 'bg-slate-100/90 text-slate-900'
+          : 'bg-[#0a0f1d] text-slate-100'
       }`}
     >
-      {/* 1. MINIMAL TOP HEADER (Kept clean as requested: only essential controls) */}
+      {/* Ambient background glow orbs for authentic glassmorphism refraction */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
+        <div
+          className={`absolute -top-32 -left-32 w-[550px] h-[550px] rounded-full blur-[130px] transition-all duration-700 ${
+            isLight ? 'bg-teal-300/40' : 'bg-teal-500/15'
+          }`}
+        />
+        <div
+          className={`absolute -bottom-32 -right-32 w-[600px] h-[600px] rounded-full blur-[140px] transition-all duration-700 ${
+            isLight ? 'bg-emerald-300/35' : 'bg-cyan-500/15'
+          }`}
+        />
+        <div
+          className={`absolute top-1/3 left-1/2 -translate-x-1/2 w-[450px] h-[450px] rounded-full blur-[160px] transition-all duration-700 ${
+            isLight ? 'bg-sky-200/40' : 'bg-indigo-600/10'
+          }`}
+        />
+      </div>
+
+      {/* 1. GLASS TOP HEADER */}
       <header
-        className={`h-12 border-b px-4 flex items-center justify-between shrink-0 select-none transition-colors ${
+        className={`relative z-10 h-13 px-4 flex items-center justify-between shrink-0 select-none transition-colors duration-200 border-b backdrop-blur-2xl ${
           isLight
-            ? 'bg-white border-slate-200 shadow-xs'
-            : 'bg-[#111b21] border-[#222e35]'
+            ? 'bg-white/70 border-slate-200/80 shadow-xs'
+            : 'bg-slate-950/60 border-white/10 shadow-lg shadow-black/20'
         }`}
       >
         {/* Left: Branding */}
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center text-slate-950 font-extrabold text-sm shadow-sm font-sans">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-teal-500 to-emerald-400 flex items-center justify-center text-slate-950 font-extrabold text-sm shadow-md shadow-emerald-500/20 font-sans">
             <MessageSquare className="w-4 h-4 fill-slate-950 text-slate-950" />
           </div>
-          <span className={`font-bold text-sm tracking-tight font-sans ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-            {CONFIG.appName}
-          </span>
+          <div className="flex items-baseline gap-2">
+            <span className={`font-bold text-sm tracking-tight font-sans ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+              {CONFIG.appName}
+            </span>
+            <span className="text-[10px] font-mono text-emerald-500/90 dark:text-emerald-400 font-semibold tracking-wider">
+              LAN P2P
+            </span>
+          </div>
         </div>
 
         {/* Right: Quick Global Actions */}
@@ -692,12 +786,12 @@ export default function ChatAppPage() {
               onClick={handleRefreshDiscovery}
               disabled={isRefreshing}
               aria-label="Scan local network for devices"
-              className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer shadow-xs active:scale-95 ${
+              className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer backdrop-blur-md active:scale-95 ${
                 isRefreshing
-                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 ring-2 ring-emerald-500/20'
+                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 ring-2 ring-emerald-500/20'
                   : isLight
-                  ? 'bg-slate-100 hover:bg-slate-200/90 text-slate-700 hover:text-slate-950 border border-slate-200/80 hover:shadow-xs'
-                  : 'bg-[#202c33] hover:bg-[#2a3942] text-slate-200 hover:text-white border border-white/5 hover:border-white/10'
+                  ? 'bg-white/80 hover:bg-white text-slate-700 hover:text-slate-950 border border-slate-200/90 shadow-xs'
+                  : 'bg-slate-800/60 hover:bg-slate-800/90 text-slate-200 hover:text-white border border-white/10 hover:border-white/20'
               }`}
             >
               <RefreshCw
@@ -713,12 +807,11 @@ export default function ChatAppPage() {
             </button>
 
             {/* Custom Enhanced Tooltip */}
-            <div className="pointer-events-none absolute -bottom-10 right-0 z-50 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/95 dark:bg-[#182229] text-white text-[11px] font-sans font-medium whitespace-nowrap shadow-xl border border-white/10 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 backdrop-blur-xs">
+            <div className="pointer-events-none absolute -bottom-10 right-0 z-50 flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/90 text-white text-[11px] font-sans font-medium whitespace-nowrap shadow-xl border border-white/10 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 backdrop-blur-md">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span>{isRefreshing ? 'Scanning LAN for devices...' : 'Rescan local network for devices'}</span>
               <span className="text-[10px] text-slate-400 font-mono pl-1 border-l border-white/10">UDP {CONFIG.udpDiscoveryPort}</span>
-              {/* Tooltip arrow */}
-              <div className="absolute -top-1 right-3.5 w-2 h-2 bg-slate-950/95 dark:bg-[#182229] rotate-45 border-l border-t border-white/10" />
+              <div className="absolute -top-1 right-3.5 w-2 h-2 bg-slate-950/90 rotate-45 border-l border-t border-white/10" />
             </div>
           </div>
 
@@ -727,17 +820,17 @@ export default function ChatAppPage() {
             <button
               onClick={() => setThemeMode(isLight ? 'dark' : 'light')}
               aria-label={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-              className={`p-2 rounded-xl text-xs transition-all duration-200 cursor-pointer shadow-xs active:scale-95 ${
+              className={`p-2 rounded-xl text-xs transition-all duration-200 cursor-pointer backdrop-blur-md active:scale-95 ${
                 isLight
-                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80'
-                  : 'bg-[#202c33] hover:bg-[#2a3942] text-slate-300 border border-white/5'
+                  ? 'bg-white/80 hover:bg-white text-slate-700 border border-slate-200/90 shadow-xs'
+                  : 'bg-slate-800/60 hover:bg-slate-800/90 text-slate-300 border border-white/10'
               }`}
             >
               {isLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5 text-amber-300" />}
             </button>
 
             {/* Tooltip for Theme */}
-            <div className="pointer-events-none absolute -bottom-9 right-0 z-50 px-2 py-0.5 rounded-md bg-slate-950/95 dark:bg-[#182229] text-white text-[10px] font-sans whitespace-nowrap shadow-xl border border-white/10 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200">
+            <div className="pointer-events-none absolute -bottom-9 right-0 z-50 px-2 py-0.5 rounded-lg bg-slate-950/90 text-white text-[10px] font-sans whitespace-nowrap shadow-xl border border-white/10 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 backdrop-blur-md">
               {isLight ? 'Dark Mode' : 'Light Mode'}
             </div>
           </div>
@@ -745,38 +838,34 @@ export default function ChatAppPage() {
       </header>
 
       {/* 2. MAIN APPLICATION WORKSPACE */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Sleek WhatsApp Navigation Rail (Icons of uniform size w-10 h-10 with matching active/hover state) */}
+      <div className="relative z-10 flex flex-1 overflow-hidden">
+        {/* Glass Navigation Rail */}
         <nav
-          className={`w-16 border-r flex flex-col items-center py-3 justify-between shrink-0 select-none z-10 transition-colors ${
+          className={`w-16 border-r flex flex-col items-center py-3.5 justify-between shrink-0 select-none z-10 transition-colors duration-200 backdrop-blur-2xl ${
             isLight
-              ? 'bg-white border-slate-200'
-              : 'bg-[#111b21] border-[#222e35]'
+              ? 'bg-white/60 border-slate-200/70'
+              : 'bg-slate-950/50 border-white/10'
           }`}
         >
           {/* Top Icons: Chats & Network */}
-          <div className="flex flex-col items-center gap-2.5 w-full">
+          <div className="flex flex-col items-center gap-3 w-full">
             {/* Chats Tab */}
             <button
               onClick={() => setActiveTab('chats')}
               title="Chats"
-              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
+              className={`w-10 h-10 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
                 activeTab === 'chats'
-                  ? `rounded-full ${
+                  ? 'rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 text-slate-950 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400/40 scale-105 font-bold'
+                  : `rounded-xl ${
                       isLight
-                        ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
-                        : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
-                    }`
-                  : `rounded-xl hover:rounded-full ${
-                      isLight
-                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                        ? 'text-slate-600 hover:bg-white/80 hover:text-slate-900 border border-transparent hover:border-slate-200/60 hover:shadow-xs'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-slate-100 border border-transparent hover:border-white/10'
                     }`
               }`}
             >
-              <MessageSquare className="w-4 h-4" />
+              <MessageSquare className="w-4.5 h-4.5" />
               {totalUnreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-[9px] font-bold text-slate-950 flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-[9px] font-bold text-white flex items-center justify-center shadow-sm shadow-emerald-500/40">
                   {totalUnreadCount}
                 </span>
               )}
@@ -786,45 +875,37 @@ export default function ChatAppPage() {
             <button
               onClick={() => setActiveTab('diagnostics')}
               title="Network Diagnostics & Topology"
-              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
+              className={`w-10 h-10 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
                 activeTab === 'diagnostics'
-                  ? `rounded-full ${
+                  ? 'rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 text-slate-950 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400/40 scale-105 font-bold'
+                  : `rounded-xl ${
                       isLight
-                        ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
-                        : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
-                    }`
-                  : `rounded-xl hover:rounded-full ${
-                      isLight
-                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                        ? 'text-slate-600 hover:bg-white/80 hover:text-slate-900 border border-transparent hover:border-slate-200/60 hover:shadow-xs'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-slate-100 border border-transparent hover:border-white/10'
                     }`
               }`}
             >
-              <Activity className="w-4 h-4" />
+              <Activity className="w-4.5 h-4.5" />
             </button>
           </div>
 
           {/* Bottom Icons: Media & Files above Settings & Profile */}
-          <div className="flex flex-col items-center gap-2.5 w-full">
-            {/* Media Part / Files (Placed directly above profile/settings as requested) */}
+          <div className="flex flex-col items-center gap-3 w-full">
+            {/* Media Part / Files */}
             <button
               onClick={() => setActiveTab('files')}
               title="Shared Media & Files"
-              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
+              className={`w-10 h-10 flex items-center justify-center transition-all duration-200 cursor-pointer relative group ${
                 activeTab === 'files'
-                  ? `rounded-full ${
+                  ? 'rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 text-slate-950 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400/40 scale-105 font-bold'
+                  : `rounded-xl ${
                       isLight
-                        ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
-                        : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
-                    }`
-                  : `rounded-xl hover:rounded-full ${
-                      isLight
-                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                        ? 'text-slate-600 hover:bg-white/80 hover:text-slate-900 border border-transparent hover:border-slate-200/60 hover:shadow-xs'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-slate-100 border border-transparent hover:border-white/10'
                     }`
               }`}
             >
-              <FolderUp className="w-4 h-4" />
+              <FolderUp className="w-4.5 h-4.5" />
             </button>
 
             {/* Settings Tab */}
@@ -834,92 +915,88 @@ export default function ChatAppPage() {
                 setSettingsSubView('main');
               }}
               title="Settings"
-              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer ${
+              className={`w-10 h-10 flex items-center justify-center transition-all duration-200 cursor-pointer ${
                 isSettingsOpen
-                  ? `rounded-full ${
+                  ? 'rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 text-slate-950 shadow-md shadow-emerald-500/25 ring-2 ring-emerald-400/40 scale-105 font-bold'
+                  : `rounded-xl ${
                       isLight
-                        ? 'bg-emerald-500/15 text-emerald-700 font-bold ring-1 ring-emerald-600/30'
-                        : 'bg-[#202c33] text-emerald-400 font-bold ring-1 ring-emerald-500/40 shadow-xs'
-                    }`
-                  : `rounded-xl hover:rounded-full ${
-                      isLight
-                        ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        : 'text-slate-400 hover:bg-[#202c33]/70 hover:text-slate-200'
+                        ? 'text-slate-600 hover:bg-white/80 hover:text-slate-900 border border-transparent hover:border-slate-200/60 hover:shadow-xs'
+                        : 'text-slate-400 hover:bg-white/5 hover:text-slate-100 border border-transparent hover:border-white/10'
                     }`
               }`}
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="w-4.5 h-4.5" />
             </button>
 
-            {/* Profile Avatar Icon (Station Identity at Bottom) */}
+            {/* Profile Avatar Icon */}
             <button
               onClick={() => setIsProfileOpen(true)}
               title={`Station: ${myDisplayName || myProfile.hostname || 'My Device'} - Click to view profile`}
-              className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 hover:scale-105 cursor-pointer mt-1 ${
-                isProfileOpen ? 'ring-2 ring-emerald-500' : ''
+              className={`relative w-10 h-10 rounded-2xl flex items-center justify-center transition-all duration-200 hover:scale-105 cursor-pointer mt-1 ${
+                isProfileOpen ? 'ring-2 ring-emerald-400' : ''
               }`}
             >
-              <div className="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center ring-2 ring-emerald-500/40 shadow-xs">
+              <div className="w-8.5 h-8.5 rounded-xl bg-gradient-to-tr from-teal-600 to-emerald-500 text-white font-bold text-xs flex items-center justify-center shadow-md shadow-emerald-500/20 border border-white/20">
                 {getInitials(myDisplayName || myProfile.hostname || 'User')}
               </div>
               <span
                 className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${
-                  isLight ? 'ring-white' : 'ring-[#111b21]'
-                } bg-emerald-500`}
+                  isLight ? 'ring-white' : 'ring-slate-950'
+                } bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]`}
               />
             </button>
           </div>
         </nav>
 
-        {/* Sidebar: WhatsApp-Style Chats List Column */}
+        {/* Sidebar: Glassmorphic Chats List Column */}
         <aside
-          className={`w-80 sm:w-88 border-r flex flex-col shrink-0 select-none transition-colors ${
+          className={`w-80 sm:w-88 border-r flex flex-col shrink-0 select-none transition-colors duration-200 backdrop-blur-2xl ${
             isLight
-              ? 'bg-white border-slate-200'
-              : 'bg-[#111b21] border-[#222e35]'
+              ? 'bg-white/70 border-slate-200/80'
+              : 'bg-slate-950/60 border-white/10'
           }`}
         >
-          {/* Top Logo & Title with Single Canonical "Add Device" button */}
-          <div className="p-3.5 pb-2 flex items-center justify-between">
+          {/* Top Title with Single Canonical "Add Device" button */}
+          <div className="p-4 pb-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <h1 className={`text-xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                Chats
+              <h1 className={`text-xl font-bold tracking-tight font-sans ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                Peers
               </h1>
-              <span className={`text-xs font-mono px-2 py-0.5 rounded-full ${isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#202c33] text-slate-400'}`}>
+              <span className={`text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full ${
+                isLight ? 'bg-slate-200/70 text-slate-700' : 'bg-slate-800/80 text-emerald-400 border border-emerald-500/20'
+              }`}>
                 {peers.length}
               </span>
             </div>
 
-            {/* Canonical Add Device Icon Button */}
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setIsAddPeerOpen(true)}
-                title="Add Device manually by IP"
-                className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
-                  isLight
-                    ? 'hover:bg-slate-100 text-emerald-600'
-                    : 'hover:bg-[#202c33] text-emerald-400'
-                }`}
-              >
-                <UserPlus className="w-4 h-4" />
-                <span className="text-xs font-semibold font-sans">Add Device</span>
-              </button>
-            </div>
+            {/* Canonical Add Device Button */}
+            <button
+              onClick={() => setIsAddPeerOpen(true)}
+              title="Add Device manually by IP"
+              className={`px-3 py-1.5 rounded-xl transition-all duration-200 cursor-pointer flex items-center gap-1.5 backdrop-blur-md active:scale-95 ${
+                isLight
+                  ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 border border-emerald-500/30'
+                  : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span className="text-xs font-semibold font-sans">Add IP</span>
+            </button>
           </div>
 
-          {/* 1. SEARCH BOX ON TOP (As requested) */}
-          <div className="px-3 pt-1 pb-2">
+          {/* 1. SEARCH BOX ON TOP */}
+          <div className="px-3.5 pt-1 pb-2.5">
             <div className="relative flex items-center">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search devices or messages..."
+                placeholder="Search peers or messages..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className={`w-full pl-9 pr-8 py-2 border rounded-xl text-xs font-sans transition-all focus:outline-none ${
+                className={`w-full pl-9.5 pr-8 py-2 border rounded-xl text-xs font-sans transition-all duration-200 backdrop-blur-md focus:outline-none ${
                   isLight
-                    ? 'bg-slate-100 border-slate-200 text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 placeholder:text-slate-400'
-                    : 'bg-[#202c33] border-transparent text-slate-100 focus:bg-[#222e35] focus:ring-1 focus:ring-emerald-500/40 placeholder:text-slate-400'
+                    ? 'bg-white/80 border-slate-200 text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50 placeholder:text-slate-400'
+                    : 'bg-slate-900/60 border-white/10 text-slate-100 focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500/40 placeholder:text-slate-400'
                 }`}
               />
               {searchQuery && (
@@ -934,76 +1011,88 @@ export default function ChatAppPage() {
             </div>
           </div>
 
-          {/* 2. FILTER CHIPS BELOW SEARCH BOX: [All] [Unread] [Favourites] [Online] */}
-          <div className="px-3 pb-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              onClick={() => setChatFilter('all')}
-              className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-all ${
-                chatFilter === 'all'
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold shadow-xs'
-                  : isLight
-                  ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  : 'bg-[#202c33]/70 text-slate-400 hover:text-slate-200 hover:bg-[#202c33]'
-              }`}
-            >
-              All
-            </button>
+          {/* 2. FILTER SEGMENTED CONTROLS */}
+          <div className="px-3.5 pb-2.5">
+            <div className={`p-1 rounded-xl flex items-center gap-1 border backdrop-blur-md ${
+              isLight ? 'bg-slate-200/50 border-slate-200/80' : 'bg-slate-900/50 border-white/5'
+            }`}>
+              <button
+                onClick={() => setChatFilter('all')}
+                className={`flex-1 py-1 rounded-lg text-xs font-medium cursor-pointer transition-all duration-200 text-center ${
+                  chatFilter === 'all'
+                    ? isLight
+                      ? 'bg-white text-emerald-700 font-bold shadow-xs'
+                      : 'bg-slate-800/90 text-emerald-300 font-bold shadow-sm border border-emerald-500/20'
+                    : isLight
+                    ? 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                All
+              </button>
 
-            <button
-              onClick={() => setChatFilter('unread')}
-              className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-all flex items-center gap-1 ${
-                chatFilter === 'unread'
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold shadow-xs'
-                  : isLight
-                  ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  : 'bg-[#202c33]/70 text-slate-400 hover:text-slate-200 hover:bg-[#202c33]'
-              }`}
-            >
-              <span>Unread</span>
-              {totalUnreadCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-emerald-500 text-[9px] font-extrabold text-slate-950 flex items-center justify-center">
-                  {totalUnreadCount}
+              <button
+                onClick={() => setChatFilter('online')}
+                className={`flex-1 py-1 rounded-lg text-xs font-medium cursor-pointer transition-all duration-200 flex items-center justify-center gap-1.5 ${
+                  chatFilter === 'online'
+                    ? isLight
+                      ? 'bg-white text-emerald-700 font-bold shadow-xs'
+                      : 'bg-slate-800/90 text-emerald-300 font-bold shadow-sm border border-emerald-500/20'
+                    : isLight
+                    ? 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>Online</span>
+                <span className="text-[10px] font-mono px-1 rounded-md bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 font-semibold">
+                  {peers.filter((p) => p.status === 'ONLINE').length + 1}
                 </span>
-              )}
-            </button>
+              </button>
 
-            <button
-              onClick={() => setChatFilter('favorites')}
-              className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-all flex items-center gap-1 ${
-                chatFilter === 'favorites'
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold shadow-xs'
-                  : isLight
-                  ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  : 'bg-[#202c33]/70 text-slate-400 hover:text-slate-200 hover:bg-[#202c33]'
-              }`}
-            >
-              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-              <span>Favourites</span>
-            </button>
+              <button
+                onClick={() => setChatFilter('unread')}
+                className={`flex-1 py-1 rounded-lg text-xs font-medium cursor-pointer transition-all duration-200 flex items-center justify-center gap-1 ${
+                  chatFilter === 'unread'
+                    ? isLight
+                      ? 'bg-white text-emerald-700 font-bold shadow-xs'
+                      : 'bg-slate-800/90 text-emerald-300 font-bold shadow-sm border border-emerald-500/20'
+                    : isLight
+                    ? 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span>Unread</span>
+                {totalUnreadCount > 0 && (
+                  <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 text-[9px] font-extrabold text-white flex items-center justify-center">
+                    {totalUnreadCount}
+                  </span>
+                )}
+              </button>
 
-            <button
-              onClick={() => setChatFilter('online')}
-              className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-all flex items-center gap-1.5 ${
-                chatFilter === 'online'
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-semibold shadow-xs'
-                  : isLight
-                  ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  : 'bg-[#202c33]/70 text-slate-400 hover:text-slate-200 hover:bg-[#202c33]'
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Online</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
-                {peers.filter((p) => p.status === 'ONLINE').length + 1}
-              </span>
-            </button>
+              <button
+                onClick={() => setChatFilter('favorites')}
+                className={`py-1 px-2 rounded-lg text-xs font-medium cursor-pointer transition-all duration-200 flex items-center justify-center ${
+                  chatFilter === 'favorites'
+                    ? isLight
+                      ? 'bg-white text-amber-600 font-bold shadow-xs'
+                      : 'bg-slate-800/90 text-amber-300 font-bold shadow-sm border border-amber-500/20'
+                    : isLight
+                    ? 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Favourites"
+              >
+                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+              </button>
+            </div>
           </div>
 
           {/* 3. DEVICES / CHATS LIST */}
-          <div className="flex-1 overflow-y-auto px-2 py-1 space-y-1 flex flex-col">
+          <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-1.5 flex flex-col">
             {filteredPeers.length === 0 ? (
-              <div className="p-6 text-center space-y-3 my-auto flex flex-col items-center justify-center">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+              <div className="p-6 text-center space-y-3.5 my-auto flex flex-col items-center justify-center">
+                <div className="w-14 h-14 rounded-3xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20 shadow-inner">
                   <Radio className="w-6 h-6 animate-pulse" />
                 </div>
                 <div>
@@ -1017,13 +1106,13 @@ export default function ChatAppPage() {
                   <p className={`text-[11px] mt-1 leading-relaxed font-sans max-w-[210px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                     {peers.length === 0
                       ? `Listening on UDP ${CONFIG.udpDiscoveryPort}. Other PCs running ${CONFIG.appName} on the same Wi-Fi will appear automatically.`
-                      : 'Adjust your search query or filter chips.'}
+                      : 'Adjust your search query or filter tabs.'}
                   </p>
                 </div>
                 {peers.length === 0 && (
                   <button
                     onClick={() => setIsAddPeerOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold font-sans transition-colors cursor-pointer shadow-xs"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white text-xs font-semibold font-sans transition-all cursor-pointer shadow-md shadow-emerald-500/20"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add Device Manually</span>
@@ -1063,10 +1152,10 @@ export default function ChatAppPage() {
                     rightAction={
                       <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <span
-                          className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md ${
+                          className={`text-[9px] font-mono px-2 py-0.5 rounded-md ${
                             peer.status === 'ONLINE' || isSelf
-                              ? 'text-emerald-400 bg-emerald-500/10 font-bold'
-                              : 'text-amber-400 bg-amber-400/10'
+                              ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 font-bold'
+                              : 'text-amber-400 bg-amber-400/10 border border-amber-400/20'
                           }`}
                         >
                           {peer.status === 'ONLINE' || isSelf ? 'ONLINE' : 'OFFLINE'}
@@ -1076,9 +1165,9 @@ export default function ChatAppPage() {
                             type="button"
                             title="Re-ping offline peer now"
                             onClick={() => reconnectPeer(peer)}
-                            className="p-0.5 text-slate-400 hover:text-emerald-400 transition-colors"
+                            className="p-1 text-slate-400 hover:text-emerald-400 transition-colors"
                           >
-                            <RefreshCw className="w-2.5 h-2.5" />
+                            <RefreshCw className="w-3 h-3" />
                           </button>
                         )}
                       </div>
@@ -1095,12 +1184,12 @@ export default function ChatAppPage() {
 
           {/* Sidebar Footer Info */}
           <div
-            className={`p-3 border-t flex items-center justify-between text-[11px] ${
-              isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#111b21] border-[#222e35] text-slate-400'
+            className={`p-3 border-t flex items-center justify-between text-[11px] backdrop-blur-md ${
+              isLight ? 'bg-white/50 border-slate-200/80 text-slate-600' : 'bg-slate-950/60 border-white/10 text-slate-400'
             }`}
           >
             <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
               <span className="font-medium text-xs font-mono">Port {myProfile.tcpPort || CONFIG.tcpMessagePort} TCP</span>
             </div>
             <span className="text-[10px] text-slate-500 font-mono">LAN Broadcast {CONFIG.udpDiscoveryPort}</span>
@@ -1110,31 +1199,31 @@ export default function ChatAppPage() {
         {/* 3. MAIN WORKSPACE AREA: Chats, Network Diagnostics, and Files */}
         {activeTab === 'chats' && (
           selectedPeer ? (
-            <main className="flex-1 h-full flex flex-col overflow-hidden">
-              {/* WhatsApp-Style Chat Peer Header */}
+            <main className="flex-1 h-full flex flex-col overflow-hidden relative">
+              {/* Glass Chat Peer Header */}
               <header
-                className={`h-14 border-b px-5 flex items-center justify-between shrink-0 transition-colors ${
+                className={`h-15 border-b px-5 flex items-center justify-between shrink-0 transition-colors duration-200 backdrop-blur-2xl ${
                   isLight
-                    ? 'bg-white border-slate-200 shadow-xs'
-                    : 'bg-[#111b21] border-[#222e35]'
+                    ? 'bg-white/70 border-slate-200/80 shadow-xs'
+                    : 'bg-slate-950/60 border-white/10 shadow-lg shadow-black/20'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <div className="relative">
-                    <div className="w-10 h-10 rounded-full bg-[#2a3942] text-slate-200 flex items-center justify-center font-bold text-xs shadow-xs">
+                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-600 to-emerald-500 text-white flex items-center justify-center font-bold text-xs shadow-md shadow-emerald-500/20 border border-white/20">
                       {selectedPeer.displayName.substring(0, 2).toUpperCase()}
                     </div>
                     <span
                       className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${
-                        isLight ? 'ring-white' : 'ring-[#111b21]'
-                      } ${selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? 'bg-emerald-500' : 'bg-amber-400'}`}
+                        isLight ? 'ring-white' : 'ring-slate-950'
+                      } ${selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-amber-400'}`}
                     />
                   </div>
                   <div>
-                    <div className={`text-sm font-semibold font-sans tracking-tight flex items-center gap-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                    <div className={`text-sm font-bold font-sans tracking-tight flex items-center gap-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                       <span>{selectedPeer.id === 'self-station' ? `${selectedPeer.displayName} (You)` : selectedPeer.displayName}</span>
                       {selectedPeer.hostname && selectedPeer.id !== 'self-station' && (
-                        <span className="text-xs font-normal text-slate-400">({selectedPeer.hostname})</span>
+                        <span className="text-xs font-normal text-slate-400 font-mono">({selectedPeer.hostname})</span>
                       )}
                     </div>
                     {selectedPeer && (typingPeers.has(selectedPeer.id) || typingPeers.has(selectedPeer.displayName) || typingPeers.has(selectedPeer.ipAddress) || (selectedPeer.id === 'self-station' && isLocallyTypingRef.current)) ? (
@@ -1150,8 +1239,8 @@ export default function ChatAppPage() {
                       <div className="text-[11px] font-mono flex items-center gap-1.5 text-slate-400">
                         <span>{selectedPeer.ipAddress}:{selectedPeer.tcpPort || CONFIG.tcpMessagePort}</span>
                         <span>·</span>
-                        <span className="text-emerald-400 font-sans font-medium">
-                          {selectedPeer.id === 'self-station' ? 'Direct Station (You)' : 'Direct Peer Link'}
+                        <span className="text-emerald-500 dark:text-emerald-400 font-sans font-medium">
+                          {selectedPeer.id === 'self-station' ? 'Direct Loopback (You)' : 'Direct P2P Link'}
                         </span>
                       </div>
                     )}
@@ -1163,8 +1252,10 @@ export default function ChatAppPage() {
                     type="button"
                     onClick={() => toggleFavorite(selectedPeer.id)}
                     title={favoritePeerIds.includes(selectedPeer.id) ? 'Remove Favorite' : 'Add to Favorites'}
-                    className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                      isLight ? 'hover:bg-slate-100' : 'hover:bg-[#202c33]'
+                    className={`p-2 rounded-xl transition-all duration-200 cursor-pointer backdrop-blur-md active:scale-95 ${
+                      isLight
+                        ? 'hover:bg-slate-200/60 text-slate-600'
+                        : 'hover:bg-white/10 text-slate-300'
                     }`}
                   >
                     <Star
@@ -1180,42 +1271,42 @@ export default function ChatAppPage() {
                     type="button"
                     onClick={() => setActiveTab('files')}
                     title="Send File"
-                    className={`p-2 rounded-xl transition-colors cursor-pointer ${
-                      isLight ? 'hover:bg-slate-100 text-slate-600' : 'hover:bg-[#202c33] text-slate-300'
+                    className={`p-2 rounded-xl transition-all duration-200 cursor-pointer backdrop-blur-md active:scale-95 ${
+                      isLight ? 'hover:bg-slate-200/60 text-slate-600' : 'hover:bg-white/10 text-slate-300'
                     }`}
                   >
                     <Paperclip className="w-4 h-4" />
                   </button>
 
-                  <div className="text-[11px] font-sans flex items-center gap-1.5 text-emerald-400 px-2.5 py-1 rounded-full bg-emerald-500/10">
+                  <div className="text-[11px] font-sans flex items-center gap-1.5 text-emerald-600 dark:text-emerald-300 px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 backdrop-blur-md font-medium">
                     <Wifi className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">P2P Socket</span>
                   </div>
                 </div>
               </header>
 
-              {/* Chat Stream with WhatsApp Dark Slate Canvas */}
+              {/* Chat Stream with Frosted Glass Canvas */}
               <div
                 ref={chatScrollRef}
-                className={`flex-1 overflow-y-auto p-5 space-y-6 ${
-                  isLight ? 'bg-[#EFEAE2]' : 'bg-[#0b141a]'
+                className={`flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 backdrop-blur-xs ${
+                  isLight ? 'bg-slate-50/40' : 'bg-slate-950/30'
                 }`}
                 style={{
                   backgroundImage: !isLight
-                    ? 'radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px)'
+                    ? 'radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px)'
                     : 'radial-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 1px)',
-                  backgroundSize: '20px 20px',
+                  backgroundSize: '24px 24px',
                 }}
               >
                 {dayGroups.map((group, gIdx) => (
                   <div key={gIdx} className="space-y-4">
-                    {/* WhatsApp Day Separator Badge */}
+                    {/* Glass Day Separator Badge */}
                     <div className="flex items-center justify-center my-3">
                       <div
-                        className={`px-3 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider shadow-xs ${
+                        className={`px-3.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md shadow-xs ${
                           isLight
-                            ? 'bg-white/80 text-slate-600 border border-slate-200'
-                            : 'bg-[#182229] text-slate-300 border border-white/5'
+                            ? 'bg-white/80 text-slate-600 border border-slate-200/90 shadow-sm'
+                            : 'bg-slate-900/70 text-slate-300 border border-white/10 shadow-sm'
                         }`}
                       >
                         {group.label}
@@ -1223,7 +1314,7 @@ export default function ChatAppPage() {
                     </div>
 
                     {/* Messages in Group */}
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       {group.msgs.map((msg) => {
                         return (
                           <div
@@ -1231,25 +1322,23 @@ export default function ChatAppPage() {
                             className={`flex flex-col ${msg.outgoing ? 'items-end' : 'items-start'}`}
                           >
                             <div
-                              className={`max-w-[80%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 text-xs shadow-sm break-words transition-all ${
+                              className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-4 py-2.5 text-xs shadow-md break-words transition-all duration-200 ${
                                 msg.outgoing
-                                  ? isLight
-                                    ? 'bg-[#D9FDD3] text-slate-900 rounded-tr-xs'
-                                    : 'bg-[#005c4b] text-slate-100 rounded-tr-xs'
+                                  ? 'glass-bubble-outgoing rounded-tr-xs text-white'
                                   : isLight
-                                  ? 'bg-white text-slate-900 border border-slate-200 rounded-tl-xs'
-                                  : 'bg-[#202c33] text-slate-100 border border-white/5 rounded-tl-xs'
+                                  ? 'glass-bubble-incoming-light rounded-tl-xs text-slate-800'
+                                  : 'glass-bubble-incoming-dark rounded-tl-xs text-slate-100'
                               }`}
                             >
-                              <p className="whitespace-pre-wrap leading-relaxed">{msg.body}</p>
+                              <p className="whitespace-pre-wrap leading-relaxed font-sans">{msg.body}</p>
 
                               {/* Timestamp & Delivery Status */}
                               <div
-                                className={`flex items-center justify-end gap-1 mt-1 text-[10px] font-mono ${
+                                className={`flex items-center justify-end gap-1.5 mt-1.5 text-[10px] font-mono select-none ${
                                   msg.outgoing
-                                    ? isLight
-                                      ? 'text-slate-500'
-                                      : 'text-emerald-200'
+                                    ? 'text-emerald-100/80'
+                                    : isLight
+                                    ? 'text-slate-400'
                                     : 'text-slate-400'
                                 }`}
                               >
@@ -1263,17 +1352,17 @@ export default function ChatAppPage() {
                                     </span>
                                   ) : msg.status === 'FAILED' ? (
                                     <span title={msg.errorMessage || 'Failed to deliver'} className="inline-flex items-center">
-                                      <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                                      <AlertCircle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
                                     </span>
                                   ) : (
-                                    <CheckCheck className="w-3.5 h-3.5 text-emerald-400 inline-block shrink-0" />
+                                    <CheckCheck className="w-3.5 h-3.5 text-emerald-200 inline-block shrink-0" />
                                   )
                                 )}
                               </div>
 
                               {/* Delivery Error Notice below message if failed */}
                               {msg.status === 'FAILED' && msg.errorMessage && (
-                                <div className="mt-1.5 text-[10px] text-rose-300 bg-rose-950/60 px-2 py-0.5 rounded border border-rose-500/30 flex items-center gap-1">
+                                <div className="mt-1.5 text-[10px] text-rose-200 bg-rose-950/80 px-2.5 py-1 rounded-lg border border-rose-500/40 flex items-center gap-1.5">
                                   <AlertCircle className="w-3 h-3 text-rose-400 shrink-0" />
                                   <span className="truncate">{msg.errorMessage}</span>
                                 </div>
@@ -1287,17 +1376,17 @@ export default function ChatAppPage() {
                 ))}
               </div>
 
-              {/* Chat Input Dock with WhatsApp Green Send Button */}
+              {/* Chat Input Dock */}
               <footer
-                className={`p-3.5 border-t transition-colors ${
+                className={`p-3.5 sm:p-4 border-t transition-colors duration-200 backdrop-blur-2xl ${
                   isLight
-                    ? 'bg-[#F0F2F5] border-slate-200'
-                    : 'bg-[#202c33] border-[#222e35]'
+                    ? 'bg-white/70 border-slate-200/80'
+                    : 'bg-slate-950/60 border-white/10'
                 }`}
               >
                 {/* Non-blocking error notification banner */}
                 {sendErrorNotice && sendErrorNotice.peerId === selectedPeer.id && (
-                  <div className="mb-2 px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 max-w-5xl mx-auto animate-in fade-in">
+                  <div className="mb-2.5 px-3.5 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 max-w-5xl mx-auto backdrop-blur-md animate-in fade-in">
                     <div className="flex items-center gap-2 min-w-0">
                       <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                       <span className="truncate">{sendErrorNotice.message}</span>
@@ -1332,25 +1421,25 @@ export default function ChatAppPage() {
                   </div>
                 )}
 
-                <form onSubmit={handleSendMessage} className="flex items-center gap-2 max-w-5xl mx-auto">
+                <form onSubmit={handleSendMessage} className="flex items-center gap-2.5 max-w-5xl mx-auto">
                   <button
                     type="button"
                     onClick={() => setActiveTab('files')}
                     title="Send a file over LAN"
-                    className={`p-2.5 rounded-full transition-colors cursor-pointer ${
+                    className={`p-2.5 rounded-2xl transition-all duration-200 cursor-pointer backdrop-blur-md active:scale-95 ${
                       isLight
-                        ? 'hover:bg-slate-200 text-slate-600'
-                        : 'hover:bg-[#2a3942] text-slate-300'
+                        ? 'hover:bg-slate-200/70 text-slate-600 bg-white/70 border border-slate-200/80 shadow-xs'
+                        : 'hover:bg-white/10 text-slate-300 bg-slate-900/60 border border-white/10'
                     }`}
                   >
-                    <Paperclip className="w-5 h-5" />
+                    <Paperclip className="w-4.5 h-4.5" />
                   </button>
 
                   <div
-                    className={`flex-1 border rounded-2xl px-4 py-2 transition-all ${
+                    className={`flex-1 border rounded-2xl px-4 py-2 transition-all duration-200 backdrop-blur-xl ${
                       isLight
-                        ? 'bg-white border-slate-200 focus-within:ring-2 focus-within:ring-emerald-500/20'
-                        : 'bg-[#2a3942] border-transparent focus-within:ring-1 focus-within:ring-emerald-500/40'
+                        ? 'bg-white/80 border-slate-200 text-slate-900 focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-500/50 shadow-xs'
+                        : 'bg-slate-900/65 border-white/10 text-slate-100 focus-within:ring-2 focus-within:ring-emerald-500/25 focus-within:border-emerald-500/40'
                     }`}
                   >
                     <textarea
@@ -1376,7 +1465,7 @@ export default function ChatAppPage() {
                       type="button"
                       onClick={handleCancelSend}
                       title="Cancel sending message"
-                      className="px-3 py-2 rounded-full text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 cursor-pointer transition-all flex items-center gap-1 shrink-0"
+                      className="px-3 py-2 rounded-2xl text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 cursor-pointer transition-all flex items-center gap-1 shrink-0 backdrop-blur-md"
                     >
                       <X className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">Cancel</span>
@@ -1386,32 +1475,32 @@ export default function ChatAppPage() {
                   <button
                     type="submit"
                     disabled={!inputText.trim() || isSendingMessage}
-                    className="w-10 h-10 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center font-semibold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-emerald-950/40 transition-all shrink-0"
+                    className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 hover:from-teal-400 hover:to-emerald-300 text-slate-950 flex items-center justify-center font-bold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-emerald-500/25 active:scale-95 transition-all shrink-0"
                   >
                     {isSendingMessage ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
+                      <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
                     ) : (
-                      <Send className="w-4 h-4 ml-0.5" />
+                      <Send className="w-4 h-4 ml-0.5 text-slate-950" />
                     )}
                   </button>
                 </form>
               </footer>
             </main>
           ) : (
-            /* WhatsApp Desktop Empty Splash Screen */
-            <div className={`flex-1 flex flex-col items-center justify-center p-8 text-center select-none ${
-              isLight ? 'bg-[#F0F2F5]' : 'bg-[#111b21]'
+            /* Glassmorphic Empty Splash Screen */
+            <div className={`flex-1 flex flex-col items-center justify-center p-8 text-center select-none backdrop-blur-sm ${
+              isLight ? 'bg-slate-50/50' : 'bg-slate-950/40'
             }`}>
-              <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mb-4 ring-1 ring-emerald-500/20">
-                <MessageSquare className="w-8 h-8 fill-emerald-500/20" />
+              <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-teal-500/20 to-emerald-400/20 text-emerald-400 flex items-center justify-center mb-5 ring-1 ring-emerald-500/30 shadow-xl shadow-emerald-500/10 backdrop-blur-xl">
+                <MessageSquare className="w-10 h-10 fill-emerald-500/30 text-emerald-400" />
               </div>
-              <h2 className={`text-lg font-bold font-sans tracking-tight ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>
-                {CONFIG.appName} for Desktop
+              <h2 className={`text-xl font-bold font-sans tracking-tight ${isLight ? 'text-slate-800' : 'text-slate-100'}`}>
+                {CONFIG.appName}
               </h2>
-              <p className={`text-xs mt-1.5 max-w-md font-sans leading-relaxed ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Send and receive messages directly across your local Wi-Fi or Ethernet network without servers or cloud dependencies.
+              <p className={`text-xs mt-2 max-w-md font-sans leading-relaxed ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                Fast, secure peer-to-peer communication directly across your local network. No external servers or cloud latency.
               </p>
-              <div className="mt-6 flex items-center gap-2 text-[11px] text-slate-500 font-sans">
+              <div className="mt-8 flex items-center gap-2 text-xs font-sans px-4 py-2 rounded-2xl bg-white/50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-white/10 backdrop-blur-xl shadow-sm text-slate-600 dark:text-slate-300">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <span>Zero cloud servers · 100% direct peer-to-peer on LAN</span>
               </div>
@@ -1421,7 +1510,7 @@ export default function ChatAppPage() {
 
         {/* Tab 2: Network Diagnostics & Topology */}
         {activeTab === 'diagnostics' && (
-          <main className="flex-1 h-full overflow-y-auto p-6 sm:p-8">
+          <main className="flex-1 h-full overflow-y-auto p-6 sm:p-8 relative">
             <div className="max-w-4xl mx-auto space-y-6">
               {/* Header */}
               <div className="flex items-center justify-between">
@@ -1436,10 +1525,10 @@ export default function ChatAppPage() {
                 <button
                   onClick={handleRefreshNetwork}
                   disabled={isRefreshingNetwork}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-sans font-medium flex items-center gap-2 cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-sans font-medium flex items-center gap-2 cursor-pointer transition-all duration-200 backdrop-blur-md active:scale-95 ${
                     isLight
-                      ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                      : 'border-[#222e35] bg-[#202c33] hover:bg-[#2a3942] text-slate-200'
+                      ? 'border-slate-200/90 bg-white/80 hover:bg-white text-slate-700 shadow-xs'
+                      : 'border-white/10 bg-slate-800/60 hover:bg-slate-800/90 text-slate-200'
                   }`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingNetwork ? 'animate-spin text-emerald-400' : ''}`} />
@@ -1447,17 +1536,89 @@ export default function ChatAppPage() {
                 </button>
               </div>
 
+              {/* Core P2P Engine & Discovery Diagnostics Status Block (Requirement 13) */}
+              <div
+                className={`p-6 rounded-3xl border space-y-4 backdrop-blur-2xl shadow-xl ${
+                  isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/30'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${diagInfo.backendReachable ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse' : 'bg-rose-500'}`} />
+                    <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      P2P Discovery Engine &amp; Socket Status
+                    </h3>
+                  </div>
+                  <span className={`px-3 py-0.5 rounded-full text-[11px] font-mono font-medium backdrop-blur-md ${
+                    diagInfo.backendReachable ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/25' : 'bg-rose-500/15 text-rose-400 border border-rose-500/25'
+                  }`}>
+                    {diagInfo.backendReachable ? 'Backend 127.0.0.1:8085 (UP)' : 'Backend Offline'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">UDP Discovery Port</span>
+                    <span className="font-semibold font-mono text-emerald-500 dark:text-emerald-400 text-sm mt-0.5 block">
+                      0.0.0.0:8888 {diagInfo.udpBound ? '✓' : '✗'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      {isAppearOffline ? 'Stealth Mode (Paused)' : 'Broadcasting (2s loop)'}
+                    </span>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">TCP Messaging Socket</span>
+                    <span className="font-semibold font-mono text-emerald-500 dark:text-emerald-400 text-sm mt-0.5 block">
+                      0.0.0.0:8889 {diagInfo.tcpBound ? '✓' : '✗'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      P2P Direct Sockets
+                    </span>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Active Interface &amp; IP</span>
+                    <span className="font-semibold font-mono text-cyan-500 dark:text-cyan-400 text-xs mt-0.5 block truncate">
+                      {diagInfo.ipAddress || myProfile.ipAddress || '127.0.0.1'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block truncate">
+                      Host: {diagInfo.interfaceName || myProfile.hostname || 'LAN Host'}
+                    </span>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Discovery Packet Telemetry</span>
+                    <span className="font-semibold font-mono text-slate-800 dark:text-slate-200 text-xs mt-0.5 block">
+                      Sent: {diagInfo.lastDiscoveryPacketSent}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400 mt-0.5 block">
+                      Recv: {diagInfo.lastDiscoveryPacketRecv}
+                    </span>
+                  </div>
+                </div>
+
+                <div className={`flex items-center justify-between pt-3 border-t text-[11px] ${isLight ? 'border-slate-200/80 text-slate-600' : 'border-white/10 text-slate-400'}`}>
+                  <span>
+                    Peers Found: <b className="text-emerald-500 dark:text-emerald-400">{peers.length}</b> total (<b className="text-emerald-500 dark:text-emerald-400">{peers.filter((p) => p.status === 'ONLINE').length}</b> online)
+                  </span>
+                  <span className="font-mono text-[10px]">
+                    Subnet Sweep: Active /24 · Windows Firewall: TCP 8889 + UDP 8888
+                  </span>
+                </div>
+              </div>
+
               {/* Station Binding Overview Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div
-                  className={`p-4 rounded-2xl border ${
-                    isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#162127] border-[#222e35]'
+                  className={`p-5 rounded-3xl border backdrop-blur-xl shadow-lg ${
+                    isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/20'
                   }`}
                 >
                   <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400 block">
                     Active Station IP
                   </span>
-                  <div className="text-sm font-semibold font-mono text-emerald-400 mt-1 truncate">
+                  <div className="text-sm font-semibold font-mono text-emerald-500 dark:text-emerald-400 mt-1.5 truncate">
                     {myProfile.ipAddress || '127.0.0.1'}
                   </div>
                   <span className="text-[10px] font-mono text-slate-400 mt-0.5 block truncate">
@@ -1466,14 +1627,14 @@ export default function ChatAppPage() {
                 </div>
 
                 <div
-                  className={`p-4 rounded-2xl border ${
-                    isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#162127] border-[#222e35]'
+                  className={`p-5 rounded-3xl border backdrop-blur-xl shadow-lg ${
+                    isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/20'
                   }`}
                 >
                   <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400 block">
                     Socket Transport
                   </span>
-                  <div className={`text-sm font-semibold font-mono mt-1 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                  <div className={`text-sm font-semibold font-mono mt-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                     TCP :{myProfile.tcpPort || CONFIG.tcpMessagePort}
                   </div>
                   <span className="text-[10px] font-mono text-slate-400 mt-0.5 block">
@@ -1482,17 +1643,17 @@ export default function ChatAppPage() {
                 </div>
 
                 <div
-                  className={`p-4 rounded-2xl border ${
-                    isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#162127] border-[#222e35]'
+                  className={`p-5 rounded-3xl border backdrop-blur-xl shadow-lg ${
+                    isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/20'
                   }`}
                 >
                   <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate-400 block">
                     Discovered Peers
                   </span>
-                  <div className={`text-sm font-semibold font-sans mt-1 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                  <div className={`text-sm font-semibold font-sans mt-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                     {peers.length} Known Station{peers.length === 1 ? '' : 's'}
                   </div>
-                  <span className="text-[10px] font-sans text-emerald-400 mt-0.5 block">
+                  <span className="text-[10px] font-sans text-emerald-500 dark:text-emerald-400 mt-0.5 block font-medium">
                     {peers.filter((p) => p.status === 'ONLINE').length} Active Online
                   </span>
                 </div>
@@ -1500,13 +1661,13 @@ export default function ChatAppPage() {
 
               {/* Automated Offline Peer Reconnection Utility Card */}
               <div
-                className={`p-5 rounded-2xl border space-y-3 ${
-                  isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#162127] border-[#222e35]'
+                className={`p-6 rounded-3xl border space-y-4 backdrop-blur-2xl shadow-xl ${
+                  isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/30'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse" />
                     <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                       Automated Peer Reconnection Utility
                     </h3>
@@ -1515,7 +1676,7 @@ export default function ChatAppPage() {
                     type="button"
                     onClick={() => reconnectOfflinePeers(true)}
                     disabled={isReconnectingPeers}
-                    className="px-3 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer backdrop-blur-md active:scale-95"
                   >
                     <RefreshCw className={`w-3 h-3 ${isReconnectingPeers ? 'animate-spin' : ''}`} />
                     <span>{isReconnectingPeers ? 'Pinging Targets...' : 'Re-ping Offline Peers'}</span>
@@ -1523,26 +1684,26 @@ export default function ChatAppPage() {
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
-                    <span className="text-[10px] text-slate-400 block">Offline Targets</span>
+                  <div className={`p-3 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Offline Targets</span>
                     <span className="font-semibold font-mono text-amber-400 text-sm mt-0.5 block">
                       {offlinePeersCount}
                     </span>
                   </div>
-                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
-                    <span className="text-[10px] text-slate-400 block">Reconnected</span>
+                  <div className={`p-3 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Reconnected</span>
                     <span className="font-semibold font-mono text-emerald-400 text-sm mt-0.5 block">
                       {reconnectionStats.successfulReconnections}
                     </span>
                   </div>
-                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
-                    <span className="text-[10px] text-slate-400 block">Total Pings</span>
-                    <span className="font-semibold font-mono text-slate-300 text-sm mt-0.5 block">
+                  <div className={`p-3 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Total Pings</span>
+                    <span className="font-semibold font-mono text-slate-800 dark:text-slate-300 text-sm mt-0.5 block">
                       {reconnectionStats.totalPingAttempts}
                     </span>
                   </div>
-                  <div className={`p-2.5 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
-                    <span className="text-[10px] text-slate-400 block">Daemon Status</span>
+                  <div className={`p-3 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Daemon Status</span>
                     <span className="font-semibold text-emerald-400 text-xs mt-0.5 block">
                       Active (8s loop)
                     </span>
@@ -1550,7 +1711,7 @@ export default function ChatAppPage() {
                 </div>
 
                 {lastReconnectedPeer && (
-                  <div className="text-[11px] text-emerald-400/90 font-mono flex items-center gap-1.5 pt-1">
+                  <div className="text-[11px] text-emerald-500 dark:text-emerald-400 font-mono flex items-center gap-1.5 pt-1">
                     <Check className="w-3.5 h-3.5" />
                     <span>
                       Recently restored link with {lastReconnectedPeer.displayName || lastReconnectedPeer.ipAddress} ({lastReconnectedPeer.ipAddress})
@@ -1561,8 +1722,8 @@ export default function ChatAppPage() {
 
               {/* Physical Operating System Adapters */}
               <div
-                className={`p-5 rounded-2xl border space-y-3 ${
-                  isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#162127] border-[#222e35]'
+                className={`p-6 rounded-3xl border space-y-4 backdrop-blur-2xl shadow-xl ${
+                  isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/30'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -1575,7 +1736,7 @@ export default function ChatAppPage() {
                 </div>
 
                 {detectedAdapters.length === 0 ? (
-                  <div className={`p-4 text-center rounded-xl text-xs font-sans ${isLight ? 'bg-slate-50 border border-slate-200 text-slate-600' : 'bg-[#202c33] border border-white/5 text-slate-400'}`}>
+                  <div className={`p-5 text-center rounded-2xl text-xs font-sans border backdrop-blur-md ${isLight ? 'bg-white/60 border-slate-200 text-slate-600' : 'bg-slate-950/50 border-white/5 text-slate-400'}`}>
                     Scanning for network adapters. Refresh or enter IP manually in Settings.
                   </div>
                 ) : (
@@ -1583,14 +1744,14 @@ export default function ChatAppPage() {
                     {detectedAdapters.map((adapter, idx) => (
                       <div
                         key={idx}
-                        className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                        className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs backdrop-blur-md transition-all ${
                           isLight
-                            ? 'bg-slate-50 border-slate-200'
-                            : 'bg-[#202c33] border-[#222e35]'
+                            ? 'bg-white/70 border-slate-200/80 hover:bg-white'
+                            : 'bg-slate-950/50 border-white/5 hover:border-white/10'
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-mono text-[10px] font-bold">
+                          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-mono text-[10px] font-bold border border-emerald-500/20">
                             NIC
                           </div>
                           <div>
@@ -1605,22 +1766,22 @@ export default function ChatAppPage() {
 
                         <div className="flex items-center gap-2">
                           {adapter.hasGateway && (
-                            <span className="text-[9px] font-sans font-medium text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                            <span className="text-[9px] font-sans font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md">
                               Gateway Route
                             </span>
                           )}
                           {myProfile.ipAddress === adapter.ip ? (
-                            <span className="text-[9px] font-sans font-medium text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md flex items-center gap-1">
+                            <span className="text-[9px] font-sans font-medium text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-md flex items-center gap-1">
                               <Check className="w-3 h-3" />
                               <span>Active Bound</span>
                             </span>
                           ) : (
                             <button
                               onClick={() => applyManualIp(adapter.ip)}
-                              className={`text-[10px] font-sans font-semibold px-2 py-1 rounded-md cursor-pointer transition-colors ${
+                              className={`text-[10px] font-sans font-semibold px-2.5 py-1 rounded-lg cursor-pointer transition-all border active:scale-95 ${
                                 isLight
-                                  ? 'bg-white border border-slate-300 hover:bg-slate-100 text-slate-700'
-                                  : 'bg-[#2a3942] border border-white/5 hover:bg-white/10 text-slate-300'
+                                  ? 'bg-white/80 border-slate-200 hover:bg-white text-slate-700 shadow-xs'
+                                  : 'bg-slate-800/80 border-white/10 hover:bg-slate-800 text-slate-300'
                               }`}
                             >
                               Bind
@@ -1638,7 +1799,7 @@ export default function ChatAppPage() {
 
         {/* Tab 3: Shared Files & Media */}
         {activeTab === 'files' && (
-          <main className="flex-1 h-full overflow-y-auto p-6 sm:p-8">
+          <main className="flex-1 h-full overflow-y-auto p-6 sm:p-8 relative">
             <div className="max-w-4xl mx-auto space-y-6">
               <div className="flex items-center justify-between">
                 <div>
@@ -1652,10 +1813,12 @@ export default function ChatAppPage() {
               </div>
 
               {sharedFiles.length === 0 ? (
-                <div className={`p-12 text-center rounded-2xl border space-y-3 ${
-                  isLight ? 'bg-white border-slate-200' : 'bg-[#162127] border-[#222e35]'
+                <div className={`p-12 text-center rounded-3xl border space-y-3.5 backdrop-blur-2xl shadow-xl ${
+                  isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/30'
                 }`}>
-                  <FolderUp className="w-10 h-10 mx-auto text-emerald-400 opacity-60" />
+                  <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-teal-500/20 to-emerald-400/20 text-emerald-400 flex items-center justify-center mx-auto border border-emerald-500/20 shadow-lg shadow-emerald-500/10">
+                    <FolderUp className="w-8 h-8 text-emerald-400" />
+                  </div>
                   <p className={`text-sm font-semibold font-sans ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
                     No files shared yet
                   </p>
@@ -1668,13 +1831,13 @@ export default function ChatAppPage() {
                   {sharedFiles.map((file) => (
                     <div
                       key={file.id}
-                      className={`p-3.5 rounded-xl border flex items-center justify-between ${
-                        isLight ? 'bg-white border-slate-200' : 'bg-[#162127] border-[#222e35]'
+                      className={`p-4 rounded-2xl border flex items-center justify-between backdrop-blur-xl transition-all ${
+                        isLight ? 'bg-white/75 border-slate-200/80 shadow-xs hover:bg-white' : 'bg-slate-900/60 border-white/10 hover:border-white/20'
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-                          <Download className="w-4 h-4" />
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-500/20 to-emerald-400/20 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
+                          <Download className="w-5 h-5" />
                         </div>
                         <div>
                           <span className={`text-xs font-semibold font-sans block ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
@@ -1696,16 +1859,18 @@ export default function ChatAppPage() {
 
       {/* 4. SETTINGS MODAL */}
       {isSettingsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-md p-4 animate-in fade-in-50">
           <div
-            className={`border rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl transition-all ${
-              isLight ? 'bg-white border-slate-200' : 'bg-[#111b21] border-[#222e35]'
+            className={`border rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl transition-all backdrop-blur-2xl ${
+              isLight ? 'bg-white/90 border-slate-200/80 shadow-black/10' : 'bg-slate-900/85 border-white/15 shadow-black/40'
             }`}
           >
             {/* Modal Header */}
-            <div className={`p-4 border-b flex items-center justify-between ${isLight ? 'border-slate-200' : 'border-[#222e35]'}`}>
-              <div className="flex items-center gap-2">
-                <Settings className="w-4 h-4 text-emerald-400" />
+            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-slate-200/80' : 'border-white/10'}`}>
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-teal-500/20 to-emerald-400/20 text-emerald-400 flex items-center justify-center border border-emerald-500/25">
+                  <Settings className="w-4 h-4 text-emerald-400" />
+                </div>
                 <h3 className={`text-sm font-bold font-sans ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   Station Settings &amp; Profile
                 </h3>
@@ -1715,8 +1880,8 @@ export default function ChatAppPage() {
                   setIsSettingsOpen(false);
                   setSettingsSubView('main');
                 }}
-                className={`p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer ${
-                  isLight ? 'hover:bg-slate-100' : 'hover:bg-[#202c33]'
+                className={`p-2 rounded-xl text-slate-400 hover:text-white cursor-pointer transition-colors backdrop-blur-md ${
+                  isLight ? 'hover:bg-slate-100 text-slate-500' : 'hover:bg-white/10 text-slate-400'
                 }`}
               >
                 <X className="w-4 h-4" />
@@ -1724,7 +1889,7 @@ export default function ChatAppPage() {
             </div>
 
             {/* Modal Tabs */}
-            <div className={`px-4 pt-2 border-b flex gap-4 text-xs font-medium ${isLight ? 'border-slate-200' : 'border-[#222e35]'}`}>
+            <div className={`px-5 pt-3 border-b flex gap-4 text-xs font-medium ${isLight ? 'border-slate-200/80' : 'border-white/10'}`}>
               {(['all', 'general', 'network', 'appearance'] as const).map((tab) => (
                 <button
                   key={tab}
@@ -1732,9 +1897,9 @@ export default function ChatAppPage() {
                     setSettingsTab(tab);
                     setSettingsSubView('main');
                   }}
-                  className={`pb-2 capitalize transition-colors cursor-pointer border-b-2 ${
+                  className={`pb-2.5 capitalize transition-all cursor-pointer border-b-2 font-sans ${
                     settingsTab === tab
-                      ? 'border-emerald-500 text-emerald-400 font-semibold'
+                      ? 'border-emerald-500 text-emerald-500 dark:text-emerald-400 font-bold'
                       : 'border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -1759,40 +1924,67 @@ export default function ChatAppPage() {
                       setMyDisplayName(e.target.value);
                       updateDisplayName(e.target.value);
                     }}
-                    className={`w-full px-3.5 py-2 border rounded-xl text-xs transition-colors focus:outline-none ${
+                    className={`w-full px-4 py-2.5 border rounded-2xl text-xs transition-all backdrop-blur-md focus:outline-none ${
                       isLight
-                        ? 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20'
-                        : 'bg-[#202c33] border-transparent text-slate-100 placeholder:text-slate-400 focus:ring-1 focus:ring-emerald-500/40'
+                        ? 'bg-white/80 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50'
+                        : 'bg-slate-950/60 border-white/10 text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500/40'
                     }`}
                   />
-                  <p className="text-[10px] text-slate-400">
-                    Host: <span className="font-mono text-emerald-400">{myProfile.hostname || 'DESKTOP-LAN'}</span>
+                  <p className="text-[11px] text-slate-400">
+                    Host: <span className="font-mono text-emerald-500 dark:text-emerald-400 font-medium">{myProfile.hostname || 'DESKTOP-LAN'}</span>
                   </p>
+                </div>
+              )}
+
+              {/* Appear Offline (Stealth Mode) Toggle */}
+              {(settingsTab === 'all' || settingsTab === 'general' || settingsTab === 'network') && (
+                <div className={`p-4 rounded-2xl border flex items-center justify-between backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/80 shadow-xs' : 'bg-slate-950/50 border-white/5'}`}>
+                  <div className="pr-3">
+                    <span className={`text-xs font-semibold block ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      Appear Offline (Stealth Mode)
+                    </span>
+                    <span className="text-[11px] text-slate-400 block mt-0.5 leading-relaxed">
+                      Stops UDP presence broadcasts on port 8888. Other PCs will not discover this machine, while direct chat remains active.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={toggleAppearOffline}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none shadow-inner ${
+                      isAppearOffline ? 'bg-amber-500' : (isLight ? 'bg-slate-300' : 'bg-slate-700')
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                        isAppearOffline ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
                 </div>
               )}
 
               {/* Local Network Info */}
               {(settingsTab === 'all' || settingsTab === 'network') && (
-                <div className={`p-4 rounded-xl border space-y-2.5 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#162127] border-[#222e35]'}`}>
+                <div className={`p-4.5 rounded-2xl border space-y-3 backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/80 shadow-xs' : 'bg-slate-950/50 border-white/5'}`}>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400">Active LAN IP</span>
-                    <span className="font-mono font-medium text-emerald-400">{myProfile.ipAddress || '127.0.0.1'}</span>
+                    <span className="font-mono font-bold text-emerald-500 dark:text-emerald-400">{myProfile.ipAddress || '127.0.0.1'}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400">Hostname</span>
-                    <span className="font-mono font-medium text-slate-200">{myProfile.hostname || 'DESKTOP-LAN'}</span>
+                    <span className="font-mono font-medium text-slate-700 dark:text-slate-200">{myProfile.hostname || 'DESKTOP-LAN'}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400">TCP Socket Port</span>
-                    <span className="font-mono font-medium text-slate-200">{myProfile.tcpPort || CONFIG.tcpMessagePort}</span>
+                    <span className="font-mono font-medium text-slate-700 dark:text-slate-200">{myProfile.tcpPort || CONFIG.tcpMessagePort}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400">UDP Discovery Port</span>
-                    <span className="font-mono font-medium text-slate-200">{CONFIG.udpDiscoveryPort}</span>
+                    <span className="font-mono font-medium text-slate-700 dark:text-slate-200">{CONFIG.udpDiscoveryPort}</span>
                   </div>
 
                   {/* Manual IP input */}
-                  <div className={`pt-2.5 border-t space-y-2 ${isLight ? 'border-slate-200' : 'border-[#222e35]'}`}>
+                  <div className={`pt-3 border-t space-y-2 ${isLight ? 'border-slate-200/80' : 'border-white/10'}`}>
                     <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
                       Manual IP Override
                     </label>
@@ -1802,10 +1994,10 @@ export default function ChatAppPage() {
                         placeholder="e.g. 192.168.1.100"
                         value={customIpInput}
                         onChange={(e) => setCustomIpInput(e.target.value)}
-                        className={`flex-1 px-3 py-1.5 border rounded-xl text-xs font-mono focus:outline-none ${
+                        className={`flex-1 px-3.5 py-2 border rounded-xl text-xs font-mono backdrop-blur-md focus:outline-none ${
                           isLight
-                            ? 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-emerald-500/20'
-                            : 'bg-[#202c33] border-transparent text-slate-100 focus:ring-1 focus:ring-emerald-500/40'
+                            ? 'bg-white border-slate-200 text-slate-900 focus:ring-2 focus:ring-emerald-500/20'
+                            : 'bg-slate-900 border-white/10 text-slate-100 focus:ring-2 focus:ring-emerald-500/25'
                         }`}
                       />
                       <button
@@ -1815,7 +2007,7 @@ export default function ChatAppPage() {
                             applyManualIp(customIpInput.trim());
                           }
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs cursor-pointer"
+                        className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-semibold text-xs cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95 transition-all"
                       >
                         Set IP
                       </button>
@@ -1825,10 +2017,10 @@ export default function ChatAppPage() {
                           setCustomIpInput('');
                           applyManualIp('auto');
                         }}
-                        className={`px-2.5 py-1.5 rounded-xl border text-xs cursor-pointer ${
+                        className={`px-3 py-2 rounded-xl border text-xs cursor-pointer backdrop-blur-md active:scale-95 transition-all ${
                           isLight
-                            ? 'border-slate-300 hover:bg-slate-100 text-slate-700'
-                            : 'border-[#222e35] bg-[#202c33] hover:bg-[#2a3942] text-slate-300'
+                            ? 'border-slate-200 hover:bg-slate-100 text-slate-700 bg-white'
+                            : 'border-white/10 bg-slate-800/80 hover:bg-slate-800 text-slate-300'
                         }`}
                       >
                         Auto
@@ -1847,23 +2039,23 @@ export default function ChatAppPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       onClick={() => setThemeMode('dark')}
-                      className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
+                      className={`flex items-center justify-center gap-2 p-3.5 rounded-2xl border text-xs font-semibold cursor-pointer transition-all duration-200 backdrop-blur-md active:scale-95 ${
                         themeMode === 'dark'
-                          ? 'border-emerald-500 bg-[#202c33] text-emerald-400 font-bold shadow-xs'
-                          : 'border-slate-700 text-slate-400 bg-[#162127]'
+                          ? 'border-emerald-500/50 bg-slate-800/90 text-emerald-300 font-bold shadow-lg shadow-emerald-500/10 ring-1 ring-emerald-500/30'
+                          : 'border-white/10 text-slate-400 bg-slate-950/40 hover:bg-slate-900/50'
                       }`}
                     >
                       <Moon className="w-4 h-4" /> Dark Mode
                     </button>
                     <button
                       onClick={() => setThemeMode('light')}
-                      className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
+                      className={`flex items-center justify-center gap-2 p-3.5 rounded-2xl border text-xs font-semibold cursor-pointer transition-all duration-200 backdrop-blur-md active:scale-95 ${
                         themeMode === 'light'
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 font-bold shadow-xs'
-                          : 'border-slate-200 text-slate-700 bg-white'
+                          ? 'border-emerald-500/50 bg-white text-emerald-700 font-bold shadow-md shadow-emerald-500/10 ring-1 ring-emerald-500/30'
+                          : 'border-slate-200 text-slate-600 bg-white/50 hover:bg-white/80'
                       }`}
                     >
-                      <Sun className="w-4 h-4" /> Light Mode
+                      <Sun className="w-4 h-4 text-amber-500" /> Light Mode
                     </button>
                   </div>
                 </div>
@@ -1871,13 +2063,13 @@ export default function ChatAppPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className={`p-4 border-t flex justify-end ${isLight ? 'border-slate-200' : 'border-[#222e35]'}`}>
+            <div className={`p-5 border-t flex justify-end ${isLight ? 'border-slate-200/80' : 'border-white/10'}`}>
               <button
                 onClick={() => {
                   setIsSettingsOpen(false);
                   setSettingsSubView('main');
                 }}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs cursor-pointer shadow-xs"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-semibold text-xs cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95 transition-all"
               >
                 Done
               </button>
@@ -1888,10 +2080,10 @@ export default function ChatAppPage() {
 
       {/* 5. ADD DEVICE BY IP MODAL */}
       {isAddPeerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-md p-4 animate-in fade-in-50">
           <div
-            className={`border rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4 transition-all ${
-              isLight ? 'bg-white border-slate-200' : 'bg-[#111b21] border-[#222e35]'
+            className={`border rounded-3xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-4.5 transition-all backdrop-blur-2xl ${
+              isLight ? 'bg-white/90 border-slate-200/80 shadow-black/10' : 'bg-slate-900/85 border-white/15 shadow-black/40'
             }`}
           >
             <div className="flex items-center justify-between">
@@ -1899,23 +2091,23 @@ export default function ChatAppPage() {
                 <h3 className={`text-sm font-bold font-sans ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   Add Device by IP
                 </h3>
-                <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                <p className={`text-xs mt-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   Connect directly to another PC running {CONFIG.appName} on your LAN.
                 </p>
               </div>
               <button
                 onClick={() => setIsAddPeerOpen(false)}
-                className={`p-1.5 rounded-xl cursor-pointer ${
-                  isLight ? 'text-slate-400 hover:bg-slate-100' : 'text-slate-400 hover:bg-[#202c33]'
+                className={`p-2 rounded-xl cursor-pointer transition-colors backdrop-blur-md ${
+                  isLight ? 'text-slate-500 hover:bg-slate-100' : 'text-slate-400 hover:bg-white/10'
                 }`}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleAddManualPeer} className="space-y-3.5">
-              <div className="space-y-1">
-                <label className={`text-xs font-sans font-medium ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
+            <form onSubmit={handleAddManualPeer} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className={`text-xs font-sans font-medium ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                   Device IP Address *
                 </label>
                 <input
@@ -1924,32 +2116,32 @@ export default function ChatAppPage() {
                   value={manualIp}
                   onChange={(e) => setManualIp(e.target.value)}
                   required
-                  className={`w-full px-3.5 py-2 border rounded-xl text-xs font-mono focus:outline-none ${
+                  className={`w-full px-4 py-2.5 border rounded-2xl text-xs font-mono backdrop-blur-md focus:outline-none ${
                     isLight
-                      ? 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20'
-                      : 'bg-[#202c33] border-transparent text-slate-100 placeholder:text-slate-400 focus:ring-1 focus:ring-emerald-500/40'
+                      ? 'bg-white/80 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50'
+                      : 'bg-slate-950/60 border-white/10 text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500/40'
                   }`}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className={`text-xs font-sans font-medium ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
+                <div className="space-y-1.5">
+                  <label className={`text-xs font-sans font-medium ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                     TCP Port
                   </label>
                   <input
                     type="number"
                     value={manualPort}
                     onChange={(e) => setManualPort(e.target.value)}
-                    className={`w-full px-3.5 py-2 border rounded-xl text-xs font-mono focus:outline-none ${
+                    className={`w-full px-4 py-2.5 border rounded-2xl text-xs font-mono backdrop-blur-md focus:outline-none ${
                       isLight
-                        ? 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20'
-                        : 'bg-[#202c33] border-transparent text-slate-100 placeholder:text-slate-400 focus:ring-1 focus:ring-emerald-500/40'
+                        ? 'bg-white/80 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20'
+                        : 'bg-slate-950/60 border-white/10 text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/25'
                     }`}
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className={`text-xs font-sans font-medium ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>
+                <div className="space-y-1.5">
+                  <label className={`text-xs font-sans font-medium ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                     Device Nickname (Optional)
                   </label>
                   <input
@@ -1957,28 +2149,28 @@ export default function ChatAppPage() {
                     placeholder="e.g. Office PC"
                     value={manualName}
                     onChange={(e) => setManualName(e.target.value)}
-                    className={`w-full px-3.5 py-2 border rounded-xl text-xs font-sans focus:outline-none ${
+                    className={`w-full px-4 py-2.5 border rounded-2xl text-xs font-sans backdrop-blur-md focus:outline-none ${
                       isLight
-                        ? 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20'
-                        : 'bg-[#202c33] border-transparent text-slate-100 placeholder:text-slate-400 focus:ring-1 focus:ring-emerald-500/40'
+                        ? 'bg-white/80 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20'
+                        : 'bg-slate-950/60 border-white/10 text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/25'
                     }`}
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3">
+              <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsAddPeerOpen(false)}
-                  className={`px-3.5 py-2 rounded-xl border text-xs cursor-pointer ${
-                    isLight ? 'border-slate-300 hover:bg-slate-100 text-slate-700' : 'border-[#222e35] bg-[#202c33] hover:bg-[#2a3942] text-slate-300'
+                  className={`px-4 py-2 rounded-xl border text-xs cursor-pointer backdrop-blur-md active:scale-95 transition-all ${
+                    isLight ? 'border-slate-200 hover:bg-slate-100 text-slate-700 bg-white/80' : 'border-white/10 bg-slate-800/80 hover:bg-slate-800 text-slate-300'
                   }`}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs shadow-xs cursor-pointer transition-colors"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-semibold text-xs shadow-md shadow-emerald-500/20 cursor-pointer active:scale-95 transition-all"
                 >
                   Connect &amp; Chat
                 </button>
@@ -1988,44 +2180,44 @@ export default function ChatAppPage() {
         </div>
       )}
 
-      {/* 6. USER PROFILE MODAL (Shows strictly user profile related info) */}
+      {/* 6. USER PROFILE MODAL */}
       {isProfileOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-md p-4 animate-in fade-in-50">
           <div
-            className={`border rounded-2xl w-full max-w-md overflow-hidden shadow-2xl transition-all ${
-              isLight ? 'bg-white border-slate-200' : 'bg-[#111b21] border-[#222e35]'
+            className={`border rounded-3xl w-full max-w-md overflow-hidden shadow-2xl transition-all backdrop-blur-2xl ${
+              isLight ? 'bg-white/90 border-slate-200/80 shadow-black/10' : 'bg-slate-900/85 border-white/15 shadow-black/40'
             }`}
           >
             {/* Header */}
-            <div className={`p-4 border-b flex items-center justify-between ${isLight ? 'border-slate-200' : 'border-[#222e35]'}`}>
+            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-slate-200/80' : 'border-white/10'}`}>
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse" />
                 <h3 className={`text-sm font-bold font-sans ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   User Profile
                 </h3>
               </div>
               <button
                 onClick={() => setIsProfileOpen(false)}
-                className={`p-1.5 rounded-xl cursor-pointer ${
-                  isLight ? 'text-slate-400 hover:bg-slate-100' : 'text-slate-400 hover:bg-[#202c33]'
+                className={`p-2 rounded-xl cursor-pointer transition-colors backdrop-blur-md ${
+                  isLight ? 'text-slate-500 hover:bg-slate-100' : 'text-slate-400 hover:bg-white/10'
                 }`}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Profile Body: Purely User Profile Related Information */}
+            {/* Profile Body */}
             <div className="p-6 space-y-5">
               {/* Centered Avatar and Status */}
-              <div className="flex flex-col items-center text-center space-y-2">
+              <div className="flex flex-col items-center text-center space-y-2.5">
                 <div className="relative">
-                  <div className="w-20 h-20 rounded-full bg-emerald-600 text-white font-bold text-2xl flex items-center justify-center ring-4 ring-emerald-500/30 shadow-md">
+                  <div className="w-22 h-22 rounded-3xl bg-gradient-to-tr from-teal-600 to-emerald-500 text-white font-bold text-2xl flex items-center justify-center shadow-xl shadow-emerald-500/25 border-2 border-white/20">
                     {getInitials(myDisplayName || myProfile.hostname || 'User')}
                   </div>
                   <span
                     className={`absolute bottom-0 right-1 w-4 h-4 rounded-full ring-2 ${
-                      isLight ? 'ring-white' : 'ring-[#111b21]'
-                    } ${isActuallyConnected ? 'bg-emerald-500' : 'bg-amber-400'}`}
+                      isLight ? 'ring-white' : 'ring-slate-950'
+                    } ${isActuallyConnected ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]' : 'bg-amber-400'}`}
                   />
                 </div>
                 <div>
@@ -2033,7 +2225,7 @@ export default function ChatAppPage() {
                     {myDisplayName || myProfile.hostname || 'My Device'}
                   </h4>
                   <p className="text-xs text-slate-400 font-sans mt-0.5">
-                    Host: <span className="font-semibold text-emerald-400 font-mono">{myProfile.hostname || 'DESKTOP-LAN'}</span> (You)
+                    Host: <span className="font-semibold text-emerald-500 dark:text-emerald-400 font-mono">{myProfile.hostname || 'DESKTOP-LAN'}</span> (You)
                   </p>
                 </div>
               </div>
@@ -2051,10 +2243,10 @@ export default function ChatAppPage() {
                     setMyDisplayName(e.target.value);
                     updateDisplayName(e.target.value);
                   }}
-                  className={`w-full px-3.5 py-2.5 border rounded-xl text-xs transition-colors focus:outline-none ${
+                  className={`w-full px-4 py-2.5 border rounded-2xl text-xs transition-all backdrop-blur-md focus:outline-none ${
                     isLight
-                      ? 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20'
-                      : 'bg-[#202c33] border-transparent text-slate-100 placeholder:text-slate-400 focus:ring-1 focus:ring-emerald-500/40'
+                      ? 'bg-white/80 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50'
+                      : 'bg-slate-950/60 border-white/10 text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500/40'
                   }`}
                 />
                 <p className="text-[11px] text-slate-400">
@@ -2063,25 +2255,25 @@ export default function ChatAppPage() {
               </div>
 
               {/* Station Local IP & Port Card */}
-              <div className={`p-3.5 rounded-xl border space-y-2.5 ${
-                isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#162127] border-[#222e35]'
+              <div className={`p-4 rounded-2xl border space-y-2.5 backdrop-blur-md ${
+                isLight ? 'bg-white/70 border-slate-200/80 shadow-xs' : 'bg-slate-950/50 border-white/5'
               }`}>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400">Local Station IP</span>
-                  <span className="font-mono font-bold text-emerald-400 text-sm">
+                  <span className="font-mono font-bold text-emerald-500 dark:text-emerald-400 text-sm">
                     {myProfile.ipAddress || '127.0.0.1'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400">Messaging TCP Port</span>
-                  <span className="font-mono text-slate-300">
+                  <span className="font-mono text-slate-700 dark:text-slate-300">
                     :{myProfile.tcpPort || CONFIG.tcpMessagePort}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400">Connection Status</span>
-                  <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span className="text-emerald-500 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                     <span>{isActuallyConnected ? 'Available on LAN' : 'Standalone'}</span>
                   </span>
                 </div>
@@ -2091,10 +2283,10 @@ export default function ChatAppPage() {
               <button
                 type="button"
                 onClick={handleCopyIp}
-                className={`w-full py-2.5 px-3.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                className={`w-full py-2.5 px-4 rounded-2xl border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all duration-200 backdrop-blur-md active:scale-95 ${
                   isLight
-                    ? 'border-slate-200 bg-white hover:bg-slate-100 text-slate-800'
-                    : 'border-[#222e35] bg-[#202c33] hover:bg-[#2a3942] text-slate-100'
+                    ? 'border-slate-200 bg-white/80 hover:bg-white text-slate-800 shadow-xs'
+                    : 'border-white/10 bg-slate-800/80 hover:bg-slate-800 text-slate-100'
                 }`}
               >
                 {copiedIp ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-emerald-400" />}
@@ -2103,10 +2295,10 @@ export default function ChatAppPage() {
             </div>
 
             {/* Footer */}
-            <div className={`p-4 border-t flex justify-end ${isLight ? 'border-slate-200' : 'border-[#222e35]'}`}>
+            <div className={`p-5 border-t flex justify-end ${isLight ? 'border-slate-200/80' : 'border-white/10'}`}>
               <button
                 onClick={() => setIsProfileOpen(false)}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs cursor-pointer shadow-xs"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-semibold text-xs cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95 transition-all"
               >
                 Done
               </button>
