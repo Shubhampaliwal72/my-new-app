@@ -449,11 +449,14 @@ func getAllAdapters() []map[string]interface{} {
 // -------------------------------------------------------------
 
 type UDPDiscovery struct {
-	cfg        Config
-	store      *Store
-	conn       *net.UDPConn
-	isSweeping atomic.Bool
-	stopChan   chan struct{}
+	cfg           Config
+	store         *Store
+	conn          *net.UDPConn
+	isSweeping    atomic.Bool
+	appearOffline atomic.Bool
+	lastSent      atomic.Int64
+	lastReceived  atomic.Int64
+	stopChan      chan struct{}
 }
 
 func newUDPDiscovery(cfg Config, store *Store) *UDPDiscovery {
@@ -462,6 +465,21 @@ func newUDPDiscovery(cfg Config, store *Store) *UDPDiscovery {
 		store:    store,
 		stopChan: make(chan struct{}),
 	}
+}
+
+func (u *UDPDiscovery) SetAppearOffline(val bool) {
+	u.appearOffline.Store(val)
+	if val {
+		u.broadcastPresence("LEAVING")
+		log.Println("[DiscoveryService] Appear Offline enabled. Presence broadcasts paused.")
+	} else {
+		u.broadcastPresence("ONLINE")
+		log.Println("[DiscoveryService] Appear Offline disabled. Presence broadcasts resumed.")
+	}
+}
+
+func (u *UDPDiscovery) IsAppearOffline() bool {
+	return u.appearOffline.Load()
 }
 
 func (u *UDPDiscovery) Start() error {
@@ -559,6 +577,8 @@ func (u *UDPDiscovery) handleIncomingPacket(data []byte, senderIP string) {
 		return
 	}
 
+	u.lastReceived.Store(time.Now().UnixMilli())
+
 	peerIP := packet.AdvertisedIP
 	if peerIP == "" || peerIP == "127.0.0.1" || peerIP == "localhost" || peerIP == "0.0.0.0" {
 		peerIP = senderIP
@@ -599,13 +619,16 @@ func (u *UDPDiscovery) handleIncomingPacket(data []byte, senderIP string) {
 	}
 
 	// Two-way handshake: reply with direct unicast PONG so discovery is guaranteed bidirectional
-	if packet.Type != "PONG" {
+	if packet.Type != "PONG" && !u.appearOffline.Load() {
 		u.sendDirectPresence(peerIP, "PONG")
 	}
 }
 
 func (u *UDPDiscovery) broadcastPresence(packetType string) {
 	if u.conn == nil {
+		return
+	}
+	if packetType == "ONLINE" && u.appearOffline.Load() {
 		return
 	}
 	self := u.store.getSelfPeer()
@@ -623,6 +646,8 @@ func (u *UDPDiscovery) broadcastPresence(packetType string) {
 	if err != nil {
 		return
 	}
+
+	u.lastSent.Store(time.Now().UnixMilli())
 
 	// 1. General IPv4 broadcast
 	bcastAddr := &net.UDPAddr{IP: net.IPv4bcast, Port: u.cfg.DiscoveryPort}
@@ -673,11 +698,12 @@ func (u *UDPDiscovery) sendDirectPresence(ip string, packetType string) {
 		Type:         packetType,
 	}
 	bytes, _ := json.Marshal(packet)
+	u.lastSent.Store(time.Now().UnixMilli())
 	_, _ = u.conn.WriteToUDP(bytes, &net.UDPAddr{IP: parsed, Port: u.cfg.DiscoveryPort})
 }
 
 func (u *UDPDiscovery) triggerSubnetSweep() {
-	if u.conn == nil || !u.isSweeping.CompareAndSwap(false, true) {
+	if u.conn == nil || u.appearOffline.Load() || !u.isSweeping.CompareAndSwap(false, true) {
 		return
 	}
 	defer u.isSweeping.Store(false)
@@ -1177,9 +1203,15 @@ func readWSFrame(r *bufio.Reader) ([]byte, error) {
 
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		origin := r.Header.Get("Origin")
+		if origin == "null" || origin == "" {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		} else {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Pragma, Cache-Control")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Pragma, Cache-Control, X-Requested-With")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -1191,7 +1223,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 func main() {
 	log.Println("[Go-Backend] Initializing Lymora LAN Go Backend Engine...")
 
-	httpPort := 8080
+	httpPort := 8085
 	if p := os.Getenv("HTTP_PORT"); p != "" {
 		if val, err := strconv.Atoi(p); err == nil && val > 0 {
 			httpPort = val
@@ -1576,15 +1608,55 @@ func main() {
 		_ = json.NewEncoder(w).Encode(msgs)
 	})
 
+	// /api/settings/appear-offline
+	mux.HandleFunc("/api/settings/appear-offline", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var body struct {
+				AppearOffline bool `json:"appearOffline"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			udpService.SetAppearOffline(body.AppearOffline)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"appearOffline": udpService.IsAppearOffline(),
+				"success":       true,
+			})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"appearOffline": udpService.IsAppearOffline(),
+		})
+	})
+
 	// /api/diagnostics
 	mux.HandleFunc("/api/diagnostics", func(w http.ResponseWriter, r *http.Request) {
 		self := store.getSelfPeer()
 		onlinePeers := store.getOnlinePeers()
 		adapters := getAllAdapters()
+
+		var lastSentStr, lastRecvStr string
+		lastSentMs := udpService.lastSent.Load()
+		if lastSentMs > 0 {
+			lastSentStr = time.UnixMilli(lastSentMs).Format("15:04:05")
+		} else {
+			lastSentStr = "Never"
+		}
+		lastRecvMs := udpService.lastReceived.Load()
+		if lastRecvMs > 0 {
+			lastRecvStr = time.UnixMilli(lastRecvMs).Format("15:04:05")
+		} else {
+			lastRecvStr = "Waiting..."
+		}
+
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":                   "UP",
 			"engine":                   "Go-P2P-Native",
+			"backendReachable":         true,
 			"activeIp":                 self.IPAddress,
 			"autoDetectedIp":           self.AutoDetectedIP,
 			"manualIpOverride":        self.ManualIPOverride,
@@ -1596,9 +1668,19 @@ func main() {
 			"self":                     self,
 			"onlinePeersCount":         len(onlinePeers),
 			"allPeersCount":            len(store.getAllPeers()),
+			"peersFound":               len(store.getAllPeers()),
 			"discoveryPort":            cfg.DiscoveryPort,
 			"tcpPort":                  cfg.TCPPort,
 			"httpPort":                 cfg.HTTPPort,
+			"udpBound":                 udpService.conn != nil,
+			"tcpBound":                 tcpService.listener != nil,
+			"interfaceName":            self.Hostname,
+			"ipAddress":                self.IPAddress,
+			"lastDiscoveryPacketSent":  lastSentStr,
+			"lastDiscoveryPacketRecv":  lastRecvStr,
+			"lastSentEpochMs":          lastSentMs,
+			"lastRecvEpochMs":          lastRecvMs,
+			"appearOffline":            udpService.IsAppearOffline(),
 			"timestamp":                time.Now().UnixMilli(),
 			"adapters":                 adapters,
 		})
@@ -1606,12 +1688,7 @@ func main() {
 
 	listener, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", cfg.HTTPPort))
 	if err != nil {
-		log.Printf("[Go-Backend] Port %d busy (%v), falling back to port 8085...", cfg.HTTPPort, err)
-		cfg.HTTPPort = 8085
-		listener, err = net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", cfg.HTTPPort))
-		if err != nil {
-			log.Fatalf("[Go-Backend] Failed to bind HTTP server port %d: %v", cfg.HTTPPort, err)
-		}
+		log.Fatalf("[Go-Backend] Failed to bind HTTP server port %d: %v. Another process is already occupying this port.", cfg.HTTPPort, err)
 	}
 
 	server := &http.Server{

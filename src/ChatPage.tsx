@@ -229,6 +229,80 @@ export default function ChatAppPage() {
     };
   }, []);
 
+  // Diagnostics and Appear-Offline state
+  const [diagInfo, setDiagInfo] = useState<{
+    backendReachable: boolean;
+    udpBound: boolean;
+    tcpBound: boolean;
+    interfaceName: string;
+    ipAddress: string;
+    lastDiscoveryPacketSent: string;
+    lastDiscoveryPacketRecv: string;
+    peersFound: number;
+    appearOffline: boolean;
+  }>({
+    backendReachable: true,
+    udpBound: true,
+    tcpBound: true,
+    interfaceName: '',
+    ipAddress: '',
+    lastDiscoveryPacketSent: 'Active',
+    lastDiscoveryPacketRecv: 'Listening',
+    peersFound: 0,
+    appearOffline: false,
+  });
+
+  const [isAppearOffline, setIsAppearOffline] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchDiag = async () => {
+      try {
+        const res = await fetch(`${CONFIG.backendUrl}/api/diagnostics`);
+        if (res.ok && mounted) {
+          const data = await res.json();
+          setDiagInfo({
+            backendReachable: true,
+            udpBound: data.udpBound ?? true,
+            tcpBound: data.tcpBound ?? true,
+            interfaceName: data.interfaceName || myProfile.hostname || 'LAN Adapter',
+            ipAddress: data.ipAddress || myProfile.ipAddress || '127.0.0.1',
+            lastDiscoveryPacketSent: data.lastDiscoveryPacketSent || 'Active',
+            lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || 'Waiting...',
+            peersFound: data.peersFound ?? peers.length,
+            appearOffline: data.appearOffline ?? false,
+          });
+          if (data.appearOffline !== undefined) {
+            setIsAppearOffline(data.appearOffline);
+          }
+        }
+      } catch {
+        if (mounted) {
+          setDiagInfo((prev) => ({ ...prev, backendReachable: false }));
+        }
+      }
+    };
+    fetchDiag();
+    const interval = setInterval(fetchDiag, 4000);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, [myProfile.hostname, myProfile.ipAddress, peers.length]);
+
+  const toggleAppearOffline = async () => {
+    const nextVal = !isAppearOffline;
+    setIsAppearOffline(nextVal);
+    setDiagInfo((prev) => ({ ...prev, appearOffline: nextVal }));
+    try {
+      await fetch(`${CONFIG.backendUrl}/api/settings/appear-offline`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appearOffline: nextVal }),
+      });
+    } catch {}
+  };
+
   // Connect socket and listen for real-time peer typing status events
   useEffect(() => {
     messengerSocket.connect();
@@ -364,13 +438,9 @@ export default function ChatAppPage() {
       return true;
     });
 
-    // Condition: Show local machine status on Online section ONLY (not All, Unread, or Favourites)
-    if (chatFilter === 'online' && selfMatches) {
-      return [selfPeer, ...remotePeers];
-    }
-
+    // Requirement: Never list own machine in peers list
     return remotePeers;
-  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, selfPeer]);
+  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages]);
 
   // Compute unread counts
   const totalUnreadCount = useMemo(() => {
@@ -1447,6 +1517,78 @@ export default function ChatAppPage() {
                 </button>
               </div>
 
+              {/* Core P2P Engine & Discovery Diagnostics Status Block (Requirement 13) */}
+              <div
+                className={`p-5 rounded-2xl border space-y-3.5 ${
+                  isLight ? 'bg-white border-slate-200 shadow-xs' : 'bg-[#162127] border-[#222e35]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${diagInfo.backendReachable ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+                    <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      P2P Discovery Engine &amp; Socket Status
+                    </h3>
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium ${
+                    diagInfo.backendReachable ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'
+                  }`}>
+                    {diagInfo.backendReachable ? 'Backend 127.0.0.1:8085 (UP)' : 'Backend Offline'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className={`p-3 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">UDP Discovery Port</span>
+                    <span className="font-semibold font-mono text-emerald-400 text-sm mt-0.5 block">
+                      0.0.0.0:8888 {diagInfo.udpBound ? '✓' : '✗'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      {isAppearOffline ? 'Stealth Mode (Paused)' : 'Broadcasting (2s loop)'}
+                    </span>
+                  </div>
+
+                  <div className={`p-3 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">TCP Messaging Socket</span>
+                    <span className="font-semibold font-mono text-emerald-400 text-sm mt-0.5 block">
+                      0.0.0.0:8889 {diagInfo.tcpBound ? '✓' : '✗'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      P2P Direct Sockets
+                    </span>
+                  </div>
+
+                  <div className={`p-3 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Active Interface &amp; IP</span>
+                    <span className="font-semibold font-mono text-sky-400 text-xs mt-0.5 block truncate">
+                      {diagInfo.ipAddress || myProfile.ipAddress || '127.0.0.1'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block truncate">
+                      Host: {diagInfo.interfaceName || myProfile.hostname || 'LAN Host'}
+                    </span>
+                  </div>
+
+                  <div className={`p-3 rounded-xl ${isLight ? 'bg-slate-50' : 'bg-[#111b21]'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Discovery Packet Telemetry</span>
+                    <span className="font-semibold font-mono text-slate-200 text-xs mt-0.5 block">
+                      Sent: {diagInfo.lastDiscoveryPacketSent}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400 mt-0.5 block">
+                      Recv: {diagInfo.lastDiscoveryPacketRecv}
+                    </span>
+                  </div>
+                </div>
+
+                <div className={`flex items-center justify-between pt-2 border-t text-[11px] ${isLight ? 'border-slate-200 text-slate-600' : 'border-[#222e35] text-slate-400'}`}>
+                  <span>
+                    Peers Found: <b className="text-emerald-400">{peers.length}</b> total (<b className="text-emerald-400">{peers.filter((p) => p.status === 'ONLINE').length}</b> online)
+                  </span>
+                  <span className="font-mono text-[10px]">
+                    Subnet Sweep: Active /24 · Windows Firewall: TCP 8889 + UDP 8888
+                  </span>
+                </div>
+              </div>
+
               {/* Station Binding Overview Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div
@@ -1768,6 +1910,33 @@ export default function ChatAppPage() {
                   <p className="text-[10px] text-slate-400">
                     Host: <span className="font-mono text-emerald-400">{myProfile.hostname || 'DESKTOP-LAN'}</span>
                   </p>
+                </div>
+              )}
+
+              {/* Appear Offline (Stealth Mode) Toggle */}
+              {(settingsTab === 'all' || settingsTab === 'general' || settingsTab === 'network') && (
+                <div className={`p-4 rounded-xl border flex items-center justify-between ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#162127] border-[#222e35]'}`}>
+                  <div className="pr-3">
+                    <span className={`text-xs font-semibold block ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      Appear Offline (Stealth Mode)
+                    </span>
+                    <span className="text-[11px] text-slate-400 block mt-0.5">
+                      Stops UDP presence broadcasts on port 8888. Other PCs will not discover this machine, while direct chat remains active.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={toggleAppearOffline}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      isAppearOffline ? 'bg-amber-500' : (isLight ? 'bg-slate-300' : 'bg-slate-700')
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                        isAppearOffline ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
                 </div>
               )}
 

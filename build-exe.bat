@@ -2,99 +2,159 @@
 setlocal enabledelayedexpansion
 
 echo ===================================================
-echo   Lymora LAN Messenger - Windows Executable Builder
+echo   Lymora LAN Messenger - Full Production EXE Builder
 echo ===================================================
 echo.
 
 cd /d "%~dp0"
 
-REM Step 1: Check Node.js
+REM Step 0: Check Node.js
 where node >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [ERROR] Node.js is not installed or not in PATH!
-    echo Please install Node.js from https://nodejs.org
+    echo [FATAL ERROR] Node.js is not installed or not found in system PATH!
+    echo Please install Node.js 18+ from https://nodejs.org
     pause
     exit /b 1
 )
 
-REM Step 2: Install root dependencies if node_modules/vite is missing
-if not exist "node_modules\vite" (
-    echo [1/5] Installing root frontend dependencies (Vite, React 19)...
+REM Step 1: Clean old packaging artifacts
+echo [1/5] Cleaning old electron\dist-installer directory...
+if exist "electron\dist-installer" (
+    rmdir /s /q "electron\dist-installer" 2>nul
+    if exist "electron\dist-installer" (
+        echo [WARNING] Could not fully remove old dist-installer. Close any running Lymora LAN instances.
+    )
+)
+
+REM Step 2: Build frontend production bundle
+echo [2/5] Building React + Tailwind frontend production bundle...
+if exist "frontend\package.json" (
+    cd frontend
+    echo   Installing frontend dependencies...
     call npm install
     if %errorlevel% neq 0 (
-        echo [ERROR] Failed to install root dependencies!
+        echo [FATAL ERROR] Failed to run 'npm install' inside /frontend!
+        cd ..
         pause
-        exit /b %errorlevel%
+        exit /b 1
     )
+    echo   Compiling frontend bundle with Vite...
+    call npm run build
+    if %errorlevel% neq 0 (
+        echo [FATAL ERROR] 'npm run build' failed inside /frontend!
+        cd ..
+        pause
+        exit /b 1
+    )
+    cd ..
 ) else (
-    echo [1/5] Root dependencies already installed.
+    echo   Installing root frontend dependencies...
+    call npm install
+    if %errorlevel% neq 0 (
+        echo [FATAL ERROR] Failed to run 'npm install' in project root!
+        pause
+        exit /b 1
+    )
+    echo   Compiling root frontend bundle with Vite...
+    call npm run build
+    if %errorlevel% neq 0 (
+        echo [FATAL ERROR] Frontend build failed!
+        pause
+        exit /b 1
+    )
 )
 
-REM Step 3: Build the frontend bundle
-echo [2/5] Building React frontend production bundle (Vite)...
-call npm run build
-if %errorlevel% neq 0 (
-    echo [ERROR] Frontend build failed!
+REM Ensure frontend/dist/index.html is present
+if not exist "frontend\dist\index.html" (
+    if exist "dist\index.html" (
+        echo   Mirroring dist to frontend\dist...
+        mkdir "frontend\dist" 2>nul
+        xcopy /e /y /i "dist" "frontend\dist" >nul
+    )
+)
+
+if not exist "frontend\dist\index.html" (
+    echo [FATAL ERROR] frontend\dist\index.html was not generated!
     pause
-    exit /b %errorlevel%
+    exit /b 1
 )
+echo [PASS] Frontend bundle verified at: frontend\dist\index.html
 
-REM Step 4: Recompile or verify Go backend
-echo [3/5] Checking Go backend executable...
+REM Step 3: Compile Go backend for windows/amd64
+echo [3/5] Compiling native Go backend for Windows (amd64)...
 where go >nul 2>nul
 if %errorlevel% equ 0 (
-    echo Compiling Go backend with installed go compiler...
     cd backend-go
     set GOOS=windows
     set GOARCH=amd64
+    echo   Running: go build -o messenger-backend.exe main.go
     go build -o messenger-backend.exe main.go
+    if %errorlevel% neq 0 (
+        echo [FATAL ERROR] Go compilation failed!
+        cd ..
+        pause
+        exit /b 1
+    )
     cd ..
 ) else (
-    echo Go compiler not in PATH, using precompiled backend-go\messenger-backend.exe...
+    echo   [NOTICE] Go compiler not found in PATH. Checking for precompiled binary...
 )
 
-REM Verify that messenger-backend.exe exists
 if not exist "backend-go\messenger-backend.exe" (
-    echo [ERROR] backend-go\messenger-backend.exe not found!
+    echo [FATAL ERROR] backend-go\messenger-backend.exe not found!
+    echo Please install Go from https://golang.org and run this script again.
     pause
     exit /b 1
 )
+echo [PASS] Windows backend binary verified: backend-go\messenger-backend.exe
 
-REM Step 5: Stage backend to electron
-echo [4/5] Staging backend binary into Electron resources...
+REM Step 4: Copy backend binary into electron/resources/backend
+echo [4/5] Staging messenger-backend.exe into electron\resources\backend...
 if not exist "electron\resources\backend" mkdir "electron\resources\backend"
 copy /y "backend-go\messenger-backend.exe" "electron\resources\backend\messenger-backend.exe" >nul
+if %errorlevel% neq 0 (
+    echo [FATAL ERROR] Failed to copy backend binary into electron\resources\backend\
+    pause
+    exit /b 1
+)
+if not exist "electron\resources\backend\messenger-backend.exe" (
+    echo [FATAL ERROR] electron\resources\backend\messenger-backend.exe is missing after copy!
+    pause
+    exit /b 1
+)
+echo [PASS] Staged backend verified: electron\resources\backend\messenger-backend.exe
 
-REM Step 6: Install Electron dependencies and package .exe
-echo [5/5] Installing Electron dependencies and building Windows installer...
+REM Step 5: Install Electron dependencies and package installer
+echo [5/5] Building Electron Windows Installer (electron-builder)...
 cd electron
 call npm install
 if %errorlevel% neq 0 (
-    echo [ERROR] Failed to install Electron dependencies!
+    echo [FATAL ERROR] Failed to run 'npm install' in electron folder!
+    cd ..
     pause
-    exit /b %errorlevel%
+    exit /b 1
 )
 
 call npm run dist:win
 if %errorlevel% neq 0 (
-    echo [ERROR] Electron packaging failed!
+    echo [FATAL ERROR] Electron packaging failed!
+    cd ..
     pause
-    exit /b %errorlevel%
+    exit /b 1
 )
-
 cd ..
 
 echo.
 echo ===================================================
-echo   SUCCESS! Windows Executables Created!
+echo   BUILD SUCCESSFUL! Windows Installers Created:
 echo ===================================================
 echo.
-echo Installer location:
-echo   %~dp0electron\dist-installer\Lymora-LAN-Setup-1.0.0.exe
+echo 1. NSIS Setup Installer:
+echo    %~dp0electron\dist-installer\Lymora-LAN-Setup-1.0.0.exe
 echo.
-echo Portable (.exe) location:
-echo   %~dp0electron\dist-installer\Lymora LAN 1.0.0.exe
+echo 2. Portable Standalone Exe:
+echo    %~dp0electron\dist-installer\Lymora LAN 1.0.0.exe
 echo.
-echo You can copy this .exe to both computers and start chatting!
+echo Distribute either .exe to your second PC on the same Wi-Fi / LAN network.
 echo ===================================================
 pause

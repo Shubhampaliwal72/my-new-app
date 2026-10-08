@@ -18,14 +18,24 @@ function goBackendPlugin(): Plugin {
       checkReq.on('error', () => {
         const binPath = path.resolve(__dirname, 'backend-go/messenger-backend');
         if (fs.existsSync(binPath)) {
-          console.log('[Vite] Spawning background Go backend daemon on port 8085...');
-          const child = spawn(binPath, [], {
-            cwd: path.resolve(__dirname, 'backend-go'),
-            env: { ...process.env, HTTP_PORT: '8085' },
-            stdio: 'ignore',
-            detached: true,
-          });
-          child.unref();
+          try {
+            try {
+              fs.chmodSync(binPath, 0o755);
+            } catch {}
+            console.log('[Vite] Spawning background Go backend daemon on port 8085...');
+            const child = spawn(binPath, [], {
+              cwd: path.resolve(__dirname, 'backend-go'),
+              env: { ...process.env, HTTP_PORT: '8085' },
+              stdio: 'ignore',
+              detached: true,
+            });
+            child.on('error', (err) => {
+              console.warn('[Vite] Notice: Go backend daemon child process error:', err.message);
+            });
+            child.unref();
+          } catch (e: any) {
+            console.warn('[Vite] Notice: Could not start Go daemon:', e.message);
+          }
         }
       });
     },
