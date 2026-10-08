@@ -50,14 +50,15 @@ type Peer struct {
 
 // MessagePayload represents a 1-to-1 message or receipt
 type MessagePayload struct {
-	ID        string `json:"id"`
-	Type      string `json:"type"` // text, READ_RECEIPT
-	From      string `json:"from"`
-	To        string `json:"to"`
-	Body      string `json:"body"`
-	Timestamp int64  `json:"timestamp"`
-	Outgoing  bool   `json:"outgoing"`
-	Status    string `json:"status"` // SENDING, SENT, DELIVERED, READ, FAILED
+	ID           string `json:"id"`
+	Type         string `json:"type"` // text, READ_RECEIPT
+	From         string `json:"from"`
+	SenderPeerID string `json:"senderPeerId,omitempty"`
+	To           string `json:"to"`
+	Body         string `json:"body"`
+	Timestamp    int64  `json:"timestamp"`
+	Outgoing     bool   `json:"outgoing"`
+	Status       string `json:"status"` // SENDING, SENT, DELIVERED, READ, FAILED
 }
 
 // PresencePacket represents a UDP discovery broadcast packet
@@ -841,8 +842,45 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 		msg.Timestamp = time.Now().UnixMilli()
 	}
 
+	senderPeerID := msg.SenderPeerID
+	if senderPeerID == "" {
+		remoteAddr := conn.RemoteAddr().String()
+		senderPeerID = remoteAddr
+	}
+
+	// Auto-register sender as ONLINE peer
+	t.store.mu.Lock()
+	if _, ok := t.store.peers[senderPeerID]; !ok {
+		parts := strings.Split(senderPeerID, ":")
+		ip := parts[0]
+		port := 8889
+		if len(parts) > 1 {
+			port, _ = strconv.Atoi(parts[1])
+		}
+		dispName := msg.From
+		if dispName == "" {
+			dispName = senderPeerID
+		}
+		t.store.peers[senderPeerID] = &Peer{
+			ID:              senderPeerID,
+			DisplayName:     dispName,
+			IPAddress:       ip,
+			TCPPort:         port,
+			Status:          "ONLINE",
+			LastSeenEpochMs: time.Now().UnixMilli(),
+		}
+	} else {
+		p := t.store.peers[senderPeerID]
+		p.Status = "ONLINE"
+		p.LastSeenEpochMs = time.Now().UnixMilli()
+		if msg.From != "" {
+			p.DisplayName = msg.From
+		}
+	}
+	t.store.mu.Unlock()
+	t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
+
 	// Save under sender peer ID
-	senderPeerID := msg.From
 	t.store.addMessage(senderPeerID, &msg)
 
 	// Reply ACK
@@ -870,15 +908,17 @@ func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*Message
 	}
 
 	self := t.store.getSelfPeer()
+	selfPeerID := fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
 	msg := &MessagePayload{
-		ID:        fmt.Sprintf("msg-%d", time.Now().UnixNano()),
-		Type:      msgType,
-		From:      self.DisplayName,
-		To:        targetPeerID,
-		Body:      body,
-		Timestamp: time.Now().UnixMilli(),
-		Outgoing:  true,
-		Status:    "SENT",
+		ID:           fmt.Sprintf("msg-%d", time.Now().UnixNano()),
+		Type:         msgType,
+		From:         self.DisplayName,
+		SenderPeerID: selfPeerID,
+		To:           targetPeerID,
+		Body:         body,
+		Timestamp:    time.Now().UnixMilli(),
+		Outgoing:     true,
+		Status:       "SENT",
 	}
 
 	targetAddr := fmt.Sprintf("%s:%d", peer.IPAddress, peer.TCPPort)
@@ -1265,6 +1305,16 @@ func main() {
 
 	wsHub := newWSHub()
 	store := newStore(cfg.DataDir, wsHub)
+	store.profile.TCPPort = cfg.TCPPort
+	if d := os.Getenv("DISPLAY_NAME"); d != "" {
+		store.profile.DisplayName = d
+	}
+	if h := os.Getenv("DEVICE_NAME"); h != "" {
+		store.profile.Hostname = h
+		if os.Getenv("DISPLAY_NAME") == "" {
+			store.profile.DisplayName = h
+		}
+	}
 
 	// Resolve local IP address
 	localIP := resolveLocalIPv4()

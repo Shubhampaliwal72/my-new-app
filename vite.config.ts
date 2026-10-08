@@ -9,6 +9,7 @@ import { defineConfig, Plugin } from 'vite';
 function goBackendPlugin(): Plugin {
   return {
     name: 'go-backend-daemon',
+    apply: 'serve',
     configureServer() {
       const checkReq = http.get('http://127.0.0.1:8085/api/health', (res) => {
         if (res.statusCode === 200) {
