@@ -329,7 +329,21 @@ func (s *Store) markRead(peerID string) {
 // -------------------------------------------------------------
 
 func resolveLocalIPv4() string {
-	// Query local network interfaces in-memory (0ms, no processes)
+	// 1. Try OS kernel routing table probe (0 packets sent, queries default gateway interface)
+	for _, target := range []string{"8.8.8.8:80", "1.1.1.1:80", "224.0.0.1:80"} {
+		if conn, err := net.DialTimeout("udp4", target, 100*time.Millisecond); err == nil {
+			localAddr, ok := conn.LocalAddr().(*net.UDPAddr)
+			_ = conn.Close()
+			if ok && localAddr != nil && localAddr.IP.To4() != nil && !localAddr.IP.IsLoopback() {
+				ipStr := localAddr.IP.String()
+				if !strings.HasPrefix(ipStr, "169.254.") && !strings.HasPrefix(ipStr, "127.") {
+					return ipStr
+				}
+			}
+		}
+	}
+
+	// 2. Query local network interfaces in-memory
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return "127.0.0.1"
@@ -665,12 +679,18 @@ func (u *UDPDiscovery) broadcastPresence(packetType string) {
 			if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP.To4() != nil {
 				ip4 := ipnet.IP.To4()
 				mask := ipnet.Mask
+				var mask4 []byte
 				if len(mask) == 4 {
+					mask4 = mask
+				} else if len(mask) == 16 {
+					mask4 = mask[12:]
+				}
+				if len(mask4) == 4 {
 					bcast := net.IPv4(
-						ip4[0]|^mask[0],
-						ip4[1]|^mask[1],
-						ip4[2]|^mask[2],
-						ip4[3]|^mask[3],
+						ip4[0]|^mask4[0],
+						ip4[1]|^mask4[1],
+						ip4[2]|^mask4[2],
+						ip4[3]|^mask4[3],
 					)
 					_, _ = u.conn.WriteToUDP(bytes, &net.UDPAddr{IP: bcast, Port: u.cfg.DiscoveryPort})
 				}

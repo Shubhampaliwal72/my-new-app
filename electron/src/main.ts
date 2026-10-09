@@ -572,7 +572,9 @@ if (!gotTheLock) {
           lowerName.includes('hyper-v') ||
           lowerName.includes('loopback') ||
           lowerName.includes('pseudo') ||
-          lowerName.includes('br-')
+          lowerName.includes('br-') ||
+          lowerName.includes('tap') ||
+          lowerName.includes('tun')
         ) {
           continue;
         }
@@ -629,247 +631,6 @@ if (!gotTheLock) {
       }
     } catch {}
 
-    const isWindows = process.platform === 'win32';
-
-    // 1. On Windows: query the OS kernel active default route via 'route print 0.0.0.0'
-    // This accurately identifies the exact active adapter (Wi-Fi, Ethernet, or Mobile Hotspot)
-    if (isWindows) {
-      // 1. On Windows: route print 0.0.0.0 sorted by metric ascending (lowest metric = active gateway)
-      try {
-        const routeOutput = execSync('route print 0.0.0.0', {
-          timeout: 1500,
-          encoding: 'utf-8',
-          stdio: ['ignore', 'pipe', 'ignore'],
-        });
-        const lines = routeOutput.split(/\r?\n/);
-        const routes: { iface: string; metric: number }[] = [];
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('0.0.0.0')) {
-            const parts = trimmed.split(/\s+/);
-            if (parts.length >= 5 && parts[0] === '0.0.0.0') {
-              const iface = parts[3];
-              const metric = parseInt(parts[4], 10);
-              if (iface && iface !== '127.0.0.1' && !iface.startsWith('169.254.') && iface !== '0.0.0.0' && !isNaN(metric)) {
-                routes.push({ iface, metric });
-              }
-            }
-          }
-        }
-        if (routes.length > 0) {
-          routes.sort((a, b) => a.metric - b.metric);
-          console.log(`[Electron] Active Windows default route IP from 'route print' (metric ${routes[0].metric}): ${routes[0].iface}`);
-          return routes[0].iface;
-        }
-      } catch {}
-
-      // 2. Windows: ipconfig section-by-section parser checking for active Default Gateway
-      try {
-        const ipconfigOutput = execSync('ipconfig', {
-          timeout: 2000,
-          encoding: 'utf-8',
-          stdio: ['ignore', 'pipe', 'ignore'],
-        });
-        const sections = ipconfigOutput.split(/\r?\n(?=[A-Za-z0-9])/);
-        const adapters: { ip: string; hasGateway: boolean; isPreferred: boolean; isVirtual: boolean }[] = [];
-
-        for (const section of sections) {
-          const lower = section.toLowerCase();
-          if (lower.includes('media disconnected') || lower.includes('windows ip configuration')) {
-            continue;
-          }
-          const ipMatch = section.match(/IPv4 Address[ .:]*:[ ]*([0-9.]+)/i);
-          const gwMatch = section.match(/Default Gateway[ .:]*:[ ]*([0-9.]+)/i);
-          if (ipMatch && ipMatch[1]) {
-            const ip = ipMatch[1].trim();
-            const hasGateway = !!(gwMatch && gwMatch[1] && gwMatch[1] !== '0.0.0.0');
-            const isVirtual = /docker|vbox|virtual|vmware|wsl|hyper-v|loopback/i.test(lower);
-            const isPreferred = /wi-fi|wifi|wireless|ethernet|lan|hotspot|ndis|rndis|tether|cellular/i.test(lower) && !isVirtual;
-            if (ip !== '127.0.0.1' && !ip.startsWith('169.254.')) {
-              adapters.push({ ip, hasGateway, isPreferred, isVirtual });
-            }
-          }
-        }
-
-        adapters.sort((a, b) => {
-          if (a.hasGateway !== b.hasGateway) return a.hasGateway ? -1 : 1;
-          if (a.isPreferred !== b.isPreferred) return a.isPreferred ? -1 : 1;
-          if (a.isVirtual !== b.isVirtual) return a.isVirtual ? 1 : -1;
-          return 0;
-        });
-
-        if (adapters.length > 0) {
-          console.log(`[Electron] Active Windows interface IP from parsed ipconfig: ${adapters[0].ip}`);
-          return adapters[0].ip;
-        }
-      } catch {}
-
-      // 3. PowerShell query sorted by lowest metric (the active route)
-      try {
-        const psOutput = execSync(
-          `powershell.exe -NoProfile -Command "(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1 | Get-NetIPAddress -ErrorAction SilentlyContinue | Where-Object { $_.AddressFamily -eq 'IPv4' -and $_.IPAddress -notlike '169.254*' -and $_.IPAddress -ne '127.0.0.1' } | Select-Object -ExpandProperty IPAddress -First 1)"`,
-          { timeout: 2000, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }
-        ).trim();
-        if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(psOutput)) {
-          console.log(`[Electron] Active Windows default route IP from PowerShell: ${psOutput}`);
-          return psOutput;
-        }
-      } catch {}
-    } else {
-      // Linux / macOS: query active default route
-      try {
-        const ipRouteOutput = execSync(`ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7}'`, {
-          timeout: 1500,
-          encoding: 'utf-8',
-          stdio: ['ignore', 'pipe', 'ignore'],
-        }).trim();
-        if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ipRouteOutput)) {
-          console.log(`[Electron] Active default route IP from ip route: ${ipRouteOutput}`);
-          return ipRouteOutput;
-        }
-      } catch {}
-    }
-
-    // 3. Fallback: Enumerate network interfaces using os.networkInterfaces()
-    try {
-      const interfaces = os.networkInterfaces();
-      const candidates: { address: string; name: string; priority: number }[] = [];
-
-      const interfaceNames = Object.keys(interfaces);
-      for (let i = 0; i < interfaceNames.length; i++) {
-        const name = interfaceNames[i];
-        const netAddrs = interfaces[name];
-        if (!netAddrs) continue;
-        const lowerName = name.toLowerCase();
-
-        // Exclude virtual hypervisor/container bridges
-        if (
-          lowerName.includes('docker') ||
-          lowerName.includes('veth') ||
-          lowerName.includes('vethernet') ||
-          lowerName.includes('vmnet') ||
-          lowerName.includes('vmware') ||
-          lowerName.includes('vbox') ||
-          lowerName.includes('virtualbox') ||
-          lowerName.includes('virbr') ||
-          lowerName.includes('wsl') ||
-          lowerName.includes('hyper-v') ||
-          lowerName.includes('loopback') ||
-          lowerName.includes('pseudo') ||
-          lowerName.includes('br-')
-        ) {
-          continue;
-        }
-
-        for (const addr of netAddrs) {
-          const isIpv4 = addr.family === 'IPv4' || (addr.family as any) === 4;
-          if (!isIpv4 || addr.internal) continue;
-
-          const ip = addr.address ? addr.address.trim() : '';
-          if (!ip || ip === '127.0.0.1' || ip.startsWith('169.254.') || ip === '0.0.0.0') {
-            continue;
-          }
-
-          let priority = 10;
-          const isWifiOrHotspot =
-            lowerName.includes('wi-fi') ||
-            lowerName.includes('wifi') ||
-            lowerName.includes('wlan') ||
-            lowerName.includes('wlp') ||
-            lowerName.includes('hotspot') ||
-            lowerName.includes('ap') ||
-            lowerName.includes('p2p') ||
-            lowerName.includes('tether') ||
-            lowerName.includes('rndis');
-          const isEthernet =
-            lowerName.includes('eth') ||
-            lowerName.includes('en') ||
-            lowerName.includes('ethernet') ||
-            lowerName.includes('local area connection');
-
-          const is192 = ip.startsWith('192.168.');
-          const is10 = ip.startsWith('10.');
-          const is172 = ip.startsWith('172.');
-
-          if (isWifiOrHotspot && (is192 || is10 || is172)) {
-            priority = 1;
-          } else if (isEthernet && (is192 || is10 || is172)) {
-            priority = 2;
-          } else if (is192 || is10 || is172) {
-            priority = 3;
-          } else if (isWifiOrHotspot || isEthernet) {
-            priority = 4;
-          }
-
-          candidates.push({ address: ip, name, priority });
-        }
-      }
-
-      if (candidates.length > 0) {
-        candidates.sort((a, b) => a.priority - b.priority);
-        console.log(`[Electron] Active local IP detected via os.networkInterfaces(): ${candidates[0].address} (${candidates[0].name})`);
-        return candidates[0].address;
-      }
-    } catch (e: any) {
-      console.warn(`[Electron] Error querying os.networkInterfaces():`, e?.message);
-    }
-
-    // Fallback: execute native network diagnostic command
-    try {
-      const isWindows = process.platform === 'win32';
-      if (isWindows) {
-        try {
-          const psOutput = execSync(
-            `powershell.exe -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '169.254*' -and $_.IPAddress -ne '127.0.0.1' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -ExpandProperty IPAddress -First 1)"`,
-            { timeout: 2000, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }
-          ).trim();
-          if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(psOutput)) {
-            console.log(`[Electron] Resolved local IP via PowerShell command fallback: ${psOutput}`);
-            return psOutput;
-          }
-        } catch {}
-
-        try {
-          const ipconfigOutput = execSync('ipconfig', {
-            timeout: 2000,
-            encoding: 'utf-8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-          });
-          const match = ipconfigOutput.match(/IPv4 Address[ .:]*:[ ]*([0-9.]+)/);
-          if (match && match[1] && match[1] !== '127.0.0.1') {
-            console.log(`[Electron] Resolved local IP via ipconfig fallback: ${match[1]}`);
-            return match[1];
-          }
-        } catch {}
-      } else {
-        try {
-          const ipRouteOutput = execSync(`ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7}'`, {
-            timeout: 2000,
-            encoding: 'utf-8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-          }).trim();
-          if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ipRouteOutput)) {
-            console.log(`[Electron] Resolved local IP via ip route command fallback: ${ipRouteOutput}`);
-            return ipRouteOutput;
-          }
-        } catch {}
-
-        try {
-          const hostnameOutput = execSync(`hostname -I | awk '{print $1}'`, {
-            timeout: 2000,
-            encoding: 'utf-8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-          }).trim();
-          if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostnameOutput)) {
-            console.log(`[Electron] Resolved local IP via hostname command fallback: ${hostnameOutput}`);
-            return hostnameOutput;
-          }
-        } catch {}
-      }
-    } catch (err: any) {
-      console.warn(`[Electron] Diagnostic command fallback failed:`, err?.message);
-    }
-
     return '127.0.0.1';
   }
 
@@ -894,50 +655,23 @@ if (!gotTheLock) {
     });
 
     ipcMain.handle('get-all-adapters', () => {
-      const isWindows = process.platform === 'win32';
       const results: { name: string; ip: string; hasGateway: boolean; isPreferred: boolean }[] = [];
-      if (isWindows) {
-        try {
-          const ipconfigOutput = execSync('ipconfig', {
-            timeout: 2000,
-            encoding: 'utf-8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-          });
-          const sections = ipconfigOutput.split(/\r?\n(?=[A-Za-z0-9])/);
-          for (const section of sections) {
-            const lower = section.toLowerCase();
-            if (lower.includes('media disconnected') || lower.includes('windows ip configuration')) {
-              continue;
-            }
-            const lines = section.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-            const header = lines[0] ? lines[0].replace(/:$/, '') : 'Network Adapter';
-            const ipMatch = section.match(/IPv4 Address[ .:]*:[ ]*([0-9.]+)/i);
-            const gwMatch = section.match(/Default Gateway[ .:]*:[ ]*([0-9.]+)/i);
-            if (ipMatch && ipMatch[1]) {
-              const ip = ipMatch[1].trim();
-              const hasGateway = !!(gwMatch && gwMatch[1] && gwMatch[1] !== '0.0.0.0');
-              const isVirtual = /docker|vbox|virtual|vmware|wsl|hyper-v|loopback/i.test(lower);
-              const isPreferred = /wi-fi|wifi|wireless|ethernet|lan|hotspot|ndis|rndis|tether|cellular/i.test(lower) && !isVirtual;
-              if (ip !== '127.0.0.1' && !ip.startsWith('169.254.')) {
-                results.push({ name: header, ip, hasGateway, isPreferred });
-              }
-            }
-          }
-        } catch {}
-      }
-
-      // If ipconfig produced nothing or non-windows, fallback to os.networkInterfaces()
-      if (results.length === 0) {
+      try {
         const ifaces = os.networkInterfaces();
         for (const [name, addrs] of Object.entries(ifaces)) {
           if (!addrs) continue;
+          const lower = name.toLowerCase();
+          const isVirtual = /docker|vbox|virtual|vmware|wsl|hyper-v|loopback|pseudo|br-|tap|tun/i.test(lower);
           for (const a of addrs) {
-            if ((a.family === 'IPv4' || (a.family as any) === 4) && !a.internal && a.address !== '127.0.0.1' && !a.address.startsWith('169.254.')) {
-              results.push({ name, ip: a.address, hasGateway: false, isPreferred: true });
+            const isIpv4 = a.family === 'IPv4' || (a.family as any) === 4;
+            if (isIpv4 && !a.internal && a.address && a.address !== '127.0.0.1' && !a.address.startsWith('169.254.') && a.address !== '0.0.0.0') {
+              const isPreferred = (/wi-fi|wifi|wireless|ethernet|lan|hotspot|rndis|tether/i.test(lower)) && !isVirtual;
+              results.push({ name, ip: a.address, hasGateway: true, isPreferred });
             }
           }
         }
-      }
+        results.sort((a, b) => (b.isPreferred ? 1 : 0) - (a.isPreferred ? 1 : 0));
+      } catch {}
       return results;
     });
 

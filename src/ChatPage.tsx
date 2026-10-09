@@ -111,6 +111,10 @@ export default function ChatAppPage() {
   const [manualPort, setManualPort] = useState(CONFIG.tcpMessagePort.toString());
   const [manualName, setManualName] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [testTargetIp, setTestTargetIp] = useState('');
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [copiedFirewallCmd, setCopiedFirewallCmd] = useState(false);
 
   // Real-time peer typing indicators and timers
   const [typingPeers, setTypingPeers] = useState<Map<string, number>>(new Map());
@@ -213,7 +217,21 @@ export default function ChatAppPage() {
             const map = new Map<string, Peer>();
             prev.forEach((p) => map.set(p.id, p));
             remotePeers.forEach((p) => map.set(p.id, p));
-            return Array.from(map.values());
+            const newPeers = Array.from(map.values());
+            if (prev.length === newPeers.length) {
+              const isSame = prev.every((p, idx) => {
+                const np = newPeers[idx];
+                return (
+                  np &&
+                  np.id === p.id &&
+                  np.status === p.status &&
+                  np.displayName === p.displayName &&
+                  np.ipAddress === p.ipAddress
+                );
+              });
+              if (isSame) return prev;
+            }
+            return newPeers;
           });
         }
       } catch {} finally {
@@ -694,6 +712,65 @@ export default function ChatAppPage() {
     setTimeout(() => {
       setIsRefreshing(false);
     }, 800);
+  };
+
+  const handleTestConnection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanIp = testTargetIp.trim();
+    if (!cleanIp) return;
+
+    setIsTestingConnection(true);
+    setTestResult(null);
+
+    try {
+      const port = CONFIG.tcpMessagePort;
+      const res = await messengerApi.pingPeer(cleanIp, port);
+      if (res.reachable || res.status === 'ONLINE') {
+        setTestResult({
+          success: true,
+          message: `Success! Device at ${cleanIp}:${port} responded on TCP socket. It is now registered and marked ONLINE!`,
+        });
+        const peerId = `${cleanIp}:${port}`;
+        setPeers((prev) => {
+          if (prev.some((p) => p.id === peerId)) {
+            return prev.map((p) => (p.id === peerId ? { ...p, status: 'ONLINE', lastSeenEpochMs: Date.now() } : p));
+          }
+          return [
+            {
+              id: peerId,
+              displayName: `Station-${cleanIp}`,
+              ipAddress: cleanIp,
+              tcpPort: port,
+              status: 'ONLINE',
+              lastSeenEpochMs: Date.now(),
+              deviceType: 'laptop',
+            },
+            ...prev,
+          ];
+        });
+      } else {
+        setTestResult({
+          success: false,
+          message: `Unable to connect to ${cleanIp}:${port}. Verify: 1) ${CONFIG.appName} is running on the other PC, 2) Windows Firewall allows TCP 8889 on both PCs, 3) Both devices share the same Wi-Fi.`,
+        });
+      }
+    } catch (err: any) {
+      setTestResult({
+        success: false,
+        message: `Error testing connection to ${cleanIp}: ${err.message || 'Timeout'}. Verify Windows Firewall allows port 8889.`,
+      });
+    } finally {
+      setIsTestingConnection(false);
+    }
+  };
+
+  const handleCopyFirewallCmd = () => {
+    const cmd = `New-NetFirewallRule -DisplayName "Lymora LAN TCP" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow -Profile Any; New-NetFirewallRule -DisplayName "Lymora LAN UDP" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow -Profile Any`;
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(cmd);
+    }
+    setCopiedFirewallCmd(true);
+    setTimeout(() => setCopiedFirewallCmd(false), 2500);
   };
 
   const isLight = themeMode === 'light';
