@@ -258,8 +258,15 @@ export default function ChatAppPage() {
     let mounted = true;
     const fetchDiag = async () => {
       try {
-        const res = await fetch(`${CONFIG.backendUrl}/api/diagnostics`);
-        if (res.ok && mounted) {
+        const diagUrl = CONFIG.backendUrl ? `${CONFIG.backendUrl}/api/diagnostics` : '/api/diagnostics';
+        let res = await fetch(diagUrl).catch(() => null);
+        
+        // If relative or configured URL failed and in packaged or electron environment, try direct 127.0.0.1:8085
+        if ((!res || !res.ok) && diagUrl !== 'http://127.0.0.1:8085/api/diagnostics') {
+          res = await fetch('http://127.0.0.1:8085/api/diagnostics').catch(() => null);
+        }
+
+        if (res && res.ok && mounted) {
           const data = await res.json();
           setDiagInfo({
             backendReachable: true,
@@ -275,8 +282,27 @@ export default function ChatAppPage() {
           if (data.appearOffline !== undefined) {
             setIsAppearOffline(data.appearOffline);
           }
+        } else {
+          // Check if Electron IPC reports backend process running
+          if (typeof window !== 'undefined' && (window as any).electronAPI?.getBackendStatus) {
+            const status = await (window as any).electronAPI.getBackendStatus().catch(() => null);
+            if (status?.isProcessRunning && mounted) {
+              setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+              return;
+            }
+          }
+          if (mounted) {
+            setDiagInfo((prev) => ({ ...prev, backendReachable: false }));
+          }
         }
       } catch {
+        if (typeof window !== 'undefined' && (window as any).electronAPI?.getBackendStatus) {
+          const status = await (window as any).electronAPI.getBackendStatus().catch(() => null);
+          if (status?.isProcessRunning && mounted) {
+            setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+            return;
+          }
+        }
         if (mounted) {
           setDiagInfo((prev) => ({ ...prev, backendReachable: false }));
         }
@@ -579,7 +605,7 @@ export default function ChatAppPage() {
           type: 'text',
         },
         abortController.signal,
-        4500 // 4.5 second fail-fast timeout
+        6000 // 6 second fail-fast timeout
       );
 
       const isDelivered = response && response.status !== 'FAILED';

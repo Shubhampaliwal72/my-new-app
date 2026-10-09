@@ -144,6 +144,13 @@ if %errorlevel% neq 0 (
 )
 cd ..
 
+if exist "fix-firewall.bat" (
+    copy /y "fix-firewall.bat" "electron\dist-installer\fix-firewall.bat" >nul 2>&1
+    if exist "electron\dist-installer\win-unpacked" (
+        copy /y "fix-firewall.bat" "electron\dist-installer\win-unpacked\fix-firewall.bat" >nul 2>&1
+    )
+)
+
 echo.
 echo ===================================================
 echo   BUILD SUCCESSFUL! Windows Installer Created:
@@ -155,6 +162,10 @@ echo.
 echo 2. Unpacked Folder (Run directly without installing):
 echo    %~dp0electron\dist-installer\win-unpacked\
 echo    (Note: keep all .dll files and resources together in this folder!)
+echo.
+echo 3. Firewall Helper:
+echo    %~dp0electron\dist-installer\fix-firewall.bat
+echo    (If messages time out, right-click and "Run as administrator" on both PCs)
 echo.
 echo Distribute Lymora-LAN-Setup-1.0.0.exe to your second PC on the same LAN network.
 echo ===================================================

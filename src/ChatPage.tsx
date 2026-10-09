@@ -111,10 +111,6 @@ export default function ChatAppPage() {
   const [manualPort, setManualPort] = useState(CONFIG.tcpMessagePort.toString());
   const [manualName, setManualName] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [testTargetIp, setTestTargetIp] = useState('');
-  const [isTestingConnection, setIsTestingConnection] = useState(false);
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
-  const [copiedFirewallCmd, setCopiedFirewallCmd] = useState(false);
 
   // Real-time peer typing indicators and timers
   const [typingPeers, setTypingPeers] = useState<Map<string, number>>(new Map());
@@ -217,21 +213,7 @@ export default function ChatAppPage() {
             const map = new Map<string, Peer>();
             prev.forEach((p) => map.set(p.id, p));
             remotePeers.forEach((p) => map.set(p.id, p));
-            const newPeers = Array.from(map.values());
-            if (prev.length === newPeers.length) {
-              const isSame = prev.every((p, idx) => {
-                const np = newPeers[idx];
-                return (
-                  np &&
-                  np.id === p.id &&
-                  np.status === p.status &&
-                  np.displayName === p.displayName &&
-                  np.ipAddress === p.ipAddress
-                );
-              });
-              if (isSame) return prev;
-            }
-            return newPeers;
+            return Array.from(map.values());
           });
         }
       } catch {} finally {
@@ -276,25 +258,81 @@ export default function ChatAppPage() {
     let mounted = true;
     const fetchDiag = async () => {
       try {
-        const res = await fetch(`${CONFIG.backendUrl}/api/diagnostics`);
-        if (res.ok && mounted) {
-          const data = await res.json();
+        let data: any = null;
+        try {
+          data = await messengerApi.getDiagnostics();
+        } catch {
+          // Direct fetch fallback across candidates
+          const candidates = [
+            CONFIG.backendUrl ? `${CONFIG.backendUrl}/api/diagnostics` : '',
+            '/api/diagnostics',
+            'http://127.0.0.1:8085/api/diagnostics',
+          ].filter(Boolean);
+
+          for (const candUrl of candidates) {
+            const res = await fetch(candUrl).catch(() => null);
+            if (res && res.ok) {
+              data = await res.json().catch(() => null);
+              if (data) break;
+            }
+          }
+        }
+
+        if (data && mounted) {
           setDiagInfo({
             backendReachable: true,
             udpBound: data.udpBound ?? true,
             tcpBound: data.tcpBound ?? true,
-            interfaceName: data.interfaceName || myProfile.hostname || 'LAN Adapter',
-            ipAddress: data.ipAddress || myProfile.ipAddress || '127.0.0.1',
+            interfaceName: data.interfaceName || data.hostname || myProfile.hostname || 'LAN Adapter',
+            ipAddress: data.ipAddress || data.activeIp || data.autoDetectedIp || myProfile.ipAddress || '127.0.0.1',
             lastDiscoveryPacketSent: data.lastDiscoveryPacketSent || 'Active',
-            lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || 'Waiting...',
-            peersFound: data.peersFound ?? peers.length,
+            lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || 'Listening',
+            peersFound: data.peersFound ?? data.allPeersCount ?? peers.length,
             appearOffline: data.appearOffline ?? false,
           });
           if (data.appearOffline !== undefined) {
             setIsAppearOffline(data.appearOffline);
           }
+          return;
+        }
+
+        // Check if Electron IPC reports backend process running or ping healthy
+        if (typeof window !== 'undefined') {
+          if ((window as any).electronAPI?.pingBackend) {
+            const ping = await (window as any).electronAPI.pingBackend().catch(() => null);
+            if (ping?.ok && mounted) {
+              setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+              return;
+            }
+          }
+          if ((window as any).electronAPI?.getBackendStatus) {
+            const status = await (window as any).electronAPI.getBackendStatus().catch(() => null);
+            if (status?.isProcessRunning && mounted) {
+              setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+              return;
+            }
+          }
+        }
+        if (mounted) {
+          setDiagInfo((prev) => ({ ...prev, backendReachable: false }));
         }
       } catch {
+        if (typeof window !== 'undefined') {
+          if ((window as any).electronAPI?.pingBackend) {
+            const ping = await (window as any).electronAPI.pingBackend().catch(() => null);
+            if (ping?.ok && mounted) {
+              setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+              return;
+            }
+          }
+          if ((window as any).electronAPI?.getBackendStatus) {
+            const status = await (window as any).electronAPI.getBackendStatus().catch(() => null);
+            if (status?.isProcessRunning && mounted) {
+              setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+              return;
+            }
+          }
+        }
         if (mounted) {
           setDiagInfo((prev) => ({ ...prev, backendReachable: false }));
         }
@@ -597,7 +635,7 @@ export default function ChatAppPage() {
           type: 'text',
         },
         abortController.signal,
-        4500 // 4.5 second fail-fast timeout
+        6000 // 6 second fail-fast timeout
       );
 
       const isDelivered = response && response.status !== 'FAILED';
@@ -712,65 +750,6 @@ export default function ChatAppPage() {
     setTimeout(() => {
       setIsRefreshing(false);
     }, 800);
-  };
-
-  const handleTestConnection = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanIp = testTargetIp.trim();
-    if (!cleanIp) return;
-
-    setIsTestingConnection(true);
-    setTestResult(null);
-
-    try {
-      const port = CONFIG.tcpMessagePort;
-      const res = await messengerApi.pingPeer(cleanIp, port);
-      if (res.reachable || res.status === 'ONLINE') {
-        setTestResult({
-          success: true,
-          message: `Success! Device at ${cleanIp}:${port} responded on TCP socket. It is now registered and marked ONLINE!`,
-        });
-        const peerId = `${cleanIp}:${port}`;
-        setPeers((prev) => {
-          if (prev.some((p) => p.id === peerId)) {
-            return prev.map((p) => (p.id === peerId ? { ...p, status: 'ONLINE', lastSeenEpochMs: Date.now() } : p));
-          }
-          return [
-            {
-              id: peerId,
-              displayName: `Station-${cleanIp}`,
-              ipAddress: cleanIp,
-              tcpPort: port,
-              status: 'ONLINE',
-              lastSeenEpochMs: Date.now(),
-              deviceType: 'laptop',
-            },
-            ...prev,
-          ];
-        });
-      } else {
-        setTestResult({
-          success: false,
-          message: `Unable to connect to ${cleanIp}:${port}. Verify: 1) ${CONFIG.appName} is running on the other PC, 2) Windows Firewall allows TCP 8889 on both PCs, 3) Both devices share the same Wi-Fi.`,
-        });
-      }
-    } catch (err: any) {
-      setTestResult({
-        success: false,
-        message: `Error testing connection to ${cleanIp}: ${err.message || 'Timeout'}. Verify Windows Firewall allows port 8889.`,
-      });
-    } finally {
-      setIsTestingConnection(false);
-    }
-  };
-
-  const handleCopyFirewallCmd = () => {
-    const cmd = `New-NetFirewallRule -DisplayName "Lymora LAN TCP" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow -Profile Any; New-NetFirewallRule -DisplayName "Lymora LAN UDP" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow -Profile Any`;
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(cmd);
-    }
-    setCopiedFirewallCmd(true);
-    setTimeout(() => setCopiedFirewallCmd(false), 2500);
   };
 
   const isLight = themeMode === 'light';

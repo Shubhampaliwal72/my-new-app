@@ -763,6 +763,46 @@ func (u *UDPDiscovery) triggerSubnetSweep() {
 			time.Sleep(3 * time.Millisecond)
 		}
 	}
+
+	// Active TCP 8889 sweep: Mobile hotspots often drop UDP broadcast/multicast packets.
+	// Since TCP 8889 was confirmed working across computers on the hotspot, concurrently
+	// probe port 8889 to instantly discover remote peers.
+	go func() {
+		sem := make(chan struct{}, 24)
+		for host := 1; host <= 254; host++ {
+			if host == selfHost {
+				continue
+			}
+			tIP := fmt.Sprintf("%d.%d.%d.%d", parsed[0], parsed[1], parsed[2], host)
+			sem <- struct{}{}
+			go func(ip string) {
+				defer func() { <-sem }()
+				dialer := net.Dialer{Timeout: 450 * time.Millisecond}
+				c, err := dialer.Dial("tcp", fmt.Sprintf("%s:%d", ip, u.cfg.TCPPort))
+				if err == nil {
+					_ = c.Close()
+					peerKey := fmt.Sprintf("%s:%d", ip, u.cfg.TCPPort)
+					u.store.mu.Lock()
+					if existing, ok := u.store.peers[peerKey]; ok {
+						existing.Status = "ONLINE"
+						existing.LastSeenEpochMs = time.Now().UnixMilli()
+					} else {
+						u.store.peers[peerKey] = &Peer{
+							ID:              peerKey,
+							DisplayName:     fmt.Sprintf("Peer (%s)", ip),
+							IPAddress:       ip,
+							TCPPort:         u.cfg.TCPPort,
+							Status:          "ONLINE",
+							LastSeenEpochMs: time.Now().UnixMilli(),
+						}
+					}
+					u.store.mu.Unlock()
+					u.store.wsHub.broadcastTopic("/topic/peers", u.store.getAllPeers())
+					u.sendDirectPresence(ip, "ONLINE")
+				}
+			}(tIP)
+		}
+	}()
 }
 
 // -------------------------------------------------------------
@@ -862,46 +902,37 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 		msg.Timestamp = time.Now().UnixMilli()
 	}
 
-	senderPeerID := msg.SenderPeerID
-	if senderPeerID == "" {
-		remoteAddr := conn.RemoteAddr().String()
-		senderPeerID = remoteAddr
-	}
+	remoteIP := strings.Split(conn.RemoteAddr().String(), ":")[0]
+	canonicalPeerID := fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
 
 	// Auto-register sender as ONLINE peer
 	t.store.mu.Lock()
-	if _, ok := t.store.peers[senderPeerID]; !ok {
-		parts := strings.Split(senderPeerID, ":")
-		ip := parts[0]
-		port := 8889
-		if len(parts) > 1 {
-			port, _ = strconv.Atoi(parts[1])
-		}
-		dispName := msg.From
-		if dispName == "" {
-			dispName = senderPeerID
-		}
-		t.store.peers[senderPeerID] = &Peer{
-			ID:              senderPeerID,
-			DisplayName:     dispName,
-			IPAddress:       ip,
-			TCPPort:         port,
-			Status:          "ONLINE",
-			LastSeenEpochMs: time.Now().UnixMilli(),
-		}
-	} else {
-		p := t.store.peers[senderPeerID]
+	dispName := msg.From
+	if dispName == "" {
+		dispName = fmt.Sprintf("Peer (%s)", remoteIP)
+	}
+
+	if p, ok := t.store.peers[canonicalPeerID]; ok {
 		p.Status = "ONLINE"
 		p.LastSeenEpochMs = time.Now().UnixMilli()
 		if msg.From != "" {
 			p.DisplayName = msg.From
 		}
+	} else {
+		t.store.peers[canonicalPeerID] = &Peer{
+			ID:              canonicalPeerID,
+			DisplayName:     dispName,
+			IPAddress:       remoteIP,
+			TCPPort:         t.cfg.TCPPort,
+			Status:          "ONLINE",
+			LastSeenEpochMs: time.Now().UnixMilli(),
+		}
 	}
 	t.store.mu.Unlock()
 	t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
 
-	// Save under sender peer ID
-	t.store.addMessage(senderPeerID, &msg)
+	// Save under canonical peer ID
+	t.store.addMessage(canonicalPeerID, &msg)
 
 	// Reply ACK
 	_, _ = conn.Write([]byte("{\"status\":\"DELIVERED\"}\n"))
@@ -910,17 +941,35 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*MessagePayload, error) {
 	t.store.mu.RLock()
 	peer, exists := t.store.peers[targetPeerID]
+	if !exists {
+		for _, p := range t.store.peers {
+			if p.IPAddress == targetPeerID || p.ID == targetPeerID || p.DisplayName == targetPeerID {
+				peer = p
+				exists = true
+				break
+			}
+		}
+	}
 	t.store.mu.RUnlock()
 
 	if !exists {
-		// Attempt parsing targetPeerID as ip:port
+		// Attempt parsing targetPeerID as ip:port or pure IP
 		parts := strings.Split(targetPeerID, ":")
 		if len(parts) == 2 {
 			port, _ := strconv.Atoi(parts[1])
+			if port <= 0 {
+				port = t.cfg.TCPPort
+			}
 			peer = &Peer{
 				ID:        targetPeerID,
 				IPAddress: parts[0],
 				TCPPort:   port,
+			}
+		} else if len(parts) == 1 && net.ParseIP(targetPeerID) != nil {
+			peer = &Peer{
+				ID:        fmt.Sprintf("%s:%d", targetPeerID, t.cfg.TCPPort),
+				IPAddress: targetPeerID,
+				TCPPort:   t.cfg.TCPPort,
 			}
 		} else {
 			return nil, fmt.Errorf("peer not found with ID: %s", targetPeerID)
@@ -942,7 +991,7 @@ func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*Message
 	}
 
 	targetAddr := fmt.Sprintf("%s:%d", peer.IPAddress, peer.TCPPort)
-	conn, err := net.DialTimeout("tcp", targetAddr, 3*time.Second)
+	conn, err := net.DialTimeout("tcp", targetAddr, 4*time.Second)
 	if err != nil {
 		msg.Status = "FAILED"
 		t.store.addMessage(targetPeerID, msg)
@@ -1268,10 +1317,11 @@ func corsMiddleware(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 		} else {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
 		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Pragma, Cache-Control, X-Requested-With")
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, HEAD")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Pragma, Cache-Control, X-Requested-With, Accept")
+		w.Header().Set("Access-Control-Allow-Private-Network", "true")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -1415,6 +1465,20 @@ func main() {
 		}
 		store.upsertPeer(peer)
 		udpService.sendDirectPresence(req.IPAddress, "PING")
+
+		go func() {
+			dialer := net.Dialer{Timeout: 800 * time.Millisecond}
+			if c, err := dialer.Dial("tcp", fmt.Sprintf("%s:%d", req.IPAddress, req.TCPPort)); err == nil {
+				_ = c.Close()
+				store.mu.Lock()
+				if p, ok := store.peers[peerID]; ok {
+					p.Status = "ONLINE"
+					p.LastSeenEpochMs = time.Now().UnixMilli()
+				}
+				store.mu.Unlock()
+				store.wsHub.broadcastTopic("/topic/peers", store.getAllPeers())
+			}
+		}()
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(peer)
