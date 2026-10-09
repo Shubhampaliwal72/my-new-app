@@ -327,6 +327,10 @@ Click the **"Diagnostics"** tab in the app's top navigation bar to see real-time
 - **TCP Messaging Engine**: Status of TCP port 8889 listening for direct messages.
 - **Discovered Peers**: List of currently detected network nodes and their last heartbeat timestamp.
 
+### 5. Detailed Network & Wireshark Debugging Guide
+For an in-depth breakdown of AP Isolation, Wireshark filters, PowerShell network tests, and packet capture recipes, see:
+- [`NETWORK_DEBUGGING.md`](./NETWORK_DEBUGGING.md)
+
 ---
 
 ## 7. Privacy & Security Architecture

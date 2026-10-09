@@ -329,14 +329,21 @@ func (s *Store) markRead(peerID string) {
 // -------------------------------------------------------------
 
 func resolveLocalIPv4() string {
-	if envIP := os.Getenv("LOCAL_IP"); envIP != "" && envIP != "127.0.0.1" {
-		return envIP
-	}
-	if envIP := os.Getenv("STATION_IP"); envIP != "" && envIP != "127.0.0.1" {
-		return envIP
+	// 1. Try OS kernel routing table probe (0 packets sent, queries default gateway interface)
+	for _, target := range []string{"8.8.8.8:80", "1.1.1.1:80", "224.0.0.1:80"} {
+		if conn, err := net.DialTimeout("udp4", target, 100*time.Millisecond); err == nil {
+			localAddr, ok := conn.LocalAddr().(*net.UDPAddr)
+			_ = conn.Close()
+			if ok && localAddr != nil && localAddr.IP.To4() != nil && !localAddr.IP.IsLoopback() {
+				ipStr := localAddr.IP.String()
+				if !strings.HasPrefix(ipStr, "169.254.") && !strings.HasPrefix(ipStr, "127.") {
+					return ipStr
+				}
+			}
+		}
 	}
 
-	// Query local network interfaces in-memory (0ms, no processes)
+	// 2. Query local network interfaces in-memory
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return "127.0.0.1"
@@ -353,14 +360,10 @@ func resolveLocalIPv4() string {
 			continue
 		}
 		name := strings.ToLower(iface.Name)
-		// Exclude virtual bridges, VPN tunnels, and hypervisors
+		// Exclude virtual bridges
 		if strings.Contains(name, "docker") || strings.Contains(name, "veth") ||
-			strings.Contains(name, "vbox") || strings.Contains(name, "virtualbox") ||
-			strings.Contains(name, "vmware") || strings.Contains(name, "wsl") ||
-			strings.Contains(name, "hyper-v") || strings.Contains(name, "vethernet") ||
-			strings.Contains(name, "tap") || strings.Contains(name, "tun") ||
-			strings.Contains(name, "tailscale") || strings.Contains(name, "zerotier") ||
-			strings.Contains(name, "pseudo") || strings.Contains(name, "loopback") {
+			strings.Contains(name, "vbox") || strings.Contains(name, "vmware") ||
+			strings.Contains(name, "wsl") || strings.Contains(name, "hyper-v") {
 			continue
 		}
 
@@ -680,7 +683,7 @@ func (u *UDPDiscovery) broadcastPresence(packetType string) {
 				if len(mask) == 4 {
 					mask4 = mask
 				} else if len(mask) == 16 {
-					mask4 = mask[12:16]
+					mask4 = mask[12:]
 				}
 				if len(mask4) == 4 {
 					bcast := net.IPv4(
@@ -1049,17 +1052,10 @@ func (h *WSHub) run() {
 		stompFrame := fmt.Sprintf("MESSAGE\ndestination:%s\n\n%s\x00", msg.destination, string(jsonBytes))
 
 		h.mu.Lock()
-		var deadConns []net.Conn
 		for conn, subs := range h.clients {
 			if subs[msg.destination] || len(subs) == 0 {
-				if err := writeWSFrame(conn, []byte(stompFrame)); err != nil {
-					deadConns = append(deadConns, conn)
-				}
+				_ = writeWSFrame(conn, []byte(stompFrame))
 			}
-		}
-		for _, dc := range deadConns {
-			delete(h.clients, dc)
-			_ = dc.Close()
 		}
 		h.mu.Unlock()
 	}
@@ -1188,9 +1184,6 @@ func (h *WSHub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeWSFrame(w io.Writer, payload []byte) error {
-	if conn, ok := w.(net.Conn); ok {
-		_ = conn.SetWriteDeadline(time.Now().Add(1500 * time.Millisecond))
-	}
 	length := len(payload)
 	var header []byte
 	header = append(header, 0x81) // FIN + text frame
@@ -1421,11 +1414,7 @@ func main() {
 			LastSeenEpochMs: time.Now().UnixMilli(),
 		}
 		store.upsertPeer(peer)
-		go func() {
-			udpService.sendDirectPresence(req.IPAddress, "PING")
-			// Also attempt direct TCP presence handshake: penetrates router broadcast filters
-			_, _ = tcpService.SendMessage(peerID, "PING", "PING")
-		}()
+		udpService.sendDirectPresence(req.IPAddress, "PING")
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(peer)
