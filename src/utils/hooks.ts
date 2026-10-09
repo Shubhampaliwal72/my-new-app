@@ -541,11 +541,19 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
     });
 
     prevPeerStatusesRef.current = currentMap;
-    setOfflinePeers(offlineList);
-    setReconnectionStats((prev) => ({
-      ...prev,
-      activeOfflineTargets: offlineList.length,
-    }));
+    setOfflinePeers((prev) => {
+      if (prev.length === offlineList.length && prev.every((p, i) => p.id === offlineList[i].id)) {
+        return prev;
+      }
+      return offlineList;
+    });
+    setReconnectionStats((prev) => {
+      if (prev.activeOfflineTargets === offlineList.length) return prev;
+      return {
+        ...prev,
+        activeOfflineTargets: offlineList.length,
+      };
+    });
   }, [options?.peers]);
 
   /**
