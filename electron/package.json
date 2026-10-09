@@ -55,8 +55,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Lymora LAN",
-      "include": "build/installer.nsh"
+      "shortcutName": "Lymora LAN"
     },
     "mac": {
       "target": [
