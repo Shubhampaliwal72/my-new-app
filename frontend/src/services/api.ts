@@ -138,7 +138,7 @@ export class MessengerApiClient {
       } else if (isTimeout) {
         friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend or peer. The target device or network socket may be unreachable.`;
       } else if (isFailedToFetch) {
-        friendlyMessage = `Cannot reach backend at ${this.baseUrl} (Connection refused or CORS restriction). Verify the Go backend process is running on port 8080.`;
+        friendlyMessage = `Cannot reach backend at ${this.baseUrl} (Connection refused or CORS restriction). Verify the Go backend process is running on port 8085.`;
       } else {
         friendlyMessage = `Network error: ${err.message || 'Unknown network error'}`;
       }
@@ -309,7 +309,7 @@ export class MessengerApiClient {
    * Sends a 1-to-1 message to a peer over TCP.
    * Uses a strict 5000ms timeout and supports manual cancellation via AbortSignal.
    */
-  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 5000): Promise<MessagePayload> {
+  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 6500): Promise<MessagePayload> {
     return this.request<MessagePayload>(
       '/api/messages',
       {

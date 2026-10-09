@@ -41,7 +41,7 @@ function getComputedBackendUrl(port: string): string {
   const explicit = readEnv('BACKEND_URL', '');
   if (explicit) return explicit;
 
-  // 1. If running under Electron with preload bridge, always use absolute local backend URL
+  // 1. If running under Electron with preload bridge, use local loopback backend URL
   if (typeof window !== 'undefined' && (window as any).electronAPI?.backendUrl) {
     return (window as any).electronAPI.backendUrl;
   }
@@ -52,21 +52,11 @@ function getComputedBackendUrl(port: string): string {
       return `http://127.0.0.1:${port}`;
     }
 
-    const isHttps = window.location.protocol === 'https:';
-    const host = window.location.hostname;
-    const isLocal = host === 'localhost' || host === '127.0.0.1';
-    const isIpv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(host);
-
-    // If loaded over HTTPS or on a remote cloud domain (like AI Studio preview),
-    // NEVER call http://<domain>:8085 (causes Mixed Content & Connection Refused).
-    // Return '' so browser uses relative /api calls proxied by Vite dev server.
-    if (isHttps || (!isLocal && !isIpv4)) {
-      return '';
-    }
-
-    if (host && !isLocal && isIpv4) {
-      return `http://${host}:${port}`;
-    }
+    // 3. In browser environments (whether localhost or accessed via LAN/hotspot IP:3000),
+    // always return '' so requests are relative (/api/...) and cleanly handled by Vite proxy.
+    // This completely avoids cross-origin CORS errors, private network access blocks,
+    // and remote firewall port 8085 blocks between devices!
+    return '';
   }
   return `http://127.0.0.1:${port}`;
 }
@@ -75,7 +65,7 @@ function getComputedWsUrl(port: string): string {
   const explicit = readEnv('WS_URL', '');
   if (explicit) return explicit;
 
-  // 1. If running under Electron with preload bridge, always use absolute local WS URL
+  // 1. If running under Electron with preload bridge, always use local WS URL
   if (typeof window !== 'undefined' && (window as any).electronAPI?.wsUrl) {
     return (window as any).electronAPI.wsUrl;
   }
@@ -86,19 +76,9 @@ function getComputedWsUrl(port: string): string {
       return `ws://127.0.0.1:${port}/ws-messenger`;
     }
 
-    const isHttps = window.location.protocol === 'https:';
-    const host = window.location.hostname;
-    const isLocal = host === 'localhost' || host === '127.0.0.1';
-    const isIpv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(host);
-
-    if (isHttps || (!isLocal && !isIpv4)) {
-      const proto = isHttps ? 'wss:' : 'ws:';
-      return `${proto}//${host}/ws-messenger`;
-    }
-
-    if (host && !isLocal && isIpv4) {
-      return `ws://${host}:${port}/ws-messenger`;
-    }
+    // 3. In browser, connect WebSocket via the page's current host so Vite dev server proxies it seamlessly
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${window.location.host}/ws-messenger`;
   }
   return `ws://127.0.0.1:${port}/ws-messenger`;
 }
