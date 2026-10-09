@@ -146,15 +146,16 @@ cd ..
 
 echo.
 echo ===================================================
-echo   BUILD SUCCESSFUL! Windows Installers Created:
+echo   BUILD SUCCESSFUL! Windows Installer Created:
 echo ===================================================
 echo.
-echo 1. NSIS Setup Installer:
+echo 1. NSIS Setup Wizard Installer (Recommended):
 echo    %~dp0electron\dist-installer\Lymora-LAN-Setup-1.0.0.exe
 echo.
-echo 2. Portable Standalone Exe:
-echo    %~dp0electron\dist-installer\Lymora LAN 1.0.0.exe
+echo 2. Unpacked Folder (Run directly without installing):
+echo    %~dp0electron\dist-installer\win-unpacked\
+echo    (Note: keep all .dll files and resources together in this folder!)
 echo.
-echo Distribute either .exe to your second PC on the same Wi-Fi / LAN network.
+echo Distribute Lymora-LAN-Setup-1.0.0.exe to your second PC on the same LAN network.
 echo ===================================================
 pause

@@ -1,24 +1,90 @@
-# LAN Messenger (Lymora LAN) — Complete Project Guide & Run Instructions
+# Lymora LAN Messenger — Build & Multi-Computer Testing Guide
 
-A serverless, private, peer-to-peer (P2P) desktop and web local area network (LAN) messenger inspired by WhatsApp Web/Desktop. Operates entirely across your local Wi-Fi, Ethernet, or mobile hotspot network with **zero cloud servers, zero third-party dependencies, and zero internet connection required**.
+A serverless, private, peer-to-peer (P2P) desktop and web local area network (LAN) messenger featuring a modern glassmorphic interface with real-time bi-directional messaging, live typing status, and high-speed direct TCP file sharing. Operates entirely across your local Wi-Fi, Ethernet, or mobile hotspot network with **zero cloud servers, zero third-party tracking, and zero internet connection required**.
 
 ---
 
-## 1. Architecture & Port Mapping
+## 1. Project Directory Structure Comparison
+
+Below is the complete comparison between the **Workspace / Repository** folder structure and your **Local Windows Computer** folder structure.
+
+### Detailed Directory Tree
+
+```text
+====================================================================================
+WORKSPACE / REPO STRUCTURE                YOUR LOCAL PC (e.g. D:\my-projects\my-new-app)
+====================================================================================
+/                                         D:\my-projects\my-new-app\
+├── backend-go/                           ├── backend-go\
+│   ├── main.go                           │   ├── main.go
+│   ├── go.mod                            │   ├── go.mod
+│   └── messenger-backend.exe             │   └── messenger-backend.exe (compiled)
+├── electron/                             ├── electron\
+│   ├── main.ts / main.js                 │   ├── main.ts / dist\main.js
+│   ├── preload.ts / preload.js           │   ├── preload.ts / dist\preload.js
+│   ├── build/installer.nsh               │   ├── build\installer.nsh (firewall rules)
+│   ├── resources/backend/                │   ├── resources\backend\
+│   │   └── messenger-backend.exe         │   │   └── messenger-backend.exe (staged)
+│   ├── scripts/verify-packaging.cjs      │   ├── scripts\verify-packaging.cjs
+│   ├── package.json                      │   ├── package.json
+│   └── dist-installer/                   │   └── dist-installer\  <-- BUILT .EXE IS HERE!
+│       ├── Lymora-LAN-Setup-1.0.0.exe    │       ├── Lymora-LAN-Setup-1.0.0.exe
+│       └── Lymora LAN 1.0.0.exe          │       └── Lymora LAN 1.0.0.exe
+├── frontend/                             ├── frontend\
+│   ├── src/                              │   ├── src\
+│   │   ├── App.tsx                       │   │   ├── App.tsx
+│   │   ├── ChatPage.tsx                  │   │   ├── ChatPage.tsx
+│   │   ├── index.css                     │   │   ├── index.css
+│   │   └── services/                     │   │   └── services\
+│   ├── dist/                             │   ├── dist\  <-- Vite build output
+│   │   ├── index.html                    │   │   ├── index.html
+│   │   └── assets/                       │   │   └── assets\
+│   ├── package.json                      │   ├── package.json
+│   └── vite.config.ts                    │   └── vite.config.ts
+├── src/                                  ├── src\
+│   ├── App.tsx                           │   ├── App.tsx
+│   ├── ChatPage.tsx                      │   ├── ChatPage.tsx
+│   ├── index.css                         │   ├── index.css
+│   └── services/                         │   └── services\
+├── scripts/                              ├── scripts\
+│   ├── package-backend.sh                │   ├── package-backend.sh
+│   └── verify-two-instances.sh           │   └── verify-two-instances.sh
+├── build-exe.bat                         ├── build-exe.bat  <-- 1-CLICK BUILD SCRIPT!
+├── package.json                          ├── package.json
+├── tsconfig.json                         ├── tsconfig.json
+├── vite.config.ts                        ├── vite.config.ts
+└── README.md                             └── README.md
+```
+
+### Folder Explanations
+
+| Folder / File | What It Does | Why It Is Needed |
+|---|---|---|
+| `backend-go\` | Native Go P2P engine source code | Listens on UDP 8888 for peer discovery, TCP 8889 for direct messaging, and serves HTTP 8085 localhost REST/WebSocket bridge. |
+| `frontend\` | Frontend production build folder | Contains the React 19 + Tailwind CSS single page app that compiles into `frontend\dist\index.html` with relative assets (`./assets`). |
+| `electron\` | Desktop packaging wrapper | Packages the web frontend and Go backend executable into Windows `.exe` installers using `electron-builder`. |
+| `src\` | Root source code | Kept synchronized with `frontend\src\` for web preview and local development. |
+| `scripts\` | Verification and build utilities | Contains test scripts for multi-instance verification and packaging validation. |
+| `build-exe.bat` | Windows Batch Build Script | **The primary 1-click builder**: Cleans old artifacts, compiles frontend, compiles Go backend, stages files, and builds Windows installers. |
+| `package.json` | Master project manifest | Defines dependencies, build commands, and scripts. |
+
+---
+
+## 2. Dedicated Port Architecture
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
-│                          LOCAL NETWORK (WLAN / LAN)                    │
+│                      LOCAL NETWORK (Wi-Fi / Ethernet / Hotspot)        │
 │                                                                        │
 │   ┌───────────────────────────┐            ┌─────────────────────────┐ │
-│   │   Computer 1 (PC-1)       │            │   Computer 2 (PC-2)     │ │
+│   │    Computer 1 (PC-1)      │            │    Computer 2 (PC-2)    │ │
 │   │                           │            │                         │ │
 │   │ ┌───────────────────────┐ │ UDP:8888   │ ┌─────────────────────┐ │ │
-│   │ │   React 19 Frontend   │ │◄──────────►│ │  React 19 Frontend  │ │ │
-│   │ │   (Vite SPA Engine)   │ │ Discovery  │ │  (Vite SPA Engine)   │ │ │
+│   │ │ Glassmorphic Frontend │ │◄──────────►│ │ Glassmorphic Frontend│ │ │
+│   │ │  (React 19 + Vite)    │ │ Discovery  │ │  (React 19 + Vite)   │ │ │
 │   │ └──────────┬────────────┘ │            │ └──────────┬──────────┘ │ │
-│   │            │ WS / REST    │            │            │ WS / REST  │ │
-│   │            │ (HTTP:8085)  │            │            │ (HTTP:8085)│ │
+│   │            │ Localhost    │            │            │ Localhost  │ │
+│   │            │ HTTP:8085    │            │            │ HTTP:8085  │ │
 │   │ ┌──────────▼────────────┐ │ TCP:8889   │ ┌──────────▼──────────┐ │ │
 │   │ │ Native Go Backend     │ │◄──────────►│ │ Native Go Backend   │ │ │
 │   │ │ (messenger-backend)   │ │ Direct TCP │ │ (messenger-backend) │ │ │
@@ -27,224 +93,245 @@ A serverless, private, peer-to-peer (P2P) desktop and web local area network (LA
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Dedicated Port Roles
 | Port | Protocol | Purpose | Scope |
-|------|----------|---------|-------|
-| **8085** | HTTP / WebSocket | Internal UI <-> Backend bridge (`/api/*`, `/ws-messenger`) | Localhost (`127.0.0.1`) |
+|---|---|---|---|
+| **8085** | HTTP / WebSocket | Internal UI <-> Backend bridge (`/api/*`, `/ws-messenger`) | Localhost (`127.0.0.1`) only |
 | **8888** | UDP | Peer Discovery & Subnet Sweeper | Bound to `0.0.0.0`, LAN Broadcast & /24 sweep |
 | **8889** | TCP | Direct Peer-to-Peer messaging, attachments, read receipts | Bound to `0.0.0.0`, Inbound/Outbound LAN sockets |
 
 ---
 
-## 2. Quickest Path: Build the Windows .exe with 1-Click
+## 3. Prerequisites on Your Windows PC
 
-The root of this project includes `build-exe.bat`, which runs the full compilation, staging, and packaging chain automatically:
+Make sure you have installed on your development machine:
 
-1. Open **Command Prompt (CMD)** as Administrator or standard user.
-2. Navigate to your project folder:
+1. **Node.js (v18 or higher)**:
+   - Check in CMD: `node -v` and `npm -v`
+   - Download from: [https://nodejs.org](https://nodejs.org)
+2. **Go (v1.20 or higher)**:
+   - Check in CMD: `go version`
+   - Download from: [https://golang.org/dl/](https://golang.org/dl/)
+
+---
+
+## 4. How to Create the `.exe` File
+
+### Option A: Automated 1-Click Build (Recommended)
+
+1. Open **Command Prompt (CMD)** on your Windows PC.
+2. Navigate to your project folder (e.g. drive `D:`):
    ```cmd
-   cd D:\my-projects\my-new-app
+   D:
+   cd \my-projects\my-new-app
    ```
-3. Run:
+3. Run the master build script:
    ```cmd
    build-exe.bat
    ```
-4. Find your generated installers:
-   - **NSIS Setup Installer**: `electron\dist-installer\Lymora-LAN-Setup-1.0.0.exe`
-   - **Standalone Portable .exe**: `electron\dist-installer\Lymora LAN 1.0.0.exe`
+4. **The script will automatically perform all 5 steps**:
+   - `[1/5]` Cleans old `electron\dist-installer\` directory.
+   - `[2/5]` Runs `npm install` and compiles the frontend bundle into `frontend\dist\index.html`.
+   - `[3/5]` Compiles the native Go backend for Windows 64-bit (`backend-go\messenger-backend.exe`).
+   - `[4/5]` Copies `messenger-backend.exe` into `electron\resources\backend\`.
+   - `[5/5]` Runs `electron-builder` to produce the final Windows installer and standalone `.exe`.
+5. Upon completion, you will see `BUILD SUCCESSFUL!`.
 
 ---
 
-## 3. Step-by-Step Manual Build Guide
+### Option B: Step-by-Step Manual CMD Commands
 
-If you prefer building each piece manually, follow these exact steps in order.
-
-### Step 1: Clean Old Installers
-1. Open **Command Prompt (CMD)**.
-2. Go to the project root:
-   ```cmd
-   cd D:\my-projects\my-new-app
-   ```
-3. Delete previous build artifacts:
-   ```cmd
-   rmdir /s /q electron\dist-installer 2>nul
-   ```
-4. **Expected Output**: Directory cleaned silently.
-
----
-
-### Step 2: Build the Frontend Bundle
-1. In CMD, navigate to the `frontend` directory:
-   ```cmd
-   cd D:\my-projects\my-new-app\frontend
-   ```
-2. Install frontend dependencies:
-   ```cmd
-   npm install
-   ```
-   **Expected Output**: `added ... packages in ...s`
-3. Compile the production bundle:
-   ```cmd
-   npm run build
-   ```
-   **Expected Output**: `vite v8... ✓ built in ...s` with output in `frontend\dist\index.html`.
-4. Verify the bundle exists:
-   ```cmd
-   dir dist\index.html
-   ```
-   **Expected Output**: Lists `index.html` with file size > 900 bytes.
-
----
-
-### Step 3: Compile the Native Go Backend for Windows
-1. In CMD, navigate to `backend-go`:
-   ```cmd
-   cd D:\my-projects\my-new-app\backend-go
-   ```
-2. Build the Windows 64-bit binary:
-   ```cmd
-   set GOOS=windows
-   set GOARCH=amd64
-   go build -o messenger-backend.exe main.go
-   ```
-3. Verify the executable:
-   ```cmd
-   dir messenger-backend.exe
-   ```
-   **Expected Output**: Lists `messenger-backend.exe` (~7 MB).
-
----
-
-### Step 4: Stage the Executable into Electron Resources
-*(This critical staging step ensures `electron-builder` includes the backend in the installer.)*
-1. In CMD, return to the project root:
-   ```cmd
-   cd D:\my-projects\my-new-app
-   ```
-2. Create the staging directory if it doesn't exist:
-   ```cmd
-   if not exist "electron\resources\backend" mkdir "electron\resources\backend"
-   ```
-3. Copy the compiled executable:
-   ```cmd
-   copy /y backend-go\messenger-backend.exe electron\resources\backend\messenger-backend.exe
-   ```
-   **Expected Output**: `1 file(s) copied.`
-
----
-
-### Step 5: Package the Windows Desktop App (.exe)
-1. In CMD, navigate to the `electron` directory:
-   ```cmd
-   cd D:\my-projects\my-new-app\electron
-   ```
-2. Install Electron dependencies (only needed once):
-   ```cmd
-   npm install
-   ```
-3. Run the packaging command:
-   ```cmd
-   npm run dist:win
-   ```
-   **Expected Output**:
-   - The pre-build guard runs: `[PASS] Frontend bundle verified`, `[PASS] Go backend executable verified`.
-   - TypeScript compiles: `tsc`.
-   - Electron-builder packages: `building ... target=nsis ... target=portable`.
-4. Locate your output files:
-   - `D:\my-projects\my-new-app\electron\dist-installer\Lymora-LAN-Setup-1.0.0.exe`
-   - `D:\my-projects\my-new-app\electron\dist-installer\Lymora LAN 1.0.0.exe`
-
----
-
-## 4. Backend Lifecycle & Questions Answered
-
-### Can I turn off the local backend while running the app?
-- **No**: Each PC runs its own local backend as a managed child process. This child process is what listens for incoming UDP announcements from other computers and accepts incoming TCP chat messages. Quitting the application automatically terminates the backend process tree completely.
-- **"Appear Offline" (Stealth Mode)**: If you want to stop other PCs from discovering your computer while still keeping the app open and keeping active chats working, go to **Settings (Gear Icon) -> General** and toggle **"Appear Offline (Stealth Mode)"**. This stops UDP broadcasts on port 8888 without killing your messaging service.
-
-### Single Instance Enforcement
-- Electron uses `app.requestSingleInstanceLock()`. If you try to launch a second instance, the second launch focuses the existing window and exits immediately, preventing port collisions on ports 8085, 8888, and 8889.
-
----
-
-## 5. Windows Firewall Configuration
-
-For two computers to discover each other and exchange messages across a Wi-Fi network, Windows Firewall must allow inbound traffic on **UDP 8888** and **TCP 8889**.
-
-### The NSIS Installer Custom Script
-The installer automatically configures inbound firewall rules using `installer.nsh`.
-
-### Manual Firewall Setup (Run once on each PC in PowerShell or CMD as Administrator)
-If Windows Firewall blocks discovery or if you are running the portable version:
+If you prefer running each command manually in CMD:
 
 ```cmd
-netsh advfirewall firewall add rule name="Lymora LAN TCP Messaging" dir=in action=allow protocol=TCP localport=8889 profile=private,public remoteip=localsubnet
-netsh advfirewall firewall add rule name="Lymora LAN UDP Discovery" dir=in action=allow protocol=UDP localport=8888 profile=private,public remoteip=localsubnet
+:: 1. Open CMD and go to your project root
+D:
+cd \my-projects\my-new-app
+
+:: 2. Clean old packaging output
+if exist "electron\dist-installer" rmdir /s /q "electron\dist-installer"
+
+:: 3. Build the frontend production bundle
+cd frontend
+call npm install
+call npm run build
+cd ..
+
+:: 4. Compile the native Go backend for Windows (amd64)
+cd backend-go
+set GOOS=windows
+set GOARCH=amd64
+go build -o messenger-backend.exe main.go
+cd ..
+
+:: 5. Stage the backend into Electron resources
+if not exist "electron\resources\backend" mkdir "electron\resources\backend"
+copy /y "backend-go\messenger-backend.exe" "electron\resources\backend\messenger-backend.exe"
+
+:: 6. Package the Windows desktop application
+cd electron
+call npm install
+call npm run dist:win
+cd ..
 ```
 
-### Why include `profile=private,public`?
-- **Mobile Hotspot Trade-off**: When connecting PCs to a phone's Wi-Fi hotspot or guest Wi-Fi, Windows almost always marks the network adapter as **"Public"** by default. If firewall rules only allow `profile=private`, discovery will completely fail on hotspots.
-- **Safety**: By specifying `remoteip=localsubnet`, Windows only accepts packets originating from devices physically on the same local subnet (e.g. `192.168.1.0/24`), protecting your computer from unauthorized external internet packets.
+---
+
+### Where the Generated `.exe` Files Are Located
+
+Open Windows File Explorer and navigate to:
+```text
+D:\my-projects\my-new-app\electron\dist-installer
+```
+
+Inside this folder, you will find:
+
+1. **`Lymora-LAN-Setup-1.0.0.exe`** (Recommended)
+   - The standard Windows NSIS Setup Installer.
+   - Installs the app into `%LOCALAPPDATA%\Programs\Lymora LAN`.
+   - Creates desktop and Start Menu shortcuts.
+   - Includes Windows Defender Firewall exception rules in `installer.nsh`.
+
+2. **`Lymora LAN 1.0.0.exe`**
+   - The standalone portable executable.
+   - Runs directly on any Windows PC without installation.
+   - Great for testing from a USB flash drive!
 
 ---
 
-## 6. Two-PC Testing Checklist
+## 5. How to Run and Test on Another Computer
 
-Follow this checklist when testing between two computers on the same network:
+Follow this exact checklist to verify two-way communication between two physical PCs:
 
-1. **Setup on Both PCs**:
-   - Copy `Lymora-LAN-Setup-1.0.0.exe` (or `Lymora LAN 1.0.0.exe`) to PC-1 and PC-2.
-   - Run the application on both machines.
-   - When the Windows Defender / Firewall prompt appears, click **"Allow access"** on both machines.
-2. **Auto-Discovery (< 10 seconds)**:
-   - Within 2 to 10 seconds, PC-1 will appear in the peer list on PC-2, and PC-2 will appear on PC-1.
-   - Discovered peers appear in both the **All** and **Online** tabs.
-   - **Own machine is never listed**: You will only see the other remote computer.
-3. **Bi-directional Messaging**:
-   - Click on the discovered peer to open the chat window.
-   - Send a message from PC-1 -> PC-2. The message arrives instantly and shows a double checkmark (`DELIVERED`).
-   - Reply from PC-2 -> PC-1.
-4. **Offline Detection & Recovery**:
-   - Close the app on PC-2.
-   - Within ~30 seconds, PC-2 transitions to **Offline** status on PC-1.
-   - Reopen the app on PC-2: discovery packets resume and PC-2 returns to **Online** within a few seconds.
-5. **Manual Fallback**:
-   - If UDP discovery is restricted by a router (client isolation), click **"+" (Add Device by IP)**, enter the other PC's LAN IP (e.g. `192.168.1.45`), and click Connect.
+```text
+┌────────────────────────────────────────────────────────────────────────┐
+│                        TWO-COMPUTER TEST CHECKLIST                     │
+│                                                                        │
+│  [Step 1] Copy .exe to Computer 2 via USB / Network Share             │
+│  [Step 2] Connect both computers to the SAME Wi-Fi or Hotspot          │
+│  [Step 3] Run Lymora LAN on Computer 1 & Computer 2                    │
+│  [Step 4] Allow Windows Defender Firewall on both machines             │
+│  [Step 5] Verify both PCs appear in the Peer List within 5-10 seconds  │
+│  [Step 6] Send message from PC-1 -> arrives on PC-2                    │
+│  [Step 7] Reply from PC-2 -> arrives on PC-1                           │
+│  [Step 8] Test live typing indicator ("typing..." shows on other PC)   │
+│  [Step 9] Send attachment file (direct P2P TCP transfer)               │
+│  [Step 10] Close app on PC-2 -> switches to OFFLINE on PC-1           │
+│  [Step 11] Reopen app on PC-2 -> automatically switches back ONLINE    │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### Detailed Walkthrough
+
+#### Step 1: Copy the Executable to the Second Computer
+1. Plug a USB flash drive into your build PC.
+2. Copy `Lymora-LAN-Setup-1.0.0.exe` (or `Lymora LAN 1.0.0.exe`) from `electron\dist-installer\` to the USB drive.
+3. Plug the USB drive into **Computer 2 (PC-2)** and copy the file onto the Desktop or Downloads folder.
+
+#### Step 2: Connect Both Computers to the Same Network
+- Both **Computer 1** and **Computer 2** must be connected to the **SAME Wi-Fi router, Ethernet switch, or Mobile Phone Hotspot**.
+- *Tip: A smartphone mobile hotspot works great for isolated testing without corporate firewall restrictions!*
+
+#### Step 3: Run the App on Both Computers
+- On **PC-1**: Run `Lymora LAN`.
+- On **PC-2**: Run `Lymora LAN`.
+
+#### Step 4: Windows Firewall Permission (Crucial!)
+When launching the app for the first time, Windows Defender Firewall will prompt:
+> *"Windows Defender Firewall has blocked some features of this app"*
+
+1. Check **BOTH** checkboxes:
+   - [x] **Private networks** (home or work)
+   - [x] **Public networks** (airports, coffee shops, or mobile hotspots)
+2. Click **"Allow access"**.
+3. *Optional*: If you want to add the firewall rules manually in CMD as Administrator:
+   ```cmd
+   netsh advfirewall firewall add rule name="Lymora LAN TCP" dir=in action=allow protocol=TCP localport=8889 profile=private,public remoteip=localsubnet
+   netsh advfirewall firewall add rule name="Lymora LAN UDP" dir=in action=allow protocol=UDP localport=8888 profile=private,public remoteip=localsubnet
+   ```
+
+#### Step 5: Verify Automatic Peer Discovery
+- Within **5 to 10 seconds**:
+  - **PC-1 will automatically appear on PC-2's screen** in both the **"All"** and **"Online"** tabs.
+  - **PC-2 will automatically appear on PC-1's screen** in both the **"All"** and **"Online"** tabs.
+  - Notice: Your own machine is never listed in your peer list (PC-1 only sees PC-2, and PC-2 only sees PC-1).
+
+#### Step 6: Test Bi-Directional Messaging & Typing Indicator
+1. On **PC-1**: Click on **PC-2** in the left sidebar to open the glassmorphic chat room.
+2. Type `"Hello from PC-1!"` and hit **Enter**.
+   - On PC-1: The message bubble appears with a green checkmark (`DELIVERED`).
+   - On PC-2: The message appears instantly in real-time.
+3. On **PC-2**: Type a reply `"Received loud and clear on PC-2!"` and press **Enter**.
+   - The reply instantly appears on PC-1.
+4. While typing, start typing letters on either keyboard:
+   - Notice the animated **"typing..."** status indicator appears in real-time on the other machine.
+
+#### Step 7: Test High-Speed LAN File Sharing
+1. In the chat view, click the **Paperclip (Attachment)** button.
+2. Select any file (image, document, PDF, or video).
+3. The file streams directly over peer-to-peer TCP between the two computers at local network speed with zero cloud upload.
+
+#### Step 8: Test Offline Status & Reconnection
+1. **Close the app on PC-2**.
+2. Within ~20–30 seconds, watch PC-1:
+   - PC-2's status indicator changes to **OFFLINE**.
+3. **Re-open the app on PC-2**:
+   - Within 3–5 seconds, UDP discovery packets resume and PC-2 automatically switches back to **ONLINE** on PC-1.
+
+#### Step 9: Manual Connection via "Add Device by IP"
+If your router has **AP Isolation / Client Isolation** enabled (which blocks broadcast UDP packets):
+1. In Lymora LAN, look at the top header to see your own LAN IP (or check via `ipconfig` in CMD, e.g., `192.168.1.45`).
+2. On the other PC, click the **"Add IP"** button at the top of the sidebar.
+3. Enter the other PC's IP address (e.g. `192.168.1.45`) and click **"Connect & Chat"**.
+4. Both devices connect immediately over TCP!
 
 ---
 
-## 7. Troubleshooting "Blank Window" Issues
+## 6. Troubleshooting & Diagnostics
 
-If the window opens blank or does not load the chat interface:
-
-### 1. Check the Persistent Launch Log
-The app writes an exhaustive log on every launch to:
+### 1. View Detailed Launch Logs
+If the app ever displays an error or behaves unexpectedly, inspect the persistent launch log created on your PC:
 ```text
 %APPDATA%\lymoralan-desktop\launch.log
 ```
-Open it in Notepad:
+To view it in CMD:
 ```cmd
 notepad %APPDATA%\lymoralan-desktop\launch.log
 ```
 The log records:
-- Resolved frontend path and whether `index.html` exists.
-- Resolved backend `.exe` path and whether it exists.
-- Backend spawn PID and environment.
-- Pre-flight checks on ports 8085, 8888, 8889.
-- Exact results of `/api/health` polling.
+- Resolved frontend path and file verification (`index.html` exists).
+- Resolved Go backend executable path and file verification.
+- Backend spawn status and process PID.
+- Local HTTP port (`8085`) binding status.
+- Backend health check (`/api/health`) response.
 
-### 2. Open Developer Tools
-Press **F12** or **Ctrl + Shift + I** in the window (enabled in packaged builds) to inspect console errors and network requests.
+### 2. Open Developer Tools in the Packaged App
+You can open Chrome DevTools at any time inside the packaged `.exe`:
+- Press **F12** or **Ctrl + Shift + I**.
+- Inspect console logs, network requests, and WebSocket frames.
 
-### 3. Check for Port Conflicts
-If another application or an old background backend process is holding port 8085, 8888, or 8889:
+### 3. Check Port Conflicts
+If another application or previous instance is using a port:
 ```cmd
 netstat -ano | findstr "8085 8888 8889"
 ```
-To kill any lingering backend processes:
+To forcefully terminate any orphaned backend instances:
 ```cmd
 taskkill /F /IM messenger-backend.exe
 ```
 
-### 4. In-Window Error Page
-The app includes a built-in error page that replaces blank screens with exact diagnostic information and next steps if files are missing or ports collide.
+### 4. Built-In Diagnostics Tab
+Click the **"Diagnostics"** tab in the app's top navigation bar to see real-time statistics:
+- **Backend Bridge Status**: Connected to `http://127.0.0.1:8085`.
+- **Local Network Interface**: Active LAN IP address and subnet mask.
+- **UDP Discovery Engine**: Status of UDP port 8888, packets sent/received.
+- **TCP Messaging Engine**: Status of TCP port 8889 listening for direct messages.
+- **Discovered Peers**: List of currently detected network nodes and their last heartbeat timestamp.
+
+---
+
+## 7. Privacy & Security Architecture
+
+- **100% Serverless**: No cloud servers, AWS, Firebase, or external relays.
+- **Local Network Only**: UDP packets are restricted to your local subnet (`remoteip=localsubnet`).
+- **Encrypted Local Storage**: Identity and chat histories reside only on your local machine.
+- **Stealth Mode ("Appear Offline")**: Toggle in Settings to stop broadcasting UDP packets while keeping existing direct chats active.
