@@ -23,6 +23,7 @@ export interface MessagePayload {
   outgoing: boolean;
   status?: MessageStatus;
   errorMessage?: string;
+  transport?: string;
 }
 
 export interface SendMessageRequest {

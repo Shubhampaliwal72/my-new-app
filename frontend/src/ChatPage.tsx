@@ -4,7 +4,7 @@
  * LAN Messenger - WhatsApp-Inspired Serverless Peer-to-Peer Desktop LAN Messenger
  */
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import IdentityCard, { getInitials } from './components/IdentityCard';
 import { useNetworkInterface } from './utils/hooks';
 import { CONFIG } from './config/env';
@@ -40,6 +40,7 @@ import {
   HardDrive,
   Laptop,
   Layers,
+  Terminal,
 } from 'lucide-react';
 
 interface Peer {
@@ -258,49 +259,79 @@ export default function ChatAppPage() {
     let mounted = true;
     const fetchDiag = async () => {
       try {
-        const diagUrl = CONFIG.backendUrl ? `${CONFIG.backendUrl}/api/diagnostics` : '/api/diagnostics';
-        let res = await fetch(diagUrl).catch(() => null);
-        
-        // If relative or configured URL failed and in packaged or electron environment, try direct 127.0.0.1:8085
-        if ((!res || !res.ok) && diagUrl !== 'http://127.0.0.1:8085/api/diagnostics') {
-          res = await fetch('http://127.0.0.1:8085/api/diagnostics').catch(() => null);
+        let data: any = null;
+        try {
+          data = await messengerApi.getDiagnostics();
+        } catch {
+          // Direct fetch fallback across candidates
+          const candidates = [
+            CONFIG.backendUrl ? `${CONFIG.backendUrl}/api/diagnostics` : '',
+            '/api/diagnostics',
+            'http://127.0.0.1:8085/api/diagnostics',
+          ].filter(Boolean);
+
+          for (const candUrl of candidates) {
+            const res = await fetch(candUrl).catch(() => null);
+            if (res && res.ok) {
+              data = await res.json().catch(() => null);
+              if (data) break;
+            }
+          }
         }
 
-        if (res && res.ok && mounted) {
-          const data = await res.json();
+        if (data && mounted) {
           setDiagInfo({
             backendReachable: true,
             udpBound: data.udpBound ?? true,
             tcpBound: data.tcpBound ?? true,
-            interfaceName: data.interfaceName || myProfile.hostname || 'LAN Adapter',
-            ipAddress: data.ipAddress || myProfile.ipAddress || '127.0.0.1',
+            interfaceName: data.interfaceName || data.hostname || myProfile.hostname || 'LAN Adapter',
+            ipAddress: data.ipAddress || data.activeIp || data.autoDetectedIp || myProfile.ipAddress || '127.0.0.1',
             lastDiscoveryPacketSent: data.lastDiscoveryPacketSent || 'Active',
-            lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || 'Waiting...',
-            peersFound: data.peersFound ?? peers.length,
+            lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || 'Listening',
+            peersFound: data.peersFound ?? data.allPeersCount ?? peers.length,
             appearOffline: data.appearOffline ?? false,
           });
           if (data.appearOffline !== undefined) {
             setIsAppearOffline(data.appearOffline);
           }
-        } else {
-          // Check if Electron IPC reports backend process running
-          if (typeof window !== 'undefined' && (window as any).electronAPI?.getBackendStatus) {
+          return;
+        }
+
+        // Check if Electron IPC reports backend process running or ping healthy
+        if (typeof window !== 'undefined') {
+          if ((window as any).electronAPI?.pingBackend) {
+            const ping = await (window as any).electronAPI.pingBackend().catch(() => null);
+            if (ping?.ok && mounted) {
+              setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+              return;
+            }
+          }
+          if ((window as any).electronAPI?.getBackendStatus) {
             const status = await (window as any).electronAPI.getBackendStatus().catch(() => null);
             if (status?.isProcessRunning && mounted) {
               setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
               return;
             }
           }
-          if (mounted) {
-            setDiagInfo((prev) => ({ ...prev, backendReachable: false }));
-          }
+        }
+        if (mounted) {
+          setDiagInfo((prev) => ({ ...prev, backendReachable: false }));
         }
       } catch {
-        if (typeof window !== 'undefined' && (window as any).electronAPI?.getBackendStatus) {
-          const status = await (window as any).electronAPI.getBackendStatus().catch(() => null);
-          if (status?.isProcessRunning && mounted) {
-            setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
-            return;
+        if (typeof window !== 'undefined') {
+          if ((window as any).electronAPI?.pingBackend) {
+            const ping = await (window as any).electronAPI.pingBackend().catch(() => null);
+            if (ping?.ok && mounted) {
+              setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+              return;
+            }
+          }
+          if ((window as any).electronAPI?.getBackendStatus) {
+            const status = await (window as any).electronAPI.getBackendStatus().catch(() => null);
+            if (status?.isProcessRunning && mounted) {
+              setDiagInfo((prev) => ({ ...prev, backendReachable: true }));
+              return;
+            }
           }
         }
         if (mounted) {
@@ -427,21 +458,31 @@ export default function ChatAppPage() {
       ? selfPeer
       : peers.find((p) => p.id === selectedPeerId) || null;
 
+  // Helper to determine if a peer represents the local machine
+  const isPeerSelf = useCallback(
+    (p: Peer) => {
+      if (p.id === 'self-station') return true;
+      if (myProfile.ipAddress && p.ipAddress === myProfile.ipAddress) return true;
+      if (myProfile.hostname && p.hostname === myProfile.hostname && p.ipAddress === myProfile.ipAddress) return true;
+      if (p.ipAddress === '127.0.0.1' || p.ipAddress === 'localhost') return true;
+      return false;
+    },
+    [myProfile.ipAddress, myProfile.hostname]
+  );
+
+  // Online count of remote devices only (never counting self station)
+  const onlineRemotePeersCount = useMemo(() => {
+    return peers.filter((p) => p.status === 'ONLINE' && !isPeerSelf(p)).length;
+  }, [peers, isPeerSelf]);
+
   // Filter peers based on search query and active WhatsApp-style chip filter
   const filteredPeers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
 
-    // Determine if self matches search query
-    const selfMatches =
-      !q ||
-      selfPeer.displayName.toLowerCase().includes(q) ||
-      (selfPeer.hostname && selfPeer.hostname.toLowerCase().includes(q)) ||
-      selfPeer.ipAddress.includes(q) ||
-      'you'.includes(q) ||
-      'myself'.includes(q) ||
-      'self'.includes(q);
-
     const remotePeers = peers.filter((p) => {
+      // Exclude own machine from remote chat list
+      if (isPeerSelf(p)) return false;
+
       const matchesSearch =
         !q ||
         p.displayName.toLowerCase().includes(q) ||
@@ -466,7 +507,7 @@ export default function ChatAppPage() {
 
     // Requirement: Never list own machine in peers list
     return remotePeers;
-  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages]);
+  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, isPeerSelf]);
 
   // Compute unread counts
   const totalUnreadCount = useMemo(() => {
@@ -482,8 +523,67 @@ export default function ChatAppPage() {
 
   // Message sending state for non-blocking UI and cancellation
   const [isSendingMessage, setIsSendingMessage] = useState(false);
-  const [sendErrorNotice, setSendErrorNotice] = useState<{ peerId: string; message: string } | null>(null);
+  const [sendErrorNotice, setSendErrorNotice] = useState<{
+    peerId: string;
+    message: string;
+    targetPeer?: Peer;
+    rawError?: string;
+  } | null>(null);
   const activeSendAbortRef = useRef<AbortController | null>(null);
+
+  // Peer Connection Diagnostic Modal State
+  const [diagnosePeerModal, setDiagnosePeerModal] = useState<Peer | null>(null);
+  const [isProbingPeer, setIsProbingPeer] = useState(false);
+  const [probeResult, setProbeResult] = useState<{
+    success: boolean;
+    host: string;
+    port: number;
+    latencyMs?: number;
+    error?: string | null;
+    code?: string;
+    message?: string;
+    localIp?: string;
+    subnetMatch?: boolean;
+  } | null>(null);
+  const [copiedDiagCommand, setCopiedDiagCommand] = useState(false);
+  const [copiedTestNetCommand, setCopiedTestNetCommand] = useState(false);
+
+  const handleRunPeerDiagnostic = async (targetPeer: Peer) => {
+    setDiagnosePeerModal(targetPeer);
+    setIsProbingPeer(true);
+    setProbeResult(null);
+    setCopiedDiagCommand(false);
+    setCopiedTestNetCommand(false);
+
+    try {
+      const targetPort = targetPeer.tcpPort || CONFIG.tcpMessagePort;
+      const res = await messengerApi.probePeer(targetPeer.ipAddress, targetPort);
+
+      const localIp = myProfile.ipAddress || '127.0.0.1';
+      const targetIp = targetPeer.ipAddress;
+      const localSubnet = localIp.split('.').slice(0, 3).join('.');
+      const targetSubnet = targetIp.split('.').slice(0, 3).join('.');
+      const subnetMatch =
+        localIp !== '127.0.0.1' && targetIp !== '127.0.0.1' && localSubnet === targetSubnet;
+
+      setProbeResult({
+        ...res,
+        localIp,
+        subnetMatch,
+      });
+    } catch (err: any) {
+      setProbeResult({
+        success: false,
+        host: targetPeer.ipAddress,
+        port: targetPeer.tcpPort || CONFIG.tcpMessagePort,
+        error: err?.message || 'Probe execution failed',
+        localIp: myProfile.ipAddress,
+        subnetMatch: false,
+      });
+    } finally {
+      setIsProbingPeer(false);
+    }
+  };
 
   const handleCancelSend = () => {
     if (activeSendAbortRef.current) {
@@ -611,7 +711,8 @@ export default function ChatAppPage() {
       const isDelivered = response && response.status !== 'FAILED';
       const failReason =
         response?.errorMessage ||
-        `Delivery failed: Peer at ${targetId} did not acknowledge the message.`;
+        `Delivery failed: Target peer at ${targetId} is unreachable on TCP port.`;
+
       setMessages((prev) => {
         const peerMsgs = prev[targetId] || [];
         return {
@@ -633,16 +734,24 @@ export default function ChatAppPage() {
         setSendErrorNotice({
           peerId: targetId,
           message: failReason,
+          targetPeer: selectedPeer || undefined,
+          rawError: failReason,
         });
       }
     } catch (err: any) {
       const isAborted = abortController.signal.aborted;
-      const backendDetail = err?.payload?.errorMessage || err?.payload?.error || err?.payload?.message || err?.message;
+      let detailedError = err?.message || 'Network delivery timed out';
+      if (err?.payload?.error) {
+        detailedError = err.payload.error;
+      } else if (err?.payload?.message) {
+        detailedError = err.payload.message;
+      } else if (err?.payload?.errorMessage) {
+        detailedError = err.payload.errorMessage;
+      }
+
       const errorMsg = isAborted
         ? 'Message sending cancelled.'
-        : err?.isTimeout
-          ? `Send timed out for ${targetId}. The local engine did not finish in time — retry. If it keeps failing, confirm both apps are on the same Wi-Fi or hotspot.`
-          : `Could not send to ${targetId}: ${backendDetail || 'unknown error'}`;
+        : `Delivery Failed: ${detailedError}`;
 
       setMessages((prev) => {
         const peerMsgs = prev[targetId] || [];
@@ -663,6 +772,8 @@ export default function ChatAppPage() {
       setSendErrorNotice({
         peerId: targetId,
         message: errorMsg,
+        targetPeer: selectedPeer || undefined,
+        rawError: detailedError,
       });
     } finally {
       if (activeSendAbortRef.current === abortController) {
@@ -997,7 +1108,7 @@ export default function ChatAppPage() {
               <span className={`text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full ${
                 isLight ? 'bg-slate-200/70 text-slate-700' : 'bg-slate-800/80 text-emerald-400 border border-emerald-500/20'
               }`}>
-                {peers.length}
+                {peers.filter((p) => !isPeerSelf(p)).length}
               </span>
             </div>
 
@@ -1078,7 +1189,7 @@ export default function ChatAppPage() {
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 <span>Online</span>
                 <span className="text-[10px] font-mono px-1 rounded-md bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 font-semibold">
-                  {peers.filter((p) => p.status === 'ONLINE').length + 1}
+                  {onlineRemotePeersCount}
                 </span>
               </button>
 
@@ -1280,6 +1391,22 @@ export default function ChatAppPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {selectedPeer.id !== 'self-station' && (
+                    <button
+                      type="button"
+                      onClick={() => handleRunPeerDiagnostic(selectedPeer)}
+                      title="Test TCP Port 8889 and diagnose peer connectivity"
+                      className={`px-3 py-1.5 rounded-xl transition-all duration-200 cursor-pointer flex items-center gap-1.5 text-xs font-semibold backdrop-blur-md active:scale-95 border ${
+                        isLight
+                          ? 'bg-slate-100/90 hover:bg-slate-200/90 text-slate-700 border-slate-300/80 shadow-xs'
+                          : 'bg-white/5 hover:bg-white/10 text-emerald-400 border-emerald-500/30'
+                      }`}
+                    >
+                      <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="hidden sm:inline">Test Link</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => toggleFavorite(selectedPeer.id)}
@@ -1394,9 +1521,18 @@ export default function ChatAppPage() {
 
                               {/* Delivery Error Notice below message if failed */}
                               {msg.status === 'FAILED' && msg.errorMessage && (
-                                <div className="mt-1.5 text-[10px] text-rose-200 bg-rose-950/80 px-2.5 py-1 rounded-lg border border-rose-500/40 flex items-center gap-1.5">
-                                  <AlertCircle className="w-3 h-3 text-rose-400 shrink-0" />
-                                  <span className="truncate">{msg.errorMessage}</span>
+                                <div className="mt-1.5 text-[10px] text-rose-200 bg-rose-950/80 px-2.5 py-1.5 rounded-lg border border-rose-500/40 flex items-center justify-between gap-1.5">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                                    <span className="truncate">{msg.errorMessage}</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRunPeerDiagnostic(selectedPeer)}
+                                    className="underline text-rose-300 hover:text-white shrink-0 cursor-pointer ml-1 font-semibold text-[10px]"
+                                  >
+                                    Diagnose
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -1419,27 +1555,45 @@ export default function ChatAppPage() {
                 {/* Non-blocking error notification banner */}
                 {sendErrorNotice && sendErrorNotice.peerId === selectedPeer.id && (
                   <div className="mb-2.5 px-3.5 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 max-w-5xl mx-auto backdrop-blur-md animate-in fade-in">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span className="truncate">{sendErrorNotice.message}</span>
+                    <div className="flex items-start gap-2 min-w-0">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <span className="font-semibold block text-amber-300">Message Delivery Issue</span>
+                        <span className="text-[11px] opacity-90 break-words font-mono">{sendErrorNotice.message}</span>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetPeer = peers.find((p) => p.id === sendErrorNotice.peerId) || selectedPeer;
+                          if (targetPeer) handleRunPeerDiagnostic(targetPeer);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold text-[11px] cursor-pointer transition-colors border border-emerald-500/40 flex items-center gap-1"
+                      >
+                        <Activity className="w-3 h-3 text-emerald-400" />
+                        Diagnose Link
+                      </button>
                       <button
                         type="button"
                         onClick={async () => {
                           if (typeof window !== 'undefined' && (window as any).electronAPI?.fixFirewallElevation) {
                             try {
                               await (window as any).electronAPI.fixFirewallElevation();
-                              setSendErrorNotice({
-                                peerId: selectedPeer.id,
-                                message: 'Firewall setup launched. Click "Yes" on the Windows elevation prompt to allow ports 8888 & 8889.',
-                              });
+                              setSendErrorNotice((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      message: 'Firewall setup launched. Click "Yes" on the Windows elevation prompt to allow ports 8888 & 8889.',
+                                    }
+                                  : null
+                              );
                             } catch {}
                           }
                         }}
                         className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-300 font-medium text-[11px] cursor-pointer transition-colors border border-amber-500/40"
                       >
-                        Fix Windows Firewall
+                        Fix Local Firewall
                       </button>
                       <button
                         type="button"
@@ -1632,7 +1786,7 @@ export default function ChatAppPage() {
 
                 <div className={`flex items-center justify-between pt-3 border-t text-[11px] ${isLight ? 'border-slate-200/80 text-slate-600' : 'border-white/10 text-slate-400'}`}>
                   <span>
-                    Peers Found: <b className="text-emerald-500 dark:text-emerald-400">{peers.length}</b> total (<b className="text-emerald-500 dark:text-emerald-400">{peers.filter((p) => p.status === 'ONLINE').length}</b> online)
+                    Peers Found: <b className="text-emerald-500 dark:text-emerald-400">{peers.filter((p) => !isPeerSelf(p)).length}</b> total (<b className="text-emerald-500 dark:text-emerald-400">{onlineRemotePeersCount}</b> online)
                   </span>
                   <span className="font-mono text-[10px]">
                     Subnet Sweep: Active /24 · Windows Firewall: TCP 8889 + UDP 8888
@@ -1683,10 +1837,10 @@ export default function ChatAppPage() {
                     Discovered Peers
                   </span>
                   <div className={`text-sm font-semibold font-sans mt-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                    {peers.length} Known Station{peers.length === 1 ? '' : 's'}
+                    {peers.filter((p) => !isPeerSelf(p)).length} Remote Station{peers.filter((p) => !isPeerSelf(p)).length === 1 ? '' : 's'}
                   </div>
                   <span className="text-[10px] font-sans text-emerald-500 dark:text-emerald-400 mt-0.5 block font-medium">
-                    {peers.filter((p) => p.status === 'ONLINE').length} Active Online
+                    {onlineRemotePeersCount} Active Online
                   </span>
                 </div>
               </div>
@@ -2330,6 +2484,216 @@ export default function ChatAppPage() {
             <div className={`p-5 border-t flex justify-end ${isLight ? 'border-slate-200/80' : 'border-white/10'}`}>
               <button
                 onClick={() => setIsProfileOpen(false)}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-semibold text-xs cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95 transition-all"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7. PEER CONNECTION DIAGNOSTIC MODAL */}
+      {diagnosePeerModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4 animate-in fade-in-50">
+          <div
+            className={`border rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl transition-all backdrop-blur-2xl ${
+              isLight ? 'bg-white/95 border-slate-200/90 shadow-black/15' : 'bg-slate-900/90 border-white/20 shadow-black/50'
+            }`}
+          >
+            {/* Modal Header */}
+            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-slate-200/80 bg-slate-50/50' : 'border-white/10 bg-slate-950/40'}`}>
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                  <Activity className="w-4 h-4 animate-pulse" />
+                </div>
+                <div>
+                  <h3 className={`text-sm font-bold font-sans ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                    Connection Diagnostics
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-sans">
+                    Testing TCP &amp; UDP route to <span className="font-semibold text-emerald-400 font-mono">{diagnosePeerModal.displayName}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setDiagnosePeerModal(null)}
+                className={`p-2 rounded-xl cursor-pointer transition-colors backdrop-blur-md ${
+                  isLight ? 'text-slate-500 hover:bg-slate-200/60' : 'text-slate-400 hover:bg-white/10'
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Endpoint Overview Card */}
+              <div className={`p-4 rounded-2xl border space-y-2.5 ${isLight ? 'bg-slate-50/80 border-slate-200/90' : 'bg-slate-950/60 border-white/10'}`}>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400 font-medium">Target Peer Endpoint</span>
+                  <span className="font-mono font-bold text-emerald-500 dark:text-emerald-400 text-sm">
+                    {diagnosePeerModal.ipAddress}:{diagnosePeerModal.tcpPort || CONFIG.tcpMessagePort}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400 font-medium">Local Machine Station</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-300">
+                    {myProfile.ipAddress || '127.0.0.1'} ({myProfile.hostname || 'DESKTOP-LAN'})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/50 dark:border-white/5">
+                  <span className="text-slate-400 font-medium">Subnet Match Check</span>
+                  {probeResult?.subnetMatch ? (
+                    <span className="text-emerald-500 dark:text-emerald-400 font-semibold flex items-center gap-1 text-[11px]">
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      Same Subnet ({myProfile.ipAddress?.split('.').slice(0, 3).join('.')}.x)
+                    </span>
+                  ) : (
+                    <span className="text-amber-400 font-semibold flex items-center gap-1 text-[11px]">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                      Subnet Mismatch!
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Live Probe Execution Result */}
+              {isProbingPeer ? (
+                <div className={`p-6 rounded-2xl border flex flex-col items-center justify-center gap-3 ${isLight ? 'bg-white border-slate-200' : 'bg-slate-950/40 border-white/10'}`}>
+                  <Loader2 className="w-7 h-7 text-emerald-400 animate-spin" />
+                  <p className="text-xs text-slate-400 font-mono">
+                    Sending TCP SYN probe to {diagnosePeerModal.ipAddress}:{diagnosePeerModal.tcpPort || CONFIG.tcpMessagePort}...
+                  </p>
+                </div>
+              ) : probeResult ? (
+                <div className="space-y-3.5">
+                  {/* Status Banner */}
+                  <div
+                    className={`p-4 rounded-2xl border flex items-start gap-3 ${
+                      probeResult.success
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                        : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                    }`}
+                  >
+                    {probeResult.success ? (
+                      <CheckCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-xs font-bold font-sans">
+                        {probeResult.success
+                          ? `TCP Handshake Successful (${probeResult.latencyMs}ms)`
+                          : `TCP Port ${diagnosePeerModal.tcpPort || 8889} Unreachable (${probeResult.code || 'TIMED OUT'})`}
+                      </div>
+                      <p className="text-[11px] leading-relaxed opacity-90 font-mono break-words">
+                        {probeResult.success
+                          ? `Target machine acknowledged the TCP port ${diagnosePeerModal.tcpPort || 8889} connection. Network transport is operational.`
+                          : (probeResult.error || probeResult.message || 'Connection attempt timed out with no response.')}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Root Cause Analysis & Solution Guidance */}
+                  {!probeResult.success && (
+                    <div className={`p-4 rounded-2xl border space-y-3 text-xs ${isLight ? 'bg-amber-50/70 border-amber-300 text-amber-950' : 'bg-amber-950/20 border-amber-500/30 text-amber-200'}`}>
+                      <div className="font-bold flex items-center gap-1.5 text-amber-400">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>Why did this fail &amp; How to fix it:</span>
+                      </div>
+
+                      {/* Scenario 1: Subnet Mismatch */}
+                      {!probeResult.subnetMatch && (
+                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 space-y-1">
+                          <span className="font-semibold text-amber-300 block">1. Network / Hotspot Mismatch:</span>
+                          <p className="text-[11px] opacity-90">
+                            Your PC is on <code className="font-mono font-bold text-white bg-black/30 px-1 py-0.5 rounded">{myProfile.ipAddress}</code>, but the target device is on <code className="font-mono font-bold text-white bg-black/30 px-1 py-0.5 rounded">{diagnosePeerModal.ipAddress}</code>.
+                            Verify both computers are connected to the exact same Wi-Fi or mobile hotspot.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Scenario 2: Firewall Blocking TCP 8889 */}
+                      <div className="p-3 rounded-xl bg-black/20 border border-amber-500/20 space-y-2">
+                        <span className="font-semibold text-amber-300 block">2. Windows Firewall on Remote PC:</span>
+                        <p className="text-[11px] opacity-90">
+                          Even if Test-NetConnection previously passed, Windows Firewall on the remote PC may be dropping inbound connections for this specific network profile.
+                          Run this command on the <b>OTHER PC ({diagnosePeerModal.displayName})</b> in Administrator PowerShell:
+                        </p>
+                        <div className="p-2.5 rounded-lg bg-black/50 border border-white/10 font-mono text-[10px] text-emerald-300 break-all select-all flex items-center justify-between gap-2">
+                          <span>netsh advfirewall firewall add rule name="Lymora TCP 8889" dir=in action=allow protocol=TCP localport=8889 profile=any</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                navigator.clipboard.writeText('netsh advfirewall firewall add rule name="Lymora TCP 8889" dir=in action=allow protocol=TCP localport=8889 profile=any');
+                              }
+                              setCopiedDiagCommand(true);
+                              setTimeout(() => setCopiedDiagCommand(false), 2500);
+                            }}
+                            className="p-1 px-2 rounded bg-white/10 hover:bg-white/20 text-white font-sans text-[10px] cursor-pointer shrink-0 transition-colors"
+                          >
+                            {copiedDiagCommand ? 'Copied!' : 'Copy'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Scenario 3: Target App Not Running */}
+                      <div className="p-3 rounded-xl bg-black/20 border border-amber-500/20 space-y-1">
+                        <span className="font-semibold text-amber-300 block">3. Target App Must Be Running:</span>
+                        <p className="text-[11px] opacity-90">
+                          The Lymora LAN Messenger application must be running on the other computer so that port 8889 is actively listening.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* PowerShell Test Command Utility */}
+                  <div className={`p-3.5 rounded-2xl border space-y-2 text-xs ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/60 border-white/10'}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400 font-medium flex items-center gap-1.5 text-[11px]">
+                        <Terminal className="w-3.5 h-3.5 text-slate-400" />
+                        PowerShell Test-NetConnection Command
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cmd = `Test-NetConnection -ComputerName ${diagnosePeerModal.ipAddress} -Port ${diagnosePeerModal.tcpPort || CONFIG.tcpMessagePort}`;
+                          if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                            navigator.clipboard.writeText(cmd);
+                          }
+                          setCopiedTestNetCommand(true);
+                          setTimeout(() => setCopiedTestNetCommand(false), 2500);
+                        }}
+                        className="text-[10px] text-emerald-400 hover:underline cursor-pointer font-medium"
+                      >
+                        {copiedTestNetCommand ? 'Copied Command!' : 'Copy Command'}
+                      </button>
+                    </div>
+                    <code className="block p-2 rounded-lg bg-black/40 border border-white/5 font-mono text-[10px] text-slate-300 select-all overflow-x-auto">
+                      Test-NetConnection -ComputerName {diagnosePeerModal.ipAddress} -Port {diagnosePeerModal.tcpPort || CONFIG.tcpMessagePort}
+                    </code>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Modal Footer */}
+            <div className={`p-5 border-t flex items-center justify-between ${isLight ? 'border-slate-200/80 bg-slate-50/50' : 'border-white/10 bg-slate-950/40'}`}>
+              <button
+                type="button"
+                onClick={() => handleRunPeerDiagnostic(diagnosePeerModal)}
+                disabled={isProbingPeer}
+                className="px-4 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold text-xs flex items-center gap-2 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isProbingPeer ? 'animate-spin' : ''}`} />
+                <span>Re-Test Link Now</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDiagnosePeerModal(null)}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-semibold text-xs cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95 transition-all"
               >
                 Done

@@ -3,6 +3,22 @@ import { resolveLocalIpv4 } from './network';
 import { CONFIG } from '../config/env';
 import { messengerApi } from '../services/api';
 
+async function multiFetch(path: string, options: RequestInit = {}): Promise<Response | null> {
+  const candidates = [
+    CONFIG.backendUrl ? `${CONFIG.backendUrl}${path}` : '',
+    path,
+    `http://127.0.0.1:8085${path}`,
+  ].filter(Boolean);
+
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, options);
+      if (res && res.ok) return res;
+    } catch {}
+  }
+  return null;
+}
+
 export interface StationProfile {
   displayName: string;
   hostname: string;
@@ -161,7 +177,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         let data: any = null;
 
         try {
-          const res = await fetch(`${CONFIG.backendUrl}/api/network/refresh?_t=${timestamp}`, {
+          const res = await multiFetch(`/api/network/refresh?_t=${timestamp}`, {
             method: 'GET',
             cache: 'no-store',
             headers: {
@@ -169,7 +185,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
               'Pragma': 'no-cache',
             },
           });
-          if (res.ok) {
+          if (res && res.ok) {
             data = await res.json().catch(() => null);
           }
         } catch {}
@@ -177,11 +193,11 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         // Fallback to /api/profile if /api/network/refresh was unreachable or lacked details
         if (!data || !data.hostname || !data.ipAddress) {
           try {
-            const profRes = await fetch(`${CONFIG.backendUrl}/api/profile?_t=${timestamp}`, {
+            const profRes = await multiFetch(`/api/profile?_t=${timestamp}`, {
               method: 'GET',
               cache: 'no-store',
             });
-            if (profRes.ok) {
+            if (profRes && profRes.ok) {
               const profData = await profRes.json().catch(() => null);
               if (profData) {
                 data = {
@@ -255,7 +271,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         } else {
           // If backend was unreachable, query /api/network/adapters as fallback
           try {
-            const adaptersRes = await fetch(`${CONFIG.backendUrl}/api/network/adapters?_t=${timestamp}`).catch(() => null);
+            const adaptersRes = await multiFetch(`/api/network/adapters?_t=${timestamp}`);
             if (adaptersRes && adaptersRes.ok) {
               const list = await adaptersRes.json().catch(() => null);
               if (Array.isArray(list) && list.length > 0 && isMountedRef.current) {
@@ -313,14 +329,14 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const applyManualIp = useCallback(
     async (ipToUse: string) => {
       try {
-        await fetch(`${CONFIG.backendUrl}/api/profile`, {
+        await multiFetch('/api/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             displayName: myProfile.displayName,
             manualIpOverride: ipToUse,
           }),
-        }).catch(() => null);
+        });
 
         const isAuto = ipToUse === 'auto' || ipToUse === 'clear';
         setIsManualOverride(!isAuto);
@@ -354,14 +370,14 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
       if (!newName.trim()) return;
       try {
         setMyProfile((prev) => ({ ...prev, displayName: newName }));
-        await fetch(`${CONFIG.backendUrl}/api/profile`, {
+        await multiFetch('/api/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             displayName: newName.trim(),
             manualIpOverride: myProfile.manualIpOverride,
           }),
-        }).catch(() => null);
+        });
       } catch {}
     },
     [myProfile.manualIpOverride]
@@ -395,12 +411,12 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2500);
 
-      fetch(`${CONFIG.backendUrl}/api/network/refresh`, {
+      multiFetch('/api/network/refresh', {
         method: 'GET',
         signal: controller.signal,
         headers: { Accept: 'application/json' },
       })
-        .then((res) => (res.ok ? res.json() : null))
+        .then((res) => (res && res.ok ? res.json() : null))
         .then((data) => {
           clearTimeout(timeoutId);
           if (!data || !isMountedRef.current) return;
