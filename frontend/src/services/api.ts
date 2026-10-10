@@ -53,107 +53,140 @@ export class MessengerApiClient {
   }
 
   /**
-   * Internal request wrapper with detailed error diagnostics and fail-fast timeouts.
+   * Internal request wrapper with multi-candidate fallbacks (direct, relative proxy, Electron IPC).
+   * Ensures uninterrupted connectivity regardless of browser/Electron environment.
    */
-  private async request<T>(path: string, options: RequestInit = {}, customTimeoutMs = 4000): Promise<T> {
-    const url = `${this.baseUrl}${path}`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(new Error(`Request timed out after ${customTimeoutMs}ms`)), customTimeoutMs);
+  private async request<T>(path: string, options: RequestInit = {}, customTimeoutMs = 5000): Promise<T> {
+    const candidates: string[] = [];
+    if (this.baseUrl) candidates.push(this.baseUrl);
+    if (!candidates.includes('')) candidates.push('');
+    if (!candidates.includes('http://127.0.0.1:8085')) candidates.push('http://127.0.0.1:8085');
 
-    if (options.signal) {
-      if (options.signal.aborted) {
-        controller.abort(options.signal.reason);
-      } else {
-        options.signal.addEventListener('abort', () => {
-          controller.abort(options.signal?.reason);
-        });
+    let lastErr: any = null;
+
+    for (const base of candidates) {
+      const url = `${base}${path}`;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(new Error(`Request timed out after ${customTimeoutMs}ms`)), customTimeoutMs);
+
+      if (options.signal) {
+        if (options.signal.aborted) {
+          controller.abort(options.signal.reason);
+        } else {
+          options.signal.addEventListener('abort', () => {
+            controller.abort(options.signal?.reason);
+          });
+        }
       }
-    }
 
-    try {
-      const response = await fetch(url, {
-        ...options,
-        signal: controller.signal,
-        headers: {
-          Accept: 'application/json',
-          ...(options.headers || {}),
-        },
-      });
+      try {
+        const response = await fetch(url, {
+          ...options,
+          signal: controller.signal,
+          headers: {
+            Accept: 'application/json',
+            ...(options.headers || {}),
+          },
+        });
 
-      clearTimeout(timeoutId);
+        clearTimeout(timeoutId);
 
-      if (!response.ok) {
-        let errorDetails = '';
-        let errorJson: any = null;
-        try {
-          errorJson = await response.json();
-          errorDetails = errorJson.message || errorJson.error || JSON.stringify(errorJson);
-        } catch {
-          errorDetails = await response.text().catch(() => '');
+        if (!response.ok) {
+          let errorDetails = '';
+          let errorJson: any = null;
+          try {
+            errorJson = await response.json();
+            errorDetails =
+              errorJson.errorMessage ||
+              errorJson.message ||
+              errorJson.error ||
+              (errorJson.status === 'FAILED' ? `Delivery failed: Target peer is unreachable on TCP port.` : '') ||
+              JSON.stringify(errorJson);
+          } catch {
+            errorDetails = await response.text().catch(() => '');
+          }
+
+          const msg = errorDetails
+            ? `HTTP ${response.status} (${response.statusText}): ${errorDetails}`
+            : `HTTP ${response.status} (${response.statusText})`;
+
+          const error = new ApiError(msg, {
+            status: response.status,
+            statusText: response.statusText,
+            url,
+          });
+          (error as any).payload = errorJson;
+          throw error;
         }
 
-        const msg = errorDetails
-          ? `HTTP ${response.status} (${response.statusText}): ${errorDetails}`
-          : `HTTP ${response.status} (${response.statusText})`;
+        // Remember working baseUrl for future requests
+        if (this.baseUrl !== base) {
+          this.baseUrl = base;
+        }
 
-        console.error(`[LAN Messenger API Error] ${options.method || 'GET'} ${url} failed:`, {
-          status: response.status,
-          statusText: response.statusText,
-          details: errorDetails,
-        });
+        const contentType = response.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          return (await response.json()) as T;
+        }
+        return (await response.text()) as unknown as T;
+      } catch (err: any) {
+        clearTimeout(timeoutId);
+        lastErr = err;
 
-        // If the error response itself contains a valid payload (e.g. 504 Gateway Timeout returning FAILED message),
-        // we can attach it to the error for graceful recovery
-        const error = new ApiError(msg, {
-          status: response.status,
-          statusText: response.statusText,
-          url,
-        });
-        (error as any).payload = errorJson;
-        throw error;
+        if (err instanceof ApiError) {
+          throw err;
+        }
+
+        // If user manually cancelled, abort immediately without trying candidates
+        if (options.signal?.aborted) {
+          throw new ApiError('Request cancelled by user.', { isTimeout: false, url });
+        }
+
+        // Continue to next candidate URL
       }
-
-      // Check content type
-      const contentType = response.headers.get('content-type');
-      if (contentType && contentType.includes('application/json')) {
-        return (await response.json()) as T;
-      }
-      return (await response.text()) as unknown as T;
-    } catch (err: any) {
-      clearTimeout(timeoutId);
-
-      if (err instanceof ApiError) {
-        throw err;
-      }
-
-      const isUserCancel = options.signal?.aborted;
-      const isTimeout = !isUserCancel && (err.name === 'AbortError' || err.name === 'TimeoutError' || err.message?.includes('timed out'));
-      const isFailedToFetch =
-        err.name === 'TypeError' &&
-        (err.message === 'Failed to fetch' || err.message.toLowerCase().includes('fetch'));
-
-      let friendlyMessage = '';
-      if (isUserCancel) {
-        friendlyMessage = 'Request cancelled by user.';
-      } else if (isTimeout) {
-        friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend or peer. The target device or network socket may be unreachable.`;
-      } else if (isFailedToFetch) {
-        friendlyMessage = `Cannot reach backend at ${this.baseUrl} (Connection refused or CORS restriction). Verify the Go backend process is running on port 8085.`;
-      } else {
-        friendlyMessage = `Network error: ${err.message || 'Unknown network error'}`;
-      }
-
-      if (!isUserCancel) {
-        console.warn(`[LAN Messenger Network Notice] ${options.method || 'GET'} ${url}:`, friendlyMessage);
-      }
-
-      throw new ApiError(friendlyMessage, {
-        isTimeout,
-        isNetworkError: !isTimeout && !isUserCancel,
-        isCorsError: isFailedToFetch,
-        url,
-      });
     }
+
+    // If HTTP fetch failed on all candidates, try Electron IPC tunnel if present
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.invokeBackend) {
+      try {
+        const ipcRes = await (window as any).electronAPI.invokeBackend(path, {
+          method: options.method || 'GET',
+          headers: options.headers as any,
+          body: options.body as any,
+        });
+        if (ipcRes?.ok) {
+          return ipcRes.data as T;
+        }
+        if (ipcRes?.status && ipcRes.status >= 400) {
+          throw new ApiError(`HTTP ${ipcRes.status}: ${ipcRes.statusText || 'Error'}`, {
+            status: ipcRes.status,
+            statusText: ipcRes.statusText,
+            url: `electron://backend${path}`,
+          });
+        }
+      } catch (ipcErr: any) {
+        if (ipcErr instanceof ApiError) throw ipcErr;
+      }
+    }
+
+    const isTimeout = lastErr?.name === 'AbortError' || lastErr?.name === 'TimeoutError' || lastErr?.message?.includes('timed out');
+    const isFailedToFetch = lastErr?.name === 'TypeError' && (lastErr?.message === 'Failed to fetch' || lastErr?.message?.toLowerCase()?.includes('fetch'));
+
+    let friendlyMessage = '';
+    if (isTimeout) {
+      friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend or peer.`;
+    } else if (isFailedToFetch) {
+      friendlyMessage = `Cannot reach backend on port 8085. Verify the Go backend process is running.`;
+    } else {
+      friendlyMessage = `Network error: ${lastErr?.message || 'Unknown network error'}`;
+    }
+
+    throw new ApiError(friendlyMessage, {
+      isTimeout,
+      isNetworkError: !isTimeout,
+      isCorsError: isFailedToFetch,
+      url: `${this.baseUrl}${path}`,
+    });
   }
 
   /**
@@ -357,6 +390,79 @@ export class MessengerApiClient {
    */
   async getConversation(peerId: string): Promise<MessagePayload[]> {
     return this.request<MessagePayload[]>(`/api/messages/${encodeURIComponent(peerId)}`);
+  }
+
+  /**
+   * Probes a peer target (IP or IP:port) via native Electron TCP socket or backend probe.
+   */
+  async probePeer(
+    target: string,
+    port = 8889
+  ): Promise<{
+    success: boolean;
+    host: string;
+    port: number;
+    latencyMs?: number;
+    error?: string | null;
+    code?: string;
+    message?: string;
+  }> {
+    let host = target.trim();
+    let targetPort = port;
+    if (host.includes(':')) {
+      const parts = host.split(':');
+      host = parts[0];
+      targetPort = parseInt(parts[1], 10) || port;
+    }
+
+    // 1. Direct Electron TCP socket probe (same as PowerShell Test-NetConnection)
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.testTcpConnection) {
+      try {
+        const res = await (window as any).electronAPI.testTcpConnection(host, targetPort, 3500);
+        return res;
+      } catch (err: any) {
+        return {
+          success: false,
+          host,
+          port: targetPort,
+          latencyMs: 0,
+          error: err?.message || 'TCP test failed',
+          code: 'ERR_ELECTRON_PROBE',
+        };
+      }
+    }
+
+    // 2. Fallback to backend /api/peers/ping endpoint
+    try {
+      const res = await this.request<{
+        success: boolean;
+        host?: string;
+        port?: number;
+        latencyMs?: number;
+        error?: string | null;
+        message?: string;
+      }>('/api/peers/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ipAddress: host, tcpPort: targetPort, peerId: `${host}:${targetPort}` }),
+      }, 4000);
+      return {
+        success: res.success !== false,
+        host,
+        port: targetPort,
+        latencyMs: res.latencyMs || 10,
+        error: res.error || null,
+        message: res.message || 'Peer probe completed',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        host,
+        port: targetPort,
+        error: err?.message || 'Target peer probe failed',
+        code: 'ERR_PROBE_FAILED',
+      };
+    }
   }
 }
 
