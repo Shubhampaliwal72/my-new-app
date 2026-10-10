@@ -309,7 +309,7 @@ export class MessengerApiClient {
    * Sends a 1-to-1 message to a peer over TCP.
    * Uses a strict 5000ms timeout and supports manual cancellation via AbortSignal.
    */
-  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 6500): Promise<MessagePayload> {
+  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 12000): Promise<MessagePayload> {
     return this.request<MessagePayload>(
       '/api/messages',
       {

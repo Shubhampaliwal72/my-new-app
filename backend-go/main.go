@@ -61,6 +61,9 @@ type MessagePayload struct {
 	Status       string `json:"status"` // SENDING, SENT, DELIVERED, READ, FAILED
 	ErrorMessage string `json:"errorMessage,omitempty"`
 	Transport    string `json:"transport,omitempty"` // TCP or UDP
+	AdvertisedIP string `json:"advertisedIp,omitempty"`
+	DisplayName  string `json:"displayName,omitempty"`
+	TCPPort      int    `json:"tcpPort,omitempty"`
 }
 
 // PresencePacket represents a UDP discovery broadcast packet or direct datagram
@@ -181,9 +184,7 @@ func (s *Store) saveToDisk() {
 	}
 }
 
-func (s *Store) getActiveIP() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *Store) activeIPLocked() string {
 	if s.profile.ManualIPOverride != "" {
 		return s.profile.ManualIPOverride
 	}
@@ -191,6 +192,12 @@ func (s *Store) getActiveIP() string {
 		return s.profile.AutoDetectedIP
 	}
 	return s.profile.IPAddress
+}
+
+func (s *Store) getActiveIP() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.activeIPLocked()
 }
 
 func (s *Store) updateActiveIP(ip string) {
@@ -206,12 +213,7 @@ func (s *Store) updateActiveIP(ip string) {
 func (s *Store) getSelfPeer() *Peer {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	activeIP := s.profile.IPAddress
-	if s.profile.ManualIPOverride != "" {
-		activeIP = s.profile.ManualIPOverride
-	} else if s.profile.AutoDetectedIP != "" {
-		activeIP = s.profile.AutoDetectedIP
-	}
+	activeIP := s.activeIPLocked()
 	return &Peer{
 		ID:               fmt.Sprintf("%s:%d", activeIP, s.profile.TCPPort),
 		DisplayName:      s.profile.DisplayName,
@@ -225,33 +227,51 @@ func (s *Store) getSelfPeer() *Peer {
 	}
 }
 
-func (s *Store) isSelfPeer(ip string, port int) bool {
-	if port != s.profile.TCPPort {
-		return false
+func collectLocalIPv4() map[string]struct{} {
+	set := map[string]struct{}{
+		"127.0.0.1": {},
+		"localhost": {},
+		"0.0.0.0":   {},
+		"::1":       {},
 	}
-	ip = strings.TrimSpace(ip)
-	if ip == "127.0.0.1" || ip == "localhost" || ip == "0.0.0.0" {
-		return true
-	}
-	activeIP := s.getActiveIP()
-	if strings.EqualFold(ip, activeIP) || strings.EqualFold(ip, s.profile.AutoDetectedIP) {
-		return true
-	}
-	// Check against all local machine interface IPs
 	ifaces, err := net.Interfaces()
-	if err == nil {
-		for _, iface := range ifaces {
-			addrs, _ := iface.Addrs()
-			for _, a := range addrs {
-				if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP.To4() != nil {
-					if strings.EqualFold(ipnet.IP.String(), ip) {
-						return true
-					}
-				}
+	if err != nil {
+		return set
+	}
+	for _, iface := range ifaces {
+		addrs, _ := iface.Addrs()
+		for _, a := range addrs {
+			if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP.To4() != nil {
+				set[ipnet.IP.To4().String()] = struct{}{}
 			}
 		}
 	}
+	return set
+}
+
+func (s *Store) isSelfPeerLocked(ip string, port int, localIPs map[string]struct{}) bool {
+	if port != 0 && port != s.profile.TCPPort {
+		return false
+	}
+	ip = strings.TrimSpace(ip)
+	if ip == "" {
+		return false
+	}
+	if _, ok := localIPs[ip]; ok {
+		return true
+	}
+	activeIP := s.activeIPLocked()
+	if strings.EqualFold(ip, activeIP) || strings.EqualFold(ip, s.profile.AutoDetectedIP) {
+		return true
+	}
 	return false
+}
+
+func (s *Store) isSelfPeer(ip string, port int) bool {
+	locals := collectLocalIPv4()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.isSelfPeerLocked(ip, port, locals)
 }
 
 func (s *Store) upsertPeer(p *Peer) bool {
@@ -266,12 +286,13 @@ func (s *Store) upsertPeer(p *Peer) bool {
 }
 
 func (s *Store) getOnlinePeers() []*Peer {
+	locals := collectLocalIPv4()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	result := make([]*Peer, 0)
 	for _, p := range s.peers {
-		if p.Status == "ONLINE" && !s.isSelfPeer(p.IPAddress, p.TCPPort) {
+		if p.Status == "ONLINE" && !s.isSelfPeerLocked(p.IPAddress, p.TCPPort, locals) {
 			result = append(result, p)
 		}
 	}
@@ -279,12 +300,13 @@ func (s *Store) getOnlinePeers() []*Peer {
 }
 
 func (s *Store) getAllPeers() []*Peer {
+	locals := collectLocalIPv4()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	result := make([]*Peer, 0)
 	for _, p := range s.peers {
-		if !s.isSelfPeer(p.IPAddress, p.TCPPort) {
+		if !s.isSelfPeerLocked(p.IPAddress, p.TCPPort, locals) {
 			result = append(result, p)
 		}
 	}
@@ -330,7 +352,6 @@ func (s *Store) getMessages(peerID string) []*MessagePayload {
 
 func (s *Store) markRead(peerID string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	msgs := s.messages[peerID]
 	changed := false
 	for _, m := range msgs {
@@ -339,6 +360,7 @@ func (s *Store) markRead(peerID string) {
 			changed = true
 		}
 	}
+	s.mu.Unlock()
 	if changed {
 		s.saveToDisk()
 	}
@@ -647,16 +669,16 @@ func (u *UDPDiscovery) handleIncomingPacket(data []byte, senderIP string) {
 		Hostname:        packet.Hostname,
 	}
 
-	isNew := u.store.upsertPeer(peer)
-	if isNew {
-		log.Printf("[DiscoveryService] Discovered online peer: '%s' (%s:%d)", peer.DisplayName, peer.IPAddress, peer.TCPPort)
-		u.store.wsHub.broadcastTopic("/topic/peers", u.store.getAllPeers())
-	}
-
-	// Two-way handshake: reply with direct unicast PONG so discovery is guaranteed bidirectional
+	// Handshake first so a late-joining peer is advertised even if the UI broadcast stalls.
 	if packet.Type != "PONG" && !u.appearOffline.Load() {
 		u.sendDirectPresence(peerIP, "PONG")
 	}
+
+	isNew := u.store.upsertPeer(peer)
+	if isNew {
+		log.Printf("[DiscoveryService] Discovered online peer: '%s' (%s:%d)", peer.DisplayName, peer.IPAddress, peer.TCPPort)
+	}
+	u.store.wsHub.broadcastTopic("/topic/peers", u.store.getAllPeers())
 }
 
 func (u *UDPDiscovery) broadcastPresence(packetType string) {
@@ -785,8 +807,7 @@ func (u *UDPDiscovery) triggerSubnetSweep() {
 	}
 
 	// Active TCP 8889 sweep: Mobile hotspots often drop UDP broadcast/multicast packets.
-	// Since TCP 8889 was confirmed working across computers on the hotspot, concurrently
-	// probe port 8889 to instantly discover remote peers.
+	// Send a PING JSON frame so the remote side can register us (bidirectional) and ACK.
 	go func() {
 		sem := make(chan struct{}, 24)
 		for host := 1; host <= 254; host++ {
@@ -797,32 +818,82 @@ func (u *UDPDiscovery) triggerSubnetSweep() {
 			sem <- struct{}{}
 			go func(ip string) {
 				defer func() { <-sem }()
-				dialer := net.Dialer{Timeout: 450 * time.Millisecond}
-				c, err := dialer.Dial("tcp", fmt.Sprintf("%s:%d", ip, u.cfg.TCPPort))
-				if err == nil {
-					_ = c.Close()
-					peerKey := fmt.Sprintf("%s:%d", ip, u.cfg.TCPPort)
-					u.store.mu.Lock()
-					if existing, ok := u.store.peers[peerKey]; ok {
-						existing.Status = "ONLINE"
-						existing.LastSeenEpochMs = time.Now().UnixMilli()
-					} else {
-						u.store.peers[peerKey] = &Peer{
-							ID:              peerKey,
-							DisplayName:     fmt.Sprintf("Peer (%s)", ip),
-							IPAddress:       ip,
-							TCPPort:         u.cfg.TCPPort,
-							Status:          "ONLINE",
-							LastSeenEpochMs: time.Now().UnixMilli(),
-						}
-					}
-					u.store.mu.Unlock()
-					u.store.wsHub.broadcastTopic("/topic/peers", u.store.getAllPeers())
-					u.sendDirectPresence(ip, "ONLINE")
+				ok, name := tcpPingPeer(ip, u.cfg.TCPPort, 500*time.Millisecond, self, u.store.instanceID)
+				if !ok {
+					return
 				}
+				display := name
+				if display == "" {
+					display = fmt.Sprintf("Peer (%s)", ip)
+				}
+				peerKey := fmt.Sprintf("%s:%d", ip, u.cfg.TCPPort)
+				u.store.mu.Lock()
+				if existing, ok := u.store.peers[peerKey]; ok {
+					existing.Status = "ONLINE"
+					existing.LastSeenEpochMs = time.Now().UnixMilli()
+					if name != "" {
+						existing.DisplayName = name
+					}
+				} else {
+					u.store.peers[peerKey] = &Peer{
+						ID:              peerKey,
+						DisplayName:     display,
+						IPAddress:       ip,
+						TCPPort:         u.cfg.TCPPort,
+						Status:          "ONLINE",
+						LastSeenEpochMs: time.Now().UnixMilli(),
+					}
+				}
+				u.store.mu.Unlock()
+				u.store.wsHub.broadcastTopic("/topic/peers", u.store.getAllPeers())
+				u.sendDirectPresence(ip, "ONLINE")
 			}(tIP)
 		}
 	}()
+}
+
+func tcpPingPeer(ip string, port int, timeout time.Duration, self *Peer, instanceID string) (bool, string) {
+	if self == nil || ip == "" {
+		return false, ""
+	}
+	dialer := net.Dialer{Timeout: timeout}
+	conn, err := dialer.Dial("tcp", net.JoinHostPort(ip, strconv.Itoa(port)))
+	if err != nil {
+		return false, ""
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+
+	payload := MessagePayload{
+		ID:           instanceID,
+		Type:         "PING",
+		From:         self.DisplayName,
+		DisplayName:  self.DisplayName,
+		SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort),
+		AdvertisedIP: self.IPAddress,
+		TCPPort:      self.TCPPort,
+		Timestamp:    time.Now().UnixMilli(),
+	}
+	bytes, err := json.Marshal(payload)
+	if err != nil {
+		return false, ""
+	}
+	if _, err := conn.Write(append(bytes, '\n')); err != nil {
+		return false, ""
+	}
+	ack, err := bufio.NewReader(conn).ReadBytes('\n')
+	if err != nil || len(ack) == 0 {
+		return false, ""
+	}
+	var reply MessagePayload
+	name := ""
+	if json.Unmarshal(ack, &reply) == nil {
+		name = reply.DisplayName
+		if name == "" {
+			name = reply.From
+		}
+	}
+	return true, name
 }
 
 // -------------------------------------------------------------
@@ -879,9 +950,52 @@ func (t *TCPMessaging) acceptLoop() {
 	}
 }
 
+func tcpRemoteIPv4(conn net.Conn) string {
+	host, _, err := net.SplitHostPort(conn.RemoteAddr().String())
+	if err != nil {
+		return conn.RemoteAddr().String()
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil {
+			return v4.String()
+		}
+		return ip.String()
+	}
+	return host
+}
+
+func (t *TCPMessaging) registerTCPPeer(remoteIP, displayName string) string {
+	if remoteIP == "" || t.store.isSelfPeer(remoteIP, t.cfg.TCPPort) {
+		return ""
+	}
+	canonicalPeerID := fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
+	if displayName == "" {
+		displayName = fmt.Sprintf("Peer (%s)", remoteIP)
+	}
+	t.store.mu.Lock()
+	if p, ok := t.store.peers[canonicalPeerID]; ok {
+		p.Status = "ONLINE"
+		p.LastSeenEpochMs = time.Now().UnixMilli()
+		if displayName != "" && !strings.HasPrefix(displayName, "Peer (") {
+			p.DisplayName = displayName
+		}
+	} else {
+		t.store.peers[canonicalPeerID] = &Peer{
+			ID:              canonicalPeerID,
+			DisplayName:     displayName,
+			IPAddress:       remoteIP,
+			TCPPort:         t.cfg.TCPPort,
+			Status:          "ONLINE",
+			LastSeenEpochMs: time.Now().UnixMilli(),
+		}
+	}
+	t.store.mu.Unlock()
+	return canonicalPeerID
+}
+
 func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(8 * time.Second))
 
 	reader := bufio.NewReader(conn)
 	line, err := reader.ReadBytes('\n')
@@ -894,13 +1008,38 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 		return
 	}
 
+	remoteIP := tcpRemoteIPv4(conn)
+	self := t.store.getSelfPeer()
+	msgType := strings.ToUpper(strings.TrimSpace(msg.Type))
+
+	if msgType == "PING" || msgType == "PROBE" {
+		disp := msg.DisplayName
+		if disp == "" {
+			disp = msg.From
+		}
+		pong, _ := json.Marshal(MessagePayload{
+			Type:         "PONG",
+			Status:       "OK",
+			From:         self.DisplayName,
+			DisplayName:  self.DisplayName,
+			SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort),
+			AdvertisedIP: self.IPAddress,
+			TCPPort:      self.TCPPort,
+		})
+		_, _ = conn.Write(append(pong, '\n'))
+		t.registerTCPPeer(remoteIP, disp)
+		t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
+		return
+	}
+
 	if msg.Type == "READ_RECEIPT" {
-		t.store.markRead(msg.From)
 		_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
+		t.store.markRead(msg.From)
 		return
 	}
 
 	if msg.Type == "TYPING" {
+		_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
 		t.store.wsHub.broadcastTopic("/topic/typing", map[string]interface{}{
 			"peerId":       msg.From,
 			"targetPeerId": msg.To,
@@ -908,11 +1047,12 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 			"event":        "typing",
 			"timestamp":    time.Now().UnixMilli(),
 		})
-		_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
 		return
 	}
 
-	// Incoming message
+	// ACK immediately so the sender is never blocked on local store locks.
+	_, _ = conn.Write([]byte("{\"status\":\"DELIVERED\"}\n"))
+
 	msg.Outgoing = false
 	msg.Status = "DELIVERED"
 	if msg.ID == "" {
@@ -922,40 +1062,12 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 		msg.Timestamp = time.Now().UnixMilli()
 	}
 
-	remoteIP := strings.Split(conn.RemoteAddr().String(), ":")[0]
-	canonicalPeerID := fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
-
-	// Auto-register sender as ONLINE peer
-	t.store.mu.Lock()
-	dispName := msg.From
-	if dispName == "" {
-		dispName = fmt.Sprintf("Peer (%s)", remoteIP)
+	canonicalPeerID := t.registerTCPPeer(remoteIP, msg.From)
+	if canonicalPeerID == "" {
+		canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
 	}
-
-	if p, ok := t.store.peers[canonicalPeerID]; ok {
-		p.Status = "ONLINE"
-		p.LastSeenEpochMs = time.Now().UnixMilli()
-		if msg.From != "" {
-			p.DisplayName = msg.From
-		}
-	} else {
-		t.store.peers[canonicalPeerID] = &Peer{
-			ID:              canonicalPeerID,
-			DisplayName:     dispName,
-			IPAddress:       remoteIP,
-			TCPPort:         t.cfg.TCPPort,
-			Status:          "ONLINE",
-			LastSeenEpochMs: time.Now().UnixMilli(),
-		}
-	}
-	t.store.mu.Unlock()
-	t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
-
-	// Save under canonical peer ID
 	t.store.addMessage(canonicalPeerID, &msg)
-
-	// Reply ACK
-	_, _ = conn.Write([]byte("{\"status\":\"DELIVERED\"}\n"))
+	t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
 }
 
 func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*MessagePayload, error) {
@@ -1010,34 +1122,45 @@ func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*Message
 		Status:       "SENT",
 	}
 
-	targetAddr := fmt.Sprintf("%s:%d", peer.IPAddress, peer.TCPPort)
-	conn, err := net.DialTimeout("tcp", targetAddr, 3*time.Second)
+	targetAddr := net.JoinHostPort(peer.IPAddress, strconv.Itoa(peer.TCPPort))
+	conn, err := net.DialTimeout("tcp", targetAddr, 5*time.Second)
 	if err != nil {
 		msg.Status = "FAILED"
 		msg.ErrorMessage = fmt.Sprintf("TCP dial to %s failed: %v", targetAddr, err)
-		t.store.addMessage(targetPeerID, msg)
+		if msgType != "TYPING" && msgType != "PING" {
+			t.store.addMessage(targetPeerID, msg)
+		}
 		return msg, fmt.Errorf("failed to reach peer at %s: %w", targetAddr, err)
 	}
 	defer conn.Close()
 
-	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	payloadBytes, _ := json.Marshal(msg)
 	payloadBytes = append(payloadBytes, '\n')
 	if _, err := conn.Write(payloadBytes); err != nil {
 		msg.Status = "FAILED"
 		msg.ErrorMessage = fmt.Sprintf("TCP write to %s failed: %v", targetAddr, err)
-		t.store.addMessage(targetPeerID, msg)
+		if msgType != "TYPING" && msgType != "PING" {
+			t.store.addMessage(targetPeerID, msg)
+		}
 		return msg, err
 	}
 
-	// Read ACK
-	reader := bufio.NewReader(conn)
-	ackBytes, _ := reader.ReadBytes('\n')
+	ackBytes, ackErr := bufio.NewReader(conn).ReadBytes('\n')
 	if len(ackBytes) > 0 {
 		msg.Status = "DELIVERED"
+	} else if ackErr != nil {
+		msg.Status = "FAILED"
+		msg.ErrorMessage = fmt.Sprintf("No ACK from %s: %v", targetAddr, ackErr)
+		if msgType != "TYPING" && msgType != "PING" {
+			t.store.addMessage(targetPeerID, msg)
+		}
+		return msg, fmt.Errorf("peer at %s accepted TCP but did not ACK the message: %w", targetAddr, ackErr)
 	}
 
-	t.store.addMessage(targetPeerID, msg)
+	if msgType != "TYPING" && msgType != "PING" {
+		t.store.addMessage(targetPeerID, msg)
+	}
 	return msg, nil
 }
 
@@ -1390,7 +1513,7 @@ func main() {
 		DiscoveryPort:     discoveryPort,
 		TCPPort:           tcpPort,
 		BroadcastInterval: 2 * time.Second,
-		SweepInterval:     10 * time.Second,
+		SweepInterval:     8 * time.Second,
 		PeerTimeout:       30 * time.Second,
 		DataDir:           dataDir,
 	}
@@ -1489,13 +1612,15 @@ func main() {
 		udpService.sendDirectPresence(req.IPAddress, "PING")
 
 		go func() {
-			dialer := net.Dialer{Timeout: 800 * time.Millisecond}
-			if c, err := dialer.Dial("tcp", fmt.Sprintf("%s:%d", req.IPAddress, req.TCPPort)); err == nil {
-				_ = c.Close()
+			self := store.getSelfPeer()
+			if ok, name := tcpPingPeer(req.IPAddress, req.TCPPort, 1500*time.Millisecond, self, store.instanceID); ok {
 				store.mu.Lock()
 				if p, ok := store.peers[peerID]; ok {
 					p.Status = "ONLINE"
 					p.LastSeenEpochMs = time.Now().UnixMilli()
+					if name != "" {
+						p.DisplayName = name
+					}
 				}
 				store.mu.Unlock()
 				store.wsHub.broadcastTopic("/topic/peers", store.getAllPeers())
@@ -1547,18 +1672,15 @@ func main() {
 		// 1. Send direct UDP presence PING packet
 		udpService.sendDirectPresence(targetIP, "PING")
 
-		// 2. TCP socket probe to verify listener (2500ms timeout)
+		// 2. TCP PING handshake (registers us on the remote peer as well)
 		reachable := false
 		var dialError error
 		startTime := time.Now()
-		dialer := net.Dialer{Timeout: 2500 * time.Millisecond}
-		conn, err := dialer.Dial("tcp", fmt.Sprintf("%s:%d", targetIP, targetPort))
+		self := store.getSelfPeer()
+		ok, _ := tcpPingPeer(targetIP, targetPort, 2500*time.Millisecond, self, store.instanceID)
 		latencyMs := time.Since(startTime).Milliseconds()
-		if err == nil {
+		if ok {
 			reachable = true
-			_ = conn.Close()
-
-			// Update peer status to ONLINE immediately
 			store.mu.Lock()
 			peerKey := fmt.Sprintf("%s:%d", targetIP, targetPort)
 			if p, ok := store.peers[peerKey]; ok {
@@ -1568,7 +1690,7 @@ func main() {
 			store.mu.Unlock()
 			store.wsHub.broadcastTopic("/topic/peers", store.getAllPeers())
 		} else {
-			dialError = err
+			dialError = fmt.Errorf("tcp ping to %s:%d failed", targetIP, targetPort)
 		}
 
 		status := "PING_SENT"

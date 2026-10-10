@@ -605,10 +605,13 @@ export default function ChatAppPage() {
           type: 'text',
         },
         abortController.signal,
-        6000 // 6 second fail-fast timeout
+        12000
       );
 
       const isDelivered = response && response.status !== 'FAILED';
+      const failReason =
+        response?.errorMessage ||
+        `Delivery failed: Peer at ${targetId} did not acknowledge the message.`;
       setMessages((prev) => {
         const peerMsgs = prev[targetId] || [];
         return {
@@ -619,7 +622,7 @@ export default function ChatAppPage() {
                   ...m,
                   id: response.id || m.id,
                   status: isDelivered ? 'DELIVERED' : 'FAILED',
-                  errorMessage: isDelivered ? undefined : 'Delivery failed: Peer unreachable on TCP 8889',
+                  errorMessage: isDelivered ? undefined : failReason,
                 }
               : m
           ),
@@ -629,14 +632,17 @@ export default function ChatAppPage() {
       if (!isDelivered) {
         setSendErrorNotice({
           peerId: targetId,
-          message: `Delivery failed: Target peer at ${targetId} is unreachable. Check if Windows Firewall is blocking TCP 8889 or if device is offline.`,
+          message: failReason,
         });
       }
     } catch (err: any) {
       const isAborted = abortController.signal.aborted;
+      const backendDetail = err?.payload?.errorMessage || err?.payload?.error || err?.payload?.message || err?.message;
       const errorMsg = isAborted
         ? 'Message sending cancelled.'
-        : `Delivery timed out: Peer at ${targetId} is unreachable. Check firewall (TCP 8889) or network connection.`;
+        : err?.isTimeout
+          ? `Send timed out for ${targetId}. The local engine did not finish in time — retry. If it keeps failing, confirm both apps are on the same Wi-Fi or hotspot.`
+          : `Could not send to ${targetId}: ${backendDetail || 'unknown error'}`;
 
       setMessages((prev) => {
         const peerMsgs = prev[targetId] || [];

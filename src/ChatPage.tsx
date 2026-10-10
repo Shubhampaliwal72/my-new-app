@@ -705,7 +705,7 @@ export default function ChatAppPage() {
           type: 'text',
         },
         abortController.signal,
-        6500
+        12000
       );
 
       const isDelivered = response && response.status !== 'FAILED';
