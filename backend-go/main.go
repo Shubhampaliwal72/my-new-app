@@ -59,17 +59,20 @@ type MessagePayload struct {
 	Timestamp    int64  `json:"timestamp"`
 	Outgoing     bool   `json:"outgoing"`
 	Status       string `json:"status"` // SENDING, SENT, DELIVERED, READ, FAILED
+	ErrorMessage string `json:"errorMessage,omitempty"`
+	Transport    string `json:"transport,omitempty"` // TCP or UDP
 }
 
-// PresencePacket represents a UDP discovery broadcast packet
+// PresencePacket represents a UDP discovery broadcast packet or direct datagram
 type PresencePacket struct {
-	ID           string `json:"id"`
-	DisplayName  string `json:"displayName"`
-	TCPPort      int    `json:"tcpPort"`
-	Status       string `json:"status"`
-	Hostname     string `json:"hostname"`
-	AdvertisedIP string `json:"advertisedIp"`
-	Type         string `json:"type,omitempty"` // PING, PONG, LEAVING
+	ID           string          `json:"id"`
+	DisplayName  string          `json:"displayName"`
+	TCPPort      int             `json:"tcpPort"`
+	Status       string          `json:"status"`
+	Hostname     string          `json:"hostname"`
+	AdvertisedIP string          `json:"advertisedIp"`
+	Type         string          `json:"type,omitempty"` // PING, PONG, LEAVING, MESSAGE, ACK
+	Message      *MessagePayload `json:"message,omitempty"`
 }
 
 // SendMessageRequest is incoming REST payload for sending messages
@@ -231,7 +234,24 @@ func (s *Store) isSelfPeer(ip string, port int) bool {
 		return true
 	}
 	activeIP := s.getActiveIP()
-	return strings.EqualFold(ip, activeIP) || strings.EqualFold(ip, s.profile.AutoDetectedIP)
+	if strings.EqualFold(ip, activeIP) || strings.EqualFold(ip, s.profile.AutoDetectedIP) {
+		return true
+	}
+	// Check against all local machine interface IPs
+	ifaces, err := net.Interfaces()
+	if err == nil {
+		for _, iface := range ifaces {
+			addrs, _ := iface.Addrs()
+			for _, a := range addrs {
+				if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP.To4() != nil {
+					if strings.EqualFold(ipnet.IP.String(), ip) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (s *Store) upsertPeer(p *Peer) bool {
@@ -991,19 +1011,21 @@ func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*Message
 	}
 
 	targetAddr := fmt.Sprintf("%s:%d", peer.IPAddress, peer.TCPPort)
-	conn, err := net.DialTimeout("tcp", targetAddr, 4*time.Second)
+	conn, err := net.DialTimeout("tcp", targetAddr, 3*time.Second)
 	if err != nil {
 		msg.Status = "FAILED"
+		msg.ErrorMessage = fmt.Sprintf("TCP dial to %s failed: %v", targetAddr, err)
 		t.store.addMessage(targetPeerID, msg)
 		return msg, fmt.Errorf("failed to reach peer at %s: %w", targetAddr, err)
 	}
 	defer conn.Close()
 
-	_ = conn.SetDeadline(time.Now().Add(4 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
 	payloadBytes, _ := json.Marshal(msg)
 	payloadBytes = append(payloadBytes, '\n')
 	if _, err := conn.Write(payloadBytes); err != nil {
 		msg.Status = "FAILED"
+		msg.ErrorMessage = fmt.Sprintf("TCP write to %s failed: %v", targetAddr, err)
 		t.store.addMessage(targetPeerID, msg)
 		return msg, err
 	}
@@ -1525,10 +1547,13 @@ func main() {
 		// 1. Send direct UDP presence PING packet
 		udpService.sendDirectPresence(targetIP, "PING")
 
-		// 2. Fast non-blocking TCP socket probe to verify listener (600ms timeout)
+		// 2. TCP socket probe to verify listener (2500ms timeout)
 		reachable := false
-		dialer := net.Dialer{Timeout: 600 * time.Millisecond}
+		var dialError error
+		startTime := time.Now()
+		dialer := net.Dialer{Timeout: 2500 * time.Millisecond}
 		conn, err := dialer.Dial("tcp", fmt.Sprintf("%s:%d", targetIP, targetPort))
+		latencyMs := time.Since(startTime).Milliseconds()
 		if err == nil {
 			reachable = true
 			_ = conn.Close()
@@ -1542,6 +1567,8 @@ func main() {
 			}
 			store.mu.Unlock()
 			store.wsHub.broadcastTopic("/topic/peers", store.getAllPeers())
+		} else {
+			dialError = err
 		}
 
 		status := "PING_SENT"
@@ -1549,12 +1576,19 @@ func main() {
 			status = "ONLINE"
 		}
 
+		errStr := ""
+		if dialError != nil {
+			errStr = dialError.Error()
+		}
+
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"success":   true,
+			"success":   reachable,
 			"ipAddress": targetIP,
 			"tcpPort":   targetPort,
 			"reachable": reachable,
+			"latencyMs": latencyMs,
+			"error":     errStr,
 			"status":    status,
 			"timestamp": time.Now().UnixMilli(),
 		})
@@ -1673,7 +1707,15 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
 			w.WriteHeader(http.StatusGatewayTimeout)
-			_ = json.NewEncoder(w).Encode(msg)
+			errMsg := err.Error()
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"error":        errMsg,
+				"message":      errMsg,
+				"errorMessage": errMsg,
+				"status":       "FAILED",
+				"id":           msg.ID,
+				"payload":      msg,
+			})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(msg)

@@ -38,4 +38,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.send('set-close-action', action);
   },
   fixFirewallElevation: () => ipcRenderer.invoke('fix-firewall-elevation'),
+  testTcpConnection: (host: string, port: number, timeoutMs?: number) =>
+    ipcRenderer.invoke('test-tcp-connection', { host, port, timeoutMs }),
 });

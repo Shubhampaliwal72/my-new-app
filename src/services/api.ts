@@ -96,7 +96,12 @@ export class MessengerApiClient {
           let errorJson: any = null;
           try {
             errorJson = await response.json();
-            errorDetails = errorJson.message || errorJson.error || JSON.stringify(errorJson);
+            errorDetails =
+              errorJson.errorMessage ||
+              errorJson.message ||
+              errorJson.error ||
+              (errorJson.status === 'FAILED' ? `Delivery failed: Target peer is unreachable on TCP port.` : '') ||
+              JSON.stringify(errorJson);
           } catch {
             errorDetails = await response.text().catch(() => '');
           }
@@ -385,6 +390,79 @@ export class MessengerApiClient {
    */
   async getConversation(peerId: string): Promise<MessagePayload[]> {
     return this.request<MessagePayload[]>(`/api/messages/${encodeURIComponent(peerId)}`);
+  }
+
+  /**
+   * Probes a peer target (IP or IP:port) via native Electron TCP socket or backend probe.
+   */
+  async probePeer(
+    target: string,
+    port = 8889
+  ): Promise<{
+    success: boolean;
+    host: string;
+    port: number;
+    latencyMs?: number;
+    error?: string | null;
+    code?: string;
+    message?: string;
+  }> {
+    let host = target.trim();
+    let targetPort = port;
+    if (host.includes(':')) {
+      const parts = host.split(':');
+      host = parts[0];
+      targetPort = parseInt(parts[1], 10) || port;
+    }
+
+    // 1. Direct Electron TCP socket probe (same as PowerShell Test-NetConnection)
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.testTcpConnection) {
+      try {
+        const res = await (window as any).electronAPI.testTcpConnection(host, targetPort, 3500);
+        return res;
+      } catch (err: any) {
+        return {
+          success: false,
+          host,
+          port: targetPort,
+          latencyMs: 0,
+          error: err?.message || 'TCP test failed',
+          code: 'ERR_ELECTRON_PROBE',
+        };
+      }
+    }
+
+    // 2. Fallback to backend /api/peers/ping endpoint
+    try {
+      const res = await this.request<{
+        success: boolean;
+        host?: string;
+        port?: number;
+        latencyMs?: number;
+        error?: string | null;
+        message?: string;
+      }>('/api/peers/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ipAddress: host, tcpPort: targetPort, peerId: `${host}:${targetPort}` }),
+      }, 4000);
+      return {
+        success: res.success !== false,
+        host,
+        port: targetPort,
+        latencyMs: res.latencyMs || 10,
+        error: res.error || null,
+        message: res.message || 'Peer probe completed',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        host,
+        port: targetPort,
+        error: err?.message || 'Target peer probe failed',
+        code: 'ERR_PROBE_FAILED',
+      };
+    }
   }
 }
 
