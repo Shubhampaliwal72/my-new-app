@@ -3,44 +3,90 @@
  * Connects directly to ws://localhost:8080/ws-messenger with auto-reconnect.
  */
 
+import { CONFIG } from '../config/env';
+
 type MessageHandler = (payload: any) => void;
+
+export interface TypingEventPayload {
+  peerId: string;
+  targetPeerId?: string;
+  isTyping: boolean;
+  from?: string;
+  timestamp?: number;
+}
 
 export class SimpleStompClient {
   private url: string;
   private ws: WebSocket | null = null;
   private subscriptions: Map<string, { destination: string; handler: MessageHandler }> = new Map();
+  private eventListeners: Map<string, Set<MessageHandler>> = new Map();
   private subCounter = 0;
   private isConnected = false;
   private reconnectTimeout: any = null;
   private isDestroyed = false;
+  private hasTypingSubscription = false;
 
-  constructor(url: string = 'ws://localhost:8080/ws-messenger') {
+  constructor(url: string = CONFIG.wsUrl) {
     this.url = url;
   }
 
   public connect(onConnected?: () => void) {
     if (this.isDestroyed) return;
 
-    try {
-      this.ws = new WebSocket(this.url);
+    // Prevent duplicate connection attempts while already CONNECTING or OPEN
+    if (this.ws) {
+      if (this.ws.readyState === WebSocket.CONNECTING) {
+        return;
+      }
+      if (this.ws.readyState === WebSocket.OPEN) {
+        if (this.isConnected && onConnected) {
+          onConnected();
+        }
+        return;
+      }
+      // If CLOSING or CLOSED, clean up handlers
+      try {
+        this.ws.onopen = null;
+        this.ws.onmessage = null;
+        this.ws.onclose = null;
+        this.ws.onerror = null;
+        this.ws.close();
+      } catch {}
+      this.ws = null;
+    }
 
-      this.ws.onopen = () => {
-        // Send STOMP CONNECT frame
-        const connectFrame = 'CONNECT\naccept-version:1.1,1.2\nheart-beat:10000,10000\n\n\0';
-        this.ws?.send(connectFrame);
+    try {
+      const socket = new WebSocket(this.url);
+      this.ws = socket;
+
+      socket.onopen = () => {
+        // Ensure this callback belongs to the active socket
+        if (this.ws !== socket) return;
+        if (socket.readyState === WebSocket.OPEN) {
+          try {
+            // Send STOMP CONNECT frame
+            const connectFrame = 'CONNECT\naccept-version:1.1,1.2\nheart-beat:10000,10000\n\n\0';
+            socket.send(connectFrame);
+          } catch (err) {
+            console.warn('Socket connect frame send ignored:', err);
+          }
+        }
       };
 
-      this.ws.onmessage = (event) => {
-        const raw = event.data.toString();
+      socket.onmessage = (event) => {
+        if (this.ws !== socket) return;
+        const raw = event.data?.toString() || '';
         this.handleFrame(raw, onConnected);
       };
 
-      this.ws.onclose = () => {
+      socket.onclose = () => {
+        if (this.ws !== socket) return;
         this.isConnected = false;
         this.scheduleReconnect();
       };
 
-      this.ws.onerror = () => {
+      socket.onerror = () => {
+        if (this.ws !== socket) return;
         this.isConnected = false;
       };
     } catch {
@@ -48,7 +94,31 @@ export class SimpleStompClient {
     }
   }
 
+  private triggerListeners(event: string, data: any) {
+    const listeners = this.eventListeners.get(event);
+    if (listeners) {
+      listeners.forEach((handler) => {
+        try {
+          handler(data);
+        } catch {}
+      });
+    }
+  }
+
   private handleFrame(raw: string, onConnected?: () => void) {
+    const trimmed = raw.trim();
+
+    // Check for raw JSON frames
+    if (trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        const eventName = parsed.event || parsed.type;
+        if (eventName) {
+          this.triggerListeners(eventName, parsed);
+        }
+      } catch {}
+    }
+
     const lines = raw.split('\n');
     const command = lines[0].trim();
 
@@ -82,9 +152,95 @@ export class SimpleStompClient {
               sub.handler(parsed);
             }
           }
+          if (dest === '/topic/typing') {
+            this.triggerListeners('typing', parsed);
+          } else if (parsed.event) {
+            this.triggerListeners(parsed.event, parsed);
+          }
         } catch {
           // Non-JSON payload
         }
+      }
+    }
+  }
+
+  /**
+   * Emits a socket event over STOMP/WebSocket and local broadcast bus.
+   */
+  public emit(event: string, payload: any) {
+    const data = typeof payload === 'object' && payload !== null ? payload : { value: payload };
+    const eventPayload = { event, type: event, ...data, timestamp: Date.now() };
+
+    // 1. Send over WebSocket if connected
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        if (this.isConnected) {
+          const dest = event === 'typing' ? '/topic/typing' : `/topic/${event}`;
+          const frame = `SEND\ndestination:${dest}\ncontent-type:application/json\n\n${JSON.stringify(eventPayload)}\0`;
+          this.ws.send(frame);
+        } else {
+          this.ws.send(JSON.stringify(eventPayload));
+        }
+      } catch (err) {
+        console.warn('Socket emit ignored:', err);
+      }
+    }
+
+    // 2. Dispatch locally for immediate UI responsiveness & multi-tab support
+    if (typeof window !== 'undefined') {
+      try {
+        const customEvt = new CustomEvent(`lan_socket_${event}`, { detail: eventPayload });
+        window.dispatchEvent(customEvt);
+      } catch {}
+    }
+  }
+
+  /**
+   * Subscribes to a socket event.
+   */
+  public on(event: string, handler: MessageHandler): () => void {
+    if (!this.eventListeners.has(event)) {
+      this.eventListeners.set(event, new Set());
+    }
+    this.eventListeners.get(event)!.add(handler);
+
+    // Auto-subscribe STOMP topic if subscribing to typing
+    if (event === 'typing' && !this.hasTypingSubscription) {
+      this.hasTypingSubscription = true;
+      this.subscribe('/topic/typing', (payload) => {
+        this.triggerListeners('typing', payload);
+      });
+    }
+
+    // Local custom event listener
+    const windowListener = (e: any) => {
+      if (e.detail) {
+        try {
+          handler(e.detail);
+        } catch {}
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener(`lan_socket_${event}`, windowListener);
+    }
+
+    return () => {
+      this.eventListeners.get(event)?.delete(handler);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener(`lan_socket_${event}`, windowListener);
+      }
+    };
+  }
+
+  public send(destination: string, payload: any) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isConnected) {
+      try {
+        const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
+        const frame = `SEND\ndestination:${destination}\ncontent-type:application/json\n\n${body}\0`;
+        this.ws.send(frame);
+      } catch (err) {
+        console.warn('Socket send ignored:', err);
       }
     }
   }
@@ -101,15 +257,23 @@ export class SimpleStompClient {
 
   private sendSubscribe(subId: string, destination: string) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      const frame = `SUBSCRIBE\nid:${subId}\ndestination:${destination}\nack:auto\n\n\0`;
-      this.ws.send(frame);
+      try {
+        const frame = `SUBSCRIBE\nid:${subId}\ndestination:${destination}\nack:auto\n\n\0`;
+        this.ws.send(frame);
+      } catch (err) {
+        console.warn('Socket subscribe ignored:', err);
+      }
     }
   }
 
   public unsubscribe(subId: string) {
     this.subscriptions.delete(subId);
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(`UNSUBSCRIBE\nid:${subId}\n\n\0`);
+      try {
+        this.ws.send(`UNSUBSCRIBE\nid:${subId}\n\n\0`);
+      } catch (err) {
+        console.warn('Socket unsubscribe ignored:', err);
+      }
     }
   }
 
@@ -132,3 +296,8 @@ export class SimpleStompClient {
     this.ws = null;
   }
 }
+
+/**
+ * Shared singleton WebSocket / socket instance for the LAN Messenger client.
+ */
+export const messengerSocket = new SimpleStompClient();

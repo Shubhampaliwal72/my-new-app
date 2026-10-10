@@ -1,15 +1,62 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import fs from 'fs';
+import http from 'http';
+import { spawn } from 'child_process';
+import { defineConfig, Plugin } from 'vite';
+
+function goBackendPlugin(): Plugin {
+  return {
+    name: 'go-backend-daemon',
+    apply: 'serve',
+    configureServer() {
+      const checkReq = http.get('http://127.0.0.1:8085/api/health', (res) => {
+        if (res.statusCode === 200) {
+          console.log('[Vite] Native Go backend is active on port 8085.');
+        }
+      });
+      checkReq.on('error', () => {
+        const binPath = path.resolve(__dirname, 'backend-go/messenger-backend');
+        if (fs.existsSync(binPath)) {
+          try {
+            try {
+              fs.chmodSync(binPath, 0o755);
+            } catch {}
+            console.log('[Vite] Spawning background Go backend daemon on port 8085...');
+            const child = spawn(binPath, [], {
+              cwd: path.resolve(__dirname, 'backend-go'),
+              env: { ...process.env, HTTP_PORT: '8085' },
+              stdio: 'ignore',
+              detached: true,
+            });
+            child.on('error', (err) => {
+              console.warn('[Vite] Notice: Go backend daemon child process error:', err.message);
+            });
+            child.unref();
+          } catch (e: any) {
+            console.warn('[Vite] Notice: Could not start Go daemon:', e.message);
+          }
+        }
+      });
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    base: './',
+    envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+    plugins: [react(), tailwindcss(), goBackendPlugin()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(__dirname, 'src'),
+        'react': path.resolve(__dirname, 'node_modules/react'),
+        'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+        'react/jsx-runtime': path.resolve(__dirname, 'node_modules/react/jsx-runtime'),
+        'react/jsx-dev-runtime': path.resolve(__dirname, 'node_modules/react/jsx-dev-runtime'),
       },
+      dedupe: ['react', 'react-dom'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
@@ -17,6 +64,16 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:8085',
+          changeOrigin: true,
+        },
+        '/ws-messenger': {
+          target: 'ws://127.0.0.1:8085',
+          ws: true,
+        },
+      },
     },
   };
 });

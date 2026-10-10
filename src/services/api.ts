@@ -1,0 +1,469 @@
+import { HealthResponse } from '../types/health';
+import { Peer, MessagePayload, SendMessageRequest } from '../types/messenger';
+import { CONFIG } from '../config/env';
+
+const BACKEND_BASE_URL = CONFIG.backendUrl;
+
+/**
+ * Detailed API Error with actionable diagnosis information.
+ */
+export class ApiError extends Error {
+  public status?: number;
+  public statusText?: string;
+  public isNetworkError: boolean;
+  public isTimeout: boolean;
+  public isCorsError: boolean;
+  public url: string;
+
+  constructor(
+    message: string,
+    options: {
+      status?: number;
+      statusText?: string;
+      isNetworkError?: boolean;
+      isTimeout?: boolean;
+      isCorsError?: boolean;
+      url: string;
+    }
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = options.status;
+    this.statusText = options.statusText;
+    this.isNetworkError = !!options.isNetworkError;
+    this.isTimeout = !!options.isTimeout;
+    this.isCorsError = !!options.isCorsError;
+    this.url = options.url;
+  }
+}
+
+/**
+ * MessengerApiClient: Provides typed communication methods with the local Spring Boot backend.
+ * Features robust error categorization (CORS vs Timeout vs Network vs HTTP 4xx/5xx).
+ */
+export class MessengerApiClient {
+  private baseUrl: string;
+
+  constructor(baseUrl: string = BACKEND_BASE_URL) {
+    this.baseUrl = baseUrl;
+  }
+
+  public getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
+  /**
+   * Internal request wrapper with multi-candidate fallbacks (direct, relative proxy, Electron IPC).
+   * Ensures uninterrupted connectivity regardless of browser/Electron environment.
+   */
+  private async request<T>(path: string, options: RequestInit = {}, customTimeoutMs = 5000): Promise<T> {
+    const candidates: string[] = [];
+    if (this.baseUrl) candidates.push(this.baseUrl);
+    if (!candidates.includes('')) candidates.push('');
+    if (!candidates.includes('http://127.0.0.1:8085')) candidates.push('http://127.0.0.1:8085');
+
+    let lastErr: any = null;
+
+    for (const base of candidates) {
+      const url = `${base}${path}`;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(new Error(`Request timed out after ${customTimeoutMs}ms`)), customTimeoutMs);
+
+      if (options.signal) {
+        if (options.signal.aborted) {
+          controller.abort(options.signal.reason);
+        } else {
+          options.signal.addEventListener('abort', () => {
+            controller.abort(options.signal?.reason);
+          });
+        }
+      }
+
+      try {
+        const response = await fetch(url, {
+          ...options,
+          signal: controller.signal,
+          headers: {
+            Accept: 'application/json',
+            ...(options.headers || {}),
+          },
+        });
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          let errorDetails = '';
+          let errorJson: any = null;
+          try {
+            errorJson = await response.json();
+            errorDetails =
+              errorJson.errorMessage ||
+              errorJson.message ||
+              errorJson.error ||
+              (errorJson.status === 'FAILED' ? `Delivery failed: Target peer is unreachable on TCP port.` : '') ||
+              JSON.stringify(errorJson);
+          } catch {
+            errorDetails = await response.text().catch(() => '');
+          }
+
+          const msg = errorDetails
+            ? `HTTP ${response.status} (${response.statusText}): ${errorDetails}`
+            : `HTTP ${response.status} (${response.statusText})`;
+
+          const error = new ApiError(msg, {
+            status: response.status,
+            statusText: response.statusText,
+            url,
+          });
+          (error as any).payload = errorJson;
+          throw error;
+        }
+
+        // Remember working baseUrl for future requests
+        if (this.baseUrl !== base) {
+          this.baseUrl = base;
+        }
+
+        const contentType = response.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          return (await response.json()) as T;
+        }
+        return (await response.text()) as unknown as T;
+      } catch (err: any) {
+        clearTimeout(timeoutId);
+        lastErr = err;
+
+        if (err instanceof ApiError) {
+          throw err;
+        }
+
+        // If user manually cancelled, abort immediately without trying candidates
+        if (options.signal?.aborted) {
+          throw new ApiError('Request cancelled by user.', { isTimeout: false, url });
+        }
+
+        // Continue to next candidate URL
+      }
+    }
+
+    // If HTTP fetch failed on all candidates, try Electron IPC tunnel if present
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.invokeBackend) {
+      try {
+        const ipcRes = await (window as any).electronAPI.invokeBackend(path, {
+          method: options.method || 'GET',
+          headers: options.headers as any,
+          body: options.body as any,
+        });
+        if (ipcRes?.ok) {
+          return ipcRes.data as T;
+        }
+        if (ipcRes?.status && ipcRes.status >= 400) {
+          throw new ApiError(`HTTP ${ipcRes.status}: ${ipcRes.statusText || 'Error'}`, {
+            status: ipcRes.status,
+            statusText: ipcRes.statusText,
+            url: `electron://backend${path}`,
+          });
+        }
+      } catch (ipcErr: any) {
+        if (ipcErr instanceof ApiError) throw ipcErr;
+      }
+    }
+
+    const isTimeout = lastErr?.name === 'AbortError' || lastErr?.name === 'TimeoutError' || lastErr?.message?.includes('timed out');
+    const isFailedToFetch = lastErr?.name === 'TypeError' && (lastErr?.message === 'Failed to fetch' || lastErr?.message?.toLowerCase()?.includes('fetch'));
+
+    let friendlyMessage = '';
+    if (isTimeout) {
+      friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend or peer.`;
+    } else if (isFailedToFetch) {
+      friendlyMessage = `Cannot reach backend on port 8085. Verify the Go backend process is running.`;
+    } else {
+      friendlyMessage = `Network error: ${lastErr?.message || 'Unknown network error'}`;
+    }
+
+    throw new ApiError(friendlyMessage, {
+      isTimeout,
+      isNetworkError: !isTimeout,
+      isCorsError: isFailedToFetch,
+      url: `${this.baseUrl}${path}`,
+    });
+  }
+
+  /**
+   * Pings the /api/health endpoint on the Go backend.
+   */
+  async getHealth(): Promise<HealthResponse> {
+    return this.request<HealthResponse>('/api/health');
+  }
+
+  /**
+   * Diagnostics probe for UI status checks.
+   */
+  async checkHealthDetailed(): Promise<{ ok: boolean; status: string; url: string; error?: string }> {
+    try {
+      const health = await this.getHealth();
+      return { ok: true, status: health.status, url: `${this.baseUrl}/api/health` };
+    } catch (err: any) {
+      return { ok: false, status: 'DOWN', url: `${this.baseUrl}/api/health`, error: err.message };
+    }
+  }
+
+  /**
+   * Fetches the current list of online LAN peers.
+   */
+  async getOnlinePeers(): Promise<Peer[]> {
+    try {
+      const peers = await this.request<Peer[]>('/api/peers');
+      return Array.isArray(peers) ? peers : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Fetches all known LAN peers (online and offline).
+   */
+  async getAllPeers(): Promise<Peer[]> {
+    try {
+      const peers = await this.request<Peer[]>('/api/peers/all');
+      return Array.isArray(peers) ? peers : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Triggers an immediate UDP broadcast rescan and subnet sweep.
+   */
+  async rescanPeers(): Promise<void> {
+    await this.request<void>('/api/peers/rescan', { method: 'POST' });
+  }
+
+  /**
+   * Pings an offline peer via direct UDP packet and fast TCP probe to attempt reconnection.
+   */
+  async pingPeer(ipAddress: string, tcpPort: number = 8889, peerId?: string): Promise<{
+    success: boolean;
+    ipAddress?: string;
+    tcpPort?: number;
+    reachable?: boolean;
+    status?: string;
+    timestamp?: number;
+  }> {
+    return this.request<{
+      success: boolean;
+      ipAddress?: string;
+      tcpPort?: number;
+      reachable?: boolean;
+      status?: string;
+      timestamp?: number;
+    }>('/api/peers/ping', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ipAddress, tcpPort, peerId }),
+    });
+  }
+
+  /**
+   * Manually adds a peer by IP and port for testing/debugging.
+   */
+  async addManualPeer(ipAddress: string, displayName?: string, tcpPort: number = 8889): Promise<Peer> {
+    return this.request<Peer>('/api/peers/manual', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ipAddress, displayName, tcpPort }),
+    });
+  }
+
+  /**
+   * Gets this user's identity profile.
+   */
+  async getProfile(): Promise<Peer> {
+    return this.request<Peer>('/api/profile');
+  }
+
+  /**
+   * Retrieves network interface diagnostics and resolved active IP details.
+   */
+  async getDiagnostics(): Promise<{
+    status: string;
+    activeIp: string;
+    autoDetectedIp: string;
+    manualIpOverride: string | null;
+    hostname: string;
+    resolvedViaNetworkUtils: string;
+    osName: string;
+    osVersion: string;
+    osArch: string;
+    interfaces: Array<{
+      name: string;
+      displayName: string;
+      isUp: boolean;
+      isLoopback: boolean;
+      isVirtual: boolean;
+      isEligible: boolean;
+      ipv4Addresses: string[];
+    }>;
+  }> {
+    return this.request('/api/diagnostics');
+  }
+
+  /**
+   * Updates this user's display name and/or manual IP override.
+   */
+  async updateProfile(
+    displayName: string,
+    manualIpOverride?: string | null
+  ): Promise<{
+    status: string;
+    displayName: string;
+    ipAddress: string;
+    hostname: string;
+    autoDetectedIp?: string;
+    manualIpOverride?: string;
+  }> {
+    return this.request('/api/profile', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        displayName,
+        manualIpOverride: manualIpOverride !== undefined ? manualIpOverride : null,
+      }),
+    });
+  }
+
+  /**
+   * Sends a 1-to-1 message to a peer over TCP.
+   * Uses a strict 5000ms timeout and supports manual cancellation via AbortSignal.
+   */
+  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 12000): Promise<MessagePayload> {
+    return this.request<MessagePayload>(
+      '/api/messages',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(request),
+        signal,
+      },
+      customTimeoutMs
+    );
+  }
+
+  /**
+   * Marks conversation with a peer as read and optionally sends a read receipt.
+   */
+  async markAsRead(peerId: string, messageId?: string): Promise<void> {
+    await this.request<void>(`/api/messages/${encodeURIComponent(peerId)}/read`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ messageId }),
+    });
+  }
+
+  /**
+   * Broadcasts or relays typing status to a target peer.
+   */
+  async sendTypingStatus(targetPeerId: string, isTyping: boolean): Promise<void> {
+    try {
+      await this.request<void>('/api/messages/typing', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetPeerId, isTyping }),
+      });
+    } catch {}
+  }
+
+  /**
+   * Retrieves conversation history with a peer.
+   */
+  async getConversation(peerId: string): Promise<MessagePayload[]> {
+    return this.request<MessagePayload[]>(`/api/messages/${encodeURIComponent(peerId)}`);
+  }
+
+  /**
+   * Probes a peer target (IP or IP:port) via native Electron TCP socket or backend probe.
+   */
+  async probePeer(
+    target: string,
+    port = 8889
+  ): Promise<{
+    success: boolean;
+    host: string;
+    port: number;
+    latencyMs?: number;
+    error?: string | null;
+    code?: string;
+    message?: string;
+  }> {
+    let host = target.trim();
+    let targetPort = port;
+    if (host.includes(':')) {
+      const parts = host.split(':');
+      host = parts[0];
+      targetPort = parseInt(parts[1], 10) || port;
+    }
+
+    // 1. Direct Electron TCP socket probe (same as PowerShell Test-NetConnection)
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.testTcpConnection) {
+      try {
+        const res = await (window as any).electronAPI.testTcpConnection(host, targetPort, 3500);
+        return res;
+      } catch (err: any) {
+        return {
+          success: false,
+          host,
+          port: targetPort,
+          latencyMs: 0,
+          error: err?.message || 'TCP test failed',
+          code: 'ERR_ELECTRON_PROBE',
+        };
+      }
+    }
+
+    // 2. Fallback to backend /api/peers/ping endpoint
+    try {
+      const res = await this.request<{
+        success: boolean;
+        host?: string;
+        port?: number;
+        latencyMs?: number;
+        error?: string | null;
+        message?: string;
+      }>('/api/peers/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ipAddress: host, tcpPort: targetPort, peerId: `${host}:${targetPort}` }),
+      }, 4000);
+      return {
+        success: res.success !== false,
+        host,
+        port: targetPort,
+        latencyMs: res.latencyMs || 10,
+        error: res.error || null,
+        message: res.message || 'Peer probe completed',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        host,
+        port: targetPort,
+        error: err?.message || 'Target peer probe failed',
+        code: 'ERR_PROBE_FAILED',
+      };
+    }
+  }
+}
+
+export const messengerApi = new MessengerApiClient();

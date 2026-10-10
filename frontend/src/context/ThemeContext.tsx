@@ -3,10 +3,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
 export type ThemeMode = 'dark' | 'light' | 'system';
+export type CloseAction = 'minimize' | 'quit';
 
 export interface ThemeSettings {
   themeMode: ThemeMode;
   accentColor: string;
+  closeAction: CloseAction;
 }
 
 export const PRESET_ACCENT_COLORS = [
@@ -23,11 +25,13 @@ interface ThemeContextType {
   resolvedTheme: 'dark' | 'light';
   setThemeMode: (mode: ThemeMode) => void;
   setAccentColor: (hex: string) => void;
+  setCloseAction: (action: CloseAction) => void;
 }
 
 const DEFAULT_SETTINGS: ThemeSettings = {
   themeMode: 'dark',
   accentColor: '#F5F5F5',
+  closeAction: 'minimize',
 };
 
 const ThemeContext = createContext<ThemeContextType>({
@@ -35,6 +39,7 @@ const ThemeContext = createContext<ThemeContextType>({
   resolvedTheme: 'dark',
   setThemeMode: () => {},
   setAccentColor: () => {},
+  setCloseAction: () => {},
 });
 
 export const useTheme = () => useContext(ThemeContext);
@@ -44,7 +49,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem('lan_messenger_theme_settings');
-        if (saved) return JSON.parse(saved);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return {
+            ...DEFAULT_SETTINGS,
+            ...parsed,
+          };
+        }
       } catch (e) {
         console.error(e);
       }
@@ -53,6 +64,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [systemIsDark, setSystemIsDark] = useState<boolean>(true);
+
+  // Sync close action with Electron IPC on startup
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const electronAPI = (window as any).electronAPI;
+      if (electronAPI?.setCloseAction) {
+        electronAPI.setCloseAction(settings.closeAction || 'minimize');
+      }
+    }
+  }, [settings.closeAction]);
 
   // Detect system color scheme
   useEffect(() => {
@@ -109,6 +130,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setSettings((prev) => ({ ...prev, accentColor: hex }));
   };
 
+  const setCloseAction = (action: CloseAction) => {
+    setSettings((prev) => ({ ...prev, closeAction: action }));
+    if (typeof window !== 'undefined') {
+      const electronAPI = (window as any).electronAPI;
+      if (electronAPI?.setCloseAction) {
+        electronAPI.setCloseAction(action);
+      }
+    }
+  };
+
   return (
     <ThemeContext.Provider
       value={{
@@ -116,6 +147,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         resolvedTheme,
         setThemeMode,
         setAccentColor,
+        setCloseAction,
       }}
     >
       {children}

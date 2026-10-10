@@ -1,18 +1,22 @@
 {
-  "name": "react-example",
+  "name": "lan-messenger",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
+    "build": "vite build && node -e \"const fs=require('fs'); fs.mkdirSync('frontend/dist',{recursive:true}); fs.cpSync('dist','frontend/dist',{recursive:true});\"",
+    "build:frontend": "cd frontend && npm install && npm run build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "build:backend": "cd backend && mvn clean package -DskipTests",
-    "build:frontend": "cd frontend && npm install && npm run build",
+    "build:backend": "node -e \"const cp=require('child_process'); try { cp.execSync('cd backend-go && GOOS=windows GOARCH=amd64 go build -o messenger-backend.exe main.go', {stdio:'inherit'}); console.log('Compiled Windows Go backend'); } catch(e) { console.log('Using pre-compiled backend-go/messenger-backend.exe'); }\"",
+    "stage:backend": "node -e \"const fs=require('fs'); fs.mkdirSync('electron/resources/backend',{recursive:true}); if(fs.existsSync('backend-go/messenger-backend.exe')) fs.copyFileSync('backend-go/messenger-backend.exe','electron/resources/backend/messenger-backend.exe'); if(fs.existsSync('backend-go/messenger-backend')) fs.copyFileSync('backend-go/messenger-backend','electron/resources/backend/messenger-backend'); console.log('Staged backend binaries into electron/resources/backend');\"",
     "build:electron": "cd electron && npm install && npm run build",
-    "electron": "cd electron && npm run dev"
+    "dist:win": "npm run build && npm run build:backend && npm run stage:backend && cd electron && npm install && npm run dist:win",
+    "electron": "cd electron && npm run dev",
+    "package:backend": "bash scripts/package-backend.sh",
+    "package:dist": "cd electron && npm run dist"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

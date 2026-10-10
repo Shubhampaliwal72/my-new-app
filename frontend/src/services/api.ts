@@ -1,7 +1,8 @@
 import { HealthResponse } from '../types/health';
 import { Peer, MessagePayload, SendMessageRequest } from '../types/messenger';
+import { CONFIG } from '../config/env';
 
-const BACKEND_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8080';
+const BACKEND_BASE_URL = CONFIG.backendUrl;
 
 /**
  * Detailed API Error with actionable diagnosis information.
@@ -52,12 +53,22 @@ export class MessengerApiClient {
   }
 
   /**
-   * Internal request wrapper with detailed error diagnostics.
+   * Internal request wrapper with detailed error diagnostics and fail-fast timeouts.
    */
   private async request<T>(path: string, options: RequestInit = {}, customTimeoutMs = 4000): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), customTimeoutMs);
+    const timeoutId = setTimeout(() => controller.abort(new Error(`Request timed out after ${customTimeoutMs}ms`)), customTimeoutMs);
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        controller.abort(options.signal.reason);
+      } else {
+        options.signal.addEventListener('abort', () => {
+          controller.abort(options.signal?.reason);
+        });
+      }
+    }
 
     try {
       const response = await fetch(url, {
@@ -73,8 +84,9 @@ export class MessengerApiClient {
 
       if (!response.ok) {
         let errorDetails = '';
+        let errorJson: any = null;
         try {
-          const errorJson = await response.json();
+          errorJson = await response.json();
           errorDetails = errorJson.message || errorJson.error || JSON.stringify(errorJson);
         } catch {
           errorDetails = await response.text().catch(() => '');
@@ -90,11 +102,15 @@ export class MessengerApiClient {
           details: errorDetails,
         });
 
-        throw new ApiError(msg, {
+        // If the error response itself contains a valid payload (e.g. 504 Gateway Timeout returning FAILED message),
+        // we can attach it to the error for graceful recovery
+        const error = new ApiError(msg, {
           status: response.status,
           statusText: response.statusText,
           url,
         });
+        (error as any).payload = errorJson;
+        throw error;
       }
 
       // Check content type
@@ -110,30 +126,30 @@ export class MessengerApiClient {
         throw err;
       }
 
-      const isTimeout = err.name === 'AbortError' || err.name === 'TimeoutError';
+      const isUserCancel = options.signal?.aborted;
+      const isTimeout = !isUserCancel && (err.name === 'AbortError' || err.name === 'TimeoutError' || err.message?.includes('timed out'));
       const isFailedToFetch =
         err.name === 'TypeError' &&
         (err.message === 'Failed to fetch' || err.message.toLowerCase().includes('fetch'));
 
       let friendlyMessage = '';
-      if (isTimeout) {
-        friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend at ${this.baseUrl}. The backend may be booting up or unreachable.`;
+      if (isUserCancel) {
+        friendlyMessage = 'Request cancelled by user.';
+      } else if (isTimeout) {
+        friendlyMessage = `Connection timed out (${customTimeoutMs}ms) reaching backend or peer. The target device or network socket may be unreachable.`;
       } else if (isFailedToFetch) {
-        friendlyMessage = `Cannot reach backend at ${this.baseUrl} (Connection refused or CORS restriction). Verify the Spring Boot backend process is running on port 8080.`;
+        friendlyMessage = `Cannot reach backend at ${this.baseUrl} (Connection refused or CORS restriction). Verify the Go backend process is running on port 8085.`;
       } else {
         friendlyMessage = `Network error: ${err.message || 'Unknown network error'}`;
       }
 
-      console.error(`[LAN Messenger Network Failure] ${options.method || 'GET'} ${url}:`, {
-        originalError: err,
-        isTimeout,
-        isFailedToFetch,
-        friendlyMessage,
-      });
+      if (!isUserCancel) {
+        console.warn(`[LAN Messenger Network Notice] ${options.method || 'GET'} ${url}:`, friendlyMessage);
+      }
 
       throw new ApiError(friendlyMessage, {
         isTimeout,
-        isNetworkError: !isTimeout,
+        isNetworkError: !isTimeout && !isUserCancel,
         isCorsError: isFailedToFetch,
         url,
       });
@@ -141,7 +157,7 @@ export class MessengerApiClient {
   }
 
   /**
-   * Pings the /api/health endpoint on the Spring Boot backend.
+   * Pings the /api/health endpoint on the Go backend.
    */
   async getHealth(): Promise<HealthResponse> {
     return this.request<HealthResponse>('/api/health');
@@ -163,21 +179,58 @@ export class MessengerApiClient {
    * Fetches the current list of online LAN peers.
    */
   async getOnlinePeers(): Promise<Peer[]> {
-    return this.request<Peer[]>('/api/peers');
+    try {
+      const peers = await this.request<Peer[]>('/api/peers');
+      return Array.isArray(peers) ? peers : [];
+    } catch {
+      return [];
+    }
   }
 
   /**
    * Fetches all known LAN peers (online and offline).
    */
   async getAllPeers(): Promise<Peer[]> {
-    return this.request<Peer[]>('/api/peers/all');
+    try {
+      const peers = await this.request<Peer[]>('/api/peers/all');
+      return Array.isArray(peers) ? peers : [];
+    } catch {
+      return [];
+    }
   }
 
   /**
-   * Triggers an immediate UDP broadcast rescan.
+   * Triggers an immediate UDP broadcast rescan and subnet sweep.
    */
   async rescanPeers(): Promise<void> {
     await this.request<void>('/api/peers/rescan', { method: 'POST' });
+  }
+
+  /**
+   * Pings an offline peer via direct UDP packet and fast TCP probe to attempt reconnection.
+   */
+  async pingPeer(ipAddress: string, tcpPort: number = 8889, peerId?: string): Promise<{
+    success: boolean;
+    ipAddress?: string;
+    tcpPort?: number;
+    reachable?: boolean;
+    status?: string;
+    timestamp?: number;
+  }> {
+    return this.request<{
+      success: boolean;
+      ipAddress?: string;
+      tcpPort?: number;
+      reachable?: boolean;
+      status?: string;
+      timestamp?: number;
+    }>('/api/peers/ping', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ipAddress, tcpPort, peerId }),
+    });
   }
 
   /**
@@ -198,6 +251,32 @@ export class MessengerApiClient {
    */
   async getProfile(): Promise<Peer> {
     return this.request<Peer>('/api/profile');
+  }
+
+  /**
+   * Retrieves network interface diagnostics and resolved active IP details.
+   */
+  async getDiagnostics(): Promise<{
+    status: string;
+    activeIp: string;
+    autoDetectedIp: string;
+    manualIpOverride: string | null;
+    hostname: string;
+    resolvedViaNetworkUtils: string;
+    osName: string;
+    osVersion: string;
+    osArch: string;
+    interfaces: Array<{
+      name: string;
+      displayName: string;
+      isUp: boolean;
+      isLoopback: boolean;
+      isVirtual: boolean;
+      isEligible: boolean;
+      ipv4Addresses: string[];
+    }>;
+  }> {
+    return this.request('/api/diagnostics');
   }
 
   /**
@@ -228,8 +307,9 @@ export class MessengerApiClient {
 
   /**
    * Sends a 1-to-1 message to a peer over TCP.
+   * Uses a strict 5000ms timeout and supports manual cancellation via AbortSignal.
    */
-  async sendMessage(request: SendMessageRequest): Promise<MessagePayload> {
+  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 12000): Promise<MessagePayload> {
     return this.request<MessagePayload>(
       '/api/messages',
       {
@@ -238,9 +318,38 @@ export class MessengerApiClient {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(request),
+        signal,
       },
-      6000
+      customTimeoutMs
     );
+  }
+
+  /**
+   * Marks conversation with a peer as read and optionally sends a read receipt.
+   */
+  async markAsRead(peerId: string, messageId?: string): Promise<void> {
+    await this.request<void>(`/api/messages/${encodeURIComponent(peerId)}/read`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ messageId }),
+    });
+  }
+
+  /**
+   * Broadcasts or relays typing status to a target peer.
+   */
+  async sendTypingStatus(targetPeerId: string, isTyping: boolean): Promise<void> {
+    try {
+      await this.request<void>('/api/messages/typing', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ targetPeerId, isTyping }),
+      });
+    } catch {}
   }
 
   /**

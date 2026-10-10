@@ -1,15 +1,43 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+export interface NotificationPayload {
+  title: string;
+  body: string;
+  peerId?: string;
+}
+
 /**
  * Preload script exposing a secure, typed IPC bridge to the renderer.
  * Keeps Node.js APIs isolated from web context (Security Best Practice).
  */
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
+  backendPort: 8085,
+  backendUrl: 'http://127.0.0.1:8085',
+  wsUrl: 'ws://127.0.0.1:8085/ws-messenger',
+  isPackaged: process.env.NODE_ENV === 'production' || !(process as any).defaultApp,
   pingBackend: () => ipcRenderer.invoke('ping-backend'),
   getBackendStatus: () => ipcRenderer.invoke('get-backend-status'),
-  onBackendReady: (callback: () => void) => {
-    ipcRenderer.on('backend-ready', callback);
+  invokeBackend: (path: string, options?: { method?: string; headers?: Record<string, string>; body?: any }) =>
+    ipcRenderer.invoke('invoke-backend', { path, ...options }),
+  getLocalIp: () => ipcRenderer.invoke('get-local-ip'),
+  getHostname: () => ipcRenderer.invoke('get-hostname'),
+  getAllAdapters: () => ipcRenderer.invoke('get-all-adapters'),
+  getNetworkInterfaces: () => ipcRenderer.invoke('get-network-interfaces'),
+  onBackendReady: (callback: (data: { isReady: boolean }) => void) => {
+    ipcRenderer.on('backend-ready', (_event, data) => callback(data));
+  },
+  showNotification: (payload: NotificationPayload) => {
+    ipcRenderer.send('show-notification', payload);
+  },
+  setBadgeCount: (count: number) => {
+    ipcRenderer.send('set-badge-count', count);
   },
   minimizeToTray: () => ipcRenderer.send('minimize-to-tray'),
+  setCloseAction: (action: 'minimize' | 'quit') => {
+    ipcRenderer.send('set-close-action', action);
+  },
+  fixFirewallElevation: () => ipcRenderer.invoke('fix-firewall-elevation'),
+  testTcpConnection: (host: string, port: number, timeoutMs?: number) =>
+    ipcRenderer.invoke('test-tcp-connection', { host, port, timeoutMs }),
 });
