@@ -1030,6 +1030,91 @@ if (!gotTheLock) {
       };
     });
 
+    ipcMain.handle('test-tcp-connection', async (_event, payload: { host: string; port: number; timeoutMs?: number }) => {
+      const host = payload?.host || '127.0.0.1';
+      const port = payload?.port || 8889;
+      const timeoutMs = payload?.timeoutMs || 3500;
+
+      return new Promise((resolve) => {
+        const startTime = Date.now();
+        const socket = new net.Socket();
+        let isSettled = false;
+
+        socket.setTimeout(timeoutMs);
+
+        socket.on('connect', () => {
+          if (isSettled) return;
+          isSettled = true;
+          const latencyMs = Date.now() - startTime;
+          socket.destroy();
+          resolve({
+            success: true,
+            host,
+            port,
+            latencyMs,
+            error: null,
+            code: 'OK',
+            message: `TCP port ${port} open and reachable (${latencyMs}ms)`,
+          });
+        });
+
+        socket.on('timeout', () => {
+          if (isSettled) return;
+          isSettled = true;
+          socket.destroy();
+          resolve({
+            success: false,
+            host,
+            port,
+            latencyMs: Date.now() - startTime,
+            error: `Connection timed out after ${timeoutMs}ms. Target peer did not respond. Check if Windows Firewall is blocking incoming TCP ${port} on ${host}, or if Wi-Fi client isolation is active.`,
+            code: 'ETIMEDOUT',
+            message: `Delivery timed out: No SYN-ACK received on TCP ${port}`,
+          });
+        });
+
+        socket.on('error', (err: any) => {
+          if (isSettled) return;
+          isSettled = true;
+          socket.destroy();
+          let advice = '';
+          if (err.code === 'ECONNREFUSED') {
+            advice = `Connection refused: Target machine is online, but no application is listening on TCP port ${port}. Ensure Lymora Messenger backend is running on ${host}.`;
+          } else if (err.code === 'EHOSTUNREACH' || err.code === 'ENETUNREACH') {
+            advice = `Host/Network unreachable: The IP ${host} is on a different subnet or not reachable from this machine's network interface.`;
+          } else {
+            advice = err.message || 'TCP socket error';
+          }
+          resolve({
+            success: false,
+            host,
+            port,
+            latencyMs: Date.now() - startTime,
+            error: advice,
+            code: err.code || 'ERR_SOCKET',
+            message: advice,
+          });
+        });
+
+        try {
+          socket.connect(port, host);
+        } catch (dialErr: any) {
+          if (!isSettled) {
+            isSettled = true;
+            resolve({
+              success: false,
+              host,
+              port,
+              latencyMs: 0,
+              error: dialErr.message,
+              code: 'ERR_DIAL',
+              message: dialErr.message,
+            });
+          }
+        }
+      });
+    });
+
     ipcMain.on('minimize-to-tray', () => {
       mainWindow?.hide();
     });

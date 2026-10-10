@@ -126,6 +126,11 @@ export class SimpleStompClient {
       this.isConnected = true;
       if (onConnected) onConnected();
 
+      // Ensure standard topics are subscribed
+      this.sendSubscribe('sub-messages', '/topic/messages');
+      this.sendSubscribe('sub-peers', '/topic/peers');
+      this.sendSubscribe('sub-typing', '/topic/typing');
+
       // Re-subscribe all registered destinations
       for (const [id, sub] of this.subscriptions.entries()) {
         this.sendSubscribe(id, sub.destination);
@@ -154,6 +159,10 @@ export class SimpleStompClient {
           }
           if (dest === '/topic/typing') {
             this.triggerListeners('typing', parsed);
+          } else if (dest === '/topic/messages') {
+            this.triggerListeners('message', parsed);
+          } else if (dest === '/topic/peers') {
+            this.triggerListeners('peers', parsed);
           } else if (parsed.event) {
             this.triggerListeners(parsed.event, parsed);
           }

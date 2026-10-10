@@ -22,6 +22,8 @@ export interface MessagePayload {
   timestamp: number;
   outgoing: boolean;
   status?: MessageStatus;
+  errorMessage?: string;
+  transport?: string;
 }
 
 export interface SendMessageRequest {
