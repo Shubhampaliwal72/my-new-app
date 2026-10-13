@@ -53,119 +53,120 @@ export class MessengerApiClient {
   }
 
   /**
-   * Internal request wrapper with multi-candidate fallbacks (direct, relative proxy, Electron IPC).
-   * Ensures uninterrupted connectivity regardless of browser/Electron environment.
+   * Internal request wrapper with connection reuse.
+   * In Electron, routes through electronAPI.invokeBackend which uses a shared keep-alive HTTP agent
+   * to eliminate local TCP port exhaustion (avoiding TIME_WAIT socket accumulation).
+   * In browser preview, uses fetch with keep-alive headers directly against baseUrl.
    */
   private async request<T>(path: string, options: RequestInit = {}, customTimeoutMs = 5000): Promise<T> {
-    const candidates: string[] = [];
-    if (this.baseUrl) candidates.push(this.baseUrl);
-    if (!candidates.includes('')) candidates.push('');
-    if (!candidates.includes('http://127.0.0.1:8085')) candidates.push('http://127.0.0.1:8085');
-
-    let lastErr: any = null;
-
-    for (const base of candidates) {
-      const url = `${base}${path}`;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(new Error(`Request timed out after ${customTimeoutMs}ms`)), customTimeoutMs);
-
-      if (options.signal) {
-        if (options.signal.aborted) {
-          controller.abort(options.signal.reason);
-        } else {
-          options.signal.addEventListener('abort', () => {
-            controller.abort(options.signal?.reason);
-          });
-        }
-      }
-
-      try {
-        const response = await fetch(url, {
-          ...options,
-          signal: controller.signal,
-          headers: {
-            Accept: 'application/json',
-            ...(options.headers || {}),
-          },
-        });
-
-        clearTimeout(timeoutId);
-
-        if (!response.ok) {
-          let errorDetails = '';
-          let errorJson: any = null;
-          try {
-            errorJson = await response.json();
-            errorDetails =
-              errorJson.errorMessage ||
-              errorJson.message ||
-              errorJson.error ||
-              (errorJson.status === 'FAILED' ? `Delivery failed: Target peer is unreachable on TCP port.` : '') ||
-              JSON.stringify(errorJson);
-          } catch {
-            errorDetails = await response.text().catch(() => '');
-          }
-
-          const msg = errorDetails
-            ? `HTTP ${response.status} (${response.statusText}): ${errorDetails}`
-            : `HTTP ${response.status} (${response.statusText})`;
-
-          const error = new ApiError(msg, {
-            status: response.status,
-            statusText: response.statusText,
-            url,
-          });
-          (error as any).payload = errorJson;
-          throw error;
-        }
-
-        // Remember working baseUrl for future requests
-        if (this.baseUrl !== base) {
-          this.baseUrl = base;
-        }
-
-        const contentType = response.headers.get('content-type');
-        if (contentType && contentType.includes('application/json')) {
-          return (await response.json()) as T;
-        }
-        return (await response.text()) as unknown as T;
-      } catch (err: any) {
-        clearTimeout(timeoutId);
-        lastErr = err;
-
-        if (err instanceof ApiError) {
-          throw err;
-        }
-
-        // If user manually cancelled, abort immediately without trying candidates
-        if (options.signal?.aborted) {
-          throw new ApiError('Request cancelled by user.', { isTimeout: false, url });
-        }
-
-        // Continue to next candidate URL
-      }
-    }
-
-    // If HTTP fetch failed on all candidates, try Electron IPC tunnel if present
+    // 1. In Electron desktop runtime: prioritize IPC bridge with persistent keep-alive agent
     if (typeof window !== 'undefined' && (window as any).electronAPI?.invokeBackend) {
       try {
+        const bodyPayload = options.body
+          ? typeof options.body === 'string'
+            ? JSON.parse(options.body)
+            : options.body
+          : undefined;
+
         const ipcRes = await (window as any).electronAPI.invokeBackend(path, {
           method: options.method || 'GET',
-          headers: options.headers as any,
-          body: options.body as any,
+          headers: (options.headers as any) || {},
+          body: bodyPayload,
         });
+
         if (ipcRes?.ok) {
           return ipcRes.data as T;
         }
         if (ipcRes?.status && ipcRes.status >= 400) {
-          throw new ApiError(`HTTP ${ipcRes.status}: ${ipcRes.statusText || 'Error'}`, {
+          const errData = ipcRes.data || {};
+          const msg = errData.errorMessage || errData.message || errData.error || `HTTP ${ipcRes.status}: ${ipcRes.statusText || 'Error'}`;
+          const error = new ApiError(msg, {
             status: ipcRes.status,
             statusText: ipcRes.statusText,
-            url: `electron://backend${path}`,
+            url: `backend:${path}`,
           });
+          (error as any).payload = errData;
+          throw error;
         }
       } catch (ipcErr: any) {
         if (ipcErr instanceof ApiError) throw ipcErr;
+        // Fall back to direct fetch if IPC had an unexpected bridge issue
+      }
+    }
+
+    // 2. Direct fetch with keep-alive
+    const targetBase = this.baseUrl || 'http://127.0.0.1:8085';
+    const url = `${targetBase}${path}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(new Error(`Request timed out after ${customTimeoutMs}ms`)), customTimeoutMs);
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        controller.abort(options.signal.reason);
+      } else {
+        options.signal.addEventListener('abort', () => {
+          controller.abort(options.signal?.reason);
+        });
+      }
+    }
+
+    let lastErr: any = null;
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: controller.signal,
+        headers: {
+          Accept: 'application/json',
+          Connection: 'keep-alive',
+          ...(options.headers || {}),
+        },
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        let errorDetails = '';
+        let errorJson: any = null;
+        try {
+          errorJson = await response.json();
+          errorDetails =
+            errorJson.errorMessage ||
+            errorJson.message ||
+            errorJson.error ||
+            (errorJson.status === 'FAILED' ? `Delivery failed: Target peer is unreachable on TCP port.` : '') ||
+            JSON.stringify(errorJson);
+        } catch {
+          errorDetails = await response.text().catch(() => '');
+        }
+
+        const msg = errorDetails
+          ? `HTTP ${response.status} (${response.statusText}): ${errorDetails}`
+          : `HTTP ${response.status} (${response.statusText})`;
+
+        const error = new ApiError(msg, {
+          status: response.status,
+          statusText: response.statusText,
+          url,
+        });
+        (error as any).payload = errorJson;
+        throw error;
+      }
+
+      const contentType = response.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        return (await response.json()) as T;
+      }
+      return (await response.text()) as unknown as T;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      lastErr = err;
+
+      if (err instanceof ApiError) {
+        throw err;
+      }
+
+      if (options.signal?.aborted) {
+        throw new ApiError('Request cancelled by user.', { isTimeout: false, url });
       }
     }
 
