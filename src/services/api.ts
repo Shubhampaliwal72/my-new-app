@@ -291,22 +291,42 @@ export class MessengerApiClient {
    */
   async getDiagnostics(): Promise<{
     status: string;
-    activeIp: string;
-    autoDetectedIp: string;
-    manualIpOverride: string | null;
-    hostname: string;
-    resolvedViaNetworkUtils: string;
-    osName: string;
-    osVersion: string;
-    osArch: string;
-    interfaces: Array<{
+    engine?: string;
+    backendReachable?: boolean;
+    activeIp?: string;
+    autoDetectedIp?: string;
+    manualIpOverride?: string | null;
+    hostname?: string;
+    osName?: string;
+    osVersion?: string;
+    osArch?: string;
+    udpBound?: boolean;
+    tcpBound?: boolean;
+    bindFailed?: boolean;
+    interfaceName?: string;
+    ipAddress?: string;
+    broadcastIP?: string;
+    broadcastInterface?: string;
+    packetsSent?: number;
+    packetsRecv?: number;
+    lastRecvTime?: string;
+    lastRecvIP?: string;
+    lastRecvType?: string;
+    lastSentTime?: string;
+    lastSentTarget?: string;
+    distinctSourceIPsCount?: number;
+    uptimeSeconds?: number;
+    lastDiscoveryPacketSent?: string;
+    lastDiscoveryPacketRecv?: string;
+    allPeersCount?: number;
+    onlinePeersCount?: number;
+    peersFound?: number;
+    appearOffline?: boolean;
+    adapters?: Array<{
       name: string;
-      displayName: string;
-      isUp: boolean;
-      isLoopback: boolean;
-      isVirtual: boolean;
-      isEligible: boolean;
-      ipv4Addresses: string[];
+      ip: string;
+      hasGateway: boolean;
+      isPreferred: boolean;
     }>;
   }> {
     return this.request('/api/diagnostics');

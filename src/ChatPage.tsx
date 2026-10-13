@@ -235,8 +235,20 @@ export default function ChatAppPage() {
     backendReachable: boolean;
     udpBound: boolean;
     tcpBound: boolean;
+    bindFailed: boolean;
     interfaceName: string;
     ipAddress: string;
+    broadcastIP: string;
+    broadcastInterface: string;
+    packetsSent: number;
+    packetsRecv: number;
+    lastRecvTime: string;
+    lastRecvIP: string;
+    lastRecvType: string;
+    lastSentTime: string;
+    lastSentTarget: string;
+    distinctSourceIPsCount: number;
+    uptimeSeconds: number;
     lastDiscoveryPacketSent: string;
     lastDiscoveryPacketRecv: string;
     peersFound: number;
@@ -245,14 +257,27 @@ export default function ChatAppPage() {
     backendReachable: true,
     udpBound: true,
     tcpBound: true,
+    bindFailed: false,
     interfaceName: '',
     ipAddress: '',
+    broadcastIP: '',
+    broadcastInterface: '',
+    packetsSent: 0,
+    packetsRecv: 0,
+    lastRecvTime: 'Never',
+    lastRecvIP: 'None',
+    lastRecvType: 'None',
+    lastSentTime: 'Never',
+    lastSentTarget: '255.255.255.255:8888',
+    distinctSourceIPsCount: 0,
+    uptimeSeconds: 0,
     lastDiscoveryPacketSent: 'Active',
     lastDiscoveryPacketRecv: 'Listening',
     peersFound: 0,
     appearOffline: false,
   });
 
+  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [isAppearOffline, setIsAppearOffline] = useState(false);
 
   useEffect(() => {
@@ -284,10 +309,22 @@ export default function ChatAppPage() {
             backendReachable: true,
             udpBound: data.udpBound ?? true,
             tcpBound: data.tcpBound ?? true,
+            bindFailed: data.bindFailed ?? false,
             interfaceName: data.interfaceName || data.hostname || myProfile.hostname || 'LAN Adapter',
             ipAddress: data.ipAddress || data.activeIp || data.autoDetectedIp || myProfile.ipAddress || '127.0.0.1',
-            lastDiscoveryPacketSent: data.lastDiscoveryPacketSent || 'Active',
-            lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || 'Listening',
+            broadcastIP: data.broadcastIP || data.ipAddress || myProfile.ipAddress || '127.0.0.1',
+            broadcastInterface: data.broadcastInterface || data.interfaceName || myProfile.hostname || 'Ethernet/Wi-Fi',
+            packetsSent: data.packetsSent ?? 0,
+            packetsRecv: data.packetsRecv ?? 0,
+            lastRecvTime: data.lastRecvTime || data.lastDiscoveryPacketRecv || 'Never',
+            lastRecvIP: data.lastRecvIP || 'None',
+            lastRecvType: data.lastRecvType || 'None',
+            lastSentTime: data.lastSentTime || data.lastDiscoveryPacketSent || 'Never',
+            lastSentTarget: data.lastSentTarget || '255.255.255.255:8888',
+            distinctSourceIPsCount: data.distinctSourceIPsCount ?? 0,
+            uptimeSeconds: data.uptimeSeconds ?? 0,
+            lastDiscoveryPacketSent: data.lastDiscoveryPacketSent || data.lastSentTime || 'Active',
+            lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || data.lastRecvTime || 'Listening',
             peersFound: data.peersFound ?? data.allPeersCount ?? peers.length,
             appearOffline: data.appearOffline ?? false,
           });
@@ -1860,7 +1897,81 @@ export default function ChatAppPage() {
                 </button>
               </div>
 
-              {/* Core P2P Engine & Discovery Diagnostics Status Block (Requirement 13) */}
+              {/* Requirement 6: Failure Warning Banner */}
+              {diagInfo.packetsRecv === 0 && diagInfo.packetsSent > 2 && (
+                <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 flex items-start gap-3 backdrop-blur-xl animate-in fade-in-50">
+                  <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-xs space-y-1">
+                    <span className="font-bold text-amber-300 block text-sm">
+                      This PC is not receiving discovery packets. Check Windows Firewall or network isolation.
+                    </span>
+                    <p className="text-amber-200/90 leading-relaxed">
+                      Outbound discovery broadcasts are actively sending ({diagInfo.packetsSent} sent), but 0 inbound UDP packets have been received. Windows Firewall or router AP isolation is dropping incoming port 8888 datagrams.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Requirement 7: Non-blocking Firewall & Listener Fix Card with Command Buttons */}
+              {(diagInfo.bindFailed || (!diagInfo.udpBound && !isAppearOffline) || (diagInfo.packetsRecv === 0 && diagInfo.packetsSent > 2) || (diagInfo.uptimeSeconds >= 60 && diagInfo.packetsRecv === 0 && peers.filter((p) => !isPeerSelf(p)).length > 0)) && (
+                <div
+                  className={`p-5 rounded-3xl border space-y-3.5 backdrop-blur-2xl shadow-xl ${
+                    isLight ? 'bg-amber-50/80 border-amber-200 shadow-amber-500/5' : 'bg-amber-950/20 border-amber-500/25 shadow-amber-950/40'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0">
+                        <Terminal className="w-4 h-4 text-amber-400" />
+                      </div>
+                      <div>
+                        <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-amber-900' : 'text-amber-300'}`}>
+                          Windows Firewall Inbound Allow Configuration
+                        </h3>
+                        <p className={`text-[11px] ${isLight ? 'text-amber-800' : 'text-amber-200/80'}`}>
+                          {diagInfo.bindFailed
+                            ? 'UDP Discovery listener failed to bind to 0.0.0.0:8888. Port may be occupied or blocked.'
+                            : 'No inbound UDP discovery datagrams received. Allow inbound UDP 8888 and TCP 8889 on this machine:'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      onClick={() => {
+                        const cmd = 'New-NetFirewallRule -DisplayName "Lymora LAN Discovery UDP" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow -Profile Any; New-NetFirewallRule -DisplayName "Lymora LAN Messaging TCP" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow -Profile Any';
+                        navigator.clipboard.writeText(cmd);
+                        setCopiedCmd('powershell');
+                        setTimeout(() => setCopiedCmd(null), 2500);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/35 text-amber-300 text-xs font-medium flex items-center gap-2 transition-all cursor-pointer active:scale-95 shadow-xs"
+                    >
+                      {copiedCmd === 'powershell' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedCmd === 'powershell' ? 'PowerShell Command Copied!' : 'Copy PowerShell Firewall Command'}</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        const cmd = 'netsh advfirewall firewall add rule name="Lymora LAN Discovery UDP" dir=in action=allow protocol=UDP localport=8888 profile=any & netsh advfirewall firewall add rule name="Lymora LAN Messaging TCP" dir=in action=allow protocol=TCP localport=8889 profile=any';
+                        navigator.clipboard.writeText(cmd);
+                        setCopiedCmd('netsh');
+                        setTimeout(() => setCopiedCmd(null), 2500);
+                      }}
+                      className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition-all cursor-pointer active:scale-95 shadow-xs ${
+                        isLight
+                          ? 'bg-white/80 border-slate-300 hover:bg-white text-slate-800'
+                          : 'bg-slate-800/80 border-white/10 hover:bg-slate-800 text-slate-200'
+                      }`}
+                    >
+                      {copiedCmd === 'netsh' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedCmd === 'netsh' ? 'Netsh Command Copied!' : 'Copy Netsh Command'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Core P2P Engine & Discovery Diagnostics Status Block (Requirement 6 & 13) */}
               <div
                 className={`p-6 rounded-3xl border space-y-4 backdrop-blur-2xl shadow-xl ${
                   isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/30'
@@ -1902,23 +2013,52 @@ export default function ChatAppPage() {
                   </div>
 
                   <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
-                    <span className="text-[10px] text-slate-400 block font-medium">Active Interface &amp; IP</span>
-                    <span className="font-semibold font-mono text-cyan-500 dark:text-cyan-400 text-xs mt-0.5 block truncate">
-                      {diagInfo.ipAddress || myProfile.ipAddress || '127.0.0.1'}
+                    <span className="text-[10px] text-slate-400 block font-medium">Broadcast NIC &amp; IP</span>
+                    <span className="font-semibold font-mono text-cyan-500 dark:text-cyan-400 text-xs mt-0.5 block truncate" title={diagInfo.broadcastIP || diagInfo.ipAddress}>
+                      {diagInfo.broadcastIP || diagInfo.ipAddress || '127.0.0.1'}
                     </span>
-                    <span className="text-[10px] text-slate-400 mt-1 block truncate">
-                      Host: {diagInfo.interfaceName || myProfile.hostname || 'LAN Host'}
+                    <span className="text-[10px] text-slate-400 mt-1 block truncate" title={diagInfo.broadcastInterface}>
+                      NIC: {diagInfo.broadcastInterface || diagInfo.interfaceName || 'Default Adapter'}
                     </span>
                   </div>
 
                   <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
-                    <span className="text-[10px] text-slate-400 block font-medium">Discovery Packet Telemetry</span>
-                    <span className="font-semibold font-mono text-slate-800 dark:text-slate-200 text-xs mt-0.5 block">
-                      Sent: {diagInfo.lastDiscoveryPacketSent}
+                    <span className="text-[10px] text-slate-400 block font-medium">Packets (Sent / Recv)</span>
+                    <span className="font-semibold font-mono text-slate-800 dark:text-slate-200 text-sm mt-0.5 block">
+                      <span className="text-emerald-400">{diagInfo.packetsSent}</span> / <span className={diagInfo.packetsRecv === 0 && diagInfo.packetsSent > 2 ? 'text-amber-400 font-bold' : 'text-cyan-400'}>{diagInfo.packetsRecv}</span>
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400 mt-0.5 block">
-                      Recv: {diagInfo.lastDiscoveryPacketRecv}
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      Seen IPs: <b className="text-emerald-400">{diagInfo.distinctSourceIPsCount}</b>
                     </span>
+                  </div>
+                </div>
+
+                {/* Requirement 6: Detailed Discovery Packet Stream Counters & Telemetry */}
+                <div className={`p-4 rounded-2xl border space-y-2.5 text-xs backdrop-blur-md ${isLight ? 'bg-white/60 border-slate-200/80' : 'bg-slate-950/40 border-white/5'}`}>
+                  <div className="flex items-center justify-between text-[11px] font-sans font-semibold uppercase tracking-wider text-slate-400">
+                    <span>Discovery Packet Stream Counters</span>
+                    <span className="font-mono text-[10px] text-emerald-400">Total Distinct Sources: {diagInfo.distinctSourceIPsCount}</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className={`p-3 rounded-xl border ${isLight ? 'bg-white/80 border-slate-200/70' : 'bg-slate-900/60 border-white/5'}`}>
+                      <span className="text-[10px] text-slate-400 block font-medium">Last Packet Sent</span>
+                      <div className="font-mono text-xs text-slate-800 dark:text-slate-200 mt-0.5 font-semibold">
+                        Time: {diagInfo.lastSentTime}
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-400 truncate mt-0.5" title={diagInfo.lastSentTarget}>
+                        Target: {diagInfo.lastSentTarget}
+                      </div>
+                    </div>
+
+                    <div className={`p-3 rounded-xl border ${isLight ? 'bg-white/80 border-slate-200/70' : 'bg-slate-900/60 border-white/5'}`}>
+                      <span className="text-[10px] text-slate-400 block font-medium">Last Packet Received</span>
+                      <div className="font-mono text-xs text-slate-800 dark:text-slate-200 mt-0.5 font-semibold">
+                        Time: {diagInfo.lastRecvTime}
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-400 truncate mt-0.5" title={`${diagInfo.lastRecvIP} (${diagInfo.lastRecvType})`}>
+                        Source: {diagInfo.lastRecvIP} · Type: <span className="text-emerald-400 font-semibold">{diagInfo.lastRecvType}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
