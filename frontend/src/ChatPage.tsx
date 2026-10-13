@@ -488,20 +488,9 @@ export default function ChatAppPage() {
 
       if (!targetConvKey) targetConvKey = selectedPeerId || 'default';
 
-      const incomingFormatted: Message = {
-        id: data.id || `msg-${Date.now()}-${Math.random().toString(36).substring(7)}`,
-        from: data.from,
-        to: data.to,
-        body: data.body,
-        timestamp: data.timestamp || Date.now(),
-        outgoing: !!data.outgoing,
-        status: data.status || 'DELIVERED',
-        errorMessage: data.errorMessage,
-      };
-
+      // Find if this peer conversation key exists under another format
+      let resolvedKey = targetConvKey;
       setMessages((prev) => {
-        // Find if this peer conversation key exists under another format
-        let resolvedKey = targetConvKey;
         for (const k of Object.keys(prev)) {
           if (k === targetConvKey || (targetConvKey.includes(':') && k.startsWith(targetConvKey.split(':')[0]))) {
             resolvedKey = k;
@@ -509,13 +498,49 @@ export default function ChatAppPage() {
           }
         }
 
+        // Check if message is incoming and currently viewed in active conversation
+        const isCurrentlyViewed = !data.outgoing && (resolvedKey === selectedPeerId || targetConvKey === selectedPeerId);
+        const incomingStatus = isCurrentlyViewed ? 'READ' : (data.status || 'DELIVERED');
+
+        if (isCurrentlyViewed && selectedPeerId) {
+          messengerApi.markAsRead(selectedPeerId).catch(() => {});
+        }
+
+        const incomingFormatted: Message = {
+          id: data.id || `msg-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+          from: data.from,
+          to: data.to,
+          body: data.body,
+          timestamp: data.timestamp || Date.now(),
+          outgoing: !!data.outgoing,
+          status: incomingStatus,
+          errorMessage: data.errorMessage,
+        };
+
         const list = prev[resolvedKey] || [];
-        if (list.some((m) => m.id === incomingFormatted.id)) {
+        // Robust deduplication: check matching ID or matching (outgoing, body, close timestamp)
+        const existingIdx = list.findIndex(
+          (m) =>
+            m.id === incomingFormatted.id ||
+            (m.outgoing === incomingFormatted.outgoing &&
+              m.body === incomingFormatted.body &&
+              Math.abs(m.timestamp - incomingFormatted.timestamp) < 15000)
+        );
+
+        if (existingIdx !== -1) {
+          const updated = [...list];
+          updated[existingIdx] = {
+            ...updated[existingIdx],
+            ...incomingFormatted,
+            id: incomingFormatted.id || updated[existingIdx].id,
+            status: isCurrentlyViewed ? 'READ' : (incomingFormatted.status || updated[existingIdx].status || 'DELIVERED'),
+          };
           return {
             ...prev,
-            [resolvedKey]: list.map((m) => (m.id === incomingFormatted.id ? { ...m, ...incomingFormatted } : m)),
+            [resolvedKey]: updated,
           };
         }
+
         return {
           ...prev,
           [resolvedKey]: [...list, incomingFormatted],
@@ -524,7 +549,7 @@ export default function ChatAppPage() {
 
       // Clear any typing indicator for this sender immediately upon receiving message
       if (!data.outgoing) {
-        const senderKeys = [data.senderPeerId, data.from, targetConvKey].filter(Boolean);
+        const senderKeys = [data.senderPeerId, data.from, targetConvKey, resolvedKey].filter(Boolean);
         setTypingPeers((prev) => {
           const next = new Map(prev);
           senderKeys.forEach((k) => next.delete(k));
@@ -534,12 +559,10 @@ export default function ChatAppPage() {
     };
 
     const unsubMsg = messengerSocket.on('message', handleIncomingMessage);
-    const unsubMsgs = messengerSocket.on('messages', handleIncomingMessage);
 
     return () => {
       unsubscribeTyping();
       unsubMsg();
-      unsubMsgs();
       // Clean up all pending debounce timers
       peerTypingTimersRef.current.forEach((t) => clearTimeout(t));
       peerTypingTimersRef.current.clear();
@@ -575,6 +598,35 @@ export default function ChatAppPage() {
 
   const [messages, setMessages] = useState<Record<string, Message[]>>({});
 
+  // Marks a conversation as read locally and communicates with the backend
+  const markLocalConversationAsRead = useCallback((peerId: string) => {
+    if (!peerId) return;
+    setMessages((prev) => {
+      let targetKey = peerId;
+      for (const k of Object.keys(prev)) {
+        if (k === peerId || (peerId.includes(':') && k.startsWith(peerId.split(':')[0]))) {
+          targetKey = k;
+          break;
+        }
+      }
+      const list = prev[targetKey];
+      if (!list) return prev;
+      const hasUnread = list.some((m) => !m.outgoing && m.status !== 'READ');
+      if (!hasUnread) return prev;
+      return {
+        ...prev,
+        [targetKey]: list.map((m) => (!m.outgoing && m.status !== 'READ' ? { ...m, status: 'READ' } : m)),
+      };
+    });
+    messengerApi.markAsRead(peerId).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (selectedPeerId && selectedPeerId !== 'self-station') {
+      markLocalConversationAsRead(selectedPeerId);
+    }
+  }, [selectedPeerId, markLocalConversationAsRead]);
+
   // Sync conversation history when selecting a peer and run periodic sync for the active chat
   useEffect(() => {
     if (!selectedPeerId || selectedPeerId === 'self-station') return;
@@ -586,26 +638,44 @@ export default function ChatAppPage() {
         if (!isCancelled && Array.isArray(history) && history.length > 0) {
           setMessages((prev) => {
             const currentList = prev[selectedPeerId] || [];
-            const map = new Map<string, Message>();
-            // Add existing state messages
-            currentList.forEach((m) => map.set(m.id, m));
-            // Merge backend history
+            const resultList = [...currentList];
+
             history.forEach((h: any) => {
-              map.set(h.id, {
+              const formatted: Message = {
                 id: h.id,
                 from: h.from,
                 to: h.to,
                 body: h.body,
                 timestamp: h.timestamp,
                 outgoing: !!h.outgoing,
-                status: h.status || 'DELIVERED',
+                status: !h.outgoing ? 'READ' : (h.status || 'DELIVERED'),
                 errorMessage: h.errorMessage,
-              });
+              };
+
+              const existingIdx = resultList.findIndex(
+                (m) =>
+                  m.id === formatted.id ||
+                  (m.outgoing === formatted.outgoing &&
+                    m.body === formatted.body &&
+                    Math.abs(m.timestamp - formatted.timestamp) < 15000)
+              );
+
+              if (existingIdx !== -1) {
+                resultList[existingIdx] = {
+                  ...resultList[existingIdx],
+                  ...formatted,
+                  id: formatted.id,
+                  status: formatted.status || resultList[existingIdx].status || 'DELIVERED',
+                };
+              } else {
+                resultList.push(formatted);
+              }
             });
-            const merged = Array.from(map.values()).sort((a, b) => a.timestamp - b.timestamp);
+
+            resultList.sort((a, b) => a.timestamp - b.timestamp);
             return {
               ...prev,
-              [selectedPeerId]: merged,
+              [selectedPeerId]: resultList,
             };
           });
         }
@@ -613,10 +683,7 @@ export default function ChatAppPage() {
     };
 
     syncActiveConversation();
-    const interval = setInterval(syncActiveConversation, 2500);
-
-    // Mark messages as read when opening conversation
-    messengerApi.markAsRead(selectedPeerId).catch(() => {});
+    const interval = setInterval(syncActiveConversation, 3500);
 
     return () => {
       isCancelled = true;
@@ -650,6 +717,20 @@ export default function ChatAppPage() {
     return peers.filter((p) => p.status === 'ONLINE' && !isPeerSelf(p)).length;
   }, [peers, isPeerSelf]);
 
+  // Compute unread counts (only incoming messages where status !== 'READ')
+  const peerUnreadCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    Object.keys(messages).forEach((peerId) => {
+      const pMsgs = messages[peerId] || [];
+      counts[peerId] = pMsgs.filter((m) => !m.outgoing && m.status !== 'READ').length;
+    });
+    return counts;
+  }, [messages]);
+
+  const totalUnreadCount = useMemo(() => {
+    return Object.values(peerUnreadCounts).reduce((acc, count) => acc + count, 0);
+  }, [peerUnreadCounts]);
+
   // Filter peers based on search query and active WhatsApp-style chip filter
   const filteredPeers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -673,28 +754,15 @@ export default function ChatAppPage() {
         return p.status === 'ONLINE';
       }
       if (chatFilter === 'unread') {
-        const pMsgs = messages[p.id] || [];
-        const hasUnread = pMsgs.some((m) => !m.outgoing);
-        return hasUnread;
+        const count = peerUnreadCounts[p.id] || 0;
+        return count > 0;
       }
       return true;
     });
 
     // Requirement: Never list own machine in peers list
     return remotePeers;
-  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, isPeerSelf]);
-
-  // Compute unread counts
-  const totalUnreadCount = useMemo(() => {
-    let count = 0;
-    Object.keys(messages).forEach((peerId) => {
-      const pMsgs = messages[peerId] || [];
-      if (pMsgs.some((m) => !m.outgoing)) {
-        count++;
-      }
-    });
-    return count;
-  }, [messages]);
+  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, isPeerSelf, peerUnreadCounts]);
 
   // Message sending state for non-blocking UI and cancellation
   const [isSendingMessage, setIsSendingMessage] = useState(false);
@@ -848,9 +916,9 @@ export default function ChatAppPage() {
       messengerApi.sendTypingStatus(targetId, false);
     }
 
-    const tempMsgId = 'msg-' + Math.random().toString(36).substring(7);
+    const stableId = 'msg-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9);
     const newMsg: Message = {
-      id: tempMsgId,
+      id: stableId,
       from: 'me',
       to: targetId,
       body: currentText,
@@ -875,6 +943,7 @@ export default function ChatAppPage() {
     try {
       const response = await messengerApi.sendMessage(
         {
+          id: stableId,
           targetPeerId: targetId,
           body: currentText,
           type: 'text',
@@ -893,10 +962,11 @@ export default function ChatAppPage() {
         return {
           ...prev,
           [targetId]: peerMsgs.map((m) =>
-            m.id === tempMsgId
+            m.id === stableId ||
+            (m.outgoing && m.body === currentText && Math.abs(m.timestamp - newMsg.timestamp) < 15000)
               ? {
                   ...m,
-                  id: response.id || m.id,
+                  id: response?.id || stableId,
                   status: isDelivered ? 'DELIVERED' : 'FAILED',
                   errorMessage: isDelivered ? undefined : failReason,
                 }
@@ -933,7 +1003,8 @@ export default function ChatAppPage() {
         return {
           ...prev,
           [targetId]: peerMsgs.map((m) =>
-            m.id === tempMsgId
+            m.id === stableId ||
+            (m.outgoing && m.body === currentText && Math.abs(m.timestamp - newMsg.timestamp) < 15000)
               ? {
                   ...m,
                   status: 'FAILED',
@@ -1048,7 +1119,7 @@ export default function ChatAppPage() {
 
   return (
     <div
-      className={`relative flex flex-col h-screen w-screen font-sans antialiased overflow-hidden select-none transition-colors duration-300 ${
+      className={`relative flex flex-col h-full w-full min-h-0 min-w-0 flex-1 font-sans antialiased overflow-hidden select-none transition-colors duration-300 ${
         isLight
           ? 'bg-slate-100/90 text-slate-900'
           : 'bg-[#0a0f1d] text-slate-100'
@@ -1457,6 +1528,7 @@ export default function ChatAppPage() {
                     isSelected={isSelected}
                     isLight={isLight}
                     isFavorite={isFav}
+                    unreadCount={peerUnreadCounts[peer.id] || 0}
                     onToggleFavorite={(e) => toggleFavorite(peer.id, e)}
                     subtitle={
                       typingPeers.has(peer.id) || typingPeers.has(peer.displayName) || typingPeers.has(peer.ipAddress)
@@ -1493,6 +1565,7 @@ export default function ChatAppPage() {
                     onClick={() => {
                       setSelectedPeerId(peer.id);
                       setActiveTab('chats');
+                      markLocalConversationAsRead(peer.id);
                     }}
                   />
                 );

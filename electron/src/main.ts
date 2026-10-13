@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, nativeImage, screen } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
 import * as net from 'net';
@@ -395,62 +395,223 @@ if (!gotTheLock) {
   }
 
   /**
-   * Creates system tray icon with context menu.
+   * Robust application icon resolver for Window and System Tray.
+   * Traverses all possible disk locations in development and packaged modes,
+   * with a guaranteed crisp in-memory RGBA fallback if files are not found.
+   */
+  function getAppIcon(): Electron.NativeImage {
+    const candidates = [
+      path.join(process.resourcesPath, 'resources', 'tray-icon.png'),
+      path.join(process.resourcesPath, 'tray-icon.png'),
+      path.join(process.resourcesPath, 'resources', 'icon.png'),
+      path.join(process.resourcesPath, 'icon.png'),
+      path.join(app.getAppPath(), 'resources', 'tray-icon.png'),
+      path.join(app.getAppPath(), 'resources', 'icon.png'),
+      path.join(__dirname, '../resources/tray-icon.png'),
+      path.join(__dirname, '../resources/icon.png'),
+      path.join(process.cwd(), 'electron', 'resources', 'tray-icon.png'),
+      path.join(process.cwd(), 'electron', 'resources', 'icon.png'),
+    ];
+
+    for (const c of candidates) {
+      try {
+        if (fs.existsSync(c)) {
+          const img = nativeImage.createFromPath(c);
+          if (!img.isEmpty()) {
+            return img;
+          }
+        }
+      } catch {}
+    }
+
+    // High-contrast 32x32 RGBA emerald chat bubble in-memory fallback
+    const size = 32;
+    const buffer = Buffer.alloc(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        const dx = x - 16;
+        const dy = y - 16;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist <= 14) {
+          // Emerald Green (#10B981)
+          buffer[idx] = 16;
+          buffer[idx + 1] = 185;
+          buffer[idx + 2] = 129;
+          buffer[idx + 3] = 255;
+        } else {
+          buffer[idx + 3] = 0;
+        }
+      }
+    }
+    return nativeImage.createFromBuffer(buffer, { width: size, height: size });
+  }
+
+  /**
+   * Persistent window state management (saves dimensions, coordinates, and maximize state).
+   */
+  interface WindowState {
+    width: number;
+    height: number;
+    x?: number;
+    y?: number;
+    isMaximized: boolean;
+  }
+
+  function getWindowStatePath(): string {
+    return path.join(app.getPath('userData'), 'window-state.json');
+  }
+
+  function loadWindowState(): WindowState {
+    const defaultState: WindowState = {
+      width: 1100,
+      height: 720,
+      isMaximized: false,
+    };
+    try {
+      const stateFile = getWindowStatePath();
+      if (fs.existsSync(stateFile)) {
+        const raw = fs.readFileSync(stateFile, 'utf-8');
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.width === 'number' && typeof parsed.height === 'number') {
+          return {
+            width: Math.max(800, parsed.width),
+            height: Math.max(550, parsed.height),
+            x: typeof parsed.x === 'number' ? parsed.x : undefined,
+            y: typeof parsed.y === 'number' ? parsed.y : undefined,
+            isMaximized: !!parsed.isMaximized,
+          };
+        }
+      }
+    } catch {}
+    return defaultState;
+  }
+
+  function saveWindowState() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      const isMaximized = mainWindow.isMaximized();
+      const bounds = mainWindow.getNormalBounds();
+      const state: WindowState = {
+        width: Math.max(800, bounds.width),
+        height: Math.max(550, bounds.height),
+        x: bounds.x,
+        y: bounds.y,
+        isMaximized,
+      };
+      fs.writeFileSync(getWindowStatePath(), JSON.stringify(state, null, 2), 'utf-8');
+    } catch {}
+  }
+
+  /**
+   * Restores and focuses the application window safely.
+   */
+  function restoreAndFocusWindow() {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createWindow();
+      return;
+    }
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    if (!mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+    mainWindow.focus();
+  }
+
+  /**
+   * Creates system tray icon with context menu and click handlers.
+   * Prevents multiple tray icons and safely manages lifecycle.
    */
   function createTray() {
-    // Generate a simple 16x16 icon in memory if file is not found
-    const icon = nativeImage.createEmpty();
-    tray = new Tray(icon);
+    if (tray) {
+      try {
+        tray.destroy();
+      } catch {}
+      tray = null;
+    }
+
+    const appIcon = getAppIcon();
+    tray = new Tray(appIcon);
     tray.setToolTip('LAN Messenger (Active)');
 
     const contextMenu = Menu.buildFromTemplate([
       {
         label: 'Open LAN Messenger',
-        click: () => {
-          if (mainWindow) {
-            mainWindow.show();
-            mainWindow.focus();
-          }
-        },
+        click: () => restoreAndFocusWindow(),
       },
       {
-        label: 'Minimize to Tray',
+        label: 'Hide / Minimize to Tray',
         click: () => {
           mainWindow?.hide();
         },
       },
       { type: 'separator' },
       {
-        label: 'Quit',
+        label: 'Quit LAN Messenger',
         click: () => {
           isQuitting = true;
+          if (tray) {
+            try {
+              tray.destroy();
+            } catch {}
+            tray = null;
+          }
           app.quit();
         },
       },
     ]);
 
     tray.setContextMenu(contextMenu);
-    tray.on('double-click', () => {
-      if (mainWindow) {
-        if (mainWindow.isVisible()) {
-          mainWindow.hide();
-        } else {
-          mainWindow.show();
-          mainWindow.focus();
-        }
-      }
-    });
+    tray.on('click', () => restoreAndFocusWindow());
+    tray.on('double-click', () => restoreAndFocusWindow());
   }
 
   /**
-   * Creates the primary application window.
+   * Creates the primary application window with unrestricted resizing,
+   * dimensions persistence, and layout adaptation.
    */
   async function createWindow() {
+    const savedState = loadWindowState();
+    const appIcon = getAppIcon();
+
+    // Verify saved coordinates intersect with any currently connected display
+    let initialX = savedState.x;
+    let initialY = savedState.y;
+    if (typeof initialX === 'number' && typeof initialY === 'number') {
+      try {
+        const displays = screen.getAllDisplays();
+        const isVisibleOnAnyDisplay = displays.some((display) => {
+          const { bounds } = display;
+          return (
+            initialX! >= bounds.x &&
+            initialX! < bounds.x + bounds.width &&
+            initialY! >= bounds.y &&
+            initialY! < bounds.y + bounds.height
+          );
+        });
+        if (!isVisibleOnAnyDisplay) {
+          initialX = undefined;
+          initialY = undefined;
+        }
+      } catch {
+        initialX = undefined;
+        initialY = undefined;
+      }
+    }
+
     mainWindow = new BrowserWindow({
-      width: 1100,
-      height: 720,
+      width: savedState.width,
+      height: savedState.height,
+      x: initialX,
+      y: initialY,
       minWidth: 800,
-      minHeight: 600,
+      minHeight: 550,
+      resizable: true,
+      minimizable: true,
+      maximizable: true,
+      icon: appIcon,
       backgroundColor: '#0A0A0A',
       show: false,
       titleBarStyle: 'default',
@@ -462,6 +623,26 @@ if (!gotTheLock) {
         webSecurity: false,
         allowRunningInsecureContent: true,
       },
+    });
+
+    let resizeDebounceTimer: any = null;
+    const debouncedSaveState = () => {
+      clearTimeout(resizeDebounceTimer);
+      resizeDebounceTimer = setTimeout(saveWindowState, 350);
+    };
+
+    mainWindow.on('resize', debouncedSaveState);
+    mainWindow.on('move', debouncedSaveState);
+    mainWindow.on('maximize', () => {
+      saveWindowState();
+      mainWindow?.webContents.send('window-maximized-change', true);
+    });
+    mainWindow.on('unmaximize', () => {
+      saveWindowState();
+      mainWindow?.webContents.send('window-maximized-change', false);
+    });
+    mainWindow.on('restore', () => {
+      saveWindowState();
     });
 
     // Load frontend: in packaged mode load from process.resourcesPath/frontend/index.html; in dev load localhost:3000
@@ -529,6 +710,9 @@ if (!gotTheLock) {
     });
 
     mainWindow.once('ready-to-show', () => {
+      if (savedState.isMaximized) {
+        mainWindow?.maximize();
+      }
       mainWindow?.show();
     });
 
@@ -542,6 +726,12 @@ if (!gotTheLock) {
       } else {
         // Preference is 'quit': terminate cleanly
         isQuitting = true;
+        if (tray) {
+          try {
+            tray.destroy();
+          } catch {}
+          tray = null;
+        }
         app.quit();
       }
     });
@@ -1139,6 +1329,39 @@ if (!gotTheLock) {
           }
         }
       });
+    });
+
+    ipcMain.handle('is-maximized', () => mainWindow?.isMaximized() ?? false);
+
+    ipcMain.handle('toggle-maximize', () => {
+      if (!mainWindow) return false;
+      if (mainWindow.isMaximized()) {
+        mainWindow.unmaximize();
+        return false;
+      } else {
+        mainWindow.maximize();
+        return true;
+      }
+    });
+
+    ipcMain.handle('minimize-window', () => {
+      mainWindow?.minimize();
+      return true;
+    });
+
+    ipcMain.handle('restore-window', () => {
+      if (mainWindow?.isMinimized()) {
+        mainWindow.restore();
+      } else {
+        mainWindow?.show();
+      }
+      mainWindow?.focus();
+      return true;
+    });
+
+    ipcMain.handle('close-window', () => {
+      mainWindow?.close();
+      return true;
     });
 
     ipcMain.on('minimize-to-tray', () => {

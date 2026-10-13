@@ -82,6 +82,7 @@ type PresencePacket struct {
 
 // SendMessageRequest is incoming REST payload for sending messages
 type SendMessageRequest struct {
+	ID           string `json:"id,omitempty"`
 	TargetPeerID string `json:"targetPeerId"`
 	Body         string `json:"body"`
 	Type         string `json:"type"`
@@ -336,9 +337,36 @@ func (s *Store) pruneStalePeers(timeout time.Duration) {
 
 func (s *Store) addMessage(targetPeerID string, msg *MessagePayload) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Robust deduplication: prevent duplicate bubbles by checking ID or (from, to, body, timestamp < 6s)
+	existing := s.messages[targetPeerID]
+	for idx, m := range existing {
+		if m.ID == msg.ID {
+			existing[idx] = msg
+			go s.saveToDisk()
+			s.wsHub.broadcastTopic("/topic/messages", msg)
+			return
+		}
+		if m.From == msg.From && m.Body == msg.Body && m.Outgoing == msg.Outgoing {
+			timeDiff := m.Timestamp - msg.Timestamp
+			if timeDiff < 0 {
+				timeDiff = -timeDiff
+			}
+			if timeDiff < 6000 {
+				if msg.Status != "" {
+					m.Status = msg.Status
+				}
+				if msg.ErrorMessage != "" {
+					m.ErrorMessage = msg.ErrorMessage
+				}
+				go s.saveToDisk()
+				return
+			}
+		}
+	}
+
 	s.messages[targetPeerID] = append(s.messages[targetPeerID], msg)
-	s.mu.Unlock()
-	// Asynchronous persistence avoids blocking HTTP/TCP message delivery pipelines
 	go s.saveToDisk()
 	s.wsHub.broadcastTopic("/topic/messages", msg)
 }
@@ -361,17 +389,38 @@ func (s *Store) getMessages(peerID string) []*MessagePayload {
 
 func (s *Store) markRead(peerID string) {
 	s.mu.Lock()
-	msgs := s.messages[peerID]
+	cleanPeerIP := strings.Split(peerID, ":")[0]
+	targetKeys := map[string]bool{peerID: true, cleanPeerIP: true}
+	if p, ok := s.peers[peerID]; ok {
+		targetKeys[p.ID] = true
+		targetKeys[p.IPAddress] = true
+		targetKeys[p.DisplayName] = true
+	} else {
+		for _, p := range s.peers {
+			if p.IPAddress == cleanPeerIP || p.DisplayName == peerID || p.Hostname == peerID {
+				targetKeys[p.ID] = true
+				targetKeys[p.IPAddress] = true
+				targetKeys[p.DisplayName] = true
+			}
+		}
+	}
+
 	changed := false
-	for _, m := range msgs {
-		if !m.Outgoing && m.Status != "READ" {
-			m.Status = "READ"
-			changed = true
+	for k, list := range s.messages {
+		kClean := strings.Split(k, ":")[0]
+		if targetKeys[k] || targetKeys[kClean] {
+			for _, m := range list {
+				if !m.Outgoing && m.Status != "READ" {
+					m.Status = "READ"
+					changed = true
+				}
+			}
 		}
 	}
 	s.mu.Unlock()
 	if changed {
 		s.saveToDisk()
+		s.wsHub.broadcastTopic("/topic/peers", s.getAllPeers())
 	}
 }
 
@@ -1290,7 +1339,7 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 	t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
 }
 
-func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*MessagePayload, error) {
+func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*MessagePayload, error) {
 	t.store.mu.RLock()
 	peer, exists := t.store.peers[targetPeerID]
 	if !exists {
@@ -1330,8 +1379,12 @@ func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*Message
 
 	self := t.store.getSelfPeer()
 	selfPeerID := fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
+	canonicalID := strings.TrimSpace(msgID)
+	if canonicalID == "" {
+		canonicalID = fmt.Sprintf("msg-%d", time.Now().UnixNano())
+	}
 	msg := &MessagePayload{
-		ID:           fmt.Sprintf("msg-%d", time.Now().UnixNano()),
+		ID:           canonicalID,
 		Type:         msgType,
 		From:         self.DisplayName,
 		SenderPeerID: selfPeerID,
@@ -2074,7 +2127,7 @@ func main() {
 		}
 
 		// Non-blocking async execution
-		msg, err := tcpService.SendMessage(req.TargetPeerID, req.Body, req.Type)
+		msg, err := tcpService.SendMessage(req.ID, req.TargetPeerID, req.Body, req.Type)
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
 			w.WriteHeader(http.StatusGatewayTimeout)
@@ -2142,7 +2195,7 @@ func main() {
 					if req.IsTyping {
 						isTypingStr = "true"
 					}
-					_, _ = tcpService.SendMessage(req.TargetPeerID, isTypingStr, "TYPING")
+					_, _ = tcpService.SendMessage("", req.TargetPeerID, isTypingStr, "TYPING")
 				}()
 			}
 

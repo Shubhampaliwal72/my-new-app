@@ -37,6 +37,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setCloseAction: (action: 'minimize' | 'quit') => {
     ipcRenderer.send('set-close-action', action);
   },
+  isMaximized: () => ipcRenderer.invoke('is-maximized'),
+  toggleMaximize: () => ipcRenderer.invoke('toggle-maximize'),
+  minimizeWindow: () => ipcRenderer.invoke('minimize-window'),
+  restoreWindow: () => ipcRenderer.invoke('restore-window'),
+  closeWindow: () => ipcRenderer.invoke('close-window'),
+  onMaximizedChange: (callback: (isMaximized: boolean) => void) => {
+    const listener = (_event: any, isMax: boolean) => callback(isMax);
+    ipcRenderer.on('window-maximized-change', listener);
+    return () => ipcRenderer.removeListener('window-maximized-change', listener);
+  },
   fixFirewallElevation: () => ipcRenderer.invoke('fix-firewall-elevation'),
   testTcpConnection: (host: string, port: number, timeoutMs?: number) =>
     ipcRenderer.invoke('test-tcp-connection', { host, port, timeoutMs }),

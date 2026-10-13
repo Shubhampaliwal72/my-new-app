@@ -37,6 +37,14 @@
         ]
       },
       {
+        "from": "resources",
+        "to": "resources",
+        "filter": [
+          "*.png",
+          "*.ico"
+        ]
+      },
+      {
         "from": "../frontend/dist",
         "to": "frontend",
         "filter": [
@@ -47,7 +55,8 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "resources/icon.png"
     },
     "nsis": {
       "artifactName": "Lymora-LAN-Setup-${version}.${ext}",

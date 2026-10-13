@@ -26,6 +26,8 @@ export class SimpleStompClient {
   private isDestroyed = false;
   private hasTypingSubscription = false;
 
+  private reconnectAttempts = 0;
+
   constructor(url: string = CONFIG.wsUrl) {
     this.url = url;
   }
@@ -60,8 +62,8 @@ export class SimpleStompClient {
       this.ws = socket;
 
       socket.onopen = () => {
-        // Ensure this callback belongs to the active socket
         if (this.ws !== socket) return;
+        this.reconnectAttempts = 0;
         if (socket.readyState === WebSocket.OPEN) {
           try {
             // Send STOMP CONNECT frame
@@ -100,7 +102,9 @@ export class SimpleStompClient {
       listeners.forEach((handler) => {
         try {
           handler(data);
-        } catch {}
+        } catch (err) {
+          console.error(`Error in listener for ${event}:`, err);
+        }
       });
     }
   }
@@ -161,7 +165,6 @@ export class SimpleStompClient {
             this.triggerListeners('typing', parsed);
           } else if (dest === '/topic/messages') {
             this.triggerListeners('message', parsed);
-            this.triggerListeners('messages', parsed);
           } else if (dest === '/topic/peers') {
             this.triggerListeners('peers', parsed);
           } else if (parsed.event) {
@@ -175,7 +178,7 @@ export class SimpleStompClient {
   }
 
   /**
-   * Emits a socket event over STOMP/WebSocket and local broadcast bus.
+   * Emits a socket event over STOMP/WebSocket and dispatches directly to local listeners.
    */
   public emit(event: string, payload: any) {
     const data = typeof payload === 'object' && payload !== null ? payload : { value: payload };
@@ -196,13 +199,8 @@ export class SimpleStompClient {
       }
     }
 
-    // 2. Dispatch locally for immediate UI responsiveness & multi-tab support
-    if (typeof window !== 'undefined') {
-      try {
-        const customEvt = new CustomEvent(`lan_socket_${event}`, { detail: eventPayload });
-        window.dispatchEvent(customEvt);
-      } catch {}
-    }
+    // 2. Dispatch to internal in-memory listeners
+    this.triggerListeners(event, eventPayload);
   }
 
   /**
@@ -222,24 +220,8 @@ export class SimpleStompClient {
       });
     }
 
-    // Local custom event listener
-    const windowListener = (e: any) => {
-      if (e.detail) {
-        try {
-          handler(e.detail);
-        } catch {}
-      }
-    };
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener(`lan_socket_${event}`, windowListener);
-    }
-
     return () => {
       this.eventListeners.get(event)?.delete(handler);
-      if (typeof window !== 'undefined') {
-        window.removeEventListener(`lan_socket_${event}`, windowListener);
-      }
     };
   }
 
@@ -289,10 +271,13 @@ export class SimpleStompClient {
 
   private scheduleReconnect() {
     if (this.isDestroyed || this.reconnectTimeout) return;
+    this.reconnectAttempts++;
+    // Exponential backoff: 1s, 2s, 4s, up to 10s max, plus random jitter
+    const delay = Math.min(1000 * Math.pow(1.5, Math.min(this.reconnectAttempts, 6)), 10000) + Math.random() * 500;
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = null;
       this.connect();
-    }, 4000);
+    }, delay);
   }
 
   public disconnect() {
