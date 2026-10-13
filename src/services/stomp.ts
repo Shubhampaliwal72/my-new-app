@@ -161,6 +161,7 @@ export class SimpleStompClient {
             this.triggerListeners('typing', parsed);
           } else if (dest === '/topic/messages') {
             this.triggerListeners('message', parsed);
+            this.triggerListeners('messages', parsed);
           } else if (dest === '/topic/peers') {
             this.triggerListeners('peers', parsed);
           } else if (parsed.event) {

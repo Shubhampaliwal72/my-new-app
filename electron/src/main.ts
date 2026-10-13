@@ -1033,20 +1033,40 @@ if (!gotTheLock) {
     ipcMain.handle('test-tcp-connection', async (_event, payload: { host: string; port: number; timeoutMs?: number }) => {
       const host = payload?.host || '127.0.0.1';
       const port = payload?.port || 8889;
-      const timeoutMs = payload?.timeoutMs || 3500;
+      const timeoutMs = Math.min(Math.max(payload?.timeoutMs || 2500, 500), 5000);
 
       return new Promise((resolve) => {
         const startTime = Date.now();
         const socket = new net.Socket();
         let isSettled = false;
 
-        socket.setTimeout(timeoutMs);
+        // Strict timer: Node.js net.Socket.setTimeout does NOT cancel socket.connect()
+        // so an active timer is strictly required to avoid Windows 45-second SYN retries
+        const timer = setTimeout(() => {
+          if (isSettled) return;
+          isSettled = true;
+          try {
+            socket.destroy();
+          } catch {}
+          resolve({
+            success: false,
+            host,
+            port,
+            latencyMs: timeoutMs,
+            error: `Connection timed out after ${timeoutMs}ms. Target peer did not respond. Check if Windows Firewall is blocking incoming TCP ${port} on ${host}, or if Wi-Fi client isolation is active.`,
+            code: 'ETIMEDOUT',
+            message: `Delivery timed out: No SYN-ACK received on TCP ${port}`,
+          });
+        }, timeoutMs);
 
         socket.on('connect', () => {
           if (isSettled) return;
           isSettled = true;
-          const latencyMs = Date.now() - startTime;
-          socket.destroy();
+          clearTimeout(timer);
+          const latencyMs = Math.max(1, Date.now() - startTime);
+          try {
+            socket.destroy();
+          } catch {}
           resolve({
             success: true,
             host,
@@ -1061,12 +1081,15 @@ if (!gotTheLock) {
         socket.on('timeout', () => {
           if (isSettled) return;
           isSettled = true;
-          socket.destroy();
+          clearTimeout(timer);
+          try {
+            socket.destroy();
+          } catch {}
           resolve({
             success: false,
             host,
             port,
-            latencyMs: Date.now() - startTime,
+            latencyMs: timeoutMs,
             error: `Connection timed out after ${timeoutMs}ms. Target peer did not respond. Check if Windows Firewall is blocking incoming TCP ${port} on ${host}, or if Wi-Fi client isolation is active.`,
             code: 'ETIMEDOUT',
             message: `Delivery timed out: No SYN-ACK received on TCP ${port}`,
@@ -1076,7 +1099,10 @@ if (!gotTheLock) {
         socket.on('error', (err: any) => {
           if (isSettled) return;
           isSettled = true;
-          socket.destroy();
+          clearTimeout(timer);
+          try {
+            socket.destroy();
+          } catch {}
           let advice = '';
           if (err.code === 'ECONNREFUSED') {
             advice = `Connection refused: Target machine is online, but no application is listening on TCP port ${port}. Ensure Lymora Messenger backend is running on ${host}.`;
