@@ -418,7 +418,7 @@ export class MessengerApiClient {
     // 1. Direct Electron TCP socket probe (same as PowerShell Test-NetConnection)
     if (typeof window !== 'undefined' && (window as any).electronAPI?.testTcpConnection) {
       try {
-        const res = await (window as any).electronAPI.testTcpConnection(host, targetPort, 3500);
+        const res = await (window as any).electronAPI.testTcpConnection(host, targetPort, 2500);
         return res;
       } catch (err: any) {
         return {
@@ -445,12 +445,12 @@ export class MessengerApiClient {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ipAddress: host, tcpPort: targetPort, peerId: `${host}:${targetPort}` }),
-      }, 4000);
+      }, 3000);
       return {
         success: res.success !== false,
         host,
         port: targetPort,
-        latencyMs: res.latencyMs || 10,
+        latencyMs: Math.max(1, res.latencyMs || 5),
         error: res.error || null,
         message: res.message || 'Peer probe completed',
       };

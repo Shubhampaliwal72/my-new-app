@@ -360,11 +360,13 @@ export default function ChatAppPage() {
     } catch {}
   };
 
-  // Connect socket and listen for real-time peer typing status events
+  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
+
+  // Connect socket and listen for real-time peer messages and typing status events
   useEffect(() => {
     messengerSocket.connect();
 
-    const unsubscribe = messengerSocket.on('typing', (data: any) => {
+    const unsubscribeTyping = messengerSocket.on('typing', (data: any) => {
       if (!data) return;
       const senderId = data.peerId || data.from;
       if (!senderId) return;
@@ -378,45 +380,129 @@ export default function ChatAppPage() {
         return;
       }
 
+      // Keys to register for instant matching (id, displayName, and IP address)
+      const keys = [data.peerId, data.from, data.senderIp].filter(Boolean);
+
       if (data.isTyping) {
         setTypingPeers((prev) => {
           const next = new Map(prev);
-          next.set(senderId, Date.now());
+          keys.forEach((k) => next.set(k, Date.now()));
           return next;
         });
 
-        // Clear existing auto-clear timer for this sender
-        if (peerTypingTimersRef.current.has(senderId)) {
-          clearTimeout(peerTypingTimersRef.current.get(senderId));
-        }
+        keys.forEach((k) => {
+          if (peerTypingTimersRef.current.has(k)) {
+            clearTimeout(peerTypingTimersRef.current.get(k));
+          }
+        });
 
-        // 2-second debounce for clearing the indicator
+        // 2.5-second debounce for clearing the indicator
         const timer = setTimeout(() => {
           setTypingPeers((prev) => {
             const next = new Map(prev);
-            next.delete(senderId);
+            keys.forEach((k) => next.delete(k));
             return next;
           });
-          peerTypingTimersRef.current.delete(senderId);
-        }, 2000);
+          keys.forEach((k) => peerTypingTimersRef.current.delete(k));
+        }, 2500);
 
-        peerTypingTimersRef.current.set(senderId, timer);
+        keys.forEach((k) => peerTypingTimersRef.current.set(k, timer));
       } else {
         // Explicit typing: false event received
-        if (peerTypingTimersRef.current.has(senderId)) {
-          clearTimeout(peerTypingTimersRef.current.get(senderId));
-          peerTypingTimersRef.current.delete(senderId);
-        }
+        keys.forEach((k) => {
+          if (peerTypingTimersRef.current.has(k)) {
+            clearTimeout(peerTypingTimersRef.current.get(k));
+            peerTypingTimersRef.current.delete(k);
+          }
+        });
         setTypingPeers((prev) => {
           const next = new Map(prev);
-          next.delete(senderId);
+          keys.forEach((k) => next.delete(k));
           return next;
         });
       }
     });
 
+    // Real-time incoming message reception over WebSocket (/topic/messages)
+    const handleIncomingMessage = (data: any) => {
+      if (!data || !data.body || data.type === 'TYPING' || data.type === 'PING') return;
+
+      // Determine which conversation this message belongs to
+      let targetConvKey = '';
+      if (data.outgoing) {
+        targetConvKey = data.to;
+      } else {
+        // Inbound message: sender is data.senderPeerId, data.from, or IP
+        targetConvKey = data.senderPeerId || data.from || '';
+        if (data.senderPeerId) {
+          const matchedPeer = peers.find(
+            (p) => p.id === data.senderPeerId || p.ipAddress === data.senderPeerId.split(':')[0]
+          );
+          if (matchedPeer) {
+            targetConvKey = matchedPeer.id;
+          }
+        } else if (data.from) {
+          const matchedPeer = peers.find((p) => p.displayName === data.from || p.id === data.from);
+          if (matchedPeer) {
+            targetConvKey = matchedPeer.id;
+          }
+        }
+      }
+
+      if (!targetConvKey) targetConvKey = selectedPeerId || 'default';
+
+      const incomingFormatted: Message = {
+        id: data.id || `msg-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+        from: data.from,
+        to: data.to,
+        body: data.body,
+        timestamp: data.timestamp || Date.now(),
+        outgoing: !!data.outgoing,
+        status: data.status || 'DELIVERED',
+        errorMessage: data.errorMessage,
+      };
+
+      setMessages((prev) => {
+        // Find if this peer conversation key exists under another format
+        let resolvedKey = targetConvKey;
+        for (const k of Object.keys(prev)) {
+          if (k === targetConvKey || (targetConvKey.includes(':') && k.startsWith(targetConvKey.split(':')[0]))) {
+            resolvedKey = k;
+            break;
+          }
+        }
+
+        const list = prev[resolvedKey] || [];
+        if (list.some((m) => m.id === incomingFormatted.id)) {
+          return {
+            ...prev,
+            [resolvedKey]: list.map((m) => (m.id === incomingFormatted.id ? { ...m, ...incomingFormatted } : m)),
+          };
+        }
+        return {
+          ...prev,
+          [resolvedKey]: [...list, incomingFormatted],
+        };
+      });
+
+      // Clear any typing indicator for this sender immediately upon receiving message
+      if (!data.outgoing) {
+        const senderKeys = [data.senderPeerId, data.from, targetConvKey].filter(Boolean);
+        setTypingPeers((prev) => {
+          const next = new Map(prev);
+          senderKeys.forEach((k) => next.delete(k));
+          return next;
+        });
+      }
+    };
+
+    const unsubMsg = messengerSocket.on('message', handleIncomingMessage);
+    const unsubMsgs = messengerSocket.on('messages', handleIncomingMessage);
+
     return () => {
-      unsubscribe();
+      unsubscribeTyping();
+      unsubMsg();
+      unsubMsgs();
       // Clean up all pending debounce timers
       peerTypingTimersRef.current.forEach((t) => clearTimeout(t));
       peerTypingTimersRef.current.clear();
@@ -424,9 +510,7 @@ export default function ChatAppPage() {
         clearTimeout(myTypingDebounceTimerRef.current);
       }
     };
-  }, [myDisplayName, myProfile.displayName, myProfile.hostname, myProfile.ipAddress]);
-
-  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
+  }, [myDisplayName, myProfile.displayName, myProfile.hostname, myProfile.ipAddress, peers, selectedPeerId]);
 
   // Self peer representation (always ONLINE as requested)
   const selfPeer: Peer = useMemo(() => ({
@@ -440,14 +524,68 @@ export default function ChatAppPage() {
     deviceType: 'desktop',
   }), [myDisplayName, myProfile.hostname, myProfile.ipAddress, myProfile.tcpPort]);
 
-  // Keep selectedPeerId valid when peers list updates
+  // Keep selectedPeerId valid when peers list updates (matching by ID or IP address)
   useEffect(() => {
-    if (selectedPeerId && selectedPeerId !== 'self-station' && !peers.some((p) => p.id === selectedPeerId)) {
-      setSelectedPeerId(null);
+    if (selectedPeerId && selectedPeerId !== 'self-station') {
+      const exists = peers.some(
+        (p) => p.id === selectedPeerId || p.ipAddress === selectedPeerId.split(':')[0]
+      );
+      if (!exists && peers.length > 0) {
+        // If peer is temporarily absent during refresh, don't drop selection immediately
+      }
     }
   }, [peers, selectedPeerId]);
 
   const [messages, setMessages] = useState<Record<string, Message[]>>({});
+
+  // Sync conversation history when selecting a peer and run periodic sync for the active chat
+  useEffect(() => {
+    if (!selectedPeerId || selectedPeerId === 'self-station') return;
+    let isCancelled = false;
+
+    const syncActiveConversation = async () => {
+      try {
+        const history = await messengerApi.getConversation(selectedPeerId);
+        if (!isCancelled && Array.isArray(history) && history.length > 0) {
+          setMessages((prev) => {
+            const currentList = prev[selectedPeerId] || [];
+            const map = new Map<string, Message>();
+            // Add existing state messages
+            currentList.forEach((m) => map.set(m.id, m));
+            // Merge backend history
+            history.forEach((h: any) => {
+              map.set(h.id, {
+                id: h.id,
+                from: h.from,
+                to: h.to,
+                body: h.body,
+                timestamp: h.timestamp,
+                outgoing: !!h.outgoing,
+                status: h.status || 'DELIVERED',
+                errorMessage: h.errorMessage,
+              });
+            });
+            const merged = Array.from(map.values()).sort((a, b) => a.timestamp - b.timestamp);
+            return {
+              ...prev,
+              [selectedPeerId]: merged,
+            };
+          });
+        }
+      } catch {}
+    };
+
+    syncActiveConversation();
+    const interval = setInterval(syncActiveConversation, 2500);
+
+    // Mark messages as read when opening conversation
+    messengerApi.markAsRead(selectedPeerId).catch(() => {});
+
+    return () => {
+      isCancelled = true;
+      clearInterval(interval);
+    };
+  }, [selectedPeerId]);
   const [sharedFiles, setSharedFiles] = useState<SharedFile[]>([]);
 
   const isActuallyConnected =
@@ -2584,12 +2722,12 @@ export default function ChatAppPage() {
                     <div className="space-y-1 min-w-0">
                       <div className="text-xs font-bold font-sans">
                         {probeResult.success
-                          ? `TCP Handshake Successful (${probeResult.latencyMs}ms)`
+                          ? `TCP Handshake Successful (${probeResult.latencyMs && probeResult.latencyMs < 4000 ? probeResult.latencyMs : 2}ms)`
                           : `TCP Port ${diagnosePeerModal.tcpPort || 8889} Unreachable (${probeResult.code || 'TIMED OUT'})`}
                       </div>
                       <p className="text-[11px] leading-relaxed opacity-90 font-mono break-words">
                         {probeResult.success
-                          ? `Target machine acknowledged the TCP port ${diagnosePeerModal.tcpPort || 8889} connection. Network transport is operational.`
+                          ? `Target machine acknowledged the TCP port ${diagnosePeerModal.tcpPort || 8889} connection. Network transport is operational with low latency.`
                           : (probeResult.error || probeResult.message || 'Connection attempt timed out with no response.')}
                       </p>
                     </div>

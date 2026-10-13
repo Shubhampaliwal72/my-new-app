@@ -74,8 +74,10 @@ type PresencePacket struct {
 	Status       string          `json:"status"`
 	Hostname     string          `json:"hostname"`
 	AdvertisedIP string          `json:"advertisedIp"`
-	Type         string          `json:"type,omitempty"` // PING, PONG, LEAVING, MESSAGE, ACK
+	Type         string          `json:"type,omitempty"` // PING, PONG, LEAVING, MESSAGE, ACK, TYPING
 	Message      *MessagePayload `json:"message,omitempty"`
+	Body         string          `json:"body,omitempty"`
+	TargetPeerID string          `json:"targetPeerId,omitempty"`
 }
 
 // SendMessageRequest is incoming REST payload for sending messages
@@ -336,7 +338,8 @@ func (s *Store) addMessage(targetPeerID string, msg *MessagePayload) {
 	s.mu.Lock()
 	s.messages[targetPeerID] = append(s.messages[targetPeerID], msg)
 	s.mu.Unlock()
-	s.saveToDisk()
+	// Asynchronous persistence avoids blocking HTTP/TCP message delivery pipelines
+	go s.saveToDisk()
 	s.wsHub.broadcastTopic("/topic/messages", msg)
 }
 
@@ -344,10 +347,16 @@ func (s *Store) getMessages(peerID string) []*MessagePayload {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	msgs := s.messages[peerID]
-	if msgs == nil {
-		return []*MessagePayload{}
+	if len(msgs) > 0 {
+		return msgs
 	}
-	return msgs
+	cleanPeerIP := strings.Split(peerID, ":")[0]
+	for k, list := range s.messages {
+		if strings.Split(k, ":")[0] == cleanPeerIP || k == peerID {
+			return list
+		}
+	}
+	return []*MessagePayload{}
 }
 
 func (s *Store) markRead(peerID string) {
@@ -648,6 +657,20 @@ func (u *UDPDiscovery) handleIncomingPacket(data []byte, senderIP string) {
 
 	peerID := fmt.Sprintf("%s:%d", peerIP, packet.TCPPort)
 
+	if packet.Type == "TYPING" {
+		isTyping := packet.Body == "true" || packet.Body == "1"
+		u.store.wsHub.broadcastTopic("/topic/typing", map[string]interface{}{
+			"peerId":       peerID,
+			"from":         packet.DisplayName,
+			"senderIp":     peerIP,
+			"targetPeerId": packet.TargetPeerID,
+			"isTyping":     isTyping,
+			"event":        "typing",
+			"timestamp":    time.Now().UnixMilli(),
+		})
+		return
+	}
+
 	if packet.Type == "LEAVING" || packet.Status == "OFFLINE" {
 		u.store.mu.Lock()
 		if p, ok := u.store.peers[peerID]; ok {
@@ -765,6 +788,34 @@ func (u *UDPDiscovery) sendDirectPresence(ip string, packetType string) {
 	_, _ = u.conn.WriteToUDP(bytes, &net.UDPAddr{IP: parsed, Port: u.cfg.DiscoveryPort})
 }
 
+func (u *UDPDiscovery) sendDirectTyping(targetIP string, isTyping bool, targetPeerID string) {
+	if u.conn == nil || targetIP == "" {
+		return
+	}
+	parsed := net.ParseIP(strings.TrimSpace(targetIP))
+	if parsed == nil {
+		return
+	}
+	self := u.store.getSelfPeer()
+	isTypingStr := "false"
+	if isTyping {
+		isTypingStr = "true"
+	}
+	packet := PresencePacket{
+		ID:           u.store.instanceID,
+		DisplayName:  self.DisplayName,
+		TCPPort:      self.TCPPort,
+		Status:       "ONLINE",
+		Hostname:     self.Hostname,
+		AdvertisedIP: self.IPAddress,
+		Type:         "TYPING",
+		Body:         isTypingStr,
+		TargetPeerID: targetPeerID,
+	}
+	bytes, _ := json.Marshal(packet)
+	_, _ = u.conn.WriteToUDP(bytes, &net.UDPAddr{IP: parsed, Port: u.cfg.DiscoveryPort})
+}
+
 func (u *UDPDiscovery) triggerSubnetSweep() {
 	if u.conn == nil || u.appearOffline.Load() || !u.isSweeping.CompareAndSwap(false, true) {
 		return
@@ -809,7 +860,7 @@ func (u *UDPDiscovery) triggerSubnetSweep() {
 	// Active TCP 8889 sweep: Mobile hotspots often drop UDP broadcast/multicast packets.
 	// Send a PING JSON frame so the remote side can register us (bidirectional) and ACK.
 	go func() {
-		sem := make(chan struct{}, 24)
+		sem := make(chan struct{}, 8)
 		for host := 1; host <= 254; host++ {
 			if host == selfHost {
 				continue
@@ -818,7 +869,7 @@ func (u *UDPDiscovery) triggerSubnetSweep() {
 			sem <- struct{}{}
 			go func(ip string) {
 				defer func() { <-sem }()
-				ok, name := tcpPingPeer(ip, u.cfg.TCPPort, 500*time.Millisecond, self, u.store.instanceID)
+				ok, name := tcpPingPeer(ip, u.cfg.TCPPort, 250*time.Millisecond, self, u.store.instanceID)
 				if !ok {
 					return
 				}
@@ -862,6 +913,9 @@ func tcpPingPeer(ip string, port int, timeout time.Duration, self *Peer, instanc
 		return false, ""
 	}
 	defer conn.Close()
+	if tcpConn, ok := conn.(*net.TCPConn); ok {
+		_ = tcpConn.SetNoDelay(true)
+	}
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 
 	payload := MessagePayload{
@@ -995,7 +1049,10 @@ func (t *TCPMessaging) registerTCPPeer(remoteIP, displayName string) string {
 
 func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(8 * time.Second))
+	if tcpConn, ok := conn.(*net.TCPConn); ok {
+		_ = tcpConn.SetNoDelay(true)
+	}
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 
 	reader := bufio.NewReader(conn)
 	line, err := reader.ReadBytes('\n')
@@ -1038,10 +1095,17 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 		return
 	}
 
+	canonicalPeerID := t.registerTCPPeer(remoteIP, msg.From)
+	if canonicalPeerID == "" {
+		canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
+	}
+
 	if msg.Type == "TYPING" {
 		_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
 		t.store.wsHub.broadcastTopic("/topic/typing", map[string]interface{}{
-			"peerId":       msg.From,
+			"peerId":       canonicalPeerID,
+			"from":         msg.From,
+			"senderIp":     remoteIP,
 			"targetPeerId": msg.To,
 			"isTyping":     msg.Body == "true" || msg.Body == "1",
 			"event":        "typing",
@@ -1062,10 +1126,9 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 		msg.Timestamp = time.Now().UnixMilli()
 	}
 
-	canonicalPeerID := t.registerTCPPeer(remoteIP, msg.From)
-	if canonicalPeerID == "" {
-		canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
-	}
+	msg.SenderPeerID = canonicalPeerID
+	msg.To = fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
+
 	t.store.addMessage(canonicalPeerID, &msg)
 	t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
 }
@@ -1123,7 +1186,11 @@ func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*Message
 	}
 
 	targetAddr := net.JoinHostPort(peer.IPAddress, strconv.Itoa(peer.TCPPort))
-	conn, err := net.DialTimeout("tcp", targetAddr, 5*time.Second)
+	dialTimeout := 3 * time.Second
+	if msgType == "TYPING" || msgType == "PING" {
+		dialTimeout = 1200 * time.Millisecond
+	}
+	conn, err := net.DialTimeout("tcp", targetAddr, dialTimeout)
 	if err != nil {
 		msg.Status = "FAILED"
 		msg.ErrorMessage = fmt.Sprintf("TCP dial to %s failed: %v", targetAddr, err)
@@ -1134,7 +1201,11 @@ func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*Message
 	}
 	defer conn.Close()
 
-	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if tcpConn, ok := conn.(*net.TCPConn); ok {
+		_ = tcpConn.SetNoDelay(true)
+	}
+
+	_ = conn.SetDeadline(time.Now().Add(dialTimeout))
 	payloadBytes, _ := json.Marshal(msg)
 	payloadBytes = append(payloadBytes, '\n')
 	if _, err := conn.Write(payloadBytes); err != nil {
@@ -1144,6 +1215,10 @@ func (t *TCPMessaging) SendMessage(targetPeerID, body, msgType string) (*Message
 			t.store.addMessage(targetPeerID, msg)
 		}
 		return msg, err
+	}
+
+	if msgType == "TYPING" {
+		return msg, nil
 	}
 
 	ackBytes, ackErr := bufio.NewReader(conn).ReadBytes('\n')
@@ -1513,7 +1588,7 @@ func main() {
 		DiscoveryPort:     discoveryPort,
 		TCPPort:           tcpPort,
 		BroadcastInterval: 2 * time.Second,
-		SweepInterval:     8 * time.Second,
+		SweepInterval:     25 * time.Second,
 		PeerTimeout:       30 * time.Second,
 		DataDir:           dataDir,
 	}
@@ -1860,9 +1935,11 @@ func main() {
 				return
 			}
 			self := store.getSelfPeer()
+			peerKey := fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
 			payload := map[string]interface{}{
-				"peerId":       self.DisplayName,
+				"peerId":       peerKey,
 				"from":         self.DisplayName,
+				"senderIp":     self.IPAddress,
 				"targetPeerId": req.TargetPeerID,
 				"isTyping":     req.IsTyping,
 				"event":        "typing",
@@ -1871,6 +1948,21 @@ func main() {
 			wsHub.broadcastTopic("/topic/typing", payload)
 
 			if req.TargetPeerID != "" && req.TargetPeerID != "self-station" {
+				targetIP := req.TargetPeerID
+				if strings.Contains(targetIP, ":") {
+					targetIP = strings.Split(targetIP, ":")[0]
+				} else {
+					store.mu.RLock()
+					if p, ok := store.peers[req.TargetPeerID]; ok && p != nil {
+						targetIP = p.IPAddress
+					}
+					store.mu.RUnlock()
+				}
+
+				// 1. Ultra-fast direct UDP typing packet (< 1ms latency across LAN)
+				udpService.sendDirectTyping(targetIP, req.IsTyping, req.TargetPeerID)
+
+				// 2. Non-blocking TCP typing fallback
 				go func() {
 					isTypingStr := "false"
 					if req.IsTyping {
