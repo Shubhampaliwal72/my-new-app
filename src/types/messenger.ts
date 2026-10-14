@@ -27,6 +27,7 @@ export interface MessagePayload {
 }
 
 export interface SendMessageRequest {
+  id?: string;
   targetPeerId: string;
   body: string;
   type?: string;
