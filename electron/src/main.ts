@@ -19,6 +19,19 @@ const HEALTH_URL = `http://127.0.0.1:${BACKEND_PORT}/api/health`;
 const IS_DEV = process.env.NODE_ENV !== 'production' && !app.isPackaged;
 
 /**
+ * Shared persistent HTTP keep-alive Agent for all communication with 127.0.0.1:8085.
+ * Reuses a small pool of persistent TCP sockets to eliminate ephemeral local port churn
+ * and avoid Windows TIME_WAIT socket exhaustion and application hangs.
+ */
+const backendHttpAgent = new http.Agent({
+  keepAlive: true,
+  maxSockets: 6,
+  maxFreeSockets: 4,
+  keepAliveMsecs: 60000,
+  timeout: 30000,
+});
+
+/**
  * 1. Single Instance Lock Enforcement
  * Prevents multiple Electron launches from spawning duplicate backends
  * and competing for ports 8085, 8888, and 8889.
@@ -124,7 +137,7 @@ if (!gotTheLock) {
    */
   function checkBackendHealth(): Promise<{ ok: boolean; status?: string; error?: string }> {
     return new Promise((resolve) => {
-      const req = http.get(HEALTH_URL, (res) => {
+      const req = http.get(HEALTH_URL, { agent: backendHttpAgent, headers: { Connection: 'keep-alive' } }, (res) => {
         let rawData = '';
         res.on('data', (chunk) => { rawData += chunk; });
         res.on('end', () => {
@@ -145,9 +158,9 @@ if (!gotTheLock) {
         resolve({ ok: false, error: err.message });
       });
 
-      req.setTimeout(2000, () => {
+      req.setTimeout(2500, () => {
         req.destroy();
-        resolve({ ok: false, error: 'Timeout after 2000ms' });
+        resolve({ ok: false, error: 'Timeout after 2500ms' });
       });
     });
   }
@@ -1099,8 +1112,10 @@ if (!gotTheLock) {
           port: parseInt(BACKEND_PORT, 10),
           path: reqPath,
           method,
+          agent: backendHttpAgent,
           headers: {
             Accept: 'application/json',
+            Connection: 'keep-alive',
             ...(payload?.headers || {}),
           },
           timeout: 6000,

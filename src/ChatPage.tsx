@@ -223,7 +223,12 @@ export default function ChatAppPage() {
     };
 
     syncPeers();
-    const interval = setInterval(syncPeers, 3000);
+    // Gentle 15-second background sync since WebSocket pushes real-time peer updates
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        syncPeers();
+      }
+    }, 15000);
     return () => {
       isSubscribed = false;
       clearInterval(interval);
@@ -377,12 +382,22 @@ export default function ChatAppPage() {
       }
     };
     fetchDiag();
-    const interval = setInterval(fetchDiag, 4000);
+
+    // Only periodically poll diagnostics if the user is actively viewing the diagnostics tab
+    let interval: any = null;
+    if (activeTab === 'diagnostics') {
+      interval = setInterval(() => {
+        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+          fetchDiag();
+        }
+      }, 5000);
+    }
+
     return () => {
       mounted = false;
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
     };
-  }, [myProfile.hostname, myProfile.ipAddress, peers.length]);
+  }, [activeTab]);
 
   const toggleAppearOffline = async () => {
     const nextVal = !isAppearOffline;
@@ -683,7 +698,11 @@ export default function ChatAppPage() {
     };
 
     syncActiveConversation();
-    const interval = setInterval(syncActiveConversation, 3500);
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        syncActiveConversation();
+      }
+    }, 12000);
 
     return () => {
       isCancelled = true;
