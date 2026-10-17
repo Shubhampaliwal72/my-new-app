@@ -98,16 +98,125 @@ type Profile struct {
 	ManualIPOverride string `json:"manualIpOverride"`
 }
 
-// Store holds peers and messages with thread safety and file persistence
+// HopTimings tracks millisecond breakdown across sender and receiver hops
+type HopTimings struct {
+	MessageID            string `json:"messageId"`
+	SenderUIRecvToDialMs int64  `json:"senderUiRecvToDialMs"`
+	SenderDialMs         int64  `json:"senderDialMs"`
+	SenderWriteMs        int64  `json:"senderWriteMs"`
+	SenderAckMs          int64  `json:"senderAckMs"`
+	SenderTotalMs        int64  `json:"senderTotalMs"`
+	ReceiverReadMs       int64  `json:"receiverReadMs"`
+	ReceiverAckMs        int64  `json:"receiverAckMs"`
+	ReceiverStoreMs      int64  `json:"receiverStoreMs"`
+	ReceiverBroadcastMs  int64  `json:"receiverBroadcastMs"`
+	ReceiverTotalMs      int64  `json:"receiverTotalMs"`
+	RoundTripMs          int64  `json:"roundTripMs"`
+	Timestamp            int64  `json:"timestamp"`
+}
+
+// Store holds peers and messages with thread safety and background atomic file persistence
 type Store struct {
-	mu          sync.RWMutex
-	peers       map[string]*Peer
-	messages    map[string][]*MessagePayload // targetPeerID -> messages
-	profile     Profile
-	instanceID  string
-	dataFile    string
-	wsHub       *WSHub
-	udpService  *UDPDiscovery
+	mu                sync.RWMutex
+	peers             map[string]*Peer
+	messages          map[string][]*MessagePayload // targetPeerID -> messages
+	profile           Profile
+	instanceID        string
+	dataFile          string
+	wsHub             *WSHub
+	udpService        *UDPDiscovery
+	persistenceWriter *DBPersistenceWriter
+	hopMu             sync.RWMutex
+	recentHops        []HopTimings
+}
+
+// DBPersistenceWriter writes database state atomically in the background with debouncing
+type DBPersistenceWriter struct {
+	dataFile string
+	store    *Store
+	notifyCh chan struct{}
+	stopCh   chan struct{}
+}
+
+func newDBPersistenceWriter(dataFile string, store *Store) *DBPersistenceWriter {
+	w := &DBPersistenceWriter{
+		dataFile: dataFile,
+		store:    store,
+		notifyCh: make(chan struct{}, 1),
+		stopCh:   make(chan struct{}),
+	}
+	go w.loop()
+	return w
+}
+
+func (w *DBPersistenceWriter) notify() {
+	select {
+	case w.notifyCh <- struct{}{}:
+	default:
+	}
+}
+
+func (w *DBPersistenceWriter) loop() {
+	var timer *time.Timer
+	var timerCh <-chan time.Time
+
+	for {
+		select {
+		case <-w.stopCh:
+			return
+		case <-w.notifyCh:
+			if timer == nil {
+				timer = time.NewTimer(150 * time.Millisecond)
+				timerCh = timer.C
+			} else {
+				timer.Reset(150 * time.Millisecond)
+			}
+		case <-timerCh:
+			timer = nil
+			timerCh = nil
+			w.flushAtomic()
+		}
+	}
+}
+
+func (w *DBPersistenceWriter) flushAtomic() {
+	w.store.mu.RLock()
+	profileCopy := w.store.profile
+	peersCopy := make(map[string]*Peer, len(w.store.peers))
+	for k, v := range w.store.peers {
+		if v != nil {
+			p := *v
+			peersCopy[k] = &p
+		}
+	}
+	messagesCopy := make(map[string][]*MessagePayload, len(w.store.messages))
+	for k, list := range w.store.messages {
+		listCopy := make([]*MessagePayload, len(list))
+		copy(listCopy, list)
+		messagesCopy[k] = listCopy
+	}
+	w.store.mu.RUnlock()
+
+	dump := struct {
+		Profile  Profile                      `json:"profile"`
+		Peers    map[string]*Peer             `json:"peers"`
+		Messages map[string][]*MessagePayload `json:"messages"`
+	}{
+		Profile:  profileCopy,
+		Peers:    peersCopy,
+		Messages: messagesCopy,
+	}
+
+	data, err := json.MarshalIndent(dump, "", "  ")
+	if err != nil {
+		return
+	}
+
+	tmpFile := fmt.Sprintf("%s.tmp.%d", w.dataFile, time.Now().UnixNano())
+	if err := os.WriteFile(tmpFile, data, 0644); err != nil {
+		return
+	}
+	_ = os.Rename(tmpFile, w.dataFile)
 }
 
 func newStore(dataDir string, wsHub *WSHub) *Store {
@@ -139,7 +248,41 @@ func newStore(dataDir string, wsHub *WSHub) *Store {
 		},
 	}
 	s.loadFromDisk()
+	s.persistenceWriter = newDBPersistenceWriter(dataFile, s)
 	return s
+}
+
+func (s *Store) notifySave() {
+	if s.persistenceWriter != nil {
+		s.persistenceWriter.notify()
+	}
+}
+
+func (s *Store) recordHopTiming(hop HopTimings) {
+	s.hopMu.Lock()
+	defer s.hopMu.Unlock()
+	s.recentHops = append(s.recentHops, hop)
+	if len(s.recentHops) > 50 {
+		s.recentHops = s.recentHops[len(s.recentHops)-50:]
+	}
+}
+
+func (s *Store) getRecentHops() []HopTimings {
+	s.hopMu.RLock()
+	defer s.hopMu.RUnlock()
+	copied := make([]HopTimings, len(s.recentHops))
+	copy(copied, s.recentHops)
+	return copied
+}
+
+func (s *Store) getLastHop() *HopTimings {
+	s.hopMu.RLock()
+	defer s.hopMu.RUnlock()
+	if len(s.recentHops) == 0 {
+		return nil
+	}
+	last := s.recentHops[len(s.recentHops)-1]
+	return &last
 }
 
 func (s *Store) loadFromDisk() {
@@ -169,22 +312,7 @@ func (s *Store) loadFromDisk() {
 }
 
 func (s *Store) saveToDisk() {
-	s.mu.RLock()
-	dump := struct {
-		Profile  Profile                      `json:"profile"`
-		Peers    map[string]*Peer             `json:"peers"`
-		Messages map[string][]*MessagePayload `json:"messages"`
-	}{
-		Profile:  s.profile,
-		Peers:    s.peers,
-		Messages: s.messages,
-	}
-	data, err := json.MarshalIndent(dump, "", "  ")
-	s.mu.RUnlock()
-
-	if err == nil {
-		_ = os.WriteFile(s.dataFile, data, 0644)
-	}
+	s.notifySave()
 }
 
 func (s *Store) activeIPLocked() string {
@@ -337,14 +465,14 @@ func (s *Store) pruneStalePeers(timeout time.Duration) {
 
 func (s *Store) addMessage(targetPeerID string, msg *MessagePayload) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	// Robust deduplication: prevent duplicate bubbles by checking ID or (from, to, body, timestamp < 6s)
 	existing := s.messages[targetPeerID]
 	for idx, m := range existing {
 		if m.ID == msg.ID {
 			existing[idx] = msg
-			go s.saveToDisk()
+			s.mu.Unlock()
+			s.notifySave()
 			s.wsHub.broadcastTopic("/topic/messages", msg)
 			return
 		}
@@ -360,14 +488,17 @@ func (s *Store) addMessage(targetPeerID string, msg *MessagePayload) {
 				if msg.ErrorMessage != "" {
 					m.ErrorMessage = msg.ErrorMessage
 				}
-				go s.saveToDisk()
+				s.mu.Unlock()
+				s.notifySave()
 				return
 			}
 		}
 	}
 
 	s.messages[targetPeerID] = append(s.messages[targetPeerID], msg)
-	go s.saveToDisk()
+	s.mu.Unlock()
+
+	s.notifySave()
 	s.wsHub.broadcastTopic("/topic/messages", msg)
 }
 
@@ -419,7 +550,7 @@ func (s *Store) markRead(peerID string) {
 	}
 	s.mu.Unlock()
 	if changed {
-		s.saveToDisk()
+		s.notifySave()
 		s.wsHub.broadcastTopic("/topic/peers", s.getAllPeers())
 	}
 }
@@ -1147,19 +1278,147 @@ func tcpPingPeer(ip string, port int, timeout time.Duration, self *Peer, instanc
 // TCP Messaging Service (P2P Sockets with strict timeouts)
 // -------------------------------------------------------------
 
+type OutboundTask struct {
+	msgID        string
+	targetPeerID string
+	body         string
+	msgType      string
+	tRestRecv    time.Time
+	resultCh     chan *SendMessageResult
+}
+
+type SendMessageResult struct {
+	msg *MessagePayload
+	err error
+}
+
+type PeerDispatcher struct {
+	tm        *TCPMessaging
+	mu        sync.Mutex
+	peerChans map[string]chan *OutboundTask
+}
+
+func newPeerDispatcher(tm *TCPMessaging) *PeerDispatcher {
+	return &PeerDispatcher{
+		tm:        tm,
+		peerChans: make(map[string]chan *OutboundTask),
+	}
+}
+
+func (pd *PeerDispatcher) getOrCreatePeerChan(targetPeerID string) chan *OutboundTask {
+	pd.mu.Lock()
+	defer pd.mu.Unlock()
+
+	cleanID := targetPeerID
+	if ch, ok := pd.peerChans[cleanID]; ok {
+		return ch
+	}
+	ch := make(chan *OutboundTask, 64)
+	pd.peerChans[cleanID] = ch
+	go pd.worker(cleanID, ch)
+	return ch
+}
+
+func (pd *PeerDispatcher) worker(peerID string, ch chan *OutboundTask) {
+	for task := range ch {
+		msg, err := pd.tm.sendDirect(task.msgID, task.targetPeerID, task.body, task.msgType, task.tRestRecv)
+		if task.resultCh != nil {
+			task.resultCh <- &SendMessageResult{msg: msg, err: err}
+		}
+	}
+}
+
+type TypingCoalescer struct {
+	tm        *TCPMessaging
+	mu        sync.Mutex
+	peerState map[string]*peerTypingState
+}
+
+type peerTypingState struct {
+	mu           sync.Mutex
+	targetPeerID string
+	isTyping     bool
+	lastSentMs   int64
+	timer        *time.Timer
+}
+
+func newTypingCoalescer(tm *TCPMessaging) *TypingCoalescer {
+	return &TypingCoalescer{
+		tm:        tm,
+		peerState: make(map[string]*peerTypingState),
+	}
+}
+
+func (tc *TypingCoalescer) queueTyping(targetPeerID string, isTyping bool) {
+	tc.mu.Lock()
+	state, exists := tc.peerState[targetPeerID]
+	if !exists {
+		state = &peerTypingState{
+			targetPeerID: targetPeerID,
+		}
+		tc.peerState[targetPeerID] = state
+	}
+	tc.mu.Unlock()
+
+	state.mu.Lock()
+	defer state.mu.Unlock()
+
+	now := time.Now().UnixMilli()
+	state.isTyping = isTyping
+
+	if !isTyping {
+		// Stopped typing: send immediately if timer was running or last was typing
+		if state.timer != nil {
+			state.timer.Stop()
+			state.timer = nil
+		}
+		state.lastSentMs = now
+		go func(pID string) {
+			_, _ = tc.tm.sendDirect("", pID, "false", "TYPING", time.Now())
+		}(targetPeerID)
+		return
+	}
+
+	// isTyping == true: throttle to at most once per 2 seconds
+	if now-state.lastSentMs >= 2000 {
+		state.lastSentMs = now
+		go func(pID string) {
+			_, _ = tc.tm.sendDirect("", pID, "true", "TYPING", time.Now())
+		}(targetPeerID)
+	} else if state.timer == nil {
+		waitDuration := time.Duration(2000-(now-state.lastSentMs)) * time.Millisecond
+		state.timer = time.AfterFunc(waitDuration, func() {
+			state.mu.Lock()
+			defer state.mu.Unlock()
+			state.timer = nil
+			if state.isTyping {
+				state.lastSentMs = time.Now().UnixMilli()
+				go func(pID string) {
+					_, _ = tc.tm.sendDirect("", pID, "true", "TYPING", time.Now())
+				}(state.targetPeerID)
+			}
+		})
+	}
+}
+
 type TCPMessaging struct {
-	cfg      Config
-	store    *Store
-	listener net.Listener
-	stopChan chan struct{}
+	cfg             Config
+	store           *Store
+	listener        net.Listener
+	stopChan        chan struct{}
+	peerDispatcher  *PeerDispatcher
+	typingCoalescer *TypingCoalescer
 }
 
 func newTCPMessaging(cfg Config, store *Store) *TCPMessaging {
-	return &TCPMessaging{
+	tm := &TCPMessaging{
 		cfg:      cfg,
 		store:    store,
 		stopChan: make(chan struct{}),
 	}
+	tm.peerDispatcher = newPeerDispatcher(tm)
+	tm.typingCoalescer = newTypingCoalescer(tm)
+	return tm
 }
 
 func (t *TCPMessaging) Start() error {
@@ -1245,13 +1504,15 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
 		_ = tcpConn.SetNoDelay(true)
 	}
-	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	tRxAccept := time.Now()
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 
 	reader := bufio.NewReader(conn)
 	line, err := reader.ReadBytes('\n')
 	if err != nil && len(line) == 0 {
 		return
 	}
+	tRxLineRead := time.Now()
 
 	var msg MessagePayload
 	if err := json.Unmarshal(line, &msg); err != nil {
@@ -1276,70 +1537,136 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 			AdvertisedIP: self.IPAddress,
 			TCPPort:      self.TCPPort,
 		})
+		_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 		_, _ = conn.Write(append(pong, '\n'))
-		t.registerTCPPeer(remoteIP, disp)
-		t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
-		// Trigger reciprocal presence exchange over UDP back to remoteIP so the other side learns us on all channels
-		if t.store.udpService != nil && remoteIP != "" && !t.store.isSelfPeer(remoteIP, t.cfg.TCPPort) {
-			go t.store.udpService.sendDirectPresence(remoteIP, "REPLY")
-		}
+		go func() {
+			t.registerTCPPeer(remoteIP, disp)
+			t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
+			if t.store.udpService != nil && remoteIP != "" && !t.store.isSelfPeer(remoteIP, t.cfg.TCPPort) {
+				t.store.udpService.sendDirectPresence(remoteIP, "REPLY")
+			}
+		}()
 		return
 	}
 
-	if msg.Type == "READ_RECEIPT" {
+	if msgType == "READ_RECEIPT" {
+		_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 		_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
-		t.registerTCPPeer(remoteIP, msg.From)
-		t.store.markRead(msg.From)
-		if t.store.udpService != nil && remoteIP != "" && !t.store.isSelfPeer(remoteIP, t.cfg.TCPPort) {
-			go t.store.udpService.sendDirectPresence(remoteIP, "REPLY")
-		}
+		go func() {
+			t.registerTCPPeer(remoteIP, msg.From)
+			t.store.markRead(msg.From)
+			if t.store.udpService != nil && remoteIP != "" && !t.store.isSelfPeer(remoteIP, t.cfg.TCPPort) {
+				t.store.udpService.sendDirectPresence(remoteIP, "REPLY")
+			}
+		}()
 		return
 	}
 
-	canonicalPeerID := t.registerTCPPeer(remoteIP, msg.From)
-	if canonicalPeerID == "" {
-		canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
-	}
-
-	// Trigger reciprocal presence exchange back to sender
-	if t.store.udpService != nil && remoteIP != "" && !t.store.isSelfPeer(remoteIP, t.cfg.TCPPort) {
-		go t.store.udpService.sendDirectPresence(remoteIP, "REPLY")
-	}
-
-	if msg.Type == "TYPING" {
+	if msgType == "TYPING" {
+		_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 		_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
-		t.store.wsHub.broadcastTopic("/topic/typing", map[string]interface{}{
-			"peerId":       canonicalPeerID,
-			"from":         msg.From,
-			"senderIp":     remoteIP,
-			"targetPeerId": msg.To,
-			"isTyping":     msg.Body == "true" || msg.Body == "1",
-			"event":        "typing",
-			"timestamp":    time.Now().UnixMilli(),
-		})
+		go func() {
+			canonicalPeerID := t.registerTCPPeer(remoteIP, msg.From)
+			if canonicalPeerID == "" {
+				canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
+			}
+			t.store.wsHub.broadcastTopic("/topic/typing", map[string]interface{}{
+				"peerId":       canonicalPeerID,
+				"from":         msg.From,
+				"senderIp":     remoteIP,
+				"targetPeerId": msg.To,
+				"isTyping":     msg.Body == "true" || msg.Body == "1",
+				"event":        "typing",
+				"timestamp":    time.Now().UnixMilli(),
+			})
+		}()
 		return
 	}
 
-	// ACK immediately so the sender is never blocked on local store locks.
+	// For standard messages: WRITE ACK IMMEDIATELY!
+	_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 	_, _ = conn.Write([]byte("{\"status\":\"DELIVERED\"}\n"))
+	tRxAckSent := time.Now()
 
-	msg.Outgoing = false
-	msg.Status = "DELIVERED"
-	if msg.ID == "" {
-		msg.ID = fmt.Sprintf("msg-%d", time.Now().UnixNano())
-	}
-	if msg.Timestamp == 0 {
-		msg.Timestamp = time.Now().UnixMilli()
-	}
+	// Process message asynchronously
+	go func() {
+		canonicalPeerID := t.registerTCPPeer(remoteIP, msg.From)
+		if canonicalPeerID == "" {
+			canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.cfg.TCPPort)
+		}
+		if t.store.udpService != nil && remoteIP != "" && !t.store.isSelfPeer(remoteIP, t.cfg.TCPPort) {
+			t.store.udpService.sendDirectPresence(remoteIP, "REPLY")
+		}
 
-	msg.SenderPeerID = canonicalPeerID
-	msg.To = fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
+		msg.Outgoing = false
+		msg.Status = "DELIVERED"
+		if msg.ID == "" {
+			msg.ID = fmt.Sprintf("msg-%d", time.Now().UnixNano())
+		}
+		if msg.Timestamp == 0 {
+			msg.Timestamp = time.Now().UnixMilli()
+		}
+		msg.SenderPeerID = canonicalPeerID
+		msg.To = fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
 
-	t.store.addMessage(canonicalPeerID, &msg)
-	t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
+		tStoreStart := time.Now()
+		t.store.addMessage(canonicalPeerID, &msg)
+		tStoreDone := time.Now()
+
+		t.store.wsHub.broadcastTopic("/topic/peers", t.store.getAllPeers())
+		tWsBroadcastDone := time.Now()
+
+		readMs := tRxLineRead.Sub(tRxAccept).Milliseconds()
+		ackMs := tRxAckSent.Sub(tRxLineRead).Milliseconds()
+		storeMs := tStoreDone.Sub(tStoreStart).Milliseconds()
+		wsMs := tWsBroadcastDone.Sub(tStoreDone).Milliseconds()
+		totalMs := tWsBroadcastDone.Sub(tRxAccept).Milliseconds()
+
+		log.Printf("[HOP-TIMING][RECEIVER] msg=%s read=%dms ack=%dms store=%dms ws_broadcast=%dms total=%dms",
+			msg.ID, readMs, ackMs, storeMs, wsMs, totalMs)
+
+		t.store.recordHopTiming(HopTimings{
+			MessageID:           msg.ID,
+			ReceiverReadMs:      readMs,
+			ReceiverAckMs:       ackMs,
+			ReceiverStoreMs:     storeMs,
+			ReceiverBroadcastMs: wsMs,
+			ReceiverTotalMs:     totalMs,
+			Timestamp:           time.Now().UnixMilli(),
+		})
+	}()
 }
 
 func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*MessagePayload, error) {
+	tRestRecv := time.Now()
+
+	// Direct or typing: bypass queue if typing
+	if msgType == "TYPING" {
+		return t.sendDirect(msgID, targetPeerID, body, msgType, tRestRecv)
+	}
+
+	// Dispatch through per-peer sequential queue
+	ch := t.peerDispatcher.getOrCreatePeerChan(targetPeerID)
+	resultCh := make(chan *SendMessageResult, 1)
+	task := &OutboundTask{
+		msgID:        msgID,
+		targetPeerID: targetPeerID,
+		body:         body,
+		msgType:      msgType,
+		tRestRecv:    tRestRecv,
+		resultCh:     resultCh,
+	}
+
+	select {
+	case ch <- task:
+		res := <-resultCh
+		return res.msg, res.err
+	case <-time.After(5 * time.Second):
+		return nil, fmt.Errorf("outbound queue for peer %s is saturated", targetPeerID)
+	}
+}
+
+func (t *TCPMessaging) sendDirect(msgID, targetPeerID, body, msgType string, tRestRecv time.Time) (*MessagePayload, error) {
 	t.store.mu.RLock()
 	peer, exists := t.store.peers[targetPeerID]
 	if !exists {
@@ -1354,7 +1681,6 @@ func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*
 	t.store.mu.RUnlock()
 
 	if !exists {
-		// Attempt parsing targetPeerID as ip:port or pure IP
 		parts := strings.Split(targetPeerID, ":")
 		if len(parts) == 2 {
 			port, _ := strconv.Atoi(parts[1])
@@ -1398,8 +1724,10 @@ func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*
 	targetAddr := net.JoinHostPort(peer.IPAddress, strconv.Itoa(peer.TCPPort))
 	dialTimeout := 3 * time.Second
 	if msgType == "TYPING" || msgType == "PING" {
-		dialTimeout = 1200 * time.Millisecond
+		dialTimeout = 1000 * time.Millisecond
 	}
+
+	tDialStart := time.Now()
 	conn, err := net.DialTimeout("tcp", targetAddr, dialTimeout)
 	if err != nil {
 		msg.Status = "FAILED"
@@ -1414,6 +1742,7 @@ func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
 		_ = tcpConn.SetNoDelay(true)
 	}
+	tDialDone := time.Now()
 
 	_ = conn.SetDeadline(time.Now().Add(dialTimeout))
 	payloadBytes, _ := json.Marshal(msg)
@@ -1426,12 +1755,15 @@ func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*
 		}
 		return msg, err
 	}
+	tWriteDone := time.Now()
 
 	if msgType == "TYPING" {
 		return msg, nil
 	}
 
 	ackBytes, ackErr := bufio.NewReader(conn).ReadBytes('\n')
+	tAckDone := time.Now()
+
 	if len(ackBytes) > 0 {
 		msg.Status = "DELIVERED"
 	} else if ackErr != nil {
@@ -1442,6 +1774,26 @@ func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*
 		}
 		return msg, fmt.Errorf("peer at %s accepted TCP but did not ACK the message: %w", targetAddr, ackErr)
 	}
+
+	uiRecvToDialMs := tDialStart.Sub(tRestRecv).Milliseconds()
+	dialMs := tDialDone.Sub(tDialStart).Milliseconds()
+	writeMs := tWriteDone.Sub(tDialDone).Milliseconds()
+	ackMs := tAckDone.Sub(tWriteDone).Milliseconds()
+	totalMs := tAckDone.Sub(tRestRecv).Milliseconds()
+
+	log.Printf("[HOP-TIMING][SENDER] msg=%s rest_to_dial=%dms dial=%dms write=%dms ack=%dms total=%dms",
+		msg.ID, uiRecvToDialMs, dialMs, writeMs, ackMs, totalMs)
+
+	t.store.recordHopTiming(HopTimings{
+		MessageID:            msg.ID,
+		SenderUIRecvToDialMs: uiRecvToDialMs,
+		SenderDialMs:         dialMs,
+		SenderWriteMs:        writeMs,
+		SenderAckMs:          ackMs,
+		SenderTotalMs:        totalMs,
+		RoundTripMs:          totalMs,
+		Timestamp:            time.Now().UnixMilli(),
+	})
 
 	if msgType != "TYPING" && msgType != "PING" {
 		t.store.addMessage(targetPeerID, msg)
@@ -1498,106 +1850,51 @@ func (t *TCPMessaging) SendReadReceipt(targetPeerID, messageID string) {
 }
 
 // -------------------------------------------------------------
-// WebSocket Hub with STOMP Framing Support
+// WebSocket Hub with Non-Blocking Per-Client Buffers & STOMP Support
 // -------------------------------------------------------------
 
-type WSHub struct {
-	mu          sync.Mutex
-	clients     map[net.Conn]map[string]bool // conn -> set of subscribed destinations
-	broadcastCh chan topicMsg
+type WSClient struct {
+	hub        *WSHub
+	conn       net.Conn
+	bufrw      *bufio.ReadWriter
+	sendCh     chan []byte
+	subsMu     sync.RWMutex
+	subs       map[string]bool
+	remoteAddr string
+	closed     atomic.Bool
 }
 
-type topicMsg struct {
-	destination string
-	payload     interface{}
-}
-
-func newWSHub() *WSHub {
-	h := &WSHub{
-		clients:     make(map[net.Conn]map[string]bool),
-		broadcastCh: make(chan topicMsg, 100),
-	}
-	go h.run()
-	return h
-}
-
-func (h *WSHub) run() {
-	for msg := range h.broadcastCh {
-		jsonBytes, err := json.Marshal(msg.payload)
-		if err != nil {
-			continue
-		}
-		// STOMP MESSAGE frame
-		stompFrame := fmt.Sprintf("MESSAGE\ndestination:%s\n\n%s\x00", msg.destination, string(jsonBytes))
-
-		h.mu.Lock()
-		for conn, subs := range h.clients {
-			if subs[msg.destination] || len(subs) == 0 {
-				_ = writeWSFrame(conn, []byte(stompFrame))
-			}
-		}
-		h.mu.Unlock()
-	}
-}
-
-func (h *WSHub) broadcastTopic(dest string, payload interface{}) {
-	select {
-	case h.broadcastCh <- topicMsg{destination: dest, payload: payload}:
-	default:
-	}
-}
-
-// Minimal RFC 6455 WebSocket Handshake & Frame Writer
-func (h *WSHub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
-	if strings.ToLower(r.Header.Get("Upgrade")) != "websocket" {
-		http.Error(w, "Not a websocket handshake", http.StatusBadRequest)
-		return
-	}
-
-	key := r.Header.Get("Sec-WebSocket-Key")
-	if key == "" {
-		http.Error(w, "Missing Sec-WebSocket-Key", http.StatusBadRequest)
-		return
-	}
-
-	// Calculate accept key: SHA1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
-	hVal := sha1.New()
-	hVal.Write([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-	acceptKey := base64.StdEncoding.EncodeToString(hVal.Sum(nil))
-
-	hijacker, ok := w.(http.Hijacker)
-	if !ok {
-		http.Error(w, "Hijacking not supported", http.StatusInternalServerError)
-		return
-	}
-
-	conn, bufrw, err := hijacker.Hijack()
-	if err != nil {
-		return
-	}
-
-	// Write HTTP 101 Switching Protocols response
-	resp := fmt.Sprintf("HTTP/1.1 101 Switching Protocols\r\n"+
-		"Upgrade: websocket\r\n"+
-		"Connection: Upgrade\r\n"+
-		"Sec-WebSocket-Accept: %s\r\n\r\n", acceptKey)
-	_, _ = bufrw.WriteString(resp)
-	_ = bufrw.Flush()
-
-	h.mu.Lock()
-	h.clients[conn] = make(map[string]bool)
-	h.mu.Unlock()
-
+func (c *WSClient) writePump() {
+	ticker := time.NewTicker(10 * time.Second)
 	defer func() {
-		h.mu.Lock()
-		delete(h.clients, conn)
-		h.mu.Unlock()
-		_ = conn.Close()
+		ticker.Stop()
+		c.Close()
 	}()
 
-	// Read loop
 	for {
-		frame, err := readWSFrame(bufrw.Reader)
+		select {
+		case msg, ok := <-c.sendCh:
+			if !ok {
+				return
+			}
+			_ = c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			if err := writeWSFrame(c.conn, msg); err != nil {
+				return
+			}
+		case <-ticker.C:
+			_ = c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			if err := writeWSFrame(c.conn, []byte("\n")); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func (c *WSClient) readPump() {
+	defer c.Close()
+
+	for {
+		frame, err := readWSFrame(c.bufrw.Reader)
 		if err != nil {
 			return
 		}
@@ -1610,18 +1907,18 @@ func (h *WSHub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		cmd := strings.TrimSpace(lines[0])
 
 		if cmd == "CONNECT" {
-			// Reply STOMP CONNECTED
-			reply := "CONNECTED\nversion:1.2\nheart-beat:10000,10000\n\n\x00"
-			_ = writeWSFrame(conn, []byte(reply))
+			reply := []byte("CONNECTED\nversion:1.2\nheart-beat:10000,10000\n\n\x00")
+			select {
+			case c.sendCh <- reply:
+			default:
+			}
 		} else if cmd == "SUBSCRIBE" {
 			for _, l := range lines[1:] {
 				if strings.HasPrefix(l, "destination:") {
 					dest := strings.TrimSpace(strings.TrimPrefix(l, "destination:"))
-					h.mu.Lock()
-					if subs, ok := h.clients[conn]; ok {
-						subs[dest] = true
-					}
-					h.mu.Unlock()
+					c.subsMu.Lock()
+					c.subs[dest] = true
+					c.subsMu.Unlock()
 					break
 				}
 			}
@@ -1640,9 +1937,9 @@ func (h *WSHub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 				body := strings.TrimRight(strings.Join(lines[bodyIndex:], "\n"), "\x00\r\n ")
 				var payload interface{}
 				if err := json.Unmarshal([]byte(body), &payload); err == nil {
-					h.broadcastTopic(dest, payload)
+					c.hub.broadcastTopic(dest, payload)
 				} else {
-					h.broadcastTopic(dest, body)
+					c.hub.broadcastTopic(dest, body)
 				}
 			}
 		} else if strings.HasPrefix(raw, "{") {
@@ -1656,10 +1953,148 @@ func (h *WSHub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 				if evt == "" {
 					dest = "/topic/events"
 				}
-				h.broadcastTopic(dest, payload)
+				c.hub.broadcastTopic(dest, payload)
 			}
 		}
 	}
+}
+
+func (c *WSClient) Close() {
+	if c.closed.CompareAndSwap(false, true) {
+		select {
+		case c.hub.unregister <- c:
+		default:
+		}
+		close(c.sendCh)
+		_ = c.conn.Close()
+	}
+}
+
+type WSHub struct {
+	mu          sync.RWMutex
+	clients     map[*WSClient]bool
+	register    chan *WSClient
+	unregister  chan *WSClient
+	broadcastCh chan topicMsg
+}
+
+type topicMsg struct {
+	destination string
+	payload     interface{}
+}
+
+func newWSHub() *WSHub {
+	h := &WSHub{
+		clients:     make(map[*WSClient]bool),
+		register:    make(chan *WSClient, 64),
+		unregister:  make(chan *WSClient, 64),
+		broadcastCh: make(chan topicMsg, 512),
+	}
+	go h.run()
+	return h
+}
+
+func (h *WSHub) run() {
+	for {
+		select {
+		case client := <-h.register:
+			h.mu.Lock()
+			h.clients[client] = true
+			h.mu.Unlock()
+
+		case client := <-h.unregister:
+			h.mu.Lock()
+			delete(h.clients, client)
+			h.mu.Unlock()
+
+		case msg := <-h.broadcastCh:
+			jsonBytes, err := json.Marshal(msg.payload)
+			if err != nil {
+				continue
+			}
+			stompFrame := []byte(fmt.Sprintf("MESSAGE\ndestination:%s\n\n%s\x00", msg.destination, string(jsonBytes)))
+
+			h.mu.RLock()
+			for client := range h.clients {
+				client.subsMu.RLock()
+				isSub := client.subs[msg.destination] || len(client.subs) == 0
+				client.subsMu.RUnlock()
+
+				if isSub {
+					select {
+					case client.sendCh <- stompFrame:
+					default:
+						log.Printf("[WSHub] Dropping slow client %s: buffer full", client.remoteAddr)
+						go client.Close()
+					}
+				}
+			}
+			h.mu.RUnlock()
+		}
+	}
+}
+
+func (h *WSHub) broadcastTopic(dest string, payload interface{}) {
+	select {
+	case h.broadcastCh <- topicMsg{destination: dest, payload: payload}:
+	default:
+	}
+}
+
+func (h *WSHub) getConnectedClientsCount() int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return len(h.clients)
+}
+
+// Minimal RFC 6455 WebSocket Handshake & Frame Writer
+func (h *WSHub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
+	if strings.ToLower(r.Header.Get("Upgrade")) != "websocket" {
+		http.Error(w, "Not a websocket handshake", http.StatusBadRequest)
+		return
+	}
+
+	key := r.Header.Get("Sec-WebSocket-Key")
+	if key == "" {
+		http.Error(w, "Missing Sec-WebSocket-Key", http.StatusBadRequest)
+		return
+	}
+
+	hVal := sha1.New()
+	hVal.Write([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	acceptKey := base64.StdEncoding.EncodeToString(hVal.Sum(nil))
+
+	hijacker, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "Hijacking not supported", http.StatusInternalServerError)
+		return
+	}
+
+	conn, bufrw, err := hijacker.Hijack()
+	if err != nil {
+		return
+	}
+
+	resp := fmt.Sprintf("HTTP/1.1 101 Switching Protocols\r\n"+
+		"Upgrade: websocket\r\n"+
+		"Connection: Upgrade\r\n"+
+		"Sec-WebSocket-Accept: %s\r\n\r\n", acceptKey)
+	_, _ = bufrw.WriteString(resp)
+	_ = bufrw.Flush()
+
+	client := &WSClient{
+		hub:        h,
+		conn:       conn,
+		bufrw:      bufrw,
+		sendCh:     make(chan []byte, 256),
+		subs:       make(map[string]bool),
+		remoteAddr: conn.RemoteAddr().String(),
+	}
+
+	h.register <- client
+
+	go client.writePump()
+	go client.readPump()
 }
 
 func writeWSFrame(w io.Writer, payload []byte) error {
@@ -1770,7 +2205,7 @@ func main() {
 		if val, err := strconv.Atoi(p); err == nil && val > 0 {
 			httpPort = val
 		}
-	} else if p := os.Getenv("PORT"); p != "" {
+	} else if p := os.Getenv("BACKEND_PORT"); p != "" {
 		if val, err := strconv.Atoi(p); err == nil && val > 0 {
 			httpPort = val
 		}
@@ -2191,14 +2626,8 @@ func main() {
 				// 1. Ultra-fast direct UDP typing packet (< 1ms latency across LAN)
 				udpService.sendDirectTyping(targetIP, req.IsTyping, req.TargetPeerID)
 
-				// 2. Non-blocking TCP typing fallback
-				go func() {
-					isTypingStr := "false"
-					if req.IsTyping {
-						isTypingStr = "true"
-					}
-					_, _ = tcpService.SendMessage("", req.TargetPeerID, isTypingStr, "TYPING")
-				}()
+				// 2. Coalesced TCP typing sender (at most 1 every ~2s, 1s timeout)
+				tcpService.typingCoalescer.queueTyping(req.TargetPeerID, req.IsTyping)
 			}
 
 			w.Header().Set("Content-Type", "application/json")
@@ -2306,6 +2735,12 @@ func main() {
 		bindFailed := udpService.bindFailed.Load()
 		uptimeSeconds := int64(time.Since(time.UnixMilli(udpService.startTimeMs)).Seconds())
 
+		lastHop := store.getLastHop()
+		var lastRTT int64
+		if lastHop != nil {
+			lastRTT = lastHop.RoundTripMs
+		}
+
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":                   "UP",
@@ -2347,6 +2782,12 @@ func main() {
 			"lastSentEpochMs":          lastSentMs,
 			"lastRecvEpochMs":          lastRecvMs,
 			"appearOffline":            udpService.IsAppearOffline(),
+			"wsConnectedClients":       wsHub.getConnectedClientsCount(),
+			"wsConnected":              wsHub.getConnectedClientsCount() > 0,
+			"lastEventReceivedTime":    lastRecvStr,
+			"lastMessageRoundTripMs":   lastRTT,
+			"lastHopTiming":            lastHop,
+			"recentHopTimings":         store.getRecentHops(),
 			"timestamp":                time.Now().UnixMilli(),
 			"adapters":                 adapters,
 		})
