@@ -147,6 +147,7 @@ export class SimpleStompClient {
       this.sendSubscribe('sub-messages', '/topic/messages');
       this.sendSubscribe('sub-peers', '/topic/peers');
       this.sendSubscribe('sub-typing', '/topic/typing');
+      this.sendSubscribe('sub-messages-cleared', '/topic/messages/cleared');
 
       // Re-subscribe all registered destinations
       for (const [id, sub] of this.subscriptions.entries()) {
@@ -179,6 +180,8 @@ export class SimpleStompClient {
             this.triggerListeners('typing', parsed);
           } else if (dest === '/topic/messages') {
             this.triggerListeners('message', parsed);
+          } else if (dest === '/topic/messages/cleared') {
+            this.triggerListeners('messages_cleared', parsed);
           } else if (dest === '/topic/peers') {
             this.triggerListeners('peers', parsed);
           } else if (parsed.event) {

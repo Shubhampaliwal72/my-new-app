@@ -42,6 +42,8 @@ import {
   Laptop,
   Layers,
   Terminal,
+  Trash2,
+  Users,
 } from 'lucide-react';
 
 interface Peer {
@@ -616,10 +618,27 @@ export default function ChatAppPage() {
     };
 
     const unsubMsg = messengerSocket.on('message', handleIncomingMessage);
+    const unsubCleared = messengerSocket.on('messages_cleared', (data: any) => {
+      const peerKey = data?.peerId;
+      if (peerKey) {
+        setMessages((prev) => {
+          const next = { ...prev };
+          delete next[peerKey];
+          const prefix = peerKey.split(':')[0];
+          for (const k of Object.keys(next)) {
+            if (k === peerKey || (prefix && (k.startsWith(prefix) || prefix.startsWith(k)))) {
+              delete next[k];
+            }
+          }
+          return next;
+        });
+      }
+    });
 
     return () => {
       unsubscribeTyping();
       unsubMsg();
+      unsubCleared();
       // Clean up all pending debounce timers
       peerTypingTimersRef.current.forEach((t) => clearTimeout(t));
       peerTypingTimersRef.current.clear();
@@ -876,6 +895,8 @@ export default function ChatAppPage() {
   // Per-message in-flight cancellation map (keyed by messageId)
   const activeSendAbortsRef = useRef<Record<string, AbortController>>({});
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [isClearChatModalOpen, setIsClearChatModalOpen] = useState(false);
+  const [sendingMsgId, setSendingMsgId] = useState<string | null>(null);
 
   const [sendErrorNotice, setSendErrorNotice] = useState<{
     peerId: string;
@@ -943,6 +964,7 @@ export default function ChatAppPage() {
       activeSendAbortsRef.current[messageId].abort('Cancelled by user');
       delete activeSendAbortsRef.current[messageId];
     }
+    setSendingMsgId((curr) => (curr === messageId ? null : curr));
     setMessages((prev) => {
       const list = prev[peerId] || [];
       return {
@@ -957,6 +979,7 @@ export default function ChatAppPage() {
       activeSendAbortsRef.current[messageId].abort('Deleted by user');
       delete activeSendAbortsRef.current[messageId];
     }
+    setSendingMsgId((curr) => (curr === messageId ? null : curr));
     setMessages((prev) => {
       const list = prev[peerId] || [];
       return {
@@ -1004,6 +1027,7 @@ export default function ChatAppPage() {
   ) => {
     const abortController = new AbortController();
     activeSendAbortsRef.current[messageId] = abortController;
+    setSendingMsgId(messageId);
 
     try {
       const response = await messengerApi.sendMessage(
@@ -1020,6 +1044,17 @@ export default function ChatAppPage() {
       const isDelivered = response && response.status !== 'FAILED';
       const failReason = response?.errorMessage || `Delivery failed: Target peer at ${targetId} is unreachable.`;
 
+      if (!isDelivered) {
+        // When sending to an unreachable machine, immediately mark peer as OFFLINE
+        setPeers((prev) =>
+          prev.map((p) =>
+            p.id === targetId || p.ipAddress === targetId.split(':')[0]
+              ? { ...p, status: 'OFFLINE' }
+              : p
+          )
+        );
+      }
+
       updateMessageStatus(
         targetId,
         messageId,
@@ -1031,15 +1066,24 @@ export default function ChatAppPage() {
         // Message was cancelled by user
         return;
       }
+      // When message delivery fails, immediately mark peer as OFFLINE
+      setPeers((prev) =>
+        prev.map((p) =>
+          p.id === targetId || p.ipAddress === targetId.split(':')[0]
+            ? { ...p, status: 'OFFLINE' }
+            : p
+        )
+      );
       const detailedError = err?.message || 'Network delivery timed out';
       updateMessageStatus(targetId, messageId, 'FAILED', `Delivery Failed: ${detailedError}`);
     } finally {
       delete activeSendAbortsRef.current[messageId];
+      setSendingMsgId((curr) => (curr === messageId ? null : curr));
     }
   }, [updateMessageStatus]);
 
   const handleRetryMessage = useCallback((peerId: string, msg: Message) => {
-    // 1. Immediately transition back to SENDING with the SAME ID
+    // Transition back to SENDING with the SAME ID on manual user click only (NO auto-retry)
     setMessages((prev) => {
       const list = prev[peerId] || [];
       return {
@@ -1050,26 +1094,53 @@ export default function ChatAppPage() {
       };
     });
 
-    // 2. Dispatch sending again with same message ID
+    // Dispatch sending again with same message ID
     dispatchSendMessage(peerId, msg.id, msg.body, msg.timestamp);
   }, [dispatchSendMessage]);
 
-  // Auto-retry failed/sending messages when a peer comes back online
-  useEffect(() => {
-    peers.forEach((peer) => {
-      if (peer.status === 'ONLINE') {
-        const peerKey = peer.id;
-        const peerMsgs = messages[peerKey] || [];
-        peerMsgs.forEach((m) => {
-          if (m.outgoing && (m.status === 'FAILED' || m.status === 'SENDING')) {
-            if (!activeSendAbortsRef.current[m.id]) {
-              dispatchSendMessage(peerKey, m.id, m.body, m.timestamp);
-            }
-          }
-        });
+  const handleConfirmClearChat = useCallback(async (scope: 'me' | 'everyone') => {
+    if (!selectedPeerId) return;
+    const targetId = selectedPeerId;
+
+    // 1. Immediately delete locally from React state
+    setMessages((prev) => {
+      const next = { ...prev };
+      delete next[targetId];
+      const prefix = targetId.split(':')[0];
+      for (const k of Object.keys(next)) {
+        if (k === targetId || (prefix && (k.startsWith(prefix) || prefix.startsWith(k)))) {
+          delete next[k];
+        }
       }
+      return next;
     });
-  }, [peers, messages, dispatchSendMessage]);
+
+    // 2. Clear persisted localStorage
+    try {
+      const saved = localStorage.getItem('lan_messenger_persisted_messages');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        delete parsed[targetId];
+        const prefix = targetId.split(':')[0];
+        for (const k of Object.keys(parsed)) {
+          if (k === targetId || (prefix && (k.startsWith(prefix) || prefix.startsWith(k)))) {
+            delete parsed[k];
+          }
+        }
+        localStorage.setItem('lan_messenger_persisted_messages', JSON.stringify(parsed));
+      }
+    } catch {}
+
+    // 3. Close modal
+    setIsClearChatModalOpen(false);
+
+    // 4. Call backend
+    try {
+      await messengerApi.clearConversation(targetId, scope);
+    } catch (e) {
+      console.warn('[ClearChat] Backend clear notice:', e);
+    }
+  }, [selectedPeerId]);
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;

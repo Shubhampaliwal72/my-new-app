@@ -443,6 +443,16 @@ export class MessengerApiClient {
   }
 
   /**
+   * Clears all messages with a peer.
+   * scope: 'me' deletes locally; 'everyone' deletes locally and sends command to delete on peer's station.
+   */
+  async clearConversation(peerId: string, scope: 'me' | 'everyone' = 'me'): Promise<void> {
+    await this.request<void>(`/api/messages/${encodeURIComponent(peerId)}?scope=${scope}`, {
+      method: 'DELETE',
+    });
+  }
+
+  /**
    * Probes a peer target (IP or IP:port) via native Electron TCP socket or backend probe.
    */
   async probePeer(

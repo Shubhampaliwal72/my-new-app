@@ -578,6 +578,40 @@ func (s *Store) markRead(peerID string) {
 	}
 }
 
+func (s *Store) clearMessages(targetPeerID string) {
+	s.mu.Lock()
+	cleanPeerIP := strings.Split(targetPeerID, ":")[0]
+	for k := range s.messages {
+		kClean := strings.Split(k, ":")[0]
+		if k == targetPeerID || kClean == cleanPeerIP || (cleanPeerIP != "" && strings.HasPrefix(k, cleanPeerIP)) {
+			delete(s.messages, k)
+		}
+	}
+	s.mu.Unlock()
+	s.notifySave()
+	s.wsHub.broadcastTopic("/topic/messages/cleared", map[string]interface{}{
+		"peerId": targetPeerID,
+	})
+}
+
+func (s *Store) setPeerOffline(peerID string) {
+	s.mu.Lock()
+	changed := false
+	cleanTarget := strings.Split(peerID, ":")[0]
+	for id, p := range s.peers {
+		if id == peerID || p.IPAddress == cleanTarget || p.ID == peerID {
+			if p.Status != "OFFLINE" {
+				p.Status = "OFFLINE"
+				changed = true
+			}
+		}
+	}
+	s.mu.Unlock()
+	if changed {
+		s.wsHub.broadcastTopic("/topic/peers", s.getAllPeers())
+	}
+}
+
 // -------------------------------------------------------------
 // Network Interface Resolution
 // -------------------------------------------------------------
@@ -1925,6 +1959,19 @@ func (t *TCPMessaging) handleIncomingConnection(conn net.Conn) {
 			continue
 		}
 
+		if msgType == "CLEAR_CHAT" {
+			_ = conn.SetWriteDeadline(time.Now().Add(2500 * time.Millisecond))
+			_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
+			go func() {
+				canonicalPeerID := t.registerTCPPeer(remoteIP, msg.From)
+				if canonicalPeerID == "" {
+					canonicalPeerID = remoteIP
+				}
+				t.store.clearMessages(canonicalPeerID)
+			}()
+			continue
+		}
+
 		// Requirement 7a: Receiver sends the ACK right after parsing, BEFORE any disk write or UI push!
 		_ = conn.SetWriteDeadline(time.Now().Add(2500 * time.Millisecond))
 		_, _ = conn.Write([]byte("{\"status\":\"DELIVERED\"}\n"))
@@ -2157,8 +2204,9 @@ func (t *TCPMessaging) sendDirect(msgID, targetPeerID, body, msgType string, tRe
 		freshConn, freshReader, dialErr := t.pool.dialTCP(targetAddr, 1500*time.Millisecond)
 		if dialErr != nil {
 			msg.Status = "FAILED"
-			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s. Retrying...", peer.DisplayName)
+			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s.", peer.DisplayName)
 			t.store.addMessage(targetPeerID, msg)
+			t.store.setPeerOffline(targetPeerID)
 			return msg, fmt.Errorf("failed to reach peer at %s after retry: %w", targetAddr, dialErr)
 		}
 
@@ -2168,8 +2216,9 @@ func (t *TCPMessaging) sendDirect(msgID, targetPeerID, body, msgType string, tRe
 		if _, wErr := freshConn.Write(payloadBytes); wErr != nil {
 			_ = freshConn.Close()
 			msg.Status = "FAILED"
-			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s. Retrying...", peer.DisplayName)
+			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s.", peer.DisplayName)
 			t.store.addMessage(targetPeerID, msg)
+			t.store.setPeerOffline(targetPeerID)
 			return msg, fmt.Errorf("write to peer at %s failed after retry: %w", targetAddr, wErr)
 		}
 
@@ -2177,8 +2226,9 @@ func (t *TCPMessaging) sendDirect(msgID, targetPeerID, body, msgType string, tRe
 		if rErr != nil || len(ackBytes) == 0 {
 			_ = freshConn.Close()
 			msg.Status = "FAILED"
-			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s. Retrying...", peer.DisplayName)
+			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s.", peer.DisplayName)
 			t.store.addMessage(targetPeerID, msg)
+			t.store.setPeerOffline(targetPeerID)
 			return msg, fmt.Errorf("peer at %s did not ACK after retry: %w", targetAddr, rErr)
 		}
 
@@ -3067,6 +3117,20 @@ func main() {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]string{"status": "marked_read", "peerId": peerID})
+			return
+		}
+
+		if r.Method == http.MethodDelete {
+			peerID := path
+			scope := r.URL.Query().Get("scope")
+			store.clearMessages(peerID)
+			if scope == "everyone" {
+				go func() {
+					_, _ = tcpService.SendMessage("", peerID, "clear", "CLEAR_CHAT")
+				}()
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "scope": scope, "peerId": peerID})
 			return
 		}
 
