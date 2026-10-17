@@ -10,6 +10,7 @@ import { useNetworkInterface } from './utils/hooks';
 import { CONFIG } from './config/env';
 import { messengerApi } from './services/api';
 import { messengerSocket } from './services/socket';
+import { canTransitionStatus } from './types/messenger';
 import {
   MessageSquare,
   Search,
@@ -576,11 +577,20 @@ export default function ChatAppPage() {
 
         if (existingIdx !== -1) {
           const updated = [...list];
+          const curr = updated[existingIdx];
+          const proposedStatus = isCurrentlyViewed
+            ? 'READ'
+            : (incomingFormatted.status || curr.status || 'DELIVERED');
+          const finalStatus = canTransitionStatus(curr.status, proposedStatus)
+            ? proposedStatus
+            : curr.status;
+
           updated[existingIdx] = {
-            ...updated[existingIdx],
+            ...curr,
             ...incomingFormatted,
-            id: incomingFormatted.id || updated[existingIdx].id,
-            status: isCurrentlyViewed ? 'READ' : (incomingFormatted.status || updated[existingIdx].status || 'DELIVERED'),
+            id: incomingFormatted.id || curr.id,
+            status: finalStatus,
+            errorMessage: finalStatus === 'FAILED' ? (incomingFormatted.errorMessage || curr.errorMessage) : undefined,
           };
           return {
             ...prev,
@@ -643,7 +653,22 @@ export default function ChatAppPage() {
     }
   }, [peers, selectedPeerId]);
 
-  const [messages, setMessages] = useState<Record<string, Message[]>>({});
+  const [messages, setMessages] = useState<Record<string, Message[]>>(() => {
+    try {
+      const saved = localStorage.getItem('lan_messenger_persisted_messages');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch {}
+    return {};
+  });
+
+  // Persist messages so failed and sending states survive app restarts
+  useEffect(() => {
+    try {
+      localStorage.setItem('lan_messenger_persisted_messages', JSON.stringify(messages));
+    } catch {}
+  }, [messages]);
 
   // Marks a conversation as read locally and communicates with the backend
   const markLocalConversationAsRead = useCallback((peerId: string) => {
@@ -713,11 +738,18 @@ export default function ChatAppPage() {
               );
 
               if (existingIdx !== -1) {
+                const curr = resultList[existingIdx];
+                const proposedStatus = formatted.status || curr.status || 'DELIVERED';
+                const finalStatus = canTransitionStatus(curr.status, proposedStatus)
+                  ? proposedStatus
+                  : curr.status;
+
                 resultList[existingIdx] = {
-                  ...resultList[existingIdx],
+                  ...curr,
                   ...formatted,
                   id: formatted.id,
-                  status: formatted.status || resultList[existingIdx].status || 'DELIVERED',
+                  status: finalStatus,
+                  errorMessage: finalStatus === 'FAILED' ? (formatted.errorMessage || curr.errorMessage) : undefined,
                 };
               } else {
                 resultList.push(formatted);
@@ -841,15 +873,16 @@ export default function ChatAppPage() {
     return remotePeers;
   }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, isPeerSelf, peerUnreadCounts]);
 
-  // Message sending state for non-blocking UI and cancellation
-  const [isSendingMessage, setIsSendingMessage] = useState(false);
+  // Per-message in-flight cancellation map (keyed by messageId)
+  const activeSendAbortsRef = useRef<Record<string, AbortController>>({});
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
   const [sendErrorNotice, setSendErrorNotice] = useState<{
     peerId: string;
     message: string;
     targetPeer?: Peer;
     rawError?: string;
   } | null>(null);
-  const activeSendAbortRef = useRef<AbortController | null>(null);
 
   // Peer Connection Diagnostic Modal State
   const [diagnosePeerModal, setDiagnosePeerModal] = useState<Peer | null>(null);
@@ -905,13 +938,138 @@ export default function ChatAppPage() {
     }
   };
 
-  const handleCancelSend = () => {
-    if (activeSendAbortRef.current) {
-      activeSendAbortRef.current.abort('User cancelled sending');
-      activeSendAbortRef.current = null;
+  const handleCancelMessage = useCallback((peerId: string, messageId: string) => {
+    if (activeSendAbortsRef.current[messageId]) {
+      activeSendAbortsRef.current[messageId].abort('Cancelled by user');
+      delete activeSendAbortsRef.current[messageId];
     }
-    setIsSendingMessage(false);
-  };
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      return {
+        ...prev,
+        [peerId]: list.filter((m) => m.id !== messageId),
+      };
+    });
+  }, []);
+
+  const handleDeleteMessage = useCallback((peerId: string, messageId: string) => {
+    if (activeSendAbortsRef.current[messageId]) {
+      activeSendAbortsRef.current[messageId].abort('Deleted by user');
+      delete activeSendAbortsRef.current[messageId];
+    }
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      return {
+        ...prev,
+        [peerId]: list.filter((m) => m.id !== messageId),
+      };
+    });
+  }, []);
+
+  const updateMessageStatus = useCallback((
+    peerId: string,
+    messageId: string,
+    nextStatus: Message['status'],
+    errorMessage?: string
+  ) => {
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      const idx = list.findIndex((m) => m.id === messageId);
+      if (idx === -1) return prev;
+
+      const currentMsg = list[idx];
+      if (!canTransitionStatus(currentMsg.status, nextStatus)) {
+        return prev;
+      }
+
+      const updated = [...list];
+      updated[idx] = {
+        ...currentMsg,
+        status: nextStatus,
+        errorMessage: nextStatus === 'FAILED' ? (errorMessage || currentMsg.errorMessage || 'Failed to deliver') : undefined,
+      };
+
+      return {
+        ...prev,
+        [peerId]: updated,
+      };
+    });
+  }, []);
+
+  const dispatchSendMessage = useCallback(async (
+    targetId: string,
+    messageId: string,
+    text: string,
+    timestamp: number
+  ) => {
+    const abortController = new AbortController();
+    activeSendAbortsRef.current[messageId] = abortController;
+
+    try {
+      const response = await messengerApi.sendMessage(
+        {
+          id: messageId,
+          targetPeerId: targetId,
+          body: text,
+          type: 'text',
+        },
+        abortController.signal,
+        4500
+      );
+
+      const isDelivered = response && response.status !== 'FAILED';
+      const failReason = response?.errorMessage || `Delivery failed: Target peer at ${targetId} is unreachable.`;
+
+      updateMessageStatus(
+        targetId,
+        messageId,
+        isDelivered ? 'DELIVERED' : 'FAILED',
+        isDelivered ? undefined : failReason
+      );
+    } catch (err: any) {
+      if (abortController.signal.aborted) {
+        // Message was cancelled by user
+        return;
+      }
+      const detailedError = err?.message || 'Network delivery timed out';
+      updateMessageStatus(targetId, messageId, 'FAILED', `Delivery Failed: ${detailedError}`);
+    } finally {
+      delete activeSendAbortsRef.current[messageId];
+    }
+  }, [updateMessageStatus]);
+
+  const handleRetryMessage = useCallback((peerId: string, msg: Message) => {
+    // 1. Immediately transition back to SENDING with the SAME ID
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      return {
+        ...prev,
+        [peerId]: list.map((m) =>
+          m.id === msg.id ? { ...m, status: 'SENDING', errorMessage: undefined } : m
+        ),
+      };
+    });
+
+    // 2. Dispatch sending again with same message ID
+    dispatchSendMessage(peerId, msg.id, msg.body, msg.timestamp);
+  }, [dispatchSendMessage]);
+
+  // Auto-retry failed/sending messages when a peer comes back online
+  useEffect(() => {
+    peers.forEach((peer) => {
+      if (peer.status === 'ONLINE') {
+        const peerKey = peer.id;
+        const peerMsgs = messages[peerKey] || [];
+        peerMsgs.forEach((m) => {
+          if (m.outgoing && (m.status === 'FAILED' || m.status === 'SENDING')) {
+            if (!activeSendAbortsRef.current[m.id]) {
+              dispatchSendMessage(peerKey, m.id, m.body, m.timestamp);
+            }
+          }
+        });
+      }
+    });
+  }, [peers, messages, dispatchSendMessage]);
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
@@ -967,14 +1125,19 @@ export default function ChatAppPage() {
     }
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSendMessage = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!inputText.trim() || !selectedPeerId) return;
+    if (inputText.length > 20000) return;
 
     const currentText = inputText.trim();
     const targetId = selectedPeerId;
+
+    // Reset input immediately and keep focus in input within < 50ms
     setInputText('');
-    setSendErrorNotice(null);
+    if (textareaRef.current) {
+      textareaRef.current.focus();
+    }
 
     // Immediately clear local typing debounce and broadcast stopped typing
     if (myTypingDebounceTimerRef.current) {
@@ -1013,97 +1176,8 @@ export default function ChatAppPage() {
       return;
     }
 
-    setIsSendingMessage(true);
-    const abortController = new AbortController();
-    activeSendAbortRef.current = abortController;
-
-    try {
-      const response = await messengerApi.sendMessage(
-        {
-          id: stableId,
-          targetPeerId: targetId,
-          body: currentText,
-          type: 'text',
-        },
-        abortController.signal,
-        12000
-      );
-
-      const isDelivered = response && response.status !== 'FAILED';
-      const failReason =
-        response?.errorMessage ||
-        `Delivery failed: Target peer at ${targetId} is unreachable on TCP port.`;
-
-      setMessages((prev) => {
-        const peerMsgs = prev[targetId] || [];
-        return {
-          ...prev,
-          [targetId]: peerMsgs.map((m) =>
-            m.id === stableId ||
-            (m.outgoing && m.body === currentText && Math.abs(m.timestamp - newMsg.timestamp) < 15000)
-              ? {
-                  ...m,
-                  id: response?.id || stableId,
-                  status: isDelivered ? 'DELIVERED' : 'FAILED',
-                  errorMessage: isDelivered ? undefined : failReason,
-                }
-              : m
-          ),
-        };
-      });
-
-      if (!isDelivered) {
-        setSendErrorNotice({
-          peerId: targetId,
-          message: failReason,
-          targetPeer: selectedPeer || undefined,
-          rawError: failReason,
-        });
-      }
-    } catch (err: any) {
-      const isAborted = abortController.signal.aborted;
-      let detailedError = err?.message || 'Network delivery timed out';
-      if (err?.payload?.error) {
-        detailedError = err.payload.error;
-      } else if (err?.payload?.message) {
-        detailedError = err.payload.message;
-      } else if (err?.payload?.errorMessage) {
-        detailedError = err.payload.errorMessage;
-      }
-
-      const errorMsg = isAborted
-        ? 'Message sending cancelled.'
-        : `Delivery Failed: ${detailedError}`;
-
-      setMessages((prev) => {
-        const peerMsgs = prev[targetId] || [];
-        return {
-          ...prev,
-          [targetId]: peerMsgs.map((m) =>
-            m.id === stableId ||
-            (m.outgoing && m.body === currentText && Math.abs(m.timestamp - newMsg.timestamp) < 15000)
-              ? {
-                  ...m,
-                  status: 'FAILED',
-                  errorMessage: errorMsg,
-                }
-              : m
-          ),
-        };
-      });
-
-      setSendErrorNotice({
-        peerId: targetId,
-        message: errorMsg,
-        targetPeer: selectedPeer || undefined,
-        rawError: detailedError,
-      });
-    } finally {
-      if (activeSendAbortRef.current === abortController) {
-        activeSendAbortRef.current = null;
-      }
-      setIsSendingMessage(false);
-    }
+    // Fire network dispatch in background without awaiting or blocking the composer
+    dispatchSendMessage(targetId, stableId, currentText, newMsg.timestamp);
   };
 
   const handleAddManualPeer = async (e: React.FormEvent) => {
@@ -1831,36 +1905,73 @@ export default function ChatAppPage() {
                                 </span>
                                 {msg.outgoing && (
                                   msg.status === 'SENDING' ? (
-                                    <span title="Sending over TCP..." className="inline-flex items-center">
-                                      <Clock className="w-3.5 h-3.5 text-amber-300 animate-pulse shrink-0" />
+                                    <span title="Sending over TCP..." className="inline-flex items-center gap-1">
+                                      <Clock className="w-3.5 h-3.5 text-amber-200 animate-pulse shrink-0" />
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCancelMessage(selectedPeerId || msg.to || '', msg.id)}
+                                        title="Cancel message"
+                                        className="p-0.5 hover:bg-black/20 rounded text-white/80 hover:text-white transition-colors cursor-pointer ml-0.5"
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </span>
+                                  ) : msg.status === 'SENT' ? (
+                                    <span title="Sent" className="inline-flex items-center">
+                                      <Check className="w-3.5 h-3.5 text-white/90 shrink-0" />
+                                    </span>
+                                  ) : msg.status === 'DELIVERED' ? (
+                                    <span title="Delivered" className="inline-flex items-center">
+                                      <CheckCheck className="w-3.5 h-3.5 text-white/90 shrink-0" />
+                                    </span>
+                                  ) : msg.status === 'READ' ? (
+                                    <span title="Read" className="inline-flex items-center">
+                                      <CheckCheck className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
                                     </span>
                                   ) : msg.status === 'FAILED' ? (
                                     <span title={msg.errorMessage || 'Failed to deliver'} className="inline-flex items-center">
                                       <AlertCircle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
                                     </span>
                                   ) : (
-                                    <CheckCheck className="w-3.5 h-3.5 text-emerald-200 inline-block shrink-0" />
+                                    <CheckCheck className="w-3.5 h-3.5 text-white/90 inline-block shrink-0" />
                                   )
                                 )}
                               </div>
-
-                              {/* Delivery Error Notice below message if failed */}
-                              {msg.status === 'FAILED' && msg.errorMessage && (
-                                <div className="mt-1.5 text-[10px] text-rose-200 bg-rose-950/80 px-2.5 py-1.5 rounded-lg border border-rose-500/40 flex items-center justify-between gap-1.5">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                                    <span className="truncate">{msg.errorMessage}</span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRunPeerDiagnostic(selectedPeer)}
-                                    className="underline text-rose-300 hover:text-white shrink-0 cursor-pointer ml-1 font-semibold text-[10px]"
-                                  >
-                                    Diagnose
-                                  </button>
-                                </div>
-                              )}
                             </div>
+
+                            {/* Per-message failed row with Not delivered, Retry, and Delete */}
+                            {msg.outgoing && msg.status === 'FAILED' && (
+                              <div
+                                className={`flex items-center gap-1.5 mt-1 text-[11px] select-none font-sans ${
+                                  isLight ? 'text-rose-600' : 'text-rose-400'
+                                }`}
+                              >
+                                <span className="flex items-center gap-1 font-medium">
+                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  Not delivered
+                                </span>
+                                <span className="opacity-40">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetryMessage(selectedPeerId || msg.to || '', msg)}
+                                  className={`underline font-semibold cursor-pointer transition-colors ${
+                                    isLight ? 'text-rose-700 hover:text-rose-900' : 'text-rose-300 hover:text-rose-100'
+                                  }`}
+                                >
+                                  Retry
+                                </button>
+                                <span className="opacity-40">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMessage(selectedPeerId || msg.to || '', msg.id)}
+                                  className={`underline font-semibold cursor-pointer transition-colors ${
+                                    isLight ? 'text-rose-700 hover:text-rose-900' : 'text-rose-300 hover:text-rose-100'
+                                  }`}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -1954,6 +2065,7 @@ export default function ChatAppPage() {
                     }`}
                   >
                     <textarea
+                      ref={textareaRef}
                       rows={1}
                       value={inputText}
                       onChange={handleTextareaChange}
@@ -1968,31 +2080,23 @@ export default function ChatAppPage() {
                         isLight ? 'text-slate-900 placeholder:text-slate-400' : 'text-slate-100 placeholder:text-slate-400'
                       }`}
                     />
+                    {inputText.length > 18000 && (
+                      <div className="flex items-center justify-between mt-1 text-[10px] font-mono select-none">
+                        <span className={inputText.length > 20000 ? 'text-rose-400 font-bold' : 'text-amber-400'}>
+                          {inputText.length > 20000
+                            ? 'Message exceeds 20,000 character limit (use LAN File Transfer)'
+                            : `${inputText.length.toLocaleString()} / 20,000`}
+                        </span>
+                      </div>
+                    )}
                   </div>
-
-                  {/* Cancel button if currently sending to slow/unreachable peer */}
-                  {isSendingMessage && (
-                    <button
-                      type="button"
-                      onClick={handleCancelSend}
-                      title="Cancel sending message"
-                      className="px-3 py-2 rounded-2xl text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 cursor-pointer transition-all flex items-center gap-1 shrink-0 backdrop-blur-md"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Cancel</span>
-                    </button>
-                  )}
-
                   <button
                     type="submit"
-                    disabled={!inputText.trim() || isSendingMessage}
+                    disabled={!inputText.trim() || inputText.length > 20000}
+                    aria-label="Send message"
                     className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 hover:from-teal-400 hover:to-emerald-300 text-slate-950 flex items-center justify-center font-bold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-emerald-500/25 active:scale-95 transition-all shrink-0"
                   >
-                    {isSendingMessage ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
-                    ) : (
-                      <Send className="w-4 h-4 ml-0.5 text-slate-950" />
-                    )}
+                    <Send className="w-4 h-4 ml-0.5 text-slate-950" />
                   </button>
                 </form>
               </footer>
