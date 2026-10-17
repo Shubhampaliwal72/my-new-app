@@ -174,3 +174,211 @@ func TestMessageSentDuringSubnetSweep(t *testing.T) {
 		}
 	}
 }
+
+// Requirement 12a: Test pooled connection silently dies (peer stops reading/socket closed), followed by send
+// Must succeed via transparent retry within 3s without failing
+func TestSilentConnectionDeathTransparentRetry(t *testing.T) {
+	_, tmA, _, _, _ := setupTestInstance(t)
+	defer tmA.Stop()
+
+	_, tmB, _, _, portB := setupTestInstance(t)
+	defer tmB.Stop()
+
+	targetPeerID := fmt.Sprintf("127.0.0.1:%d", portB)
+
+	// 1. Send first message to establish pooled connection
+	msg1, err := tmA.SendMessage("warmup-conn-1", targetPeerID, "Initial handshake message", "text")
+	if err != nil || msg1.Status != "DELIVERED" {
+		t.Fatalf("Failed to establish initial pooled message: %v", err)
+	}
+
+	// Verify connection is present in pool
+	if tmA.pool.Count() == 0 {
+		t.Fatalf("Expected at least 1 pooled connection, got 0")
+	}
+
+	// 2. Simulate silent death: close the underlying TCP socket without removing from pool
+	tmA.pool.mu.RLock()
+	pc := tmA.pool.conns[targetPeerID]
+	tmA.pool.mu.RUnlock()
+	if pc == nil || pc.conn == nil {
+		t.Fatalf("Pooled connection missing for target: %s", targetPeerID)
+	}
+	_ = pc.conn.Close() // Socket silently closed (e.g. peer crash / router idle timeout)
+
+	// 3. Send second message: MUST succeed via transparent retry within ~3s
+	start := time.Now()
+	msg2, err := tmA.SendMessage("after-stale-2", targetPeerID, "Message after stale connection", "text")
+	elapsed := time.Since(start)
+
+	if err != nil {
+		t.Fatalf("Send after stale connection failed: %v", err)
+	}
+	if msg2.Status != "DELIVERED" {
+		t.Fatalf("Expected DELIVERED, got %s", msg2.Status)
+	}
+
+	t.Logf("Transparent retry succeeded in %v (Target: < 3000ms)", elapsed)
+	if elapsed > 3*time.Second {
+		t.Errorf("Transparent retry took %v, exceeded 3s limit", elapsed)
+	}
+
+	retries := tmA.pool.retriesPerformed.Load()
+	t.Logf("Retries performed by pool: %d", retries)
+	if retries == 0 {
+		t.Errorf("Expected at least 1 retry performed, got %d", retries)
+	}
+}
+
+// Requirement 12b: Test same message retried without duplicating
+func TestMessageDeduplication(t *testing.T) {
+	_, tmA, _, _, _ := setupTestInstance(t)
+	defer tmA.Stop()
+
+	storeB, tmB, _, _, portB := setupTestInstance(t)
+	defer tmB.Stop()
+
+	targetPeerID := fmt.Sprintf("127.0.0.1:%d", portB)
+	duplicateID := "unique-dedup-id-789"
+
+	// Send message first time
+	msg1, err1 := tmA.SendMessage(duplicateID, targetPeerID, "Hello, this is unique", "text")
+	if err1 != nil || msg1.Status != "DELIVERED" {
+		t.Fatalf("First send failed: %v", err1)
+	}
+
+	// Retry sending exact same message ID (simulating network retry / re-send)
+	msg2, err2 := tmA.SendMessage(duplicateID, targetPeerID, "Hello, this is unique", "text")
+	if err2 != nil || msg2.Status != "DELIVERED" {
+		t.Fatalf("Retry send failed: %v", err2)
+	}
+
+	// Give receiver async worker 50ms to process
+	time.Sleep(50 * time.Millisecond)
+
+	// Verify Store B has EXACTLY ONE instance of this message ID
+	msgsB := storeB.getMessages(fmt.Sprintf("127.0.0.1:%d", tmA.cfg.TCPPort))
+	count := 0
+	for _, m := range msgsB {
+		if m.ID == duplicateID {
+			count++
+		}
+	}
+
+	t.Logf("Receiver store count for message ID '%s': %d", duplicateID, count)
+	if count != 1 {
+		t.Fatalf("Expected exactly 1 copy of message, found %d (deduplication failed)", count)
+	}
+}
+
+// Requirement 12c: Test peer restart
+func TestPeerRestart(t *testing.T) {
+	_, tmA, _, _, _ := setupTestInstance(t)
+	defer tmA.Stop()
+
+	storeB, tmB, _, _, portB := setupTestInstance(t)
+	targetPeerID := fmt.Sprintf("127.0.0.1:%d", portB)
+
+	// Send initial message
+	msg1, err := tmA.SendMessage("pre-restart-1", targetPeerID, "Before restart", "text")
+	if err != nil || msg1.Status != "DELIVERED" {
+		t.Fatalf("Pre-restart message failed: %v", err)
+	}
+
+	// Stop peer B
+	tmB.Stop()
+	time.Sleep(50 * time.Millisecond)
+
+	// Restart peer B on the exact same port
+	cfgB := Config{
+		HTTPPort:          0,
+		DiscoveryPort:     0,
+		TCPPort:           portB,
+		BroadcastInterval: 2 * time.Second,
+		SweepInterval:     25 * time.Second,
+		PeerTimeout:       30 * time.Second,
+		DataDir:           t.TempDir(),
+	}
+	tmBRestarted := newTCPMessaging(cfgB, storeB)
+	if err := tmBRestarted.Start(); err != nil {
+		t.Fatalf("Failed to restart Peer B on port %d: %v", portB, err)
+	}
+	defer tmBRestarted.Stop()
+
+	// Send message after peer restart
+	msg2, err := tmA.SendMessage("post-restart-2", targetPeerID, "After restart", "text")
+	if err != nil {
+		t.Fatalf("Message after peer restart failed: %v", err)
+	}
+	if msg2.Status != "DELIVERED" {
+		t.Fatalf("Expected DELIVERED after peer restart, got %s", msg2.Status)
+	}
+	t.Logf("Successfully sent message after peer restart")
+}
+
+// Requirement 12d & Part 2.6: Measure 10 B, 1 KB, 10 KB, 100 KB payload sizes and report each hop
+func TestLongMessageHopTimings(t *testing.T) {
+	storeA, tmA, _, _, _ := setupTestInstance(t)
+	defer tmA.Stop()
+
+	storeB, tmB, _, _, portB := setupTestInstance(t)
+	defer tmB.Stop()
+
+	targetPeerID := fmt.Sprintf("127.0.0.1:%d", portB)
+
+	sizes := []struct {
+		name string
+		size int
+	}{
+		{"10 B", 10},
+		{"1 KB", 1024},
+		{"10 KB", 10 * 1024},
+		{"100 KB", 100 * 1024},
+	}
+
+	t.Logf("=== LONG MESSAGE LATENCY & HOP TIMING BREAKDOWN ===")
+
+	for _, tc := range sizes {
+		// Generate repeatable payload of specified size
+		payloadBytes := make([]byte, tc.size)
+		for i := range payloadBytes {
+			payloadBytes[i] = byte('A' + (i % 26))
+		}
+		body := string(payloadBytes)
+
+		msgID := fmt.Sprintf("size-bench-%d", tc.size)
+		start := time.Now()
+		msg, err := tmA.SendMessage(msgID, targetPeerID, body, "text")
+		elapsed := time.Since(start)
+
+		if err != nil {
+			t.Fatalf("Failed to send %s message: %v", tc.name, err)
+		}
+		if msg.Status != "DELIVERED" {
+			t.Fatalf("Message %s status was %s, expected DELIVERED", tc.name, msg.Status)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+
+		// Check stored message in B to confirm complete body without truncation
+		msgsB := storeB.getMessages(fmt.Sprintf("127.0.0.1:%d", tmA.cfg.TCPPort))
+		var receivedMsg *MessagePayload
+		for _, m := range msgsB {
+			if m.ID == msgID {
+				receivedMsg = m
+				break
+			}
+		}
+
+		if receivedMsg == nil {
+			t.Fatalf("%s message was not stored in receiver B", tc.name)
+		}
+		if len(receivedMsg.Body) != tc.size {
+			t.Fatalf("%s message truncated: sent %d bytes, receiver got %d bytes", tc.name, tc.size, len(receivedMsg.Body))
+		}
+
+		lastHopA := storeA.getLastHop()
+		t.Logf("[%s PAYLOAD] Total Time: %v | Sender Total: %d ms | Receiver ACK: Delivered | Bytes Checked: %d",
+			tc.name, elapsed, lastHopA.SenderTotalMs, len(receivedMsg.Body))
+	}
+}

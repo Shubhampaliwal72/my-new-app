@@ -15,6 +15,8 @@ export type MessageStatus = 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
 
 export interface MessagePayload {
   id: string;
+  seq?: number;
+  localReceiveTimestamp?: number;
   type: string;
   from: string;
   to: string;
@@ -24,6 +26,17 @@ export interface MessagePayload {
   status?: MessageStatus;
   errorMessage?: string;
   transport?: string;
+}
+
+export interface PooledConnectionInfo {
+  peerId: string;
+  targetAddr: string;
+  ageSeconds: number;
+  idleSeconds: number;
+  lastHeartbeatTime: string;
+  missedPings: number;
+  roundTripMs: number;
+  status: string;
 }
 
 export interface SendMessageRequest {
@@ -39,3 +52,4 @@ export interface ReceiptEvent {
   peerId: string;
   status: MessageStatus;
 }
+
