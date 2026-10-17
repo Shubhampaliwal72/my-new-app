@@ -56,6 +56,8 @@ interface Peer {
 
 interface Message {
   id: string;
+  seq?: number;
+  localReceiveTimestamp?: number;
   from: string;
   to: string;
   body: string;
@@ -677,6 +679,9 @@ export default function ChatAppPage() {
     if (!selectedPeerId || selectedPeerId === 'self-station') return;
     let isCancelled = false;
 
+    // Requirement 4: Pre-warm TCP connection in background when chat is opened
+    messengerApi.prewarmPeer(selectedPeerId);
+
     const syncActiveConversation = async () => {
       try {
         const history = await messengerApi.getConversation(selectedPeerId);
@@ -688,6 +693,8 @@ export default function ChatAppPage() {
             history.forEach((h: any) => {
               const formatted: Message = {
                 id: h.id,
+                seq: h.seq,
+                localReceiveTimestamp: h.localReceiveTimestamp,
                 from: h.from,
                 to: h.to,
                 body: h.body,
@@ -717,7 +724,16 @@ export default function ChatAppPage() {
               }
             });
 
-            resultList.sort((a, b) => a.timestamp - b.timestamp);
+            // Requirement 9 & 10: Sort conversation deterministically by sender sequence and local arrival time
+            resultList.sort((a, b) => {
+              if (a.from === b.from && a.seq && b.seq) {
+                return a.seq - b.seq;
+              }
+              const timeA = (!a.outgoing && a.localReceiveTimestamp) ? a.localReceiveTimestamp : a.timestamp;
+              const timeB = (!b.outgoing && b.localReceiveTimestamp) ? b.localReceiveTimestamp : b.timestamp;
+              if (timeA !== timeB) return timeA - timeB;
+              return (a.seq || 0) - (b.seq || 0);
+            });
             return {
               ...prev,
               [selectedPeerId]: resultList,

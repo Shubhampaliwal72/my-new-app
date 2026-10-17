@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, nativeImage, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, nativeImage, screen, powerMonitor } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
 import * as net from 'net';
@@ -1543,6 +1543,22 @@ if (!gotTheLock) {
     // Set AppUserModelId to match electron-builder appId for Windows desktop notifications
     app.setAppUserModelId('in.lymora.lan');
     ensureWindowsFirewallRules();
+
+    // Requirement 3c: Reset connection pool when system resumes from sleep
+    powerMonitor.on('resume', () => {
+      console.log('[Electron] System resumed from sleep: resetting connection pool.');
+      try {
+        const resetReq = http.request({
+          hostname: '127.0.0.1',
+          port: parseInt(BACKEND_PORT, 10),
+          path: '/api/connections/reset',
+          method: 'POST',
+          timeout: 2000,
+        });
+        resetReq.on('error', () => {});
+        resetReq.end();
+      } catch {}
+    });
     // Configure Content-Security-Policy
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       callback({

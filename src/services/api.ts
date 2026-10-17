@@ -1,5 +1,5 @@
 import { HealthResponse } from '../types/health';
-import { Peer, MessagePayload, SendMessageRequest } from '../types/messenger';
+import { Peer, MessagePayload, SendMessageRequest, PooledConnectionInfo } from '../types/messenger';
 import { CONFIG } from '../config/env';
 
 const BACKEND_BASE_URL = CONFIG.backendUrl;
@@ -323,6 +323,9 @@ export class MessengerApiClient {
     onlinePeersCount?: number;
     peersFound?: number;
     appearOffline?: boolean;
+    pooledConnectionsCount?: number;
+    pooledConnections?: Array<PooledConnectionInfo>;
+    retriesPerformed?: number;
     adapters?: Array<{
       name: string;
       ip: string;
@@ -331,6 +334,32 @@ export class MessengerApiClient {
     }>;
   }> {
     return this.request('/api/diagnostics');
+  }
+
+  /**
+   * Pre-warms TCP socket to a target peer in the background (Requirement 4).
+   */
+  async prewarmPeer(peerId: string): Promise<void> {
+    try {
+      await this.request<void>('/api/peers/prewarm', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ peerId }),
+      }, 2500);
+    } catch {}
+  }
+
+  /**
+   * Resets all pooled connections on network change or power resume (Requirement 3c).
+   */
+  async resetConnections(): Promise<void> {
+    try {
+      await this.request<void>('/api/connections/reset', {
+        method: 'POST',
+      }, 2500);
+    } catch {}
   }
 
   /**
@@ -361,9 +390,9 @@ export class MessengerApiClient {
 
   /**
    * Sends a 1-to-1 message to a peer over TCP.
-   * Uses a strict 5000ms timeout and supports manual cancellation via AbortSignal.
+   * Uses a tight 4500ms deadline (with transparent 1-time retry on the backend).
    */
-  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 12000): Promise<MessagePayload> {
+  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 4500): Promise<MessagePayload> {
     return this.request<MessagePayload>(
       '/api/messages',
       {
