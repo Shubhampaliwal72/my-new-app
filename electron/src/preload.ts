@@ -47,6 +47,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('window-maximized-change', listener);
     return () => ipcRenderer.removeListener('window-maximized-change', listener);
   },
+  onOpenChat: (callback: (data: { peerId: string }) => void) => {
+    const listener = (_event: any, data: { peerId: string }) => callback(data);
+    ipcRenderer.on('open-chat', listener);
+    return () => ipcRenderer.removeListener('open-chat', listener);
+  },
   fixFirewallElevation: () => ipcRenderer.invoke('fix-firewall-elevation'),
   testTcpConnection: (host: string, port: number, timeoutMs?: number) =>
     ipcRenderer.invoke('test-tcp-connection', { host, port, timeoutMs }),

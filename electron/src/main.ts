@@ -635,7 +635,16 @@ if (!gotTheLock) {
         sandbox: false,
         webSecurity: false,
         allowRunningInsecureContent: true,
+        backgroundThrottling: false,
       },
+    });
+
+    mainWindow.on('focus', () => {
+      mainWindow?.flashFrame(false);
+      unreadMessageCount = 0;
+      if (app.setBadgeCount) {
+        app.setBadgeCount(0);
+      }
     });
 
     let resizeDebounceTimer: any = null;
@@ -1399,10 +1408,9 @@ if (!gotTheLock) {
         });
 
         notification.on('click', () => {
-          if (mainWindow) {
-            if (mainWindow.isMinimized()) mainWindow.restore();
-            mainWindow.show();
-            mainWindow.focus();
+          restoreAndFocusWindow();
+          if (payload.peerId && mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('open-chat', { peerId: payload.peerId });
           }
         });
 
@@ -1411,6 +1419,7 @@ if (!gotTheLock) {
     });
 
     ipcMain.on('set-badge-count', (_event, count: number) => {
+      unreadMessageCount = count;
       if (app.setBadgeCount) {
         app.setBadgeCount(count);
       }
@@ -1445,8 +1454,94 @@ if (!gotTheLock) {
     } catch {}
   }
 
+  let unreadMessageCount = 0;
+  let mainWs: any = null;
+
+  function connectMainWebSocket() {
+    if (mainWs) {
+      try {
+        mainWs.close();
+      } catch {}
+      mainWs = null;
+    }
+
+    const wsUrl = `ws://127.0.0.1:${BACKEND_PORT}/ws`;
+    try {
+      const ws = new (globalThis as any).WebSocket(wsUrl);
+      mainWs = ws;
+
+      ws.onopen = () => {
+        console.log('[Electron-Main] WebSocket connection established to Go backend.');
+        ws.send("CONNECT\naccept-version:1.2\nheart-beat:10000,10000\n\n\0");
+        ws.send("SUBSCRIBE\nid:sub-main-messages\ndestination:/topic/messages\n\n\0");
+      };
+
+      ws.onmessage = (event: any) => {
+        const raw = typeof event.data === 'string' ? event.data : event.data?.toString() || '';
+        if (!raw.includes('destination:/topic/messages')) return;
+        const bodyIdx = raw.indexOf('\n\n');
+        if (bodyIdx === -1) return;
+        const jsonStr = raw.substring(bodyIdx + 2).replace(/\0.*$/, '').trim();
+        try {
+          const msg = JSON.parse(jsonStr);
+          if (msg && !msg.outgoing && msg.type !== 'READ_RECEIPT') {
+            handleMainProcessIncomingMessage(msg);
+          }
+        } catch {}
+      };
+
+      ws.onerror = () => {};
+      ws.onclose = () => {
+        mainWs = null;
+        setTimeout(connectMainWebSocket, 2000);
+      };
+    } catch {
+      setTimeout(connectMainWebSocket, 2000);
+    }
+  }
+
+  function handleMainProcessIncomingMessage(msg: any) {
+    const isUnfocused = !mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused() || !mainWindow.isVisible() || mainWindow.isMinimized();
+
+    if (isUnfocused) {
+      unreadMessageCount++;
+      if (app.setBadgeCount) {
+        app.setBadgeCount(unreadMessageCount);
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.flashFrame(true);
+      }
+
+      if (Notification.isSupported()) {
+        const senderName = msg.displayName || msg.from || 'LAN Peer';
+        const bodyText = msg.body && typeof msg.body === 'string'
+          ? (msg.body.length > 80 ? msg.body.substring(0, 77) + '...' : msg.body)
+          : 'New message received';
+
+        const notification = new Notification({
+          title: senderName,
+          body: bodyText,
+          icon: getAppIcon(),
+          silent: false,
+        });
+
+        notification.on('click', () => {
+          restoreAndFocusWindow();
+          const peerId = msg.senderPeerId || msg.from;
+          if (peerId && mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('open-chat', { peerId });
+          }
+        });
+
+        notification.show();
+      }
+    }
+  }
+
   // App lifecycle
   app.whenReady().then(async () => {
+    // Set AppUserModelId to match electron-builder appId for Windows desktop notifications
+    app.setAppUserModelId('in.lymora.lan');
     ensureWindowsFirewallRules();
     // Configure Content-Security-Policy
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -1492,6 +1587,9 @@ if (!gotTheLock) {
     waitForBackend(20, 1000).then((isReady) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('backend-ready', { isReady });
+      }
+      if (isReady) {
+        connectMainWebSocket();
       }
     });
 
