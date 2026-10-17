@@ -11,7 +11,50 @@ export interface Peer {
   manualIpOverride?: string | null;
 }
 
-export type MessageStatus = 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+export type MessageStatus = 'SENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+
+export const STATUS_PRIORITY: Record<MessageStatus, number> = {
+  SENDING: 1,
+  SENT: 2,
+  DELIVERED: 3,
+  READ: 4,
+  FAILED: 0,
+};
+
+/**
+ * Strict monotonic message state transition logic.
+ * Forward transitions only (SENDING -> SENT -> DELIVERED -> READ), except to FAILED.
+ * Once DELIVERED or READ, it can never be downgraded to FAILED or earlier by a late HTTP response.
+ * FAILED can transition back to SENDING on user/automatic retry.
+ */
+export function canTransitionStatus(
+  currentStatus: MessageStatus | string | undefined,
+  nextStatus: MessageStatus | string | undefined
+): boolean {
+  if (!currentStatus) return true;
+  if (!nextStatus) return false;
+  if (currentStatus === nextStatus) return true;
+
+  // Once DELIVERED or READ, it cannot be downgraded to FAILED or earlier
+  if ((currentStatus === 'DELIVERED' || currentStatus === 'READ') && nextStatus === 'FAILED') {
+    return false;
+  }
+
+  // If currently FAILED, it can transition to SENDING (on retry) or DELIVERED/READ
+  if (currentStatus === 'FAILED') {
+    return nextStatus === 'SENDING' || nextStatus === 'DELIVERED' || nextStatus === 'READ';
+  }
+
+  // To FAILED is allowed from SENDING or SENT
+  if (nextStatus === 'FAILED') {
+    return currentStatus === 'SENDING' || currentStatus === 'SENT';
+  }
+
+  const currPrio = STATUS_PRIORITY[currentStatus as MessageStatus] || 0;
+  const nextPrio = STATUS_PRIORITY[nextStatus as MessageStatus] || 0;
+  return nextPrio >= currPrio;
+}
+
 
 export interface MessagePayload {
   id: string;
