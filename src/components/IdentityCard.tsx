@@ -70,10 +70,10 @@ export default function IdentityCard({
   const rawHost = hostname && !isNumericOrIdString(hostname) ? hostname.trim() : '';
   const rawName = displayName && displayName.trim() ? displayName.trim() : '';
 
-  // Hostname is the primary title as requested by user
-  let primaryTitle = rawHost;
+  // User-friendly display name is preferred over raw hostname
+  let primaryTitle = rawName || rawHost;
   if (!primaryTitle || primaryTitle === 'DESKTOP-LAN') {
-    primaryTitle = rawName || (isSelf ? 'This Device' : 'Peer Device');
+    primaryTitle = isSelf ? 'This Device' : 'Peer Device';
   }
 
   const initials = isSelf ? 'ME' : getInitials(primaryTitle || 'User');
