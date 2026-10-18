@@ -11,29 +11,34 @@
     "verify:packaging": "node scripts/verify-packaging.cjs",
     "dev": "tsc && electron .",
     "start": "electron .",
-    "dist": "npm run verify:packaging && npm run build && npx electron-builder",
+    "dist": "npm run verify:packaging && npm run build && npx electron-builder --win nsis",
     "dist:dir": "npm run verify:packaging && npm run build && npx electron-builder --dir",
-    "dist:win": "npm run verify:packaging && npm run build && npx electron-builder --win",
+    "dist:win": "npm run verify:packaging && npm run build && npx electron-builder --win nsis",
+    "dist:portable": "npm run verify:packaging && npm run build && npx electron-builder --win portable",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:linux": "npm run build && electron-builder --linux"
   },
   "build": {
     "appId": "in.lymora.lan",
     "productName": "Lymora LAN",
+    "compression": "maximum",
+    "asar": true,
+    "electronLanguages": [
+      "en-US"
+    ],
     "directories": {
       "output": "dist-installer"
     },
     "files": [
       "dist/**/*",
-      "package.json",
-      "node_modules/**/*"
+      "!dist/**/*.map"
     ],
     "extraResources": [
       {
         "from": "resources/backend",
         "to": "backend",
         "filter": [
-          "**/*"
+          "messenger-backend.exe"
         ]
       },
       {
@@ -48,7 +53,8 @@
         "from": "../frontend/dist",
         "to": "frontend",
         "filter": [
-          "**/*"
+          "**/*",
+          "!**/*.map"
         ]
       }
     ],
@@ -84,9 +90,7 @@
       "artifactName": "Lymora-LAN-${version}-linux.${ext}"
     }
   },
-  "dependencies": {
-    "electron-is-dev": "^3.0.1"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@types/node": "^20.14.0",
     "electron": "^32.3.3",

@@ -55,4 +55,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   fixFirewallElevation: () => ipcRenderer.invoke('fix-firewall-elevation'),
   testTcpConnection: (host: string, port: number, timeoutMs?: number) =>
     ipcRenderer.invoke('test-tcp-connection', { host, port, timeoutMs }),
+  getProcessMetrics: () => ipcRenderer.invoke('get-process-metrics'),
+  setTrayMemoryReclaim: (delayMs: number) => ipcRenderer.send('set-tray-memory-reclaim', delayMs),
+  getTrayMemoryReclaim: () => ipcRenderer.invoke('get-tray-memory-reclaim'),
+  getPendingChat: () => ipcRenderer.invoke('get-pending-chat'),
 });

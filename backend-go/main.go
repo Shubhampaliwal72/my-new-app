@@ -57,8 +57,12 @@ type MessagePayload struct {
 	From                  string `json:"from"`
 	SenderPeerID          string `json:"senderPeerId,omitempty"`
 	To                    string `json:"to"`
+	TargetPeerID          string `json:"targetPeerId,omitempty"`
 	Body                  string `json:"body"`
 	Timestamp             int64  `json:"timestamp"`
+	CreatedAt             int64  `json:"createdAt,omitempty"`
+	NextRetryTime         int64  `json:"nextRetryTime,omitempty"`
+	AttemptCount          int    `json:"attemptCount,omitempty"`
 	Outgoing              bool   `json:"outgoing"`
 	Status                string `json:"status"` // SENDING, SENT, DELIVERED, READ, FAILED
 	ErrorMessage          string `json:"errorMessage,omitempty"`
@@ -128,6 +132,7 @@ type Store struct {
 	wsHub             *WSHub
 	udpService        *UDPDiscovery
 	tcpService        *TCPMessaging
+	outbox            *OutboxService
 	persistenceWriter *DBPersistenceWriter
 	hopMu             sync.RWMutex
 	recentHops        []HopTimings
@@ -168,13 +173,13 @@ func (w *DBPersistenceWriter) loop() {
 	for {
 		select {
 		case <-w.stopCh:
+			w.flushAtomic()
 			return
 		case <-w.notifyCh:
+			// Requirement 2a: Debounced to at most once per second
 			if timer == nil {
-				timer = time.NewTimer(150 * time.Millisecond)
+				timer = time.NewTimer(1 * time.Second)
 				timerCh = timer.C
-			} else {
-				timer.Reset(150 * time.Millisecond)
 			}
 		case <-timerCh:
 			timer = nil
@@ -539,6 +544,128 @@ func (s *Store) getMessages(peerID string) []*MessagePayload {
 		}
 	}
 	return []*MessagePayload{}
+}
+
+func (s *Store) getMessagesPaged(peerID string, beforeSeq uint64, beforeTimestamp int64, limit int) []*MessagePayload {
+	if limit <= 0 {
+		limit = 50
+	}
+	all := s.getMessages(peerID)
+	if len(all) == 0 {
+		return []*MessagePayload{}
+	}
+
+	var filtered []*MessagePayload
+	if beforeSeq > 0 {
+		for _, m := range all {
+			if m.Seq < beforeSeq {
+				filtered = append(filtered, m)
+			}
+		}
+	} else if beforeTimestamp > 0 {
+		for _, m := range all {
+			if m.Timestamp < beforeTimestamp {
+				filtered = append(filtered, m)
+			}
+		}
+	} else {
+		filtered = all
+	}
+
+	if len(filtered) <= limit {
+		return filtered
+	}
+	// Return the latest `limit` messages before the cutoff in chronological order
+	return filtered[len(filtered)-limit:]
+}
+
+func (s *Store) updateMessage(msg *MessagePayload) {
+	if msg == nil || msg.ID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, list := range s.messages {
+		for _, m := range list {
+			if m.ID == msg.ID {
+				m.Status = msg.Status
+				m.ErrorMessage = msg.ErrorMessage
+				m.AttemptCount = msg.AttemptCount
+				m.NextRetryTime = msg.NextRetryTime
+				if msg.Seq > 0 {
+					m.Seq = msg.Seq
+				}
+				s.notifySave()
+				return
+			}
+		}
+	}
+}
+
+func (s *Store) deleteMessage(peerID, messageID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cleanPeerIP := strings.Split(peerID, ":")[0]
+	deleted := false
+
+	for k, list := range s.messages {
+		if k == peerID || strings.Split(k, ":")[0] == cleanPeerIP {
+			newList := make([]*MessagePayload, 0, len(list))
+			for _, m := range list {
+				if m.ID == messageID {
+					deleted = true
+				} else {
+					newList = append(newList, m)
+				}
+			}
+			s.messages[k] = newList
+		}
+	}
+
+	if deleted {
+		s.notifySave()
+	}
+	return deleted
+}
+
+func (s *Store) retryMessage(peerID, messageID string) (*MessagePayload, error) {
+	s.mu.Lock()
+	var targetMsg *MessagePayload
+	cleanPeerIP := strings.Split(peerID, ":")[0]
+	for k, list := range s.messages {
+		if k == peerID || strings.Split(k, ":")[0] == cleanPeerIP {
+			for _, m := range list {
+				if m.ID == messageID {
+					targetMsg = m
+					break
+				}
+			}
+		}
+		if targetMsg != nil {
+			break
+		}
+	}
+
+	if targetMsg == nil {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("message %s not found", messageID)
+	}
+
+	targetMsg.Status = "SENDING"
+	targetMsg.ErrorMessage = ""
+	targetMsg.CreatedAt = time.Now().UnixMilli()
+	targetMsg.NextRetryTime = time.Now().UnixMilli()
+	targetMsg.AttemptCount = 0
+	s.mu.Unlock()
+
+	s.notifySave()
+	s.wsHub.broadcastTopic("/topic/messages", targetMsg)
+	if s.outbox != nil {
+		s.outbox.Trigger()
+	}
+	return targetMsg, nil
 }
 
 func (s *Store) markRead(peerID string) {
@@ -1773,6 +1900,149 @@ func (tc *TypingCoalescer) queueTyping(targetPeerID string, isTyping bool) {
 	}
 }
 
+// -------------------------------------------------------------
+// OutboxService: Background resilient sender for outgoing messages
+// -------------------------------------------------------------
+
+type OutboxService struct {
+	store      *Store
+	tcpService *TCPMessaging
+	notifyCh   chan struct{}
+	stopCh     chan struct{}
+	mu         sync.Mutex
+}
+
+func newOutboxService(store *Store, tcpService *TCPMessaging) *OutboxService {
+	obs := &OutboxService{
+		store:      store,
+		tcpService: tcpService,
+		notifyCh:   make(chan struct{}, 1),
+		stopCh:     make(chan struct{}),
+	}
+	go obs.loop()
+	return obs
+}
+
+func (obs *OutboxService) Trigger() {
+	select {
+	case obs.notifyCh <- struct{}{}:
+	default:
+	}
+}
+
+func (obs *OutboxService) Stop() {
+	select {
+	case <-obs.stopCh:
+	default:
+		close(obs.stopCh)
+	}
+}
+
+func (obs *OutboxService) loop() {
+	ticker := time.NewTicker(400 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-obs.stopCh:
+			return
+		case <-ticker.C:
+			obs.processOutbox()
+		case <-obs.notifyCh:
+			obs.processOutbox()
+		}
+	}
+}
+
+func (obs *OutboxService) processOutbox() {
+	obs.mu.Lock()
+	defer obs.mu.Unlock()
+
+	now := time.Now().UnixMilli()
+	var pending []*MessagePayload
+
+	obs.store.mu.RLock()
+	for _, msgs := range obs.store.messages {
+		for _, m := range msgs {
+			if m != nil && m.Outgoing && (m.Status == "SENDING" || m.Status == "PENDING") {
+				pending = append(pending, m)
+			}
+		}
+	}
+	obs.store.mu.RUnlock()
+
+	for _, m := range pending {
+		// Requirement 1c: After 2 minutes, mark failed and keep it for manual retry
+		if m.CreatedAt > 0 && now-m.CreatedAt > 2*60*1000 {
+			m.Status = "FAILED"
+			m.ErrorMessage = "Couldn't reach peer after 2 minutes of retries."
+			obs.store.updateMessage(m)
+			obs.store.wsHub.broadcastTopic("/topic/messages", m)
+			continue
+		}
+
+		// Wait until NextRetryTime
+		if m.NextRetryTime > 0 && now < m.NextRetryTime {
+			continue
+		}
+
+		targetPeerID := m.TargetPeerID
+		if targetPeerID == "" {
+			targetPeerID = m.To
+		}
+
+		// Check if target peer is online
+		obs.store.mu.RLock()
+		peer, exists := obs.store.peers[targetPeerID]
+		if !exists {
+			cleanIP := strings.Split(targetPeerID, ":")[0]
+			for _, p := range obs.store.peers {
+				if p.IPAddress == cleanIP {
+					peer = p
+					exists = true
+					break
+				}
+			}
+		}
+		isOnline := exists && peer != nil && peer.Status == "ONLINE"
+		obs.store.mu.RUnlock()
+
+		if !isOnline {
+			// Delay check while peer is offline
+			m.NextRetryTime = now + 4000
+			obs.store.updateMessage(m)
+			continue
+		}
+
+		m.AttemptCount++
+		// Requirement 1b: Backoff: ~0.5s, 1s, 2s, then every 5s
+		backoffMs := int64(500)
+		if m.AttemptCount == 2 {
+			backoffMs = 1000
+		} else if m.AttemptCount == 3 {
+			backoffMs = 2000
+		} else if m.AttemptCount >= 4 {
+			backoffMs = 5000
+		}
+		m.NextRetryTime = now + backoffMs
+
+		err := obs.tcpService.attemptDirectSend(m)
+		if err == nil {
+			m.Status = "DELIVERED"
+			m.ErrorMessage = ""
+			obs.store.updateMessage(m)
+			obs.store.wsHub.broadcastTopic("/topic/messages", m)
+			log.Printf("[Outbox] Message %s delivered to %s on attempt %d", m.ID, targetPeerID, m.AttemptCount)
+		} else {
+			m.ErrorMessage = err.Error()
+			obs.store.updateMessage(m)
+			if strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "timeout") {
+				obs.store.setPeerOffline(targetPeerID)
+			}
+		}
+	}
+}
+
 type TCPMessaging struct {
 	cfg             Config
 	store           *Store
@@ -1782,6 +2052,7 @@ type TCPMessaging struct {
 	typingCoalescer *TypingCoalescer
 	pool            *PeerConnectionPool
 	dedup           *Deduplicator
+	outbox          *OutboxService
 }
 
 func newTCPMessaging(cfg Config, store *Store) *TCPMessaging {
@@ -1795,6 +2066,8 @@ func newTCPMessaging(cfg Config, store *Store) *TCPMessaging {
 	tm.peerDispatcher = newPeerDispatcher(tm)
 	tm.typingCoalescer = newTypingCoalescer(tm)
 	store.tcpService = tm
+	tm.outbox = newOutboxService(store, tm)
+	store.outbox = tm.outbox
 	return tm
 }
 
@@ -1812,6 +2085,9 @@ func (t *TCPMessaging) Start() error {
 
 func (t *TCPMessaging) Stop() {
 	close(t.stopChan)
+	if t.outbox != nil {
+		t.outbox.Stop()
+	}
 	if t.listener != nil {
 		_ = t.listener.Close()
 	}
@@ -2142,6 +2418,72 @@ func (t *TCPMessaging) sendTypingDirect(targetAddr string, payloadBytes []byte, 
 	return msg, nil
 }
 
+func (t *TCPMessaging) attemptDirectSend(msg *MessagePayload) error {
+	targetPeerID := msg.TargetPeerID
+	if targetPeerID == "" {
+		targetPeerID = msg.To
+	}
+	_, targetAddr, err := t.resolveTargetPeer(targetPeerID)
+	if err != nil {
+		return err
+	}
+
+	payloadBytes, err := json.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	payloadBytes = append(payloadBytes, '\n')
+
+	// 1. Attempt send over pooled persistent connection
+	pooledConn, poolErr := t.pool.GetOrCreate(targetPeerID, targetAddr)
+	if poolErr == nil && pooledConn != nil {
+		ackReceived, sendErr := t.sendOnPooledConn(pooledConn, payloadBytes)
+		if ackReceived && sendErr == nil {
+			return nil
+		}
+	}
+
+	// 2. Retry on fresh connection
+	t.pool.Remove(targetAddr)
+	t.pool.retriesPerformed.Add(1)
+
+	freshConn, freshReader, dialErr := t.pool.dialTCP(targetAddr, 1500*time.Millisecond)
+	if dialErr != nil {
+		return dialErr
+	}
+	defer freshConn.Close()
+
+	_ = freshConn.SetWriteDeadline(time.Now().Add(2500 * time.Millisecond))
+	_ = freshConn.SetReadDeadline(time.Now().Add(2500 * time.Millisecond))
+
+	if _, wErr := freshConn.Write(payloadBytes); wErr != nil {
+		return wErr
+	}
+
+	ackBytes, rErr := freshReader.ReadBytes('\n')
+	if rErr != nil || len(ackBytes) == 0 {
+		return fmt.Errorf("peer at %s did not ACK", targetAddr)
+	}
+
+	// Fresh retry succeeded! Adopt connection into pool
+	newPooled := &PooledConn{
+		peerID:          targetPeerID,
+		targetAddr:      targetAddr,
+		conn:            freshConn,
+		reader:          freshReader,
+		createdAt:       time.Now(),
+		lastUsedAt:      time.Now(),
+		lastHeartbeatAt: time.Now(),
+		isAlive:         true,
+	}
+	t.pool.mu.Lock()
+	t.pool.conns[targetAddr] = newPooled
+	t.pool.conns[targetPeerID] = newPooled
+	t.pool.mu.Unlock()
+
+	return nil
+}
+
 func (t *TCPMessaging) sendDirect(msgID, targetPeerID, body, msgType string, tRestRecv time.Time) (*MessagePayload, error) {
 	peer, targetAddr, err := t.resolveTargetPeer(targetPeerID)
 	if err != nil {
@@ -2161,113 +2503,71 @@ func (t *TCPMessaging) sendDirect(msgID, targetPeerID, body, msgType string, tRe
 		seq = t.store.getNextSeq(targetPeerID)
 	}
 
+	now := time.Now().UnixMilli()
 	msg := &MessagePayload{
-		ID:           canonicalID,
-		Seq:          seq,
-		Type:         msgType,
-		From:         self.DisplayName,
-		DisplayName:  self.DisplayName,
-		SenderPeerID: selfPeerID,
-		To:           targetPeerID,
-		Body:         body,
-		Timestamp:    time.Now().UnixMilli(),
-		Outgoing:     true,
-		Status:       "SENT",
+		ID:            canonicalID,
+		Seq:           seq,
+		Type:          msgType,
+		From:          self.DisplayName,
+		DisplayName:   self.DisplayName,
+		SenderPeerID:  selfPeerID,
+		To:            targetPeerID,
+		TargetPeerID:  targetPeerID,
+		Body:          body,
+		Timestamp:     now,
+		CreatedAt:     now,
+		NextRetryTime: now + 500,
+		AttemptCount:  1,
+		Outgoing:      true,
+		Status:        "SENDING",
 	}
 
-	// Requirement 7c/7d: JSON encoded ONCE into single buffer write
-	payloadBytes, _ := json.Marshal(msg)
-	payloadBytes = append(payloadBytes, '\n')
-
-	if msgType == "TYPING" {
-		return t.sendTypingDirect(targetAddr, payloadBytes, msg)
-	}
-
-	// 1. Attempt send over pooled persistent connection
-	tDialStart := time.Now()
-	pooledConn, poolErr := t.pool.GetOrCreate(targetPeerID, targetAddr)
-	var sendErr error
-	var ackReceived bool
-
-	if poolErr == nil && pooledConn != nil {
-		ackReceived, sendErr = t.sendOnPooledConn(pooledConn, payloadBytes)
-	} else {
-		sendErr = poolErr
-	}
-
-	// 2. Requirement 2b: On ANY timeout, error, or missing ACK, remove from pool and retry ONCE on fresh connection
-	if !ackReceived || sendErr != nil {
-		log.Printf("[P2P-Pool] First attempt to %s failed (%v). Performing transparent retry ONCE on fresh connection.", targetAddr, sendErr)
-		t.pool.Remove(targetAddr)
-		t.pool.retriesPerformed.Add(1)
-
-		freshConn, freshReader, dialErr := t.pool.dialTCP(targetAddr, 1500*time.Millisecond)
-		if dialErr != nil {
-			msg.Status = "FAILED"
-			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s.", peer.DisplayName)
-			t.store.addMessage(targetPeerID, msg)
-			t.store.setPeerOffline(targetPeerID)
-			return msg, fmt.Errorf("failed to reach peer at %s after retry: %w", targetAddr, dialErr)
-		}
-
-		_ = freshConn.SetWriteDeadline(time.Now().Add(2500 * time.Millisecond))
-		_ = freshConn.SetReadDeadline(time.Now().Add(2500 * time.Millisecond))
-
-		if _, wErr := freshConn.Write(payloadBytes); wErr != nil {
-			_ = freshConn.Close()
-			msg.Status = "FAILED"
-			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s.", peer.DisplayName)
-			t.store.addMessage(targetPeerID, msg)
-			t.store.setPeerOffline(targetPeerID)
-			return msg, fmt.Errorf("write to peer at %s failed after retry: %w", targetAddr, wErr)
-		}
-
-		ackBytes, rErr := freshReader.ReadBytes('\n')
-		if rErr != nil || len(ackBytes) == 0 {
-			_ = freshConn.Close()
-			msg.Status = "FAILED"
-			msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s.", peer.DisplayName)
-			t.store.addMessage(targetPeerID, msg)
-			t.store.setPeerOffline(targetPeerID)
-			return msg, fmt.Errorf("peer at %s did not ACK after retry: %w", targetAddr, rErr)
-		}
-
-		// Fresh retry succeeded! Adopt connection into pool
-		newPooled := &PooledConn{
-			peerID:          targetPeerID,
-			targetAddr:      targetAddr,
-			conn:            freshConn,
-			reader:          freshReader,
-			createdAt:       time.Now(),
-			lastUsedAt:      time.Now(),
-			lastHeartbeatAt: time.Now(),
-			isAlive:         true,
-		}
-		t.pool.mu.Lock()
-		t.pool.conns[targetAddr] = newPooled
-		t.pool.conns[targetPeerID] = newPooled
-		t.pool.mu.Unlock()
-
-		ackReceived = true
-	}
-
-	tAckDone := time.Now()
-	msg.Status = "DELIVERED"
-
-	totalMs := tAckDone.Sub(tRestRecv).Milliseconds()
-	log.Printf("[HOP-TIMING][SENDER] msg=%s seq=%d total=%dms status=%s", msg.ID, msg.Seq, totalMs, msg.Status)
-
-	t.store.recordHopTiming(HopTimings{
-		MessageID:            msg.ID,
-		SenderUIRecvToDialMs: tDialStart.Sub(tRestRecv).Milliseconds(),
-		SenderTotalMs:        totalMs,
-		RoundTripMs:          totalMs,
-		Timestamp:            time.Now().UnixMilli(),
-	})
-
+	// Requirement 1a: Persist outgoing message immediately to disk
 	if msgType != "TYPING" && msgType != "PING" {
 		t.store.addMessage(targetPeerID, msg)
 	}
+
+	if msgType == "TYPING" {
+		payloadBytes, _ := json.Marshal(msg)
+		payloadBytes = append(payloadBytes, '\n')
+		return t.sendTypingDirect(targetAddr, payloadBytes, msg)
+	}
+
+	// 1. Attempt immediate delivery
+	tDialStart := time.Now()
+	directErr := t.attemptDirectSend(msg)
+	tAckDone := time.Now()
+
+	if directErr == nil {
+		msg.Status = "DELIVERED"
+		msg.ErrorMessage = ""
+		t.store.updateMessage(msg)
+		t.store.wsHub.broadcastTopic("/topic/messages", msg)
+
+		totalMs := tAckDone.Sub(tRestRecv).Milliseconds()
+		log.Printf("[HOP-TIMING][SENDER] msg=%s seq=%d total=%dms status=%s", msg.ID, msg.Seq, totalMs, msg.Status)
+
+		t.store.recordHopTiming(HopTimings{
+			MessageID:            msg.ID,
+			SenderUIRecvToDialMs: tDialStart.Sub(tRestRecv).Milliseconds(),
+			SenderTotalMs:        totalMs,
+			RoundTripMs:          totalMs,
+			Timestamp:            time.Now().UnixMilli(),
+		})
+
+		return msg, nil
+	}
+
+	// 2. Immediate delivery failed (peer offline / network blip): queued in persistent outbox!
+	log.Printf("[Outbox] Direct send to %s failed (%v). Message %s queued for background retry.", targetPeerID, directErr, msg.ID)
+	msg.Status = "SENDING"
+	msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s. Queued for automatic retry.", peer.DisplayName)
+	t.store.updateMessage(msg)
+	t.store.wsHub.broadcastTopic("/topic/messages", msg)
+	if t.store.outbox != nil {
+		t.store.outbox.Trigger()
+	}
+
 	return msg, nil
 }
 
@@ -2773,6 +3073,21 @@ func main() {
 			"appName":   "Lymora LAN",
 			"timestamp": time.Now().UnixMilli(),
 			"port":      cfg.HTTPPort,
+		})
+	})
+
+	// /api/metrics/memory
+	mux.HandleFunc("/api/metrics/memory", func(w http.ResponseWriter, r *http.Request) {
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"allocMB":       float64(m.Alloc) / (1024 * 1024),
+			"totalAllocMB":  float64(m.TotalAlloc) / (1024 * 1024),
+			"sysMB":         float64(m.Sys) / (1024 * 1024),
+			"numGC":         m.NumGC,
+			"goroutines":    runtime.NumGoroutine(),
+			"timestamp":     time.Now().UnixMilli(),
 		})
 	})
 

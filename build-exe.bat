@@ -87,8 +87,8 @@ if %errorlevel% equ 0 (
     cd backend-go
     set GOOS=windows
     set GOARCH=amd64
-    echo   Running: go build -o messenger-backend.exe main.go
-    go build -o messenger-backend.exe main.go
+    echo   Running: go build -ldflags="-s -w" -trimpath -o messenger-backend.exe main.go
+    go build -ldflags="-s -w" -trimpath -o messenger-backend.exe main.go
     if %errorlevel% neq 0 (
         echo [FATAL ERROR] Go compilation failed!
         cd ..
