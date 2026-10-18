@@ -10,8 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "build:backend": "node -e \"const cp=require('child_process'); try { cp.execSync('cd backend-go && GOOS=windows GOARCH=amd64 go build -o messenger-backend.exe main.go', {stdio:'inherit'}); console.log('Compiled Windows Go backend'); } catch(e) { console.log('Using pre-compiled backend-go/messenger-backend.exe'); }\"",
-    "stage:backend": "node -e \"const fs=require('fs'); fs.mkdirSync('electron/resources/backend',{recursive:true}); if(fs.existsSync('backend-go/messenger-backend.exe')) fs.copyFileSync('backend-go/messenger-backend.exe','electron/resources/backend/messenger-backend.exe'); if(fs.existsSync('backend-go/messenger-backend')) fs.copyFileSync('backend-go/messenger-backend','electron/resources/backend/messenger-backend'); console.log('Staged backend binaries into electron/resources/backend');\"",
+    "build:backend": "node -e \"const cp=require('child_process'); try { cp.execSync('cd backend-go && GOOS=windows GOARCH=amd64 go build -ldflags=\\\"-s -w\\\" -trimpath -o messenger-backend.exe main.go', {stdio:'inherit'}); console.log('Compiled Windows Go backend with stripped symbols'); } catch(e) { console.log('Using pre-compiled backend-go/messenger-backend.exe'); }\"",
+    "stage:backend": "node -e \"const fs=require('fs'); fs.mkdirSync('electron/resources/backend',{recursive:true}); if(fs.existsSync('backend-go/messenger-backend.exe')) fs.copyFileSync('backend-go/messenger-backend.exe','electron/resources/backend/messenger-backend.exe'); console.log('Staged Windows backend binary into electron/resources/backend');\"",
     "build:electron": "cd electron && npm install && npm run build",
     "dist:win": "npm run build && npm run build:backend && npm run stage:backend && cd electron && npm install && npm run dist:win",
     "electron": "cd electron && npm run dev",
@@ -19,26 +19,21 @@
     "package:dist": "cd electron && npm run dist"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "vite": "^8.3.0",
-    "express": "^4.21.2",
-    "dotenv": "^17.2.3",
-    "motion": "^12.23.24"
+    "react-dom": "^19.0.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "vite": "^8.3.0"
   }
 }
