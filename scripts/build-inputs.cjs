@@ -7,7 +7,7 @@ function inputs(kind) {
  function visit(relative) {
   for(const entry of fs.readdirSync(path.join(root,relative),{withFileTypes:true})) {
    const name=path.posix.join(relative,entry.name);
-   if(entry.isDirectory())visit(name);else if(!name.endsWith('_test.go'))names.push(name);
+   if(entry.isDirectory())visit(name);else if(kind==='backend'||!name.endsWith('_test.go'))names.push(name);
   }
  }
  if(kind==='frontend'){visit('frontend/src');visit('shared');names.push('frontend/index.html','frontend/vite.config.ts','frontend/package.json','backend-go/app-config.json');}
