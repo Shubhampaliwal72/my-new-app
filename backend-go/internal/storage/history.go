@@ -1,0 +1,161 @@
+package storage
+
+import "github.com/yourname/messenger-backend/internal/domain"
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+func (s *Store) GetMessagesPaged(peerID string, beforeSeq uint64, beforeTimestamp int64, limit int) []*domain.MessagePayload {
+	if limit <= 0 {
+		limit = s.Options.HistoryPage
+	}
+	all := s.GetMessages(peerID)
+	if len(all) == 0 {
+		return []*domain.MessagePayload{}
+	}
+
+	var filtered []*domain.MessagePayload
+	if beforeSeq > 0 {
+		for _, m := range all {
+			if m.Seq < beforeSeq {
+				filtered = append(filtered, m)
+			}
+		}
+	} else if beforeTimestamp > 0 {
+		for _, m := range all {
+			if m.Timestamp < beforeTimestamp {
+				filtered = append(filtered, m)
+			}
+		}
+	} else {
+		filtered = all
+	}
+
+	if len(filtered) <= limit {
+		return filtered
+	}
+	// Return the latest `limit` messages before the cutoff in chronological order
+	return filtered[len(filtered)-limit:]
+}
+
+func (s *Store) DeleteMessage(peerID, messageID string) bool {
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+
+	cleanPeerIP := strings.Split(peerID, ":")[0]
+	deleted := false
+
+	for k, list := range s.Messages {
+		if k == peerID || strings.Split(k, ":")[0] == cleanPeerIP {
+			newList := make([]*domain.MessagePayload, 0, len(list))
+			for _, m := range list {
+				if m.ID == messageID {
+					deleted = true
+				} else {
+					newList = append(newList, m)
+				}
+			}
+			s.Messages[k] = newList
+		}
+	}
+
+	if deleted {
+		s.NotifySave()
+	}
+	return deleted
+}
+
+func (s *Store) RetryMessage(peerID, messageID string) (*domain.MessagePayload, error) {
+	s.Mu.Lock()
+	var targetMsg *domain.MessagePayload
+	cleanPeerIP := strings.Split(peerID, ":")[0]
+	for k, list := range s.Messages {
+		if k == peerID || strings.Split(k, ":")[0] == cleanPeerIP {
+			for _, m := range list {
+				if m.ID == messageID {
+					targetMsg = m
+					break
+				}
+			}
+		}
+		if targetMsg != nil {
+			break
+		}
+	}
+
+	if targetMsg == nil {
+		s.Mu.Unlock()
+		return nil, fmt.Errorf("message %s not found", messageID)
+	}
+
+	targetMsg.Status = "SENDING"
+	targetMsg.ErrorMessage = ""
+	targetMsg.CreatedAt = time.Now().UnixMilli()
+	targetMsg.NextRetryTime = time.Now().UnixMilli()
+	targetMsg.AttemptCount = 0
+	s.Mu.Unlock()
+
+	s.NotifySave()
+	s.WSHub.BroadcastTopic("/topic/messages", targetMsg)
+	if s.Outbox != nil {
+		s.Outbox.Trigger()
+	}
+	return targetMsg, nil
+}
+
+func (s *Store) MarkRead(peerID string) {
+	s.Mu.Lock()
+	cleanPeerIP := strings.Split(peerID, ":")[0]
+	targetKeys := map[string]bool{peerID: true, cleanPeerIP: true}
+	if p, ok := s.Peers[peerID]; ok {
+		targetKeys[p.ID] = true
+		targetKeys[p.IPAddress] = true
+		targetKeys[p.DisplayName] = true
+	} else {
+		for _, p := range s.Peers {
+			if p.IPAddress == cleanPeerIP || p.DisplayName == peerID || p.Hostname == peerID {
+				targetKeys[p.ID] = true
+				targetKeys[p.IPAddress] = true
+				targetKeys[p.DisplayName] = true
+			}
+		}
+	}
+
+	changed := false
+	for k, list := range s.Messages {
+		kClean := strings.Split(k, ":")[0]
+		if targetKeys[k] || targetKeys[kClean] {
+			for _, m := range list {
+				if !m.Outgoing && m.Status != "READ" {
+					m.Status = "READ"
+					changed = true
+				}
+			}
+		}
+	}
+	s.Mu.Unlock()
+	if changed {
+		s.NotifySave()
+		s.WSHub.BroadcastTopic("/topic/peers", s.GetAllPeers())
+	}
+}
+
+// KNOWN-DEFECT: prefix matching can clear another IP with the same prefix (fix in Step 3).
+func (s *Store) ClearMessages(targetPeerID string) {
+	s.Mu.Lock()
+	cleanPeerIP := strings.Split(targetPeerID, ":")[0]
+	for k := range s.Messages {
+		kClean := strings.Split(k, ":")[0]
+		if k == targetPeerID || kClean == cleanPeerIP || (cleanPeerIP != "" && strings.HasPrefix(k, cleanPeerIP)) {
+			delete(s.Messages, k)
+		}
+	}
+	s.Mu.Unlock()
+	s.NotifySave()
+	s.WSHub.BroadcastTopic("/topic/messages/cleared", map[string]interface{}{
+		"peerId": targetPeerID,
+	})
+}

@@ -54,13 +54,13 @@ func TestCharacterizationTCPMessageReachesSTOMPWebSocket(t *testing.T) {
 	deadline := time.Now().Add(time.Second)
 	subscribed := false
 	for !subscribed && time.Now().Before(deadline) {
-		hub.mu.RLock()
-		for c := range hub.clients {
-			c.subsMu.RLock()
-			subscribed = c.subs["/topic/messages"]
-			c.subsMu.RUnlock()
+		hub.Mu.RLock()
+		for c := range hub.Clients {
+			c.SubsMu.RLock()
+			subscribed = c.Subs["/topic/messages"]
+			c.SubsMu.RUnlock()
 		}
-		hub.mu.RUnlock()
+		hub.Mu.RUnlock()
 		if !subscribed {
 			time.Sleep(time.Millisecond)
 		}

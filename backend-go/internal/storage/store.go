@@ -1,0 +1,45 @@
+package storage
+
+import (
+	"github.com/yourname/messenger-backend/internal/domain"
+	"sync"
+	"time"
+)
+
+type Publisher interface{ BroadcastTopic(string, interface{}) }
+type Observer interface {
+	Lookup(interface{}) domain.Trace
+	DiskFlushed(*domain.MessagePayload)
+}
+type PoolLifecycle interface {
+	Remove(string)
+	ResetAll()
+	Prewarm(string, string)
+}
+type RetryTrigger interface{ Trigger() }
+type Prewarmer interface{ Prewarm(string) }
+type Options struct {
+	Publisher       Publisher
+	Observer        Observer
+	LocalIPv4       func() map[string]struct{}
+	InitialTCPPort  int
+	Debounce        time.Duration
+	ContentWindowMS int64
+	HistoryPage     int
+	HopCapacity     int
+}
+type Store struct {
+	domain.State
+	Diagnostics       Observer
+	DataFile          string
+	WSHub             Publisher
+	Pool              PoolLifecycle
+	Prewarmer         Prewarmer
+	Outbox            RetryTrigger
+	PersistenceWriter *DBPersistenceWriter
+	HopMu             sync.RWMutex
+	RecentHops        []domain.HopTimings
+	Options           Options
+}
+
+func (s *Store) View() *domain.State { return &s.State }

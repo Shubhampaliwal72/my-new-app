@@ -30,12 +30,12 @@ func setupTestInstance(t *testing.T) (*Store, *TCPMessaging, *UDPDiscovery, *WSH
 
 	wsHub := newWSHub()
 	store := newStore(dataDir, wsHub)
-	store.updateActiveIP("127.0.0.1")
-	store.profile.TCPPort = tcpPort
-	t.Cleanup(func() { stopTestPersistence(store.persistenceWriter) })
+	store.UpdateActiveIP("127.0.0.1")
+	store.Profile.TCPPort = tcpPort
+	t.Cleanup(func() { stopTestPersistence(store.PersistenceWriter) })
 
 	udpService := newUDPDiscovery(cfg, store)
-	store.udpService = udpService
+	// Discovery binding is composed separately.
 
 	tcpService := newTCPMessaging(cfg, store)
 	if err := tcpService.Start(); err != nil {
@@ -172,7 +172,7 @@ func TestMessageSentDuringSubnetSweep(t *testing.T) {
 	targetPeerID := fmt.Sprintf("127.0.0.1:%d", portB)
 
 	// Trigger subnet sweep in background
-	go udpA.triggerSubnetSweep()
+	go udpA.TriggerSubnetSweep()
 
 	// Simultaneously send messages
 	for i := 0; i < 5; i++ {
@@ -213,18 +213,18 @@ func TestSilentConnectionDeathTransparentRetry(t *testing.T) {
 	}
 
 	// Verify connection is present in pool
-	if tmA.pool.Count() == 0 {
+	if tmA.Pool.Count() == 0 {
 		t.Fatalf("Expected at least 1 pooled connection, got 0")
 	}
 
 	// 2. Simulate silent death: close the underlying TCP socket without removing from pool
-	tmA.pool.mu.RLock()
-	pc := tmA.pool.conns[targetPeerID]
-	tmA.pool.mu.RUnlock()
-	if pc == nil || pc.conn == nil {
+	tmA.Pool.Mu.RLock()
+	pc := tmA.Pool.Conns[targetPeerID]
+	tmA.Pool.Mu.RUnlock()
+	if pc == nil || pc.Conn == nil {
 		t.Fatalf("Pooled connection missing for target: %s", targetPeerID)
 	}
-	_ = pc.conn.Close() // Socket silently closed (e.g. peer crash / router idle timeout)
+	_ = pc.Conn.Close() // Socket silently closed (e.g. peer crash / router idle timeout)
 
 	// 3. Send second message: MUST succeed via transparent retry within ~3s
 	start := time.Now()
@@ -243,7 +243,7 @@ func TestSilentConnectionDeathTransparentRetry(t *testing.T) {
 		t.Errorf("Transparent retry took %v, exceeded 3s limit", elapsed)
 	}
 
-	retries := tmA.pool.retriesPerformed.Load()
+	retries := tmA.Pool.RetriesPerformed.Load()
 	t.Logf("Retries performed by pool: %d", retries)
 	if retries == 0 {
 		t.Errorf("Expected at least 1 retry performed, got %d", retries)
@@ -347,8 +347,8 @@ func TestLongMessageHopTimings(t *testing.T) {
 	targetPeerID := fmt.Sprintf("127.0.0.1:%d", portB)
 
 	sizes := []struct {
-		name string
-		size int
+		Name string `json:"-"`
+		Size int    `json:"-"`
 	}{
 		{"10 B", 10},
 		{"1 KB", 1024},
@@ -360,22 +360,22 @@ func TestLongMessageHopTimings(t *testing.T) {
 
 	for _, tc := range sizes {
 		// Generate repeatable payload of specified size
-		payloadBytes := make([]byte, tc.size)
+		payloadBytes := make([]byte, tc.Size)
 		for i := range payloadBytes {
 			payloadBytes[i] = byte('A' + (i % 26))
 		}
 		body := string(payloadBytes)
 
-		msgID := fmt.Sprintf("size-bench-%d", tc.size)
+		msgID := fmt.Sprintf("size-bench-%d", tc.Size)
 		start := time.Now()
 		msg, err := tmA.SendMessage(msgID, targetPeerID, body, "text")
 		elapsed := time.Since(start)
 
 		if err != nil {
-			t.Fatalf("Failed to send %s message: %v", tc.name, err)
+			t.Fatalf("Failed to send %s message: %v", tc.Name, err)
 		}
 		if msg.Status != "DELIVERED" {
-			t.Fatalf("Message %s status was %s, expected DELIVERED", tc.name, msg.Status)
+			t.Fatalf("Message %s status was %s, expected DELIVERED", tc.Name, msg.Status)
 		}
 
 		time.Sleep(20 * time.Millisecond)
@@ -391,14 +391,14 @@ func TestLongMessageHopTimings(t *testing.T) {
 		}
 
 		if receivedMsg == nil {
-			t.Fatalf("%s message was not stored in receiver B", tc.name)
+			t.Fatalf("%s message was not stored in receiver B", tc.Name)
 		}
-		if len(receivedMsg.Body) != tc.size {
-			t.Fatalf("%s message truncated: sent %d bytes, receiver got %d bytes", tc.name, tc.size, len(receivedMsg.Body))
+		if len(receivedMsg.Body) != tc.Size {
+			t.Fatalf("%s message truncated: sent %d bytes, receiver got %d bytes", tc.Name, tc.Size, len(receivedMsg.Body))
 		}
 
-		lastHopA := storeA.getLastHop()
+		lastHopA := storeA.GetLastHop()
 		t.Logf("[%s PAYLOAD] Total Time: %v | Sender Total: %d ms | Receiver ACK: Delivered | Bytes Checked: %d",
-			tc.name, elapsed, lastHopA.SenderTotalMs, len(receivedMsg.Body))
+			tc.Name, elapsed, lastHopA.SenderTotalMs, len(receivedMsg.Body))
 	}
 }

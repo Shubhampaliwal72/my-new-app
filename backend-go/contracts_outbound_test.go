@@ -22,9 +22,9 @@ func TestContractOutboundTCP(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			store, tm, _, _, _ := setupTestInstance(t)
 			defer tm.Stop()
-			store.mu.Lock()
-			store.profile.DisplayName = "Contract Station"
-			store.mu.Unlock()
+			store.Mu.Lock()
+			store.Profile.DisplayName = "Contract Station"
+			store.Mu.Unlock()
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
@@ -52,14 +52,14 @@ func TestContractOutboundTCP(t *testing.T) {
 			case "receipt":
 				tm.SendReadReceipt(target, "contract-receipt")
 			case "heartbeat":
-				pc, err := tm.pool.GetOrCreate("", target)
+				pc, err := tm.Pool.GetOrCreate("", target)
 				if err != nil {
 					t.Fatal(err)
 				}
-				pc.mu.Lock()
-				pc.lastUsedAt = time.Now().Add(-10 * time.Second)
-				pc.mu.Unlock()
-				tm.pool.checkHeartbeats()
+				pc.Mu.Lock()
+				pc.LastUsedAt = time.Now().Add(-10 * time.Second)
+				pc.Mu.Unlock()
+				tm.Pool.CheckHeartbeats()
 			default:
 				messageType := "text"
 				if kind == "typing" {

@@ -19,10 +19,10 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 	mux.HandleFunc("/ws-messenger", wsHub.HandleWebSocket)
 	mux.HandleFunc("/ws", wsHub.HandleWebSocket)
 
-	mux.HandleFunc("/api/diagnostics/events", store.diagnostics.observe)
+	mux.HandleFunc("/api/diagnostics/events", diagnosticForStore(store).Observe)
 	mux.HandleFunc("/api/diagnostics/timings", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{"eventTimelines": store.diagnostics.snapshot(), "clientObservations": store.diagnostics.clientSnapshot(), "note": "independent of store and connection-pool locks"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"eventTimelines": diagnosticForStore(store).Snapshot(), "clientObservations": diagnosticForStore(store).ClientSnapshot(), "note": "independent of store and connection-pool locks"})
 	})
 
 	// /api/health
@@ -54,15 +54,15 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 	// /api/peers and /api/peers/all and /api/peers/online
 	mux.HandleFunc("/api/peers", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(store.getAllPeers())
+		_ = json.NewEncoder(w).Encode(store.GetAllPeers())
 	})
 	mux.HandleFunc("/api/peers/all", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(store.getAllPeers())
+		_ = json.NewEncoder(w).Encode(store.GetAllPeers())
 	})
 	mux.HandleFunc("/api/peers/online", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(store.getOnlinePeers())
+		_ = json.NewEncoder(w).Encode(store.GetOnlinePeers())
 	})
 
 	// /api/peers/manual
@@ -92,22 +92,22 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 			Status:          "ONLINE",
 			LastSeenEpochMs: time.Now().UnixMilli(),
 		}
-		store.upsertPeer(peer)
-		udpService.sendDirectPresence(req.IPAddress, "HELLO")
+		store.UpsertPeer(peer)
+		udpService.SendDirectPresence(req.IPAddress, "HELLO")
 
 		go func() {
-			self := store.getSelfPeer()
-			if ok, name := tcpPingPeer(req.IPAddress, req.TCPPort, 1500*time.Millisecond, self, store.instanceID); ok {
-				store.mu.Lock()
-				if p, ok := store.peers[peerID]; ok {
+			self := store.GetSelfPeer()
+			if ok, name := tcpPingPeer(req.IPAddress, req.TCPPort, 1500*time.Millisecond, self, store.InstanceID); ok {
+				store.Mu.Lock()
+				if p, ok := store.Peers[peerID]; ok {
 					p.Status = "ONLINE"
 					p.LastSeenEpochMs = time.Now().UnixMilli()
 					if name != "" {
 						p.DisplayName = name
 					}
 				}
-				store.mu.Unlock()
-				store.wsHub.broadcastTopic("/topic/peers", store.getAllPeers())
+				store.Mu.Unlock()
+				store.WSHub.BroadcastTopic("/topic/peers", store.GetAllPeers())
 			}
 		}()
 
@@ -154,25 +154,25 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 		}
 
 		// 1. Send direct UDP presence PING packet
-		udpService.sendDirectPresence(targetIP, "PING")
+		udpService.SendDirectPresence(targetIP, "PING")
 
 		// 2. TCP PING handshake (registers us on the remote peer as well)
 		reachable := false
 		var dialError error
 		startTime := time.Now()
-		self := store.getSelfPeer()
-		ok, _ := tcpPingPeer(targetIP, targetPort, 2500*time.Millisecond, self, store.instanceID)
+		self := store.GetSelfPeer()
+		ok, _ := tcpPingPeer(targetIP, targetPort, 2500*time.Millisecond, self, store.InstanceID)
 		latencyMs := time.Since(startTime).Milliseconds()
 		if ok {
 			reachable = true
-			store.mu.Lock()
+			store.Mu.Lock()
 			peerKey := fmt.Sprintf("%s:%d", targetIP, targetPort)
-			if p, ok := store.peers[peerKey]; ok {
+			if p, ok := store.Peers[peerKey]; ok {
 				p.Status = "ONLINE"
 				p.LastSeenEpochMs = time.Now().UnixMilli()
 			}
-			store.mu.Unlock()
-			store.wsHub.broadcastTopic("/topic/peers", store.getAllPeers())
+			store.Mu.Unlock()
+			store.WSHub.BroadcastTopic("/topic/peers", store.GetAllPeers())
 		} else {
 			dialError = fmt.Errorf("tcp ping to %s:%d failed", targetIP, targetPort)
 		}
@@ -203,11 +203,11 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 	// /api/peers/scan and /api/peers/rescan
 	scanHandler := func(w http.ResponseWriter, r *http.Request) {
 		go func() {
-			udpService.broadcastPresence("ONLINE")
-			udpService.triggerSubnetSweep()
+			udpService.BroadcastPresence("ONLINE")
+			udpService.TriggerSubnetSweep()
 		}()
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(store.getSelfPeer())
+		_ = json.NewEncoder(w).Encode(store.GetSelfPeer())
 	}
 	mux.HandleFunc("/api/peers/scan", scanHandler)
 	mux.HandleFunc("/api/peers/rescan", scanHandler)
@@ -221,36 +221,36 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 				ManualIPOverride *string `json:"manualIpOverride"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err == nil {
-				store.mu.Lock()
+				store.Mu.Lock()
 				if req.DisplayName != "" {
-					store.profile.DisplayName = req.DisplayName
+					store.Profile.DisplayName = req.DisplayName
 				}
 				if req.ManualIPOverride != nil {
-					store.profile.ManualIPOverride = *req.ManualIPOverride
+					store.Profile.ManualIPOverride = *req.ManualIPOverride
 				}
-				store.mu.Unlock()
-				store.saveToDisk()
-				udpService.broadcastPresence("ONLINE")
+				store.Mu.Unlock()
+				store.SaveToDisk()
+				udpService.BroadcastPresence("ONLINE")
 			}
 		}
-		_ = json.NewEncoder(w).Encode(store.getSelfPeer())
+		_ = json.NewEncoder(w).Encode(store.GetSelfPeer())
 	})
 
 	// /api/profile/refresh
 	mux.HandleFunc("/api/profile/refresh", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(store.getSelfPeer())
+		_ = json.NewEncoder(w).Encode(store.GetSelfPeer())
 	})
 
 	// /api/network/refresh
 	mux.HandleFunc("/api/network/refresh", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost || r.URL.Query().Get("force") == "true" {
 			newIP := resolveLocalIPv4()
-			store.updateActiveIP(newIP)
-			go udpService.triggerSubnetSweep()
+			store.UpdateActiveIP(newIP)
+			go udpService.TriggerSubnetSweep()
 		}
 
-		self := store.getSelfPeer()
+		self := store.GetSelfPeer()
 		adapters := getAllAdapters()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
@@ -275,7 +275,7 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 
 	// /api/status
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
-		self := store.getSelfPeer()
+		self := store.GetSelfPeer()
 		ip := self.IPAddress
 		isSocketActive := ip != "" && ip != "127.0.0.1"
 		statusStr := "SEARCHING"
@@ -346,13 +346,13 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			trace := store.diagnostics.begin(req.DiagnosticID, "typing", "sender", "UDP", req.TargetPeerID)
-			trace.mu.Lock()
-			trace.start = acceptedAt
-			trace.last = acceptedAt
-			trace.mu.Unlock()
-			trace.mark("backend_accepted", "typing HTTP entry -> request decoded")
-			self := store.getSelfPeer()
+			trace := diagnosticForStore(store).Begin(req.DiagnosticID, "typing", "sender", "UDP", req.TargetPeerID)
+			trace.Mu.Lock()
+			trace.Start = acceptedAt
+			trace.Last = acceptedAt
+			trace.Mu.Unlock()
+			trace.Mark("backend_accepted", "typing HTTP entry -> request decoded")
+			self := store.GetSelfPeer()
 			peerKey := fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
 			payload := map[string]interface{}{
 				"peerId":       peerKey,
@@ -363,29 +363,29 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 				"event":        "typing",
 				"timestamp":    time.Now().UnixMilli(),
 			}
-			wsHub.broadcastTopic("/topic/typing", payload)
+			wsHub.BroadcastTopic("/topic/typing", payload)
 
 			if req.TargetPeerID != "" && req.TargetPeerID != "self-station" {
 				targetIP := req.TargetPeerID
 				if strings.Contains(targetIP, ":") {
 					targetIP = strings.Split(targetIP, ":")[0]
 				} else {
-					store.mu.RLock()
-					if p, ok := store.peers[req.TargetPeerID]; ok && p != nil {
+					store.Mu.RLock()
+					if p, ok := store.Peers[req.TargetPeerID]; ok && p != nil {
 						targetIP = p.IPAddress
 					}
-					store.mu.RUnlock()
+					store.Mu.RUnlock()
 				}
 
 				// 1. Ultra-fast direct UDP typing packet (< 1ms latency across LAN)
-				udpService.sendDirectTyping(targetIP, req.IsTyping, req.TargetPeerID, trace)
+				udpService.SendDirectTyping(targetIP, req.IsTyping, req.TargetPeerID, trace)
 
 				// 2. Coalesced TCP typing sender (at most 1 every ~2s, 1s timeout)
-				tcpService.typingCoalescer.queueTyping(req.TargetPeerID, req.IsTyping, trace.EventID)
-				trace.mark("tcp_coalescer_submitted", "first/stopped immediate, continuing starts may be suppressed by existing rate limit")
+				tcpService.TypingCoalescer.QueueTyping(req.TargetPeerID, req.IsTyping, trace.EventID)
+				trace.Mark("tcp_coalescer_submitted", "first/stopped immediate, continuing starts may be suppressed by existing rate limit")
 			}
 
-			trace.mark("typing_http_completed", "UDP attempt and TCP coalescer submission returned")
+			trace.Mark("typing_http_completed", "UDP attempt and TCP coalescer submission returned")
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": true})
 			return
@@ -393,7 +393,7 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 
 		if strings.HasSuffix(path, "/read") {
 			peerID := strings.TrimSuffix(path, "/read")
-			store.markRead(peerID)
+			store.MarkRead(peerID)
 			var bodyMap map[string]string
 			if r.Body != nil {
 				_ = json.NewDecoder(r.Body).Decode(&bodyMap)
@@ -409,7 +409,7 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 		if r.Method == http.MethodDelete {
 			peerID := path
 			scope := r.URL.Query().Get("scope")
-			store.clearMessages(peerID)
+			store.ClearMessages(peerID)
 			if scope == "everyone" {
 				go func() {
 					_, _ = tcpService.SendMessage("", peerID, "clear", "CLEAR_CHAT")
@@ -421,7 +421,7 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 		}
 
 		peerID := path
-		msgs := store.getMessages(peerID)
+		msgs := store.GetMessages(peerID)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(msgs)
 	})
@@ -469,37 +469,37 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 
 	// /api/connections/reset: Requirement 3c - Reset connections on system resume or network change
 	mux.HandleFunc("/api/connections/reset", func(w http.ResponseWriter, r *http.Request) {
-		tcpService.pool.ResetAll()
+		tcpService.Pool.ResetAll()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "reset": true})
 	})
 
 	// /api/diagnostics
 	mux.HandleFunc("/api/diagnostics", func(w http.ResponseWriter, r *http.Request) {
-		self := store.getSelfPeer()
-		onlinePeers := store.getOnlinePeers()
+		self := store.GetSelfPeer()
+		onlinePeers := store.GetOnlinePeers()
 		adapters := getAllAdapters()
 
 		var lastSentStr, lastRecvStr string
-		lastSentMs := udpService.lastSent.Load()
+		lastSentMs := udpService.LastSent.Load()
 		if lastSentMs > 0 {
 			lastSentStr = time.UnixMilli(lastSentMs).Format("15:04:05")
 		} else {
 			lastSentStr = "Never"
 		}
-		lastRecvMs := udpService.lastReceived.Load()
+		lastRecvMs := udpService.LastReceived.Load()
 		if lastRecvMs > 0 {
 			lastRecvStr = time.UnixMilli(lastRecvMs).Format("15:04:05")
 		} else {
 			lastRecvStr = "Waiting..."
 		}
 
-		udpService.telemetryMu.RLock()
-		lastRecvIP := udpService.lastRecvIP
-		lastRecvType := udpService.lastRecvType
-		lastSentTarget := udpService.lastSentTarget
-		distinctCount := len(udpService.distinctSourceIPs)
-		udpService.telemetryMu.RUnlock()
+		udpService.TelemetryMu.RLock()
+		lastRecvIP := udpService.LastRecvIP
+		lastRecvType := udpService.LastRecvType
+		lastSentTarget := udpService.LastSentTarget
+		distinctCount := len(udpService.DistinctSourceIPs)
+		udpService.TelemetryMu.RUnlock()
 
 		if lastRecvIP == "" {
 			lastRecvIP = "None"
@@ -524,21 +524,21 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 			broadcastInterfaceName = self.Hostname
 		}
 
-		packetsSent := udpService.packetsSent.Load()
-		packetsRecv := udpService.packetsRecv.Load()
-		bindFailed := udpService.bindFailed.Load()
-		uptimeSeconds := int64(time.Since(time.UnixMilli(udpService.startTimeMs)).Seconds())
+		packetsSent := udpService.PacketsSent.Load()
+		packetsRecv := udpService.PacketsRecv.Load()
+		bindFailed := udpService.BindFailed.Load()
+		uptimeSeconds := int64(time.Since(time.UnixMilli(udpService.StartTimeMs)).Seconds())
 
-		lastHop := store.getLastHop()
+		lastHop := store.GetLastHop()
 		var lastRTT int64
 		if lastHop != nil {
 			lastRTT = lastHop.RoundTripMs
 		}
 
 		// Connection Pool Statistics (Requirement 13)
-		poolCount := tcpService.pool.Count()
-		poolStats := tcpService.pool.GetStats()
-		retriesCount := tcpService.pool.retriesPerformed.Load()
+		poolCount := tcpService.Pool.Count()
+		poolStats := tcpService.Pool.GetStats()
+		retriesCount := tcpService.Pool.RetriesPerformed.Load()
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
@@ -555,13 +555,13 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 			"osArch":                  runtime.GOARCH,
 			"self":                    self,
 			"onlinePeersCount":        len(onlinePeers),
-			"allPeersCount":           len(store.getAllPeers()),
-			"peersFound":              len(store.getAllPeers()),
+			"allPeersCount":           len(store.GetAllPeers()),
+			"peersFound":              len(store.GetAllPeers()),
 			"discoveryPort":           cfg.DiscoveryPort,
 			"tcpPort":                 cfg.TCPPort,
 			"httpPort":                cfg.HTTPPort,
-			"udpBound":                !bindFailed && udpService.conn != nil,
-			"tcpBound":                tcpService.listener != nil,
+			"udpBound":                !bindFailed && udpService.Conn != nil,
+			"tcpBound":                tcpService.Listener != nil,
 			"bindFailed":              bindFailed,
 			"uptimeSeconds":           uptimeSeconds,
 			"packetsSent":             packetsSent,
@@ -581,14 +581,14 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 			"lastSentEpochMs":         lastSentMs,
 			"lastRecvEpochMs":         lastRecvMs,
 			"appearOffline":           udpService.IsAppearOffline(),
-			"wsConnectedClients":      wsHub.getConnectedClientsCount(),
-			"wsConnected":             wsHub.getConnectedClientsCount() > 0,
+			"wsConnectedClients":      wsHub.GetConnectedClientsCount(),
+			"wsConnected":             wsHub.GetConnectedClientsCount() > 0,
 			"lastEventReceivedTime":   lastRecvStr,
 			"lastMessageRoundTripMs":  lastRTT,
 			"lastHopTiming":           lastHop,
-			"recentHopTimings":        store.getRecentHops(),
-			"eventTimelines":          store.diagnostics.snapshotWithInterfaces(adapters),
-			"clientObservations":      store.diagnostics.clientSnapshot(),
+			"recentHopTimings":        store.GetRecentHops(),
+			"eventTimelines":          diagnosticForStore(store).SnapshotWithInterfaces(adapters),
+			"clientObservations":      diagnosticForStore(store).ClientSnapshot(),
 			"measurementNotes":        []string{"Durations use local monotonic clocks", "Cross-process/PC one-way transit is NOT VERIFIED; correlate by eventId", "stored_in_memory is not disk durability", "notification shown requires Electron show event; OS visual display NOT VERIFIED"},
 			"pooledConnectionsCount":  poolCount,
 			"pooledConnections":       poolStats,

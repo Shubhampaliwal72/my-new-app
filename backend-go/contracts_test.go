@@ -78,7 +78,9 @@ func normalizeContract(value interface{}, key string) interface{} {
 }
 
 func TestContractHTTP(t *testing.T) {
-	cases := []struct{ name, method, path, body string }{
+	cases := []struct {
+		Name, Method, Path, Body string `json:"-"`
+	}{
 		{"health", "GET", "/api/health", ""}, {"health-post", "POST", "/api/health", ""},
 		{"memory", "GET", "/api/metrics/memory", ""},
 		{"peers", "GET", "/api/peers", ""}, {"peers-all", "GET", "/api/peers/all", ""}, {"peers-online", "GET", "/api/peers/online", ""},
@@ -107,27 +109,27 @@ func TestContractHTTP(t *testing.T) {
 		{"options", "OPTIONS", "/api/messages", ""}, {"unknown", "GET", "/not-found", ""},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.Name, func(t *testing.T) {
 			store, tm, udp, hub, _ := setupTestInstance(t)
 			defer tm.Stop()
-			store.mu.Lock()
-			store.profile.DisplayName = "Contract Station"
-			store.profile.Hostname = "Contract Host"
-			store.mu.Unlock()
-			udp.isSweeping.Store(true) // Avoid a real LAN scan; no discovery socket is started.
-			store.upsertPeer(&Peer{ID: "contract-peer", IPAddress: "192.0.2.7", TCPPort: 8889, DisplayName: "Contract Peer", Status: "ONLINE", LastSeenEpochMs: 1})
-			store.addMessage("contract-peer", &MessagePayload{ID: "contract-history", Type: "text", From: "Contract Peer", To: "local", Body: "contract history", Timestamp: 1, Status: "DELIVERED"})
-			cfg := tm.cfg
-			if tc.name == "send-message" || tc.name == "ping-success" {
+			store.Mu.Lock()
+			store.Profile.DisplayName = "Contract Station"
+			store.Profile.Hostname = "Contract Host"
+			store.Mu.Unlock()
+			udp.IsSweeping.Store(true) // Avoid a real LAN scan; no discovery socket is started.
+			store.UpsertPeer(&Peer{ID: "contract-peer", IPAddress: "192.0.2.7", TCPPort: 8889, DisplayName: "Contract Peer", Status: "ONLINE", LastSeenEpochMs: 1})
+			store.AddMessage("contract-peer", &MessagePayload{ID: "contract-history", Type: "text", From: "Contract Peer", To: "local", Body: "contract history", Timestamp: 1, Status: "DELIVERED"})
+			cfg := tm.Cfg
+			if tc.Name == "send-message" || tc.Name == "ping-success" {
 				_, remote, _, _, port := setupTestInstance(t)
 				defer remote.Stop()
-				if tc.name == "send-message" {
-					tc.body = fmt.Sprintf(`{"id":"contract-http-message","targetPeerId":"127.0.0.1:%d","body":"HTTP contract","type":"text"}`, port)
+				if tc.Name == "send-message" {
+					tc.Body = fmt.Sprintf(`{"id":"contract-http-message","targetPeerId":"127.0.0.1:%d","body":"HTTP contract","type":"text"}`, port)
 				} else {
-					tc.body = fmt.Sprintf(`{"ipAddress":"127.0.0.1","tcpPort":%d}`, port)
+					tc.Body = fmt.Sprintf(`{"ipAddress":"127.0.0.1","tcpPort":%d}`, port)
 				}
 			}
-			request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			request := httptest.NewRequest(tc.Method, tc.Path, strings.NewReader(tc.Body))
 			request.Header.Set("Origin", "http://contract.invalid")
 			response := httptest.NewRecorder()
 			newHTTPHandler(cfg, store, udp, tm, hub).ServeHTTP(response, request)
@@ -142,7 +144,7 @@ func TestContractHTTP(t *testing.T) {
 			}
 			output := map[string]interface{}{"status": response.Code, "contentType": response.Header().Get("Content-Type"), "origin": response.Header().Get("Access-Control-Allow-Origin"), "credentials": response.Header().Get("Access-Control-Allow-Credentials"), "body": body}
 			data, _ := json.MarshalIndent(output, "", "  ")
-			contractGolden(t, "http-"+tc.name, append(data, '\n'))
+			contractGolden(t, "http-"+tc.Name, append(data, '\n'))
 		})
 	}
 }
@@ -159,11 +161,11 @@ func TestContractUDP(t *testing.T) {
 	}
 	defer receiver.Close()
 	store := newStore(t.TempDir(), newWSHub())
-	t.Cleanup(func() { stopTestPersistence(store.persistenceWriter) })
-	store.instanceID = "contract-instance"
-	store.profile = Profile{DisplayName: "Contract Station", Hostname: "Contract Host", IPAddress: "127.0.0.1", AutoDetectedIP: "127.0.0.1", TCPPort: 32101}
+	t.Cleanup(func() { stopTestPersistence(store.PersistenceWriter) })
+	store.InstanceID = "contract-instance"
+	store.Profile = Profile{DisplayName: "Contract Station", Hostname: "Contract Host", IPAddress: "127.0.0.1", AutoDetectedIP: "127.0.0.1", TCPPort: 32101}
 	udp := newUDPDiscovery(Config{DiscoveryPort: receiver.LocalAddr().(*net.UDPAddr).Port, TCPPort: 32101}, store)
-	udp.conn = sender
+	udp.Conn = sender
 	capture := func(name string) {
 		t.Helper()
 		buffer := make([]byte, 4096)
@@ -175,7 +177,7 @@ func TestContractUDP(t *testing.T) {
 		contractGolden(t, name, buffer[:n])
 	}
 	for _, kind := range []string{"", "HELLO", "REPLY", "BYE", "LEAVING", "PING", "ONLINE"} {
-		udp.sendDirectPresence("127.0.0.1", kind)
+		udp.SendDirectPresence("127.0.0.1", kind)
 		name := kind
 		if name == "" {
 			name = "presence"
@@ -183,8 +185,8 @@ func TestContractUDP(t *testing.T) {
 		capture("udp-" + name)
 	}
 	for _, typing := range []bool{true, false} {
-		trace := store.diagnostics.begin("contract-typing", "typing", "sender", "UDP", "peer")
-		udp.sendDirectTyping("127.0.0.1", typing, "peer", trace)
+		trace := diagnosticForStore(store).Begin("contract-typing", "typing", "sender", "UDP", "peer")
+		udp.SendDirectTyping("127.0.0.1", typing, "peer", trace)
 		capture(fmt.Sprintf("udp-typing-%t", typing))
 	}
 }
@@ -192,10 +194,10 @@ func TestContractUDP(t *testing.T) {
 func TestContractTCP(t *testing.T) {
 	store, tm, _, _, port := setupTestInstance(t)
 	defer tm.Stop()
-	store.mu.Lock()
-	store.profile.DisplayName = "Contract Station"
-	store.profile.Hostname = "Contract Host"
-	store.mu.Unlock()
+	store.Mu.Lock()
+	store.Profile.DisplayName = "Contract Station"
+	store.Profile.Hostname = "Contract Host"
+	store.Mu.Unlock()
 	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		t.Fatal(err)
@@ -244,10 +246,10 @@ func TestContractWebSocketFrames(t *testing.T) {
 	for _, topic := range []string{"/topic/messages", "/topic/typing", "/topic/peers", "/topic/profile", "/topic/messages/cleared"} {
 		hub := newWSHub()
 		client := subscribeTestHub(t, hub, topic)
-		hub.broadcastTopic(topic, map[string]interface{}{"contract": true})
+		hub.BroadcastTopic(topic, map[string]interface{}{"contract": true})
 		select {
-		case frame := <-client.sendCh:
-			contractGolden(t, "stomp-"+strings.ReplaceAll(strings.TrimPrefix(topic, "/topic/"), "/", "-"), frame.data)
+		case frame := <-client.SendCh:
+			contractGolden(t, "stomp-"+strings.ReplaceAll(strings.TrimPrefix(topic, "/topic/"), "/", "-"), frame.Data)
 		case <-time.After(time.Second):
 			t.Fatal("missing topic frame")
 		}
