@@ -1,0 +1,332 @@
+MEASURED: final real checks, source commit fd50a8c, no UPDATE_CONTRACT_GOLDENS
+MEASURED source-label clarification: this final rerun includes test commit cf02637; fd50a8c in the original runner header identifies the unchanged production Go refactor, not the complete test source.
+> go version
+go version go1.25.6 windows/amd64
+EXIT 0
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> staticcheck -version
+Error: spawnSync staticcheck ENOENT
+EXIT null
+NOT VERIFIED: unavailable or unsupported on this host
+> golangci-lint version
+Error: spawnSync golangci-lint ENOENT
+EXIT null
+NOT VERIFIED: unavailable or unsupported on this host
+> gcc --version
+Error: spawnSync gcc ENOENT
+EXIT null
+NOT VERIFIED: unavailable or unsupported on this host
+> clang --version
+Error: spawnSync clang ENOENT
+EXIT null
+NOT VERIFIED: unavailable or unsupported on this host
+> go env CGO_ENABLED CC
+0
+gcc
+EXIT 0
+> go test -race ./...
+go: -race requires cgo; enable cgo by setting CGO_ENABLED=1
+EXIT 2
+NOT VERIFIED: unavailable or unsupported on this host
+MEASURED uncached full run 1
+> go test -count=1 -timeout=120s ./...
+?   	github.com/yourname/messenger-backend	[no test files]
+?   	github.com/yourname/messenger-backend/cmd/messenger	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/app	1.460s
+ok  	github.com/yourname/messenger-backend/internal/architecture	1.215s
+ok  	github.com/yourname/messenger-backend/internal/config	0.900s
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	0.897s
+ok  	github.com/yourname/messenger-backend/internal/events	0.910s
+?   	github.com/yourname/messenger-backend/internal/httpapi	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/integration	16.640s
+?   	github.com/yourname/messenger-backend/internal/logging	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/messaging	0.609s
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+EXIT 0
+MEASURED uncached full run 2
+> go test -count=1 -timeout=120s ./...
+?   	github.com/yourname/messenger-backend	[no test files]
+?   	github.com/yourname/messenger-backend/cmd/messenger	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/app	1.481s
+ok  	github.com/yourname/messenger-backend/internal/architecture	1.189s
+ok  	github.com/yourname/messenger-backend/internal/config	0.948s
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	1.027s
+ok  	github.com/yourname/messenger-backend/internal/events	1.053s
+?   	github.com/yourname/messenger-backend/internal/httpapi	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/integration	17.298s
+?   	github.com/yourname/messenger-backend/internal/logging	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/messaging	0.573s
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+EXIT 0
+MEASURED uncached full run 3
+> go test -count=1 -timeout=120s ./...
+?   	github.com/yourname/messenger-backend	[no test files]
+?   	github.com/yourname/messenger-backend/cmd/messenger	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/app	2.071s
+ok  	github.com/yourname/messenger-backend/internal/architecture	1.590s
+ok  	github.com/yourname/messenger-backend/internal/config	1.469s
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	1.413s
+ok  	github.com/yourname/messenger-backend/internal/events	1.451s
+?   	github.com/yourname/messenger-backend/internal/httpapi	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/integration	17.067s
+?   	github.com/yourname/messenger-backend/internal/logging	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/messaging	0.680s
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+EXIT 0
+> go test ./internal/integration -run TestContract -count=1 -timeout=120s -v
+=== RUN   TestContractOutboundTCP
+=== RUN   TestContractOutboundTCP/message
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55089
+2026/10/25 00:37:53 [HOP-TIMING][SENDER] msg=contract-outbound seq=1 total=2ms status=DELIVERED
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractOutboundTCP/typing
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55094
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractOutboundTCP/receipt
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55097
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractOutboundTCP/heartbeat
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55100
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestContractOutboundTCP (0.06s)
+    --- PASS: TestContractOutboundTCP/message (0.02s)
+    --- PASS: TestContractOutboundTCP/typing (0.01s)
+    --- PASS: TestContractOutboundTCP/receipt (0.01s)
+    --- PASS: TestContractOutboundTCP/heartbeat (0.01s)
+=== RUN   TestContractHTTP
+=== RUN   TestContractHTTP/health
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55103
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/health-post
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55104
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/memory
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55105
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/peers
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55106
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/peers-all
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55107
+2026/10/25 00:37:53 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/peers-online
+2026/10/25 00:37:53 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55108
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/manual-method
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55109
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/manual-json
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55110
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/manual
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55111
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/ping-method
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55113
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/ping-json
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55114
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/ping-missing
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55115
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/ping-failure
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55116
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/scan
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55118
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/rescan
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55119
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/profile
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55120
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/profile-update
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55121
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/profile-invalid-json
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55122
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/profile-refresh
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55123
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/network
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55124
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/adapters
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55125
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/status
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55126
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/messages-method
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55127
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/messages-json
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55128
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/send-message
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55129
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55130
+2026/10/25 00:37:54 [HOP-TIMING][SENDER] msg=contract-http-message seq=1 total=1ms status=DELIVERED
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/ping-success
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55132
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55133
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/history
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55135
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/read
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55136
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/clear-me
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55137
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/typing-method
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55138
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/typing-json
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55139
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/typing
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55140
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/offline-get
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55141
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/offline-post
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55142
+2026/10/25 00:37:54 [DiscoveryService] Appear Offline enabled. Presence broadcasts paused.
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/offline-json
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55143
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/prewarm-get
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55144
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/prewarm-post
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55145
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/reset
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55146
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/diagnostics
+2026/10/25 00:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55147
+2026/10/25 00:37:54 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/timings
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55148
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/observation-method
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55149
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/observation-json
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55150
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/observation
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55151
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/ws
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55152
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/ws-messenger
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55153
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/options
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55154
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractHTTP/unknown
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55155
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestContractHTTP (1.45s)
+    --- PASS: TestContractHTTP/health (0.01s)
+    --- PASS: TestContractHTTP/health-post (0.01s)
+    --- PASS: TestContractHTTP/memory (0.01s)
+    --- PASS: TestContractHTTP/peers (0.15s)
+    --- PASS: TestContractHTTP/peers-all (0.13s)
+    --- PASS: TestContractHTTP/peers-online (0.12s)
+    --- PASS: TestContractHTTP/manual-method (0.01s)
+    --- PASS: TestContractHTTP/manual-json (0.01s)
+    --- PASS: TestContractHTTP/manual (0.01s)
+    --- PASS: TestContractHTTP/ping-method (0.01s)
+    --- PASS: TestContractHTTP/ping-json (0.01s)
+    --- PASS: TestContractHTTP/ping-missing (0.01s)
+    --- PASS: TestContractHTTP/ping-failure (0.01s)
+    --- PASS: TestContractHTTP/scan (0.01s)
+    --- PASS: TestContractHTTP/rescan (0.01s)
+    --- PASS: TestContractHTTP/profile (0.01s)
+    --- PASS: TestContractHTTP/profile-update (0.01s)
+    --- PASS: TestContractHTTP/profile-invalid-json (0.01s)
+    --- PASS: TestContractHTTP/profile-refresh (0.01s)
+    --- PASS: TestContractHTTP/network (0.04s)
+    --- PASS: TestContractHTTP/adapters (0.04s)
+    --- PASS: TestContractHTTP/status (0.01s)
+    --- PASS: TestContractHTTP/messages-method (0.01s)
+    --- PASS: TestContractHTTP/messages-json (0.01s)
+    --- PASS: TestContractHTTP/send-message (0.02s)
+    --- PASS: TestContractHTTP/ping-success (0.17s)
+    --- PASS: TestContractHTTP/history (0.01s)
+    --- PASS: TestContractHTTP/read (0.12s)
+    --- PASS: TestContractHTTP/clear-me (0.01s)
+    --- PASS: TestContractHTTP/typing-method (0.01s)
+    --- PASS: TestContractHTTP/typing-json (0.01s)
+    --- PASS: TestContractHTTP/typing (0.01s)
+    --- PASS: TestContractHTTP/offline-get (0.01s)
+    --- PASS: TestContractHTTP/offline-post (0.01s)
+    --- PASS: TestContractHTTP/offline-json (0.01s)
+    --- PASS: TestContractHTTP/prewarm-get (0.01s)
+    --- PASS: TestContractHTTP/prewarm-post (0.01s)
+    --- PASS: TestContractHTTP/reset (0.01s)
+    --- PASS: TestContractHTTP/diagnostics (0.30s)
+    --- PASS: TestContractHTTP/timings (0.01s)
+    --- PASS: TestContractHTTP/observation-method (0.01s)
+    --- PASS: TestContractHTTP/observation-json (0.01s)
+    --- PASS: TestContractHTTP/observation (0.01s)
+    --- PASS: TestContractHTTP/ws (0.01s)
+    --- PASS: TestContractHTTP/ws-messenger (0.01s)
+    --- PASS: TestContractHTTP/options (0.01s)
+    --- PASS: TestContractHTTP/unknown (0.01s)
+=== RUN   TestContractUDP
+--- PASS: TestContractUDP (0.01s)
+=== RUN   TestContractTCP
+2026/10/25 00:37:55 [MessagingService] TCP ServerSocket bound on 0.0.0.0:55156
+2026/10/25 00:37:55 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestContractTCP (0.02s)
+=== RUN   TestContractWebSocketFrames
+--- PASS: TestContractWebSocketFrames (0.01s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	3.076s
+EXIT 0
+> go test ./internal/architecture -count=1 -v
+=== RUN   TestDependencies
+--- PASS: TestDependencies (0.05s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/architecture	0.877s
+EXIT 0

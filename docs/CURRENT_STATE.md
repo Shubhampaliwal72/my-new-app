@@ -1,4 +1,10 @@
-﻿# Current state — Step 1 checkpoint
+# Current state — Step 2 structural checkpoint
+
+**MEASURED:** Step 2's Go package split is implemented on dev. See [STEP2_REPORT.md](STEP2_REPORT.md), [ARCHITECTURE.md](ARCHITECTURE.md), [STEP2_MAP.md](STEP2_MAP.md), and [KNOWN_DEFECTS.md](KNOWN_DEFECTS.md). The later Step 2 brief waived the historical gate below for behavior-preserving restructuring only. Step 3 has NOT started. No physical-PC root cause or latency improvement is claimed. Root backend-go/main.go is replaced by cmd/messenger; root appconfig.go embeds the unchanged JSON.
+
+The following Step 1 checkpoint is retained as historical evidence and the baseline line-range map. Its Step 1-only status/STOP text is superseded solely for authorized Step 2 restructuring; measurement boundaries still apply. The frontend checkpoint remains in [FRONTEND_REPORT.md](FRONTEND_REPORT.md); current follow-up work is in [FOLLOWUP_PLAN.md](FOLLOWUP_PLAN.md).
+
+# Historical Step 1 checkpoint
 
 Later frontend checkpoint: see [FRONTEND_REPORT.md](FRONTEND_REPORT.md) for current frontend ownership and the conditional Electron ws fix. Paths and traces below describe Step 1. Go Step 2 has not started; physical two-PC causes remain unverified. Requested loopback/token security work is planned in [FOLLOWUP_PLAN.md](FOLLOWUP_PLAN.md).
 

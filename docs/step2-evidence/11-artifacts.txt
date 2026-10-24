@@ -1,0 +1,10 @@
+MEASURED: final packaged artifacts after build-exe.bat EXIT 0
+electron/dist-installer/Lymora LAN-Setup-1.0.0.exe
+bytes: 74919001
+sha256: a5c7d5f55b6c8ae25af37409619bf4138abbcbc4591a94ed1a4e6841b4c10f56
+backend sourceHash: 15286a7816822e5f73b417e72d24b2db7bc67a230ff4f7c890f8de8c7542d4ba
+backend binaryHash: 1cf60c37065087932cd0f3b42e91b55fd5fa72ed7118bd63662fba0328662597
+Source, staged and packaged backend hashes match the current source manifest.
+Packaged app-config.json bytes match the unchanged shared source JSON: Lymora LAN
+Frontend source and packaged build-manifest hashes match.
+NOT VERIFIED: executing/ installing this artifact on either physical PC.

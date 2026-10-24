@@ -1,0 +1,79 @@
+MEASURED: source mutation and actual packaging guard, no golden regeneration
+> node scripts/build-backend.cjs
+MEASURED: Windows backend built from current sources; source/binary hashes recorded.
+EXIT 0 EXPECTED 0
+> node scripts/stage-backend.cjs
+Staged current Windows backend and build manifest.
+EXIT 0 EXPECTED 0
+> node electron/scripts/verify-packaging.cjs
+====================================================
+  Lymora LAN Desktop - Pre-Build Packaging Guard   
+====================================================
+[PASS] Frontend and backend source/binary hashes match current source inputs.
+[PASS] Frontend bundle verified: D:\my-projects\my-new-app\frontend\dist\index.html (947 bytes)
+[PASS] Go backend executable verified: D:\my-projects\my-new-app\electron\resources\backend\messenger-backend.exe (6.14 MB)
+====================================================
+  All packaging pre-requisites PASSED! Proceeding.  
+====================================================
+
+EXIT 0 EXPECTED 0
+> node electron/scripts/verify-packaging.cjs
+====================================================
+  Lymora LAN Desktop - Pre-Build Packaging Guard   
+====================================================
+[PASS] Frontend bundle verified: D:\my-projects\my-new-app\frontend\dist\index.html (947 bytes)
+[PASS] Go backend executable verified: D:\my-projects\my-new-app\electron\resources\backend\messenger-backend.exe (6.14 MB)
+[FATAL ERROR] Staged backend is stale. Run npm run build:backend then npm run stage:backend.
+====================================================
+  PACKAGING ABORTED: Fix the above missing items!   
+====================================================
+
+EXIT 1 EXPECTED 1
+> node scripts/build-backend.cjs
+MEASURED: Windows backend built from current sources; source/binary hashes recorded.
+EXIT 0 EXPECTED 0
+> node scripts/stage-backend.cjs
+Staged current Windows backend and build manifest.
+EXIT 0 EXPECTED 0
+> node electron/scripts/verify-packaging.cjs
+====================================================
+  Lymora LAN Desktop - Pre-Build Packaging Guard   
+====================================================
+[PASS] Frontend and backend source/binary hashes match current source inputs.
+[PASS] Frontend bundle verified: D:\my-projects\my-new-app\frontend\dist\index.html (947 bytes)
+[PASS] Go backend executable verified: D:\my-projects\my-new-app\electron\resources\backend\messenger-backend.exe (6.14 MB)
+====================================================
+  All packaging pre-requisites PASSED! Proceeding.  
+====================================================
+
+EXIT 0 EXPECTED 0
+> node electron/scripts/verify-packaging.cjs
+====================================================
+  Lymora LAN Desktop - Pre-Build Packaging Guard   
+====================================================
+[PASS] Frontend bundle verified: D:\my-projects\my-new-app\frontend\dist\index.html (947 bytes)
+[PASS] Go backend executable verified: D:\my-projects\my-new-app\electron\resources\backend\messenger-backend.exe (6.14 MB)
+[FATAL ERROR] Staged backend is stale. Run npm run build:backend then npm run stage:backend.
+====================================================
+  PACKAGING ABORTED: Fix the above missing items!   
+====================================================
+
+EXIT 1 EXPECTED 1
+> node scripts/build-backend.cjs
+MEASURED: Windows backend built from current sources; source/binary hashes recorded.
+EXIT 0 EXPECTED 0
+> node scripts/stage-backend.cjs
+Staged current Windows backend and build manifest.
+EXIT 0 EXPECTED 0
+> node electron/scripts/verify-packaging.cjs
+====================================================
+  Lymora LAN Desktop - Pre-Build Packaging Guard   
+====================================================
+[PASS] Frontend and backend source/binary hashes match current source inputs.
+[PASS] Frontend bundle verified: D:\my-projects\my-new-app\frontend\dist\index.html (947 bytes)
+[PASS] Go backend executable verified: D:\my-projects\my-new-app\electron\resources\backend\messenger-backend.exe (6.14 MB)
+====================================================
+  All packaging pre-requisites PASSED! Proceeding.  
+====================================================
+
+EXIT 0 EXPECTED 0

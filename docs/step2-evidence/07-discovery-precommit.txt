@@ -1,0 +1,20 @@
+MEASURED checkpoint 07-discovery-precommit
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+ok  	github.com/yourname/messenger-backend	17.550s
+ok  	github.com/yourname/messenger-backend/internal/config	(cached)
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	0.766s
+ok  	github.com/yourname/messenger-backend/internal/events	(cached)
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+EXIT 0

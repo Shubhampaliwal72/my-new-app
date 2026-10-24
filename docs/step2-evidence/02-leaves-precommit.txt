@@ -1,0 +1,13 @@
+MEASURED checkpoint 02-leaves-precommit
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+ok  	github.com/yourname/messenger-backend	16.043s
+ok  	github.com/yourname/messenger-backend/internal/config	0.391s
+ok  	github.com/yourname/messenger-backend/internal/domain	0.305s
+ok  	github.com/yourname/messenger-backend/internal/events	0.301s
+EXIT 0

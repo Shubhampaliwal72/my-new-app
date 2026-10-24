@@ -1,0 +1,11 @@
+MEASURED: source/golden provenance
+All 80 golden files are byte-identical to safety-net commit 342a99b (only path moved).
+> git diff --name-only step1-baseline -- frontend/src electron/src shared backend-go/app-config.json frontend/package.json electron/package.json electron/package-lock.json
+EXIT 0
+> git branch --show-current
+dev
+> git show-ref --tags step1-baseline
+a403d553aae18570f8d522f6d04e974fd51cf4d4 refs/tags/step1-baseline
+> git reflog show main -1 --date=iso
+14ca1c1 main@{2026-10-11 00:24:52 +0530}: commit (merge): Merged dev into main
+MEASURED: 129 assertion calls/containing conditions across 19 original test/helper functions match step1-baseline after identifier case normalization; failure text is unchanged. This permits only the mechanically exported Go names, not new assertion behavior.

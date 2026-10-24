@@ -1,0 +1,13 @@
+MEASURED checkpoint 02-leaves-post-commit
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+ok  	github.com/yourname/messenger-backend	(cached)
+ok  	github.com/yourname/messenger-backend/internal/config	(cached)
+ok  	github.com/yourname/messenger-backend/internal/domain	(cached)
+ok  	github.com/yourname/messenger-backend/internal/events	(cached)
+EXIT 0

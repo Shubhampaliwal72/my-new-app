@@ -1,0 +1,38 @@
+0 verbose cli C:\Program Files\nodejs\node.exe C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js
+1 info using npm@10.9.2
+2 info using node@v22.14.0
+3 silly config load:file:C:\Program Files\nodejs\node_modules\npm\npmrc
+4 silly config load:file:D:\my-projects\my-new-app\electron\.npmrc
+5 silly config load:file:C:\Users\shubh\.npmrc
+6 silly config load:file:C:\Users\shubh\AppData\Roaming\npm\etc\npmrc
+7 verbose title npm install
+8 verbose argv "install"
+9 verbose logfile logs-max:10 dir:D:\my-projects\my-new-app\.codex-backup\npm-cache\_logs\2026-10-24T18_42_45_554Z-
+10 verbose logfile D:\my-projects\my-new-app\.codex-backup\npm-cache\_logs\2026-10-24T18_42_45_554Z-debug-0.log
+11 silly logfile done cleaning log files
+12 silly packumentCache heap:2197815296 maxSize:549453824 maxEntrySize:274726912
+13 silly idealTree buildDeps
+14 silly fetch manifest ws@^8.22.0
+15 silly packumentCache full:https://registry.npmjs.org/ws cache-miss
+16 http fetch GET https://registry.npmjs.org/ws attempt 1 failed with EACCES
+17 http fetch GET https://registry.npmjs.org/ws attempt 2 failed with EACCES
+18 http fetch GET https://registry.npmjs.org/ws attempt 3 failed with EACCES
+19 silly fetch manifest @types/node@^20.14.0
+20 silly packumentCache full:https://registry.npmjs.org/@types%2fnode cache-miss
+21 http fetch GET https://registry.npmjs.org/@types%2fnode attempt 1 failed with EACCES
+22 http fetch GET https://registry.npmjs.org/@types%2fnode attempt 2 failed with EACCES
+23 http fetch GET https://registry.npmjs.org/@types%2fnode attempt 3 failed with EACCES
+24 silly fetch manifest @types/ws@^8.18.2
+25 silly packumentCache full:https://registry.npmjs.org/@types%2fws cache-miss
+26 http fetch GET https://registry.npmjs.org/@types%2fws attempt 1 failed with EACCES
+27 http fetch GET https://registry.npmjs.org/@types%2fws attempt 2 failed with EACCES
+28 http fetch GET https://registry.npmjs.org/@types%2fws attempt 3 failed with EACCES
+29 silly fetch manifest electron@^32.3.3
+30 silly packumentCache full:https://registry.npmjs.org/electron cache-miss
+31 http fetch GET https://registry.npmjs.org/electron attempt 1 failed with EACCES
+32 http fetch GET https://registry.npmjs.org/electron attempt 2 failed with EACCES
+33 http fetch GET https://registry.npmjs.org/electron attempt 3 failed with EACCES
+34 silly fetch manifest electron-builder@^25.1.8
+35 silly packumentCache full:https://registry.npmjs.org/electron-builder cache-miss
+36 http fetch GET https://registry.npmjs.org/electron-builder attempt 1 failed with EACCES
+37 http fetch GET https://registry.npmjs.org/electron-builder attempt 2 failed with EACCES

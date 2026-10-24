@@ -1,0 +1,25 @@
+MEASURED checkpoint 10-facade-postcommit
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+?   	github.com/yourname/messenger-backend	[no test files]
+?   	github.com/yourname/messenger-backend/cmd/messenger	[no test files]
+?   	github.com/yourname/messenger-backend/internal/app	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/config	(cached)
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	(cached)
+ok  	github.com/yourname/messenger-backend/internal/events	(cached)
+?   	github.com/yourname/messenger-backend/internal/httpapi	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/integration	(cached)
+?   	github.com/yourname/messenger-backend/internal/messaging	[no test files]
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+EXIT 0

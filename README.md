@@ -1,4 +1,4 @@
-> Step 1 measurement checkpoint: see [CURRENT_STATE](docs/CURRENT_STATE.md), [build/run and two-PC collection](docs/STEP1_RUNBOOK.md), and [measured checks](docs/STEP1_VERIFICATION.md). The sole frontend is now `frontend/`; root npm commands delegate there. Build the whole Go package (`go build .`), including `diagnostics.go`. Older instructions below may describe the pre-refactor layout.
+> Step 2 structural checkpoint: see [report](docs/STEP2_REPORT.md), [architecture](docs/ARCHITECTURE.md), [move map](docs/STEP2_MAP.md), and [preserved defects](docs/KNOWN_DEFECTS.md). Run the backend with `cd backend-go` then `go run ./cmd/messenger`, or build/stage using the root npm scripts. The sole frontend is `frontend/`. Step 3 has not started; two-PC conclusions remain unverified. Older layout illustrations below are historical.
 
 # Lymora LAN Messenger — Build & Multi-Computer Testing Guide
 
@@ -162,7 +162,7 @@ cd ..
 cd backend-go
 set GOOS=windows
 set GOARCH=amd64
-go build -o messenger-backend.exe main.go
+go build -o messenger-backend.exe ./cmd/messenger
 cd ..
 
 :: 5. Stage the backend into Electron resources

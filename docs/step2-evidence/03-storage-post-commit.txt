@@ -1,0 +1,14 @@
+MEASURED checkpoint 03-storage-post-commit
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+ok  	github.com/yourname/messenger-backend	16.646s
+ok  	github.com/yourname/messenger-backend/internal/config	(cached)
+ok  	github.com/yourname/messenger-backend/internal/domain	(cached)
+ok  	github.com/yourname/messenger-backend/internal/events	(cached)
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+EXIT 0

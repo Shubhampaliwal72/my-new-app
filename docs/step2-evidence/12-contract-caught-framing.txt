@@ -1,0 +1,315 @@
+MEASURED checkpoint 12-boundaries-precommit
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+?   	github.com/yourname/messenger-backend	[no test files]
+?   	github.com/yourname/messenger-backend/cmd/messenger	[no test files]
+?   	github.com/yourname/messenger-backend/internal/app	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/architecture	2.052s
+ok  	github.com/yourname/messenger-backend/internal/config	1.593s
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	1.680s
+ok  	github.com/yourname/messenger-backend/internal/events	(cached)
+?   	github.com/yourname/messenger-backend/internal/httpapi	[no test files]
+2026/10/25 00:04:26 [DiscoveryService] Discovered online peer via HELLO: 'B' (127.0.0.1:32102)
+2026/10/25 00:04:26 [DiscoveryService] Discovered online peer via REPLY: 'Shubh' (127.0.0.1:32101)
+2026/10/25 00:04:27 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50397
+2026/10/25 00:04:27 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:27 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50401
+2026/10/25 00:04:27 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50402
+2026/10/25 00:04:27 [Outbox] Message outbox-online delivered to 127.0.0.1:50402 on attempt 1
+2026/10/25 00:04:27 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:27 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:28 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50404
+2026/10/25 00:04:28 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50405
+2026/10/25 00:04:30 [HOP-TIMING][SENDER] msg=blackhole-retry seq=1 total=2501ms status=DELIVERED
+2026/10/25 00:04:30 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:30 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:30 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50407
+2026/10/25 00:04:30 [HOP-TIMING][SENDER] msg=contract-outbound seq=1 total=1ms status=DELIVERED
+2026/10/25 00:04:30 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:30 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50410
+2026/10/25 00:04:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50416
+2026/10/25 00:04:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50419
+2026/10/25 00:04:34 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestContractOutboundTCP (4.05s)
+    --- FAIL: TestContractOutboundTCP/typing (4.01s)
+        contracts_outbound_test.go:76: outbound frame missing
+2026/10/25 00:04:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50422
+2026/10/25 00:04:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50423
+2026/10/25 00:04:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50424
+2026/10/25 00:04:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50425
+2026/10/25 00:04:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50426
+2026/10/25 00:04:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50427
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50428
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50429
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50430
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50432
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50433
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50434
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50435
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50437
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50438
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50439
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50440
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50441
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50443
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50444
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50445
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50446
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50447
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50448
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50449
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50450
+2026/10/25 00:04:35 [HOP-TIMING][SENDER] msg=contract-http-message seq=1 total=1ms status=DELIVERED
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50452
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50453
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50456
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50457
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50459
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50460
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50461
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50462
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50463
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50464
+2026/10/25 00:04:35 [DiscoveryService] Appear Offline enabled. Presence broadcasts paused.
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50465
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50466
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50467
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50468
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:35 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50469
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50471
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50472
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50473
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50474
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50475
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50476
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50477
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50478
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50479
+2026/10/25 00:04:36 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50481
+2026/10/25 00:04:36 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50482
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=warmup-1 seq=1 total=4ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-0 seq=2 total=2ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-1 seq=3 total=2ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-2 seq=4 total=1ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-3 seq=5 total=0ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-4 seq=6 total=3ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-5 seq=7 total=0ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-6 seq=8 total=2ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-7 seq=9 total=1ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-8 seq=10 total=3ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-9 seq=11 total=6ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-10 seq=12 total=6ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-11 seq=13 total=12ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-12 seq=14 total=1ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-13 seq=15 total=7ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-14 seq=16 total=4ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-15 seq=17 total=13ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-16 seq=18 total=20ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-17 seq=19 total=2ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-18 seq=20 total=16ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-19 seq=21 total=21ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-20 seq=22 total=9ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-21 seq=23 total=0ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-22 seq=24 total=24ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-23 seq=25 total=27ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-24 seq=26 total=12ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-25 seq=27 total=17ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-26 seq=28 total=22ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-27 seq=29 total=4ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-28 seq=30 total=12ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-29 seq=31 total=27ms status=DELIVERED
+2026/10/25 00:04:36 [HOP-TIMING][SENDER] msg=bench-msg-30 seq=32 total=65ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-31 seq=33 total=191ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-32 seq=34 total=0ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-33 seq=35 total=12ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-34 seq=36 total=2ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-35 seq=37 total=9ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-36 seq=38 total=6ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-37 seq=39 total=0ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-38 seq=40 total=87ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-39 seq=41 total=9ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-40 seq=42 total=4ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-41 seq=43 total=19ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-42 seq=44 total=24ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-43 seq=45 total=17ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-44 seq=46 total=6ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-45 seq=47 total=4ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-46 seq=48 total=13ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-47 seq=49 total=59ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-48 seq=50 total=1ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-49 seq=51 total=6ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-50 seq=52 total=2ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-51 seq=53 total=5ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-52 seq=54 total=10ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-53 seq=55 total=12ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-54 seq=56 total=11ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-55 seq=57 total=19ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-56 seq=58 total=21ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-57 seq=59 total=105ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-58 seq=60 total=218ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-59 seq=61 total=10ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-60 seq=62 total=19ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-61 seq=63 total=8ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-62 seq=64 total=9ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-63 seq=65 total=16ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-64 seq=66 total=12ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-65 seq=67 total=27ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-66 seq=68 total=11ms status=DELIVERED
+2026/10/25 00:04:37 [HOP-TIMING][SENDER] msg=bench-msg-67 seq=69 total=18ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-68 seq=70 total=53ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-69 seq=71 total=5ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-70 seq=72 total=6ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-71 seq=73 total=16ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-72 seq=74 total=11ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-73 seq=75 total=32ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-74 seq=76 total=102ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-75 seq=77 total=52ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-76 seq=78 total=3ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-77 seq=79 total=48ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-78 seq=80 total=14ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-79 seq=81 total=283ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-80 seq=82 total=182ms status=DELIVERED
+2026/10/25 00:04:38 [HOP-TIMING][SENDER] msg=bench-msg-81 seq=83 total=118ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-82 seq=84 total=21ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-83 seq=85 total=16ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-84 seq=86 total=6ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-85 seq=87 total=4ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-86 seq=88 total=0ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-87 seq=89 total=58ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-88 seq=90 total=318ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-89 seq=91 total=383ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-90 seq=92 total=95ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-91 seq=93 total=2ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-92 seq=94 total=15ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-93 seq=95 total=7ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-94 seq=96 total=4ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-95 seq=97 total=2ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-96 seq=98 total=36ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-97 seq=99 total=5ms status=DELIVERED
+2026/10/25 00:04:39 [HOP-TIMING][SENDER] msg=bench-msg-98 seq=100 total=38ms status=DELIVERED
+2026/10/25 00:04:40 [HOP-TIMING][SENDER] msg=bench-msg-99 seq=101 total=129ms status=DELIVERED
+2026/10/25 00:04:45 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:45 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:45 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54810
+2026/10/25 00:04:45 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54811
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=stalled-test-0 seq=1 total=65ms status=DELIVERED
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=stalled-test-1 seq=2 total=28ms status=DELIVERED
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=stalled-test-2 seq=3 total=3ms status=DELIVERED
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=stalled-test-3 seq=4 total=20ms status=DELIVERED
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=stalled-test-4 seq=5 total=0ms status=DELIVERED
+2026/10/25 00:04:45 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:45 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:45 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54816
+2026/10/25 00:04:45 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54817
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=sweep-test-0 seq=1 total=59ms status=DELIVERED
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=sweep-test-1 seq=2 total=64ms status=DELIVERED
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=sweep-test-2 seq=3 total=4ms status=DELIVERED
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=sweep-test-3 seq=4 total=6ms status=DELIVERED
+2026/10/25 00:04:45 [HOP-TIMING][SENDER] msg=sweep-test-4 seq=5 total=14ms status=DELIVERED
+2026/10/25 00:04:45 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:45 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:45 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54819
+2026/10/25 00:04:45 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54820
+2026/10/25 00:04:46 [HOP-TIMING][SENDER] msg=warmup-conn-1 seq=1 total=20ms status=DELIVERED
+2026/10/25 00:04:46 [HOP-TIMING][SENDER] msg=after-stale-2 seq=2 total=30ms status=DELIVERED
+2026/10/25 00:04:46 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:46 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:46 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54824
+2026/10/25 00:04:46 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54825
+2026/10/25 00:04:46 [HOP-TIMING][SENDER] msg=unique-dedup-id-789 seq=1 total=102ms status=DELIVERED
+2026/10/25 00:04:46 [DEDUP] Duplicate message ignored: id=unique-dedup-id-789 from=Shubh seq=2
+2026/10/25 00:04:46 [HOP-TIMING][SENDER] msg=unique-dedup-id-789 seq=2 total=0ms status=DELIVERED
+2026/10/25 00:04:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54828
+2026/10/25 00:04:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54829
+2026/10/25 00:04:47 [HOP-TIMING][SENDER] msg=pre-restart-1 seq=1 total=4ms status=DELIVERED
+2026/10/25 00:04:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54829
+2026/10/25 00:04:47 [HOP-TIMING][SENDER] msg=post-restart-2 seq=2 total=9ms status=DELIVERED
+2026/10/25 00:04:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54831
+2026/10/25 00:04:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54832
+2026/10/25 00:04:47 [HOP-TIMING][SENDER] msg=size-bench-10 seq=1 total=22ms status=DELIVERED
+2026/10/25 00:04:48 [HOP-TIMING][SENDER] msg=size-bench-1024 seq=2 total=0ms status=DELIVERED
+2026/10/25 00:04:48 [HOP-TIMING][SENDER] msg=size-bench-10240 seq=3 total=0ms status=DELIVERED
+2026/10/25 00:04:48 [HOP-TIMING][SENDER] msg=size-bench-102400 seq=4 total=3ms status=DELIVERED
+2026/10/25 00:04:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54837
+2026/10/25 00:04:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54838
+2026/10/25 00:04:49 [HOP-TIMING][SENDER] msg=stomp-e2e seq=1 total=1ms status=DELIVERED
+2026/10/25 00:04:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 00:04:49 [P2P-Pool] Reset all pooled connections.
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	25.333s
+?   	github.com/yourname/messenger-backend/internal/logging	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/messaging	1.428s
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+FAIL
+EXIT 1
