@@ -13,44 +13,22 @@ func (s *Store) IsSelfPeerLocked(ip string, port int, locals map[string]struct{}
 
 func (s *Store) IsSelfPeer(ip string, port int) bool {
 	locals := s.Options.LocalIPv4()
-	s.Mu.RLock()
-	defer s.Mu.RUnlock()
+	s.ProfileMu.RLock()
+	defer s.ProfileMu.RUnlock()
 	return s.IsSelfPeerLocked(ip, port, locals)
 }
 
-func (s *Store) UpsertPeer(p *domain.Peer) bool {
-	s.Mu.Lock()
-	defer s.Mu.Unlock()
-
-	existing, exists := s.Peers[p.ID]
-	isNew := !exists || !domain.IsOnline(existing.Status)
-
-	s.Peers[p.ID] = p
-	return isNew
-}
-
-func (s *Store) GetOnlinePeers() []*domain.Peer {
+func (s *Store) UpsertPeer(p *domain.Peer) bool { return s.PeerRegistry.Put(p) }
+func (s *Store) GetOnlinePeers() []*domain.Peer { return s.peerList(true) }
+func (s *Store) GetAllPeers() []*domain.Peer    { return s.peerList(false) }
+func (s *Store) peerList(onlineOnly bool) []*domain.Peer {
 	locals := s.Options.LocalIPv4()
-	s.Mu.RLock()
-	defer s.Mu.RUnlock()
-
+	s.ProfileMu.RLock()
+	profile := s.Profile
+	s.ProfileMu.RUnlock()
 	result := make([]*domain.Peer, 0)
-	for _, p := range s.Peers {
-		if domain.IsOnline(p.Status) && !s.IsSelfPeerLocked(p.IPAddress, p.TCPPort, locals) {
-			result = append(result, p)
-		}
-	}
-	return result
-}
-
-func (s *Store) GetAllPeers() []*domain.Peer {
-	locals := s.Options.LocalIPv4()
-	s.Mu.RLock()
-	defer s.Mu.RUnlock()
-
-	result := make([]*domain.Peer, 0)
-	for _, p := range s.Peers {
-		if !s.IsSelfPeerLocked(p.IPAddress, p.TCPPort, locals) {
+	for _, p := range s.PeerRegistry.Snapshot() {
+		if (!onlineOnly || domain.IsOnline(p.Status)) && !s.Options.SelfCheck(profile, p.IPAddress, p.TCPPort, locals) {
 			result = append(result, p)
 		}
 	}
@@ -59,7 +37,7 @@ func (s *Store) GetAllPeers() []*domain.Peer {
 
 // Registry mutation completes before socket cleanup can wait on transport.
 func (s *Store) PruneStalePeers(timeout time.Duration) {
-	s.Mu.Lock()
+	s.PeerMu.Lock()
 	now := time.Now().UnixMilli()
 	cutoff := now - timeout.Milliseconds()
 	changed := false
@@ -72,7 +50,7 @@ func (s *Store) PruneStalePeers(timeout time.Duration) {
 			stale = append(stale, p.ID, fmt.Sprintf("%s:%d", p.IPAddress, p.TCPPort))
 		}
 	}
-	s.Mu.Unlock()
+	s.PeerMu.Unlock()
 	if s.Pool != nil {
 		for _, target := range stale {
 			s.Pool.Remove(target)
@@ -85,7 +63,7 @@ func (s *Store) PruneStalePeers(timeout time.Duration) {
 }
 
 func (s *Store) SetPeerOffline(peerID string) {
-	s.Mu.Lock()
+	s.PeerMu.Lock()
 	changed := false
 	cleanTarget := strings.Split(peerID, ":")[0]
 	for id, p := range s.Peers {
@@ -96,7 +74,7 @@ func (s *Store) SetPeerOffline(peerID string) {
 			}
 		}
 	}
-	s.Mu.Unlock()
+	s.PeerMu.Unlock()
 	if changed {
 		s.WSHub.BroadcastTopic("/topic/peers", s.GetAllPeers())
 	}

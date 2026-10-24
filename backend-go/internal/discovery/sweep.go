@@ -74,7 +74,7 @@ func (strategy *SweepStrategy) run() {
 					display = fmt.Sprintf("Peer (%s)", ip)
 				}
 				peerKey := fmt.Sprintf("%s:%d", ip, u.Cfg.TCPPort)
-				u.Store.View().Mu.Lock()
+				u.Store.View().PeerMu.Lock()
 				if existing, ok := u.Store.View().Peers[peerKey]; ok {
 					existing.Status = "ONLINE"
 					existing.LastSeenEpochMs = time.Now().UnixMilli()
@@ -91,7 +91,7 @@ func (strategy *SweepStrategy) run() {
 						LastSeenEpochMs: time.Now().UnixMilli(),
 					}
 				}
-				u.Store.View().Mu.Unlock()
+				u.Store.View().PeerMu.Unlock()
 				u.Publisher.BroadcastTopic("/topic/peers", u.Store.GetAllPeers())
 				u.SendDirectPresence(ip, "HELLO")
 			}(tIP)

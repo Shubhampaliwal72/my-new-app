@@ -106,15 +106,16 @@ func (s *Store) RetryMessage(peerID, messageID string) (*domain.MessagePayload, 
 }
 
 func (s *Store) MarkRead(peerID string) {
+	peers := s.PeerRegistry.Snapshot()
 	s.Mu.Lock()
 	cleanPeerIP := strings.Split(peerID, ":")[0]
 	targetKeys := map[string]bool{peerID: true, cleanPeerIP: true}
-	if p, ok := s.Peers[peerID]; ok {
+	if p, ok := peers[peerID]; ok {
 		targetKeys[p.ID] = true
 		targetKeys[p.IPAddress] = true
 		targetKeys[p.DisplayName] = true
 	} else {
-		for _, p := range s.Peers {
+		for _, p := range peers {
 			if p.IPAddress == cleanPeerIP || p.DisplayName == peerID || p.Hostname == peerID {
 				targetKeys[p.ID] = true
 				targetKeys[p.IPAddress] = true

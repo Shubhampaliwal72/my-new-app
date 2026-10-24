@@ -159,7 +159,7 @@ func TestCharacterizationHistoryPersistenceAndPaging(t *testing.T) {
 		t.Fatalf("paging changed: %+v", page)
 	}
 	store.PersistenceWriter.FlushAtomic()
-	loaded := &Store{DataFile: store.DataFile, State: domain.State{Peers: map[string]*Peer{}, Messages: map[string][]*MessagePayload{}}}
+	loaded := &Store{DataFile: store.DataFile, State: domain.State{PeerRegistry: domain.PeerRegistry{Peers: map[string]*Peer{}}, Messages: map[string][]*MessagePayload{}}}
 	loaded.LoadFromDisk()
 	if len(loaded.GetMessages("peer")) != 4 {
 		t.Fatal("JSON history did not survive reload")

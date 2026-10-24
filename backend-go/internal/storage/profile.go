@@ -9,18 +9,18 @@ import (
 func (s *Store) ActiveIPLocked() string { return s.Profile.ActiveIP() }
 
 func (s *Store) GetActiveIP() string {
-	s.Mu.RLock()
-	defer s.Mu.RUnlock()
+	s.ProfileMu.RLock()
+	defer s.ProfileMu.RUnlock()
 	return s.ActiveIPLocked()
 }
 
 func (s *Store) UpdateActiveIP(ip string) {
-	s.Mu.Lock()
+	s.ProfileMu.Lock()
 	s.Profile.AutoDetectedIP = ip
 	if s.Profile.ManualIPOverride == "" {
 		s.Profile.IPAddress = ip
 	}
-	s.Mu.Unlock()
+	s.ProfileMu.Unlock()
 	if s.Pool != nil {
 		s.Pool.ResetAll()
 	}
@@ -28,8 +28,8 @@ func (s *Store) UpdateActiveIP(ip string) {
 }
 
 func (s *Store) GetSelfPeer() *domain.Peer {
-	s.Mu.RLock()
-	defer s.Mu.RUnlock()
+	s.ProfileMu.RLock()
+	defer s.ProfileMu.RUnlock()
 	activeIP := s.ActiveIPLocked()
 	return &domain.Peer{
 		ID:               fmt.Sprintf("%s:%d", activeIP, s.Profile.TCPPort),

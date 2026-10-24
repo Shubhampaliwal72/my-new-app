@@ -106,14 +106,14 @@ func (u *Manager) Stop() {
 	u.BroadcastPresence("BYE")
 
 	// Direct BYE to all known online peers
-	u.Store.View().Mu.RLock()
+	u.Store.View().PeerMu.RLock()
 	peersToNotify := make([]string, 0, len(u.Store.View().Peers))
 	for _, p := range u.Store.View().Peers {
 		if domain.IsOnline(p.Status) && p.IPAddress != "" {
 			peersToNotify = append(peersToNotify, p.IPAddress)
 		}
 	}
-	u.Store.View().Mu.RUnlock()
+	u.Store.View().PeerMu.RUnlock()
 
 	for _, ip := range peersToNotify {
 		u.SendDirectPresence(ip, "BYE")

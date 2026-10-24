@@ -54,11 +54,11 @@ func (s *Service) pingTarget(req PingRequest) (string, int) {
 }
 func (s *Service) pingOnline(ip string, port int) {
 	v := s.Store.View()
-	v.Mu.Lock()
+	v.PeerMu.Lock()
 	if p, ok := v.Peers[fmt.Sprintf("%s:%d", ip, port)]; ok {
 		p.Status = "ONLINE"
 		p.LastSeenEpochMs = time.Now().UnixMilli()
 	}
-	v.Mu.Unlock()
+	v.PeerMu.Unlock()
 	s.Publisher.BroadcastTopic("/topic/peers", s.Store.GetAllPeers())
 }

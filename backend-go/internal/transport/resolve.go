@@ -16,7 +16,7 @@ func (t *Service) Prewarm(targetPeerID string) {
 }
 
 func (t *Service) ResolveTargetPeer(targetPeerID string) (*domain.Peer, string, error) {
-	t.Store.View().Mu.RLock()
+	t.Store.View().PeerMu.RLock()
 	peer, exists := t.Store.View().Peers[targetPeerID]
 	if !exists {
 		for _, p := range t.Store.View().Peers {
@@ -27,7 +27,7 @@ func (t *Service) ResolveTargetPeer(targetPeerID string) (*domain.Peer, string, 
 			}
 		}
 	}
-	t.Store.View().Mu.RUnlock()
+	t.Store.View().PeerMu.RUnlock()
 
 	if !exists {
 		parts := strings.Split(targetPeerID, ":")

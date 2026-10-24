@@ -50,12 +50,12 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
 		trace.Mark("read_and_parsed", fmt.Sprintf("parse and presence checks %.3fms", float64(time.Since(readAt).Microseconds())/1000))
 		trace.Mark("ack_not_applicable", "UDP typing is fire-and-forget")
 		isTyping := packet.Body == "true" || packet.Body == "1"
-		u.Store.View().Mu.Lock()
+		u.Store.View().PeerMu.Lock()
 		if p, ok := u.Store.View().Peers[peerID]; ok {
 			p.Status = "ONLINE"
 			p.LastSeenEpochMs = now
 		}
-		u.Store.View().Mu.Unlock()
+		u.Store.View().PeerMu.Unlock()
 		payload := domain.TypingEvent(peerID, packet.DisplayName, peerIP, packet.TargetPeerID, isTyping, now)
 		payload["diagnosticId"] = trace.EventID
 		payload["diagnosticTransport"] = "UDP"
@@ -64,12 +64,12 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
 	}
 
 	if normType == "BYE" {
-		u.Store.View().Mu.Lock()
+		u.Store.View().PeerMu.Lock()
 		if p, ok := u.Store.View().Peers[peerID]; ok {
 			p.Status = "OFFLINE"
 			p.LastSeenEpochMs = now
 		}
-		u.Store.View().Mu.Unlock()
+		u.Store.View().PeerMu.Unlock()
 		u.Publisher.BroadcastTopic("/topic/peers", u.Store.GetAllPeers())
 		return
 	}

@@ -21,7 +21,7 @@ func New(dataDir string, options Options) *Store {
 	_, _ = rand.Read(randBytes)
 	instID := hex.EncodeToString(randBytes)
 
-	s := &Store{State: domain.State{Peers: make(map[string]*domain.Peer), Messages: make(map[string][]*domain.MessagePayload), InstanceID: instID, SeqNums: make(map[string]uint64), Profile: domain.Profile{DisplayName: hostname, Hostname: hostname, IPAddress: "127.0.0.1", TCPPort: options.InitialTCPPort, AutoDetectedIP: "127.0.0.1", ManualIPOverride: ""}}, DataFile: dataFile, WSHub: options.Publisher, Diagnostics: options.Observer, Options: options}
+	s := &Store{State: domain.State{PeerRegistry: domain.PeerRegistry{Peers: make(map[string]*domain.Peer)}, Messages: make(map[string][]*domain.MessagePayload), InstanceID: instID, SeqNums: make(map[string]uint64), Profile: domain.Profile{DisplayName: hostname, Hostname: hostname, IPAddress: "127.0.0.1", TCPPort: options.InitialTCPPort, AutoDetectedIP: "127.0.0.1", ManualIPOverride: ""}}, DataFile: dataFile, WSHub: options.Publisher, Diagnostics: options.Observer, Options: options}
 	s.LoadFromDisk()
 	s.PersistenceWriter = newDBPersistenceWriter(dataFile, s)
 	return s

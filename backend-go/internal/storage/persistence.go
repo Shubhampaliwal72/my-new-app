@@ -64,15 +64,11 @@ func (w *DBPersistenceWriter) Loop() {
 
 // KNOWN-DEFECT: the snapshot copies message pointers, not message values (fix in Step 3).
 func (w *DBPersistenceWriter) FlushAtomic() {
-	w.Store.Mu.RLock()
+	w.Store.ProfileMu.RLock()
 	profileCopy := w.Store.Profile
-	peersCopy := make(map[string]*domain.Peer, len(w.Store.Peers))
-	for k, v := range w.Store.Peers {
-		if v != nil {
-			p := *v
-			peersCopy[k] = &p
-		}
-	}
+	w.Store.ProfileMu.RUnlock()
+	peersCopy := w.Store.PeerRegistry.Snapshot()
+	w.Store.Mu.RLock()
 	messagesCopy := make(map[string][]*domain.MessagePayload, len(w.Store.Messages))
 	for k, list := range w.Store.Messages {
 		listCopy := make([]*domain.MessagePayload, len(list))

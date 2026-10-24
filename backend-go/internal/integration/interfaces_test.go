@@ -14,7 +14,7 @@ import (
 )
 
 func TestConsumerSubstitutionAndOutboxBackoffInjection(t *testing.T) {
-	repo := &memoryRepository{State: domain.State{Peers: map[string]*domain.Peer{"peer": {ID: "peer", Status: domain.Online}}, Messages: make(map[string][]*domain.MessagePayload)}}
+	repo := &memoryRepository{State: domain.State{PeerRegistry: domain.PeerRegistry{Peers: map[string]*domain.Peer{"peer": {ID: "peer", Status: domain.Online}}}, Messages: make(map[string][]*domain.MessagePayload)}}
 	network := &networkDouble{}
 	presence := &discoveryDouble{}
 	facade := &app.Service{Store: repo, Discovery: presence}

@@ -32,7 +32,7 @@ func (s *ManualStrategy) Discover(ctx context.Context, request Request) *domain.
 	go func() {
 		self := store.GetSelfPeer()
 		if ok, name := s.Manager.Prober.ProbeTCP(req.IPAddress, req.TCPPort, config.FreshDialTimeout, self, store.View().InstanceID); ok {
-			store.View().Mu.Lock()
+			store.View().PeerMu.Lock()
 			if p, ok := store.View().Peers[peerID]; ok {
 				p.Status = "ONLINE"
 				p.LastSeenEpochMs = time.Now().UnixMilli()
@@ -40,7 +40,7 @@ func (s *ManualStrategy) Discover(ctx context.Context, request Request) *domain.
 					p.DisplayName = name
 				}
 			}
-			store.View().Mu.Unlock()
+			store.View().PeerMu.Unlock()
 			s.Manager.Publisher.BroadcastTopic("/topic/peers", store.GetAllPeers())
 		}
 	}()

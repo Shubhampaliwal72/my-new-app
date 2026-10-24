@@ -12,14 +12,14 @@ type ProfileUpdate struct {
 
 func (s *Service) UpdateProfile(req ProfileUpdate) {
 	v := s.Store.View()
-	v.Mu.Lock()
+	v.ProfileMu.Lock()
 	if req.DisplayName != "" {
 		v.Profile.DisplayName = req.DisplayName
 	}
 	if req.ManualIPOverride != nil {
 		v.Profile.ManualIPOverride = *req.ManualIPOverride
 	}
-	v.Mu.Unlock()
+	v.ProfileMu.Unlock()
 	s.Store.SaveToDisk()
 	s.Discovery.BroadcastPresence("ONLINE")
 }

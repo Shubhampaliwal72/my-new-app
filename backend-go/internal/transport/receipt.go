@@ -22,9 +22,9 @@ func (t *Service) SendReadReceipt(targetPeerID, messageID string) {
 			Timestamp: time.Now().UnixMilli(),
 		}
 
-		t.Store.View().Mu.RLock()
+		t.Store.View().PeerMu.RLock()
 		peer, exists := t.Store.View().Peers[targetPeerID]
-		t.Store.View().Mu.RUnlock()
+		t.Store.View().PeerMu.RUnlock()
 
 		targetIP := ""
 		targetPort := 8889

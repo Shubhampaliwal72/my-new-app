@@ -8,8 +8,9 @@ import (
 // same mutex and pointer maps preserves lock order and pointer aliasing. Step 3
 // can replace this compatibility view with narrower immutable operations.
 type State struct {
-	Mu         sync.RWMutex                 `json:"-"`
-	Peers      map[string]*Peer             `json:"-"`
+	Mu sync.RWMutex `json:"-"`
+	PeerRegistry
+	ProfileMu  sync.RWMutex                 `json:"-"`
 	Messages   map[string][]*MessagePayload `json:"-"`
 	Profile    Profile                      `json:"-"`
 	InstanceID string                       `json:"-"`

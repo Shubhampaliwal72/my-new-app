@@ -17,7 +17,7 @@ func (t *LearnFromTCP) RegisterTCPPeer(remoteIP, displayName string) string {
 	if displayName == "" {
 		displayName = fmt.Sprintf("Peer (%s)", remoteIP)
 	}
-	t.Store.View().Mu.Lock()
+	t.Store.View().PeerMu.Lock()
 	if p, ok := t.Store.View().Peers[canonicalPeerID]; ok {
 		p.Status = "ONLINE"
 		p.LastSeenEpochMs = time.Now().UnixMilli()
@@ -34,7 +34,7 @@ func (t *LearnFromTCP) RegisterTCPPeer(remoteIP, displayName string) string {
 			LastSeenEpochMs: time.Now().UnixMilli(),
 		}
 	}
-	t.Store.View().Mu.Unlock()
+	t.Store.View().PeerMu.Unlock()
 	return canonicalPeerID
 }
 func (s *LearnFromTCP) Discover(ctx context.Context, request Request) *domain.Peer {

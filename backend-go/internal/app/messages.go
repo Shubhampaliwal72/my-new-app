@@ -45,11 +45,11 @@ func (s *Service) forwardTyping(target string, typing bool, trace *diagnostics.T
 	if strings.Contains(targetIP, ":") {
 		targetIP = strings.Split(targetIP, ":")[0]
 	} else {
-		s.Store.View().Mu.RLock()
+		s.Store.View().PeerMu.RLock()
 		if p, ok := s.Store.View().Peers[target]; ok && p != nil {
 			targetIP = p.IPAddress
 		}
-		s.Store.View().Mu.RUnlock()
+		s.Store.View().PeerMu.RUnlock()
 	}
 	s.Discovery.SendDirectTyping(targetIP, typing, target, trace)
 	s.Typing.QueueTyping(target, typing, trace.EventID)

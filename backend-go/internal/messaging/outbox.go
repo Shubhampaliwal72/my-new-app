@@ -100,7 +100,7 @@ func (obs *OutboxService) ProcessOutbox() {
 		}
 
 		// Check if target peer is online
-		obs.Store.View().Mu.RLock()
+		obs.Store.View().PeerMu.RLock()
 		peer, exists := obs.Store.View().Peers[targetPeerID]
 		if !exists {
 			cleanIP := strings.Split(targetPeerID, ":")[0]
@@ -113,7 +113,7 @@ func (obs *OutboxService) ProcessOutbox() {
 			}
 		}
 		isOnline := exists && peer != nil && domain.IsOnline(peer.Status)
-		obs.Store.View().Mu.RUnlock()
+		obs.Store.View().PeerMu.RUnlock()
 
 		if !isOnline {
 			// Delay check while peer is offline
