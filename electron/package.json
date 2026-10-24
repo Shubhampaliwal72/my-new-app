@@ -85,9 +85,12 @@
       "category": "Network"
     }
   },
-  "dependencies": {},
+  "dependencies": {
+    "ws": "^8.22.0"
+  },
   "devDependencies": {
     "@types/node": "^20.14.0",
+    "@types/ws": "^8.18.2",
     "electron": "^32.3.3",
     "electron-builder": "^25.1.8",
     "typescript": "^5.6.3"

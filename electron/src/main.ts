@@ -6,6 +6,7 @@ import * as dgram from 'dgram';
 import { spawn, ChildProcess, execSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
+import WebSocket from 'ws';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
@@ -1637,9 +1638,10 @@ if (!gotTheLock) {
   }
 
   let unreadMessageCount = 0;
-  let mainWs: any = null;
+  let mainWs: WebSocket | null = null;
+  let mainWsReconnect: ReturnType<typeof setTimeout> | null = null;
   const notificationDiagnostics = {
-    webSocket:{url:`ws://127.0.0.1:${BACKEND_PORT}/ws`,protocol:'STOMP 1.2',library:'globalThis.WebSocket',constructorAvailable:typeof (globalThis as any).WebSocket === 'function',state:'not-started',lastError:''},
+    webSocket:{url:`ws://127.0.0.1:${BACKEND_PORT}/ws`,protocol:'STOMP 1.2',library:'ws',constructorAvailable:typeof WebSocket === 'function',nativeConstructorAvailable:typeof Reflect.get(globalThis, 'WebSocket') === 'function',state:'not-started',lastError:''},
     recent:[] as Array<{eventId:string;stage:string;durationMs:number;detail:string}>,
   };
   const diagnosticHttpAgent=new http.Agent({keepAlive:true,maxSockets:2,maxFreeSockets:1});
@@ -1652,9 +1654,14 @@ if (!gotTheLock) {
   }
 
   function connectMainWebSocket() {
+    if (isQuitting) return;
+    if (mainWsReconnect) clearTimeout(mainWsReconnect);
+    mainWsReconnect = null;
     if (mainWs) {
+      const previous = mainWs;
+      mainWs = null;
       try {
-        mainWs.close();
+        previous.close();
       } catch {}
       mainWs = null;
     }
@@ -1662,20 +1669,24 @@ if (!gotTheLock) {
     const wsUrl = `ws://127.0.0.1:${BACKEND_PORT}/ws`;
     notificationDiagnostics.webSocket.state="connecting";
     try {
-      const ws = new (globalThis as any).WebSocket(wsUrl);
+      const ws = new WebSocket(wsUrl, {perMessageDeflate:false});
       mainWs = ws;
 
       ws.onopen = () => {
+        if (mainWs !== ws) return;
         notificationDiagnostics.webSocket.state='open';
         console.log('[Electron-Main] WebSocket connection established to Go backend.');
         ws.send("CONNECT\naccept-version:1.2\nheart-beat:10000,10000\n\n\0");
-        ws.send("SUBSCRIBE\nid:sub-main-messages\ndestination:/topic/messages\n\n\0");
       };
 
-      ws.onmessage = (event: any) => {
+      ws.onmessage = (event: WebSocket.MessageEvent) => {
+        if (mainWs !== ws) return;
         const receivedAt=performance.now();
         const raw = typeof event.data === 'string' ? event.data : event.data?.toString() || '';
-        if(raw.startsWith('CONNECTED'))notificationDiagnostics.webSocket.state='stomp-connected';
+        if(raw.startsWith('CONNECTED')) {
+          notificationDiagnostics.webSocket.state='stomp-connected';
+          ws.send("SUBSCRIBE\nid:sub-main-messages\ndestination:/topic/messages\n\n\0");
+        }
         if (!raw.includes('destination:/topic/messages')) return;
         const bodyIdx = raw.indexOf('\n\n');
         if (bodyIdx === -1) return;
@@ -1688,16 +1699,19 @@ if (!gotTheLock) {
         } catch {}
       };
 
-      ws.onerror = (event:any) => {notificationDiagnostics.webSocket.lastError=String(event?.message || 'WebSocket error (runtime supplied no details)');};
+      ws.onerror = (event) => {
+        if (mainWs === ws) notificationDiagnostics.webSocket.lastError=event.message || 'WebSocket error';
+      };
       ws.onclose = () => {
+        if (mainWs !== ws) return;
         notificationDiagnostics.webSocket.state='closed';
         mainWs = null;
-        setTimeout(connectMainWebSocket, 2000);
+        if (!isQuitting) mainWsReconnect = setTimeout(connectMainWebSocket, 2000);
       };
     } catch(e:any) {
       notificationDiagnostics.webSocket.state='failed';
       notificationDiagnostics.webSocket.lastError=e.message;
-      setTimeout(connectMainWebSocket, 2000);
+      if (!isQuitting) mainWsReconnect = setTimeout(connectMainWebSocket, 2000);
     }
   }
 
@@ -1827,6 +1841,10 @@ if (!gotTheLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    if (mainWsReconnect) clearTimeout(mainWsReconnect);
+    const closingSocket = mainWs;
+    mainWs = null;
+    closingSocket?.close();
     killBackendProcess();
   });
 
