@@ -214,7 +214,7 @@ func TestCharacterizationOutboxOnlineDelivery(t *testing.T) {
 	t.Log("MEASURED: background outbox delivers to an online loopback peer without renderer")
 }
 func TestDiagnosticsBoundedMonotonicDurations(t *testing.T) {
-	d := &DiagnosticLog{}
+	d := newDiagnosticLog()
 	for i := 0; i < 25; i++ {
 		trace := d.Begin(fmt.Sprint(i), "message", "sender", "TCP", "peer")
 		trace.Mark("accepted", "")

@@ -29,7 +29,7 @@ func diagnosticForStore(store *Store) *DiagnosticLog {
 	return store.Diagnostics.(storageDiagnosticAdapter).log
 }
 func newStore(directory string, hub *WSHub) *Store {
-	d := &DiagnosticLog{}
+	d := newDiagnosticLog()
 	hub.Diagnostics = d
 	return storage.New(directory, storage.Options{Publisher: hub, Observer: storageDiagnosticAdapter{d}, LocalIPv4: collectLocalIPv4, SelfCheck: netinfo.IsSelfPeer, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
 }

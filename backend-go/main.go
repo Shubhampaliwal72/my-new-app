@@ -1642,7 +1642,7 @@ func (t *TCPMessaging) SendTypingDirect(targetAddr string, payloadBytes []byte, 
 	trace.Failure(err)
 	trace.Mark("dial_or_reuse_completed", "")
 	if err == nil && pc != nil {
-		trace.Connection(pc, pc.CreatedAt.Before(dialStarted))
+		trace.Connection(pc.Conn, pc.CreatedAt, pc.CreatedAt.Before(dialStarted))
 		trace.Mark("connection_lock_wait", "typing shares heartbeat/message lock")
 		pc.Mu.Lock()
 		trace.Mark("connection_lock_acquired", "")
@@ -1720,7 +1720,7 @@ func (t *TCPMessaging) AttemptDirectSendObserved(msg *MessagePayload, trace *Dia
 	trace.Failure(poolErr)
 	trace.Mark("dial_or_reuse_completed", "")
 	if poolErr == nil && pooledConn != nil {
-		trace.Connection(pooledConn, pooledConn.CreatedAt.Before(dialStarted))
+		trace.Connection(pooledConn.Conn, pooledConn.CreatedAt, pooledConn.CreatedAt.Before(dialStarted))
 		ackReceived, sendErr := t.SendOnPooledConn(pooledConn, payloadBytes, trace)
 		trace.Failure(sendErr)
 		if ackReceived && sendErr == nil {
@@ -1768,7 +1768,7 @@ func (t *TCPMessaging) AttemptDirectSendObserved(msg *MessagePayload, trace *Dia
 		LastHeartbeatAt: time.Now(),
 		IsAlive:         true,
 	}
-	trace.Connection(newPooled, false)
+	trace.Connection(newPooled.Conn, newPooled.CreatedAt, false)
 	trace.Mark("fresh_connection_metadata", "local and remote socket addresses recorded")
 	t.Pool.Mu.Lock()
 	t.Pool.Conns[targetAddr] = newPooled
