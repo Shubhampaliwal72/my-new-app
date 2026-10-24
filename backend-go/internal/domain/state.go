@@ -16,4 +16,12 @@ type State struct {
 }
 
 // Trace records a local phase without coupling repositories to diagnostic storage.
-type Trace interface{ Mark(stage, detail string) }
+type Trace interface {
+	Mark(stage, detail string)
+	Failure(error)
+}
+
+type NoTrace struct{}
+
+func (NoTrace) Mark(string, string) {}
+func (NoTrace) Failure(error)       {}

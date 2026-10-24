@@ -24,7 +24,9 @@ func (b *Bus) Subscribe(ctx context.Context, capacity int) *Subscription {
 	b.mu.Lock()
 	b.subscriptions[subscription] = struct{}{}
 	b.mu.Unlock()
-	go func() { <-ctx.Done(); subscription.Close() }()
+	if ctx.Done() != nil {
+		go func() { <-ctx.Done(); subscription.Close() }()
+	}
 	return subscription
 }
 

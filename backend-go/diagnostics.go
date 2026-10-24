@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
 	"net"
 	"net/http"
 	"sync"
@@ -181,12 +182,6 @@ func (d *DiagnosticLog) Observe(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// wsDiagnosticFrame preserves the existing channel capacities and nonblocking/drop behavior.
-type wsDiagnosticFrame struct {
-	Data  []byte           `json:"-"`
-	Trace *DiagnosticTrace `json:"-"`
-}
-
 //go:embed app-config.json
 var applicationConfigJSON []byte
 
@@ -231,3 +226,5 @@ func (d *DiagnosticLog) SnapshotWithInterfaces(adapters []map[string]interface{}
 	}
 	return rows
 }
+
+func (d *DiagnosticLog) Lookup(payload interface{}) domain.Trace { return d.TraceFor(payload) }
