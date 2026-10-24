@@ -1,5 +1,7 @@
 ﻿# Current state — Step 1 checkpoint
 
+Later frontend checkpoint: see [FRONTEND_REPORT.md](FRONTEND_REPORT.md) for current frontend ownership and the conditional Electron ws fix. Paths and traces below describe Step 1. Go Step 2 has not started; physical two-PC causes remain unverified. Requested loopback/token security work is planned in [FOLLOWUP_PLAN.md](FOLLOWUP_PLAN.md).
+
 Status: Step 1 only. Step 2 and Step 3 have NOT started. Two-PC root cause: NOT VERIFIED; it must use the diagnostics from both physical PCs. Source inspection below is MEASURED against Git tag `pre-refactor` (`fb1f35a51f8c4e21723096f68cc958db86b776e1`); ranges refer to that baseline, before timing additions. Performance observations are local and do not reproduce the reported LAN delay.
 
 The starting working copy of `backend-go/main.go` contained only `-`. That edit was preserved in ignored `.codex-backup/main.go.before-step1.txt`, then the source was restored from HEAD. The branch was already `dev`. No changes were made to `main`.
