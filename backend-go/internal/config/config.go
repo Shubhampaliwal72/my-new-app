@@ -13,6 +13,7 @@ const (
 )
 
 type Config struct {
+	ObservationBytes  int
 	HTTPPort          int
 	DiscoveryPort     int
 	TCPPort           int
@@ -33,7 +34,7 @@ func WithPorts(http, udp, tcp int) Option {
 func WithDataDir(directory string) Option { return func(c *Config) { c.DataDir = directory } }
 
 func New(name string, options ...Option) Config {
-	c := Config{HTTPPort: DefaultHTTPPort, DiscoveryPort: DefaultDiscoveryPort, TCPPort: DefaultTCPPort,
+	c := Config{HTTPPort: DefaultHTTPPort, ObservationBytes: ObservationBodyLimit, DiscoveryPort: DefaultDiscoveryPort, TCPPort: DefaultTCPPort,
 		BroadcastInterval: 2 * time.Second, SweepInterval: 25 * time.Second, PeerTimeout: 30 * time.Second, DataDir: "./data", AppName: name}
 	for _, option := range options {
 		option(&c)

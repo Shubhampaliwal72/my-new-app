@@ -1,4 +1,4 @@
-package main
+package integration
 
 import (
 	"github.com/yourname/messenger-backend/internal/config"

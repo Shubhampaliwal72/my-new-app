@@ -1,4 +1,6 @@
-package main
+// Package appconfig exposes the embedded application name shared with the desktop build.
+// It must not start services or own mutable runtime state.
+package appconfig
 
 import (
 	_ "embed"
@@ -8,7 +10,7 @@ import (
 //go:embed app-config.json
 var applicationConfigJSON []byte
 
-func applicationName() string {
+func Name() string {
 	var config struct {
 		Name string `json:"name"`
 	}

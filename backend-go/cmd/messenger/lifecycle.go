@@ -1,0 +1,56 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"github.com/yourname/messenger-backend/internal/config"
+	"github.com/yourname/messenger-backend/internal/netinfo"
+	"log"
+	"net"
+	"net/http"
+)
+
+func (e *engine) initializeProfile() string {
+	e.store.Profile.TCPPort = e.cfg.TCPPort
+	if e.cfg.DisplayName != "" {
+		e.store.Profile.DisplayName = e.cfg.DisplayName
+	}
+	if e.cfg.DeviceName != "" {
+		e.store.Profile.Hostname = e.cfg.DeviceName
+		if e.cfg.DisplayName == "" {
+			e.store.Profile.DisplayName = e.cfg.DeviceName
+		}
+	}
+	localIP := netinfo.ResolveLocalIPv4()
+	e.store.UpdateActiveIP(localIP)
+	log.Printf("[Go-Backend] Detected active network IP: %s (hostname: %s)", localIP, e.store.Profile.Hostname)
+	return localIP
+}
+func (e *engine) watchInterfaces(ctx context.Context, initial string) {
+	previous := initial
+	w := netinfo.Watcher{Interval: config.InterfacePollPeriod, Resolve: netinfo.ResolveLocalIPv4}
+	w.Run(ctx, initial, func(ip string) {
+		log.Printf("[Go-Backend] Network change detected: IP shifted from %s -> %s", previous, ip)
+		previous = ip
+		e.store.UpdateActiveIP(ip)
+		e.discovery.BroadcastPresence("HELLO")
+		go e.discovery.TriggerSubnetSweep()
+	})
+}
+func (e *engine) startHTTP(ctx context.Context) *http.Server {
+	handler := e.handler(ctx)
+	// KNOWN-DEFECT: HTTP/WS bind is public and has no per-launch token (fix in Step 3)
+	listener, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", e.cfg.HTTPPort))
+	if err != nil {
+		log.Fatalf("[Go-Backend] Failed to bind HTTP server port %d: %v. Another process is already occupying this port.", e.cfg.HTTPPort, err)
+	}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: config.HTTPHeaderTimeout, IdleTimeout: config.HTTPIdleTimeout}
+	server.SetKeepAlivesEnabled(true)
+	go func() {
+		log.Printf("[Go-Backend] HTTP REST API listening on 0.0.0.0:%d", e.cfg.HTTPPort)
+		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("[Go-Backend] HTTP server error: %v", err)
+		}
+	}()
+	return server
+}

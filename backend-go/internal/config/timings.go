@@ -56,3 +56,8 @@ const (
 	BackoffThird  = 2 * time.Second
 	BackoffLater  = 5 * time.Second
 )
+
+const (
+	ObservationEventIDBytes = 200
+	ObservationDetailBytes  = 2000
+)

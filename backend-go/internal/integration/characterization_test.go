@@ -1,4 +1,4 @@
-package main
+package integration
 
 import (
 	"bufio"
@@ -240,7 +240,7 @@ func TestDiagnosticsBoundedMonotonicDurations(t *testing.T) {
 	}
 	req := httptest.NewRequest("POST", "/api/diagnostics/events", strings.NewReader(`{"eventId":"test","source":"renderer","stage":"ui_received","durationMs":1.25}`))
 	response := httptest.NewRecorder()
-	d.Observe(response, req)
+	observeDiagnostic(d, response, req)
 	if response.Code != 204 || len(d.ClientSnapshot()) != 1 {
 		t.Fatal("client diagnostic observation failed")
 	}

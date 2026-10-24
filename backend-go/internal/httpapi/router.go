@@ -1,0 +1,46 @@
+package httpapi
+
+import (
+	"github.com/yourname/messenger-backend/internal/app"
+	"net/http"
+)
+
+type Router struct{ Service *app.Service }
+
+func New(service *app.Service) http.Handler {
+	h := &Router{Service: service}
+	mux := http.NewServeMux()
+	h.registerQueries(mux)
+	h.registerCommands(mux)
+	mux.HandleFunc("/ws", service.HandleWebSocket)
+	mux.HandleFunc("/ws-messenger", service.HandleWebSocket)
+	return CORS(mux)
+}
+func (h *Router) registerQueries(mux *http.ServeMux) {
+	s := h.Service
+	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Health()) })
+	mux.HandleFunc("/api/metrics/memory", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Memory()) })
+	for _, path := range []string{"/api/peers", "/api/peers/all"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) { respond(w, s.Peers(false)) })
+	}
+	mux.HandleFunc("/api/peers/online", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Peers(true)) })
+	mux.HandleFunc("/api/profile/refresh", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Profile()) })
+	mux.HandleFunc("/api/network/adapters", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Adapters()) })
+	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Status()) })
+	mux.HandleFunc("/api/diagnostics", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Diagnostics()) })
+	mux.HandleFunc("/api/diagnostics/timings", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Timings()) })
+}
+func (h *Router) registerCommands(mux *http.ServeMux) {
+	mux.HandleFunc("/api/peers/manual", h.manual)
+	mux.HandleFunc("/api/peers/ping", h.ping)
+	mux.HandleFunc("/api/peers/scan", h.scan)
+	mux.HandleFunc("/api/peers/rescan", h.scan)
+	mux.HandleFunc("/api/profile", h.profile)
+	mux.HandleFunc("/api/network/refresh", h.network)
+	mux.HandleFunc("/api/messages", h.send)
+	mux.HandleFunc("/api/messages/", h.messages)
+	mux.HandleFunc("/api/settings/appear-offline", h.offline)
+	mux.HandleFunc("/api/peers/prewarm", h.prewarm)
+	mux.HandleFunc("/api/connections/reset", h.reset)
+	mux.HandleFunc("/api/diagnostics/events", h.observe)
+}
