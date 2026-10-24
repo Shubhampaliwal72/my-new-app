@@ -1,0 +1,3 @@
+# Keep Go formatting and byte-level wire/HTTP fixtures stable across Windows checkouts.
+*.go text eol=lf
+*.golden text eol=lf

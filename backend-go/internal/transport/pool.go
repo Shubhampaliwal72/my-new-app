@@ -88,37 +88,48 @@ func (p *Pool) GetOrCreate(peerID, targetAddr string) (*PooledConn, error) {
 }
 
 func (p *Pool) Remove(target string) {
-	p.Mu.Lock()
-	defer p.Mu.Unlock()
-	pc, ok := p.Conns[target]
-	if !ok {
-		return
-	}
-	pc.Mu.Lock()
-	pc.IsAlive = false
-	if pc.Conn != nil {
-		_ = pc.Conn.Close()
-	}
-	pc.Mu.Unlock()
-
-	delete(p.Conns, pc.TargetAddr)
-	if pc.PeerID != "" {
-		delete(p.Conns, pc.PeerID)
+	p.Mu.RLock()
+	pc := p.Conns[target]
+	p.Mu.RUnlock()
+	if pc != nil {
+		p.RemoveConnection(pc)
 	}
 }
 
+// RemoveConnection detaches only this generation; an older send must not evict a replacement.
+func (p *Pool) RemoveConnection(pc *PooledConn) {
+	p.Mu.Lock()
+	for alias, current := range p.Conns {
+		if current == pc {
+			delete(p.Conns, alias)
+		}
+	}
+	p.Mu.Unlock()
+	if pc.Conn != nil {
+		_ = pc.Conn.Close()
+	}
+	pc.Mu.Lock()
+	pc.IsAlive = false
+	pc.Mu.Unlock()
+}
 func (p *Pool) ResetAll() {
 	p.Mu.Lock()
-	defer p.Mu.Unlock()
+	unique := make(map[*PooledConn]bool)
 	for _, pc := range p.Conns {
-		pc.Mu.Lock()
-		pc.IsAlive = false
+		if pc != nil {
+			unique[pc] = true
+		}
+	}
+	p.Conns = make(map[string]*PooledConn)
+	p.Mu.Unlock()
+	for pc := range unique {
 		if pc.Conn != nil {
 			_ = pc.Conn.Close()
 		}
+		pc.Mu.Lock()
+		pc.IsAlive = false
 		pc.Mu.Unlock()
 	}
-	p.Conns = make(map[string]*PooledConn)
 	log.Printf("[P2P-Pool] Reset all pooled connections.")
 }
 

@@ -99,8 +99,12 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 		return dialErr
 	}
 	trace.Mark("fresh_dial_completed", "")
-	// KNOWN-DEFECT: this defer also closes a successfully adopted retry connection (fix in Step 3).
-	defer freshConn.Close()
+	adopted := false
+	defer func() {
+		if !adopted {
+			_ = freshConn.Close()
+		}
+	}()
 
 	_ = freshConn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
 	_ = freshConn.SetReadDeadline(time.Now().Add(config.MessageDeadline))
@@ -135,6 +139,7 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 	t.Pool.Conns[targetAddr] = NewPeerConnectionPooled
 	t.Pool.Conns[targetPeerID] = NewPeerConnectionPooled
 	t.Pool.Mu.Unlock()
+	adopted = true
 
 	return nil
 }

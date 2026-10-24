@@ -23,7 +23,7 @@ func (p *Pool) HeartbeatLoop() {
 	}
 }
 
-// KNOWN-DEFECT: second heartbeat failure removes while holding the same connection mutex (fix in Step 3).
+// Evict after releasing the transaction lock: Remove may close this socket.
 func (p *Pool) CheckHeartbeats() {
 	p.Mu.RLock()
 	uniqueConns := make(map[*PooledConn]struct{})
@@ -42,7 +42,13 @@ func (p *Pool) CheckHeartbeats() {
 
 		go func(conn *PooledConn) {
 			conn.Mu.Lock()
-			defer conn.Mu.Unlock()
+			remove := false
+			defer func() {
+				conn.Mu.Unlock()
+				if remove {
+					p.RemoveConnection(conn)
+				}
+			}()
 			if !conn.IsAlive || conn.Conn == nil {
 				return
 			}
@@ -65,7 +71,7 @@ func (p *Pool) CheckHeartbeats() {
 				if conn.MissedPings >= 2 {
 					conn.IsAlive = false
 					_ = conn.Conn.Close()
-					p.Remove(conn.TargetAddr)
+					remove = true
 				}
 				return
 			}
@@ -76,7 +82,7 @@ func (p *Pool) CheckHeartbeats() {
 				if conn.MissedPings >= 2 {
 					conn.IsAlive = false
 					_ = conn.Conn.Close()
-					p.Remove(conn.TargetAddr)
+					remove = true
 				}
 				return
 			}

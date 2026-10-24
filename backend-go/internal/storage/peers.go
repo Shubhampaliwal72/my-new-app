@@ -57,24 +57,27 @@ func (s *Store) GetAllPeers() []*domain.Peer {
 	return result
 }
 
-// KNOWN-DEFECT: Store.Mu is held while pool removal waits for network locks (fix in Step 3).
+// Registry mutation completes before socket cleanup can wait on transport.
 func (s *Store) PruneStalePeers(timeout time.Duration) {
 	s.Mu.Lock()
 	now := time.Now().UnixMilli()
 	cutoff := now - timeout.Milliseconds()
 	changed := false
+	var stale []string
 
 	for _, p := range s.Peers {
 		if domain.IsOnline(p.Status) && p.LastSeenEpochMs < cutoff {
 			p.Status = "OFFLINE"
 			changed = true
-			if s.Pool != nil {
-				s.Pool.Remove(p.ID)
-				s.Pool.Remove(fmt.Sprintf("%s:%d", p.IPAddress, p.TCPPort))
-			}
+			stale = append(stale, p.ID, fmt.Sprintf("%s:%d", p.IPAddress, p.TCPPort))
 		}
 	}
 	s.Mu.Unlock()
+	if s.Pool != nil {
+		for _, target := range stale {
+			s.Pool.Remove(target)
+		}
+	}
 
 	if changed {
 		s.WSHub.BroadcastTopic("/topic/peers", s.GetAllPeers())
