@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
+	"github.com/yourname/messenger-backend/internal/discovery"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"github.com/yourname/messenger-backend/internal/events"
 	"github.com/yourname/messenger-backend/internal/netinfo"
@@ -21,7 +22,6 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -53,561 +53,6 @@ func getAllAdapters() []map[string]interface{} { return netinfo.GetAllAdapters()
 // -------------------------------------------------------------
 // UDP Discovery Service (Mutual 2-Way Handshake + Subnet Sweep)
 // -------------------------------------------------------------
-
-type UDPDiscovery struct {
-	Diagnostics   *DiagnosticLog `json:"-"`
-	Cfg           Config         `json:"-"`
-	Store         *Store         `json:"-"`
-	Conn          *net.UDPConn   `json:"-"`
-	IsSweeping    atomic.Bool    `json:"-"`
-	AppearOffline atomic.Bool    `json:"-"`
-	LastSent      atomic.Int64   `json:"-"`
-	LastReceived  atomic.Int64   `json:"-"`
-	PacketsSent   atomic.Uint64  `json:"-"`
-	PacketsRecv   atomic.Uint64  `json:"-"`
-	BindFailed    atomic.Bool    `json:"-"`
-	StartTimeMs   int64          `json:"-"`
-
-	TelemetryMu       sync.RWMutex     `json:"-"`
-	LastRecvIP        string           `json:"-"`
-	LastRecvType      string           `json:"-"`
-	LastSentTarget    string           `json:"-"`
-	DistinctSourceIPs map[string]int64 `json:"-"`
-	LastReplySent     map[string]int64 `json:"-"`
-	StopChan          chan struct{}    `json:"-"`
-}
-
-func newUDPDiscovery(cfg Config, store *Store) *UDPDiscovery {
-	return &UDPDiscovery{
-		Diagnostics:       diagnosticForStore(store),
-		Cfg:               cfg,
-		Store:             store,
-		StartTimeMs:       time.Now().UnixMilli(),
-		DistinctSourceIPs: make(map[string]int64),
-		LastReplySent:     make(map[string]int64),
-		StopChan:          make(chan struct{}),
-	}
-}
-
-func (u *UDPDiscovery) SetAppearOffline(val bool) {
-	u.AppearOffline.Store(val)
-	if val {
-		u.BroadcastPresence("BYE")
-		log.Println("[DiscoveryService] Appear Offline enabled. Presence broadcasts paused.")
-	} else {
-		u.BroadcastPresence("HELLO")
-		log.Println("[DiscoveryService] Appear Offline disabled. Presence broadcasts resumed.")
-	}
-}
-
-func (u *UDPDiscovery) IsAppearOffline() bool {
-	return u.AppearOffline.Load()
-}
-
-func (u *UDPDiscovery) Start() error {
-	addr := &net.UDPAddr{IP: net.IPv4zero, Port: u.Cfg.DiscoveryPort}
-	conn, err := net.ListenUDP("udp4", addr)
-	if err != nil {
-		u.BindFailed.Store(true)
-		return fmt.Errorf("failed to bind UDP discovery port %d: %w", u.Cfg.DiscoveryPort, err)
-	}
-	u.Conn = conn
-	u.BindFailed.Store(false)
-	log.Printf("[DiscoveryService] UDP DatagramSocket bound on 0.0.0.0:%d", u.Cfg.DiscoveryPort)
-
-	// 1. Launch listener goroutine
-	go u.ListenLoop()
-
-	// 2. Launch continuous periodic broadcast (announcements continue for as long as app runs)
-	go func() {
-		ticker := time.NewTicker(u.Cfg.BroadcastInterval)
-		defer ticker.Stop()
-		u.BroadcastPresence("HELLO")
-
-		for {
-			select {
-			case <-u.StopChan:
-				return
-			case <-ticker.C:
-				u.BroadcastPresence("HELLO")
-			}
-		}
-	}()
-
-	// 3. Launch periodic subnet sweep with backoff (frequent in first minute, then every 30-45s)
-	go func() {
-		time.Sleep(500 * time.Millisecond)
-		u.TriggerSubnetSweep()
-
-		for {
-			elapsed := time.Since(time.UnixMilli(u.StartTimeMs))
-			var waitInterval time.Duration
-			if elapsed < 60*time.Second {
-				waitInterval = 6 * time.Second
-			} else {
-				waitInterval = 30 * time.Second
-			}
-
-			select {
-			case <-u.StopChan:
-				return
-			case <-time.After(waitInterval):
-				u.TriggerSubnetSweep()
-			}
-		}
-	}()
-
-	// 4. Launch periodic stale peer pruning
-	go func() {
-		ticker := time.NewTicker(u.Cfg.PeerTimeout / 2)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-u.StopChan:
-				return
-			case <-ticker.C:
-				u.Store.PruneStalePeers(u.Cfg.PeerTimeout)
-			}
-		}
-	}()
-
-	return nil
-}
-
-func (u *UDPDiscovery) Stop() {
-	select {
-	case <-u.StopChan:
-		return
-	default:
-		close(u.StopChan)
-	}
-
-	// Immediate departure announcement
-	u.BroadcastPresence("BYE")
-
-	// Direct BYE to all known online peers
-	u.Store.Mu.RLock()
-	peersToNotify := make([]string, 0, len(u.Store.Peers))
-	for _, p := range u.Store.Peers {
-		if p.Status == "ONLINE" && p.IPAddress != "" {
-			peersToNotify = append(peersToNotify, p.IPAddress)
-		}
-	}
-	u.Store.Mu.RUnlock()
-
-	for _, ip := range peersToNotify {
-		u.SendDirectPresence(ip, "BYE")
-	}
-
-	if u.Conn != nil {
-		_ = u.Conn.Close()
-	}
-}
-
-func (u *UDPDiscovery) ListenLoop() {
-	buf := make([]byte, 4096)
-	for {
-		n, remoteAddr, err := u.Conn.ReadFromUDP(buf)
-		if err != nil {
-			select {
-			case <-u.StopChan:
-				return
-			default:
-				time.Sleep(100 * time.Millisecond)
-				continue
-			}
-		}
-
-		senderIP := remoteAddr.IP.String()
-		u.HandleIncomingPacket(buf[:n], senderIP)
-	}
-}
-
-func (u *UDPDiscovery) HandleIncomingPacket(data []byte, senderIP string) {
-	readAt := time.Now()
-	now := time.Now().UnixMilli()
-	u.PacketsRecv.Add(1)
-	u.LastReceived.Store(now)
-
-	var packet PresencePacket
-	if err := json.Unmarshal(data, &packet); err != nil {
-		return
-	}
-
-	peerIP := packet.AdvertisedIP
-	if peerIP == "" || peerIP == "127.0.0.1" || peerIP == "localhost" || peerIP == "0.0.0.0" {
-		peerIP = senderIP
-	}
-
-	// Strictly verify self: compare instance ID and local interface IPs (never filter by hostname alone!)
-	if packet.ID == u.Store.InstanceID || u.Store.IsSelfPeer(peerIP, packet.TCPPort) || u.Store.IsSelfPeer(senderIP, packet.TCPPort) {
-		return
-	}
-
-	// Backward-compatible packet type normalization:
-	// HELLO: "HELLO", "ONLINE", "PING", or empty with Status == "ONLINE"
-	// REPLY: "REPLY", "PONG", "ACK"
-	// BYE: "BYE", "LEAVING", "OFFLINE"
-	rawType := strings.ToUpper(strings.TrimSpace(packet.Type))
-	rawStatus := strings.ToUpper(strings.TrimSpace(packet.Status))
-	normType := "HELLO"
-
-	if rawType == "TYPING" {
-		normType = "TYPING"
-	} else if rawType == "REPLY" || rawType == "PONG" || rawType == "ACK" {
-		normType = "REPLY"
-	} else if rawType == "BYE" || rawType == "LEAVING" || rawStatus == "OFFLINE" {
-		normType = "BYE"
-	} else if rawType == "HELLO" || rawType == "ONLINE" || rawType == "PING" || rawStatus == "ONLINE" {
-		normType = "HELLO"
-	}
-
-	// Update telemetry
-	u.TelemetryMu.Lock()
-	u.LastRecvIP = senderIP
-	u.LastRecvType = normType
-	u.DistinctSourceIPs[senderIP] = now
-	u.TelemetryMu.Unlock()
-
-	peerPort := packet.TCPPort
-	if peerPort <= 0 {
-		peerPort = u.Cfg.TCPPort
-	}
-	peerID := fmt.Sprintf("%s:%d", peerIP, peerPort)
-
-	if normType == "TYPING" {
-		trace := u.Diagnostics.Begin(packet.DiagnosticID, "typing", "receiver", "UDP", senderIP)
-		trace.Mark("read_and_parsed", fmt.Sprintf("parse and presence checks %.3fms", float64(time.Since(readAt).Microseconds())/1000))
-		trace.Mark("ack_not_applicable", "UDP typing is fire-and-forget")
-		isTyping := packet.Body == "true" || packet.Body == "1"
-		u.Store.Mu.Lock()
-		if p, ok := u.Store.Peers[peerID]; ok {
-			p.Status = "ONLINE"
-			p.LastSeenEpochMs = now
-		}
-		u.Store.Mu.Unlock()
-		u.Store.WSHub.BroadcastTopic("/topic/typing", map[string]interface{}{
-			"diagnosticId":        trace.EventID,
-			"diagnosticTransport": "UDP",
-			"peerId":              peerID,
-			"from":                packet.DisplayName,
-			"senderIp":            peerIP,
-			"targetPeerId":        packet.TargetPeerID,
-			"isTyping":            isTyping,
-			"event":               "typing",
-			"timestamp":           now,
-		})
-		return
-	}
-
-	if normType == "BYE" {
-		u.Store.Mu.Lock()
-		if p, ok := u.Store.Peers[peerID]; ok {
-			p.Status = "OFFLINE"
-			p.LastSeenEpochMs = now
-		}
-		u.Store.Mu.Unlock()
-		u.Store.WSHub.BroadcastTopic("/topic/peers", u.Store.GetAllPeers())
-		return
-	}
-
-	// Peer is ONLINE (learned from HELLO or REPLY)
-	dispName := strings.TrimSpace(packet.DisplayName)
-	if dispName == "" {
-		dispName = strings.TrimSpace(packet.Hostname)
-	}
-	if dispName == "" {
-		dispName = fmt.Sprintf("Peer (%s)", peerIP)
-	}
-
-	peer := &Peer{
-		ID:              peerID,
-		DisplayName:     dispName,
-		IPAddress:       peerIP,
-		TCPPort:         peerPort,
-		Status:          "ONLINE",
-		LastSeenEpochMs: now,
-		Hostname:        packet.Hostname,
-	}
-
-	isNew := u.Store.UpsertPeer(peer)
-	if isNew {
-		log.Printf("[DiscoveryService] Discovered online peer via %s: '%s' (%s:%d)", normType, peer.DisplayName, peer.IPAddress, peer.TCPPort)
-	}
-	u.Store.WSHub.BroadcastTopic("/topic/peers", u.Store.GetAllPeers())
-
-	// Requirement 4: Pre-warm TCP connection in background when a peer is discovered
-	if u.Store.Prewarmer != nil {
-		u.Store.Prewarmer.Prewarm(peerID)
-	}
-
-	// Two-way handshake execution:
-	// When we receive a HELLO (presence packet) from an unknown or offline peer,
-	// send a direct REPLY packet directly to that peer's IP on discovery port,
-	// so the sender learns about us even if it cannot hear our broadcasts.
-	// PREVENT REPLY LOOPS: Reply ONLY to HELLO-type packets, NEVER to REPLY-type packets,
-	// and rate-limit replies to at most once per 2.5 seconds per peer IP.
-	if normType == "HELLO" && !u.AppearOffline.Load() {
-		u.TelemetryMu.Lock()
-		lastReply := u.LastReplySent[peerIP]
-		shouldReply := (now - lastReply) > 2500
-		if shouldReply {
-			u.LastReplySent[peerIP] = now
-		}
-		u.TelemetryMu.Unlock()
-
-		if shouldReply {
-			u.SendDirectPresence(peerIP, "REPLY")
-
-			// Also initiate a quick TCP ping if this is a newly discovered peer,
-			// ensuring bidirectional registration across both UDP and TCP channels!
-			if isNew {
-				go func(ip string, port int) {
-					self := u.Store.GetSelfPeer()
-					_, _ = tcpPingPeer(ip, port, 1500*time.Millisecond, self, u.Store.InstanceID)
-				}(peerIP, peerPort)
-			}
-		}
-	}
-}
-
-func (u *UDPDiscovery) BroadcastPresence(packetType string) {
-	if u.Conn == nil {
-		return
-	}
-	if (packetType == "ONLINE" || packetType == "HELLO") && u.AppearOffline.Load() {
-		return
-	}
-	self := u.Store.GetSelfPeer()
-	packet := PresencePacket{
-		ID:           u.Store.InstanceID,
-		DisplayName:  self.DisplayName,
-		TCPPort:      self.TCPPort,
-		Status:       "ONLINE",
-		Hostname:     self.Hostname,
-		AdvertisedIP: self.IPAddress,
-		Type:         packetType,
-	}
-	if packetType == "BYE" || packetType == "LEAVING" {
-		packet.Status = "OFFLINE"
-	}
-
-	bytes, err := json.Marshal(packet)
-	if err != nil {
-		return
-	}
-
-	now := time.Now().UnixMilli()
-	u.LastSent.Store(now)
-	u.PacketsSent.Add(1)
-
-	u.TelemetryMu.Lock()
-	u.LastSentTarget = fmt.Sprintf("Broadcast (255.255.255.255:%d)", u.Cfg.DiscoveryPort)
-	u.TelemetryMu.Unlock()
-
-	// 1. General IPv4 broadcast
-	bcastAddr := &net.UDPAddr{IP: net.IPv4bcast, Port: u.Cfg.DiscoveryPort}
-	_, _ = u.Conn.WriteToUDP(bytes, bcastAddr)
-
-	// 2. Interface subnet broadcasts
-	ifaces, _ := net.Interfaces()
-	for _, iface := range ifaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		addrs, _ := iface.Addrs()
-		for _, a := range addrs {
-			if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP.To4() != nil {
-				ip4 := ipnet.IP.To4()
-				mask := ipnet.Mask
-				var mask4 []byte
-				if len(mask) == 4 {
-					mask4 = mask
-				} else if len(mask) == 16 {
-					mask4 = mask[12:]
-				}
-				if len(mask4) == 4 {
-					bcast := net.IPv4(
-						ip4[0]|^mask4[0],
-						ip4[1]|^mask4[1],
-						ip4[2]|^mask4[2],
-						ip4[3]|^mask4[3],
-					)
-					_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: bcast, Port: u.Cfg.DiscoveryPort})
-				}
-			}
-		}
-	}
-}
-
-func (u *UDPDiscovery) SendDirectPresence(ip string, packetType string) {
-	if u.Conn == nil || ip == "" {
-		return
-	}
-	parsed := net.ParseIP(strings.TrimSpace(ip))
-	if parsed == nil {
-		return
-	}
-
-	self := u.Store.GetSelfPeer()
-	packet := PresencePacket{
-		ID:           u.Store.InstanceID,
-		DisplayName:  self.DisplayName,
-		TCPPort:      self.TCPPort,
-		Status:       "ONLINE",
-		Hostname:     self.Hostname,
-		AdvertisedIP: self.IPAddress,
-		Type:         packetType,
-	}
-	if packetType == "BYE" {
-		packet.Status = "OFFLINE"
-	}
-	bytes, _ := json.Marshal(packet)
-
-	now := time.Now().UnixMilli()
-	u.LastSent.Store(now)
-	u.PacketsSent.Add(1)
-
-	targetAddr := fmt.Sprintf("%s:%d", ip, u.Cfg.DiscoveryPort)
-	u.TelemetryMu.Lock()
-	u.LastSentTarget = targetAddr
-	u.TelemetryMu.Unlock()
-
-	_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: parsed, Port: u.Cfg.DiscoveryPort})
-}
-
-func (u *UDPDiscovery) SendDirectTyping(targetIP string, isTyping bool, targetPeerID string, trace *DiagnosticTrace) {
-	trace.Mark("udp_dispatch_started", "target resolved")
-	if u.Conn == nil || targetIP == "" {
-		trace.Mark("not_written", "UDP socket or target unavailable")
-		return
-	}
-	parsed := net.ParseIP(strings.TrimSpace(targetIP))
-	if parsed == nil {
-		return
-	}
-	self := u.Store.GetSelfPeer()
-	isTypingStr := "false"
-	if isTyping {
-		isTypingStr = "true"
-	}
-	packet := PresencePacket{
-		DiagnosticID: trace.EventID,
-		ID:           u.Store.InstanceID,
-		DisplayName:  self.DisplayName,
-		TCPPort:      self.TCPPort,
-		Status:       "ONLINE",
-		Hostname:     self.Hostname,
-		AdvertisedIP: self.IPAddress,
-		Type:         "TYPING",
-		Body:         isTypingStr,
-		TargetPeerID: targetPeerID,
-	}
-	bytes, _ := json.Marshal(packet)
-
-	now := time.Now().UnixMilli()
-	u.LastSent.Store(now)
-	u.PacketsSent.Add(1)
-
-	targetAddr := fmt.Sprintf("%s:%d", targetIP, u.Cfg.DiscoveryPort)
-	u.TelemetryMu.Lock()
-	u.LastSentTarget = targetAddr
-	u.TelemetryMu.Unlock()
-
-	trace.Attempt(targetAddr, false)
-	_, err := u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: parsed, Port: u.Cfg.DiscoveryPort})
-	trace.Failure(err)
-	trace.Mark("write_completed", "UDP write completed; no delivery acknowledgement")
-	if err == nil {
-		trace.Mark("written", "UDP, local source address chosen by OS is NOT VERIFIED")
-	}
-}
-
-func (u *UDPDiscovery) TriggerSubnetSweep() {
-	if u.Conn == nil || u.AppearOffline.Load() || !u.IsSweeping.CompareAndSwap(false, true) {
-		return
-	}
-	defer u.IsSweeping.Store(false)
-
-	activeIP := u.Store.GetActiveIP()
-	if activeIP == "" || strings.HasPrefix(activeIP, "127.") {
-		return
-	}
-	parsed := net.ParseIP(activeIP).To4()
-	if parsed == nil {
-		return
-	}
-
-	self := u.Store.GetSelfPeer()
-	packet := PresencePacket{
-		ID:           u.Store.InstanceID,
-		DisplayName:  self.DisplayName,
-		TCPPort:      self.TCPPort,
-		Status:       "ONLINE",
-		Hostname:     self.Hostname,
-		AdvertisedIP: self.IPAddress,
-		Type:         "HELLO",
-	}
-	bytes, _ := json.Marshal(packet)
-
-	// Sweep the /24 subnet (1..254) with UDP HELLO datagrams
-	selfHost := int(parsed[3])
-	for host := 1; host <= 254; host++ {
-		if host == selfHost {
-			continue
-		}
-		targetIP := net.IPv4(parsed[0], parsed[1], parsed[2], byte(host))
-		_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: targetIP, Port: u.Cfg.DiscoveryPort})
-
-		if host > 40 && host%25 == 0 {
-			time.Sleep(2 * time.Millisecond)
-		}
-	}
-
-	// Active TCP 8889 sweep: for environments where UDP broadcast is blocked by router isolation or firewall
-	go func() {
-		sem := make(chan struct{}, 8)
-		for host := 1; host <= 254; host++ {
-			if host == selfHost {
-				continue
-			}
-			tIP := fmt.Sprintf("%d.%d.%d.%d", parsed[0], parsed[1], parsed[2], host)
-			sem <- struct{}{}
-			go func(ip string) {
-				defer func() { <-sem }()
-				ok, name := tcpPingPeer(ip, u.Cfg.TCPPort, 250*time.Millisecond, self, u.Store.InstanceID)
-				if !ok {
-					return
-				}
-				display := name
-				if display == "" {
-					display = fmt.Sprintf("Peer (%s)", ip)
-				}
-				peerKey := fmt.Sprintf("%s:%d", ip, u.Cfg.TCPPort)
-				u.Store.Mu.Lock()
-				if existing, ok := u.Store.Peers[peerKey]; ok {
-					existing.Status = "ONLINE"
-					existing.LastSeenEpochMs = time.Now().UnixMilli()
-					if name != "" {
-						existing.DisplayName = name
-					}
-				} else {
-					u.Store.Peers[peerKey] = &Peer{
-						ID:              peerKey,
-						DisplayName:     display,
-						IPAddress:       ip,
-						TCPPort:         u.Cfg.TCPPort,
-						Status:          "ONLINE",
-						LastSeenEpochMs: time.Now().UnixMilli(),
-					}
-				}
-				u.Store.Mu.Unlock()
-				u.Store.WSHub.BroadcastTopic("/topic/peers", u.Store.GetAllPeers())
-				u.SendDirectPresence(ip, "HELLO")
-			}(tIP)
-		}
-	}()
-}
 
 // -------------------------------------------------------------
 // Message Deduplicator (Part 1.2c: Ring buffer of last 1,000 IDs)
@@ -866,6 +311,7 @@ func (obs *OutboxService) ProcessOutbox() {
 }
 
 type TCPMessaging struct {
+	Learning interface{ RegisterTCPPeer(string, string) string }
 	*transport.Service
 	Store           *Store
 	TypingCoalescer *TypingCoalescer
@@ -881,7 +327,8 @@ func newTCPMessaging(cfg Config, store *Store) *TCPMessaging {
 	network.Sender = tm
 	network.Receiver = tm
 	network.Controls = tm
-	network.Learner = tm
+	tm.Learning = &discovery.LearnFromTCP{Cfg: cfg, Store: store}
+	network.Learner = tm.Learning
 	tm.TypingCoalescer = newTypingCoalescer(tm)
 	store.Pool = network.Pool
 	store.Prewarmer = tm
@@ -893,33 +340,8 @@ func newTCPMessaging(cfg Config, store *Store) *TCPMessaging {
 
 func tcpRemoteIPv4(conn net.Conn) string { return netinfo.RemoteIPv4(conn) }
 
-func (t *TCPMessaging) RegisterTCPPeer(remoteIP, displayName string) string {
-	if remoteIP == "" || t.Store.IsSelfPeer(remoteIP, t.Cfg.TCPPort) {
-		return ""
-	}
-	canonicalPeerID := fmt.Sprintf("%s:%d", remoteIP, t.Cfg.TCPPort)
-	if displayName == "" {
-		displayName = fmt.Sprintf("Peer (%s)", remoteIP)
-	}
-	t.Store.Mu.Lock()
-	if p, ok := t.Store.Peers[canonicalPeerID]; ok {
-		p.Status = "ONLINE"
-		p.LastSeenEpochMs = time.Now().UnixMilli()
-		if displayName != "" && !strings.HasPrefix(displayName, "Peer (") {
-			p.DisplayName = displayName
-		}
-	} else {
-		t.Store.Peers[canonicalPeerID] = &Peer{
-			ID:              canonicalPeerID,
-			DisplayName:     displayName,
-			IPAddress:       remoteIP,
-			TCPPort:         t.Cfg.TCPPort,
-			Status:          "ONLINE",
-			LastSeenEpochMs: time.Now().UnixMilli(),
-		}
-	}
-	t.Store.Mu.Unlock()
-	return canonicalPeerID
+func (t *TCPMessaging) RegisterTCPPeer(ip, name string) string {
+	return t.Learning.RegisterTCPPeer(ip, name)
 }
 
 func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*MessagePayload, error) {
@@ -1213,4 +635,20 @@ type SendMessageResult = transport.SendMessageResult
 
 func tcpPingPeer(ip string, port int, timeout time.Duration, self *Peer, instanceID string) (bool, string) {
 	return transport.ProbeTCP(ip, port, timeout, self, instanceID)
+}
+
+type UDPDiscovery = discovery.Manager
+
+type dynamicPrewarmer struct{ store *Store }
+
+func (p dynamicPrewarmer) Prewarm(peer string) {
+	if p.store.Prewarmer != nil {
+		p.store.Prewarmer.Prewarm(peer)
+	}
+}
+func newUDPDiscovery(cfg Config, store *Store) *UDPDiscovery {
+	u := discovery.New(context.Background(), cfg, store, diagnosticForStore(store), store.WSHub, discovery.ProbeFunc(tcpPingPeer))
+	u.Prewarmer = dynamicPrewarmer{store}
+	u.Strategies = discovery.Strategies{Broadcast: &discovery.BroadcastStrategy{Manager: u}, Sweep: &discovery.SweepStrategy{Manager: u}, Manual: &discovery.ManualStrategy{Manager: u}, Learn: &discovery.LearnFromTCP{Cfg: cfg, Store: store}}
+	return u
 }

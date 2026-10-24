@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -80,36 +81,8 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if req.TCPPort == 0 {
-			req.TCPPort = cfg.TCPPort
-		}
-		peerID := fmt.Sprintf("%s:%d", req.IPAddress, req.TCPPort)
-		peer := &Peer{
-			ID:              peerID,
-			DisplayName:     req.DisplayName,
-			IPAddress:       req.IPAddress,
-			TCPPort:         req.TCPPort,
-			Status:          "ONLINE",
-			LastSeenEpochMs: time.Now().UnixMilli(),
-		}
-		store.UpsertPeer(peer)
-		udpService.SendDirectPresence(req.IPAddress, "HELLO")
 
-		go func() {
-			self := store.GetSelfPeer()
-			if ok, name := tcpPingPeer(req.IPAddress, req.TCPPort, 1500*time.Millisecond, self, store.InstanceID); ok {
-				store.Mu.Lock()
-				if p, ok := store.Peers[peerID]; ok {
-					p.Status = "ONLINE"
-					p.LastSeenEpochMs = time.Now().UnixMilli()
-					if name != "" {
-						p.DisplayName = name
-					}
-				}
-				store.Mu.Unlock()
-				store.WSHub.BroadcastTopic("/topic/peers", store.GetAllPeers())
-			}
-		}()
+		peer := udpService.AddManualPeer(domain.ManualPeerRequest{IPAddress: req.IPAddress, TCPPort: req.TCPPort, DisplayName: req.DisplayName})
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(peer)
