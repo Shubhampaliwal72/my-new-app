@@ -33,3 +33,15 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+# Preserved user edits and local test output
+.codex-backup/
+backend-go/step1-backend.exe
+
+# Generated binaries and packaging artifacts
+electron/dist-installer/
+electron/resources/backend/*.exe
+electron/resources/backend/build-manifest.json
+backend-go/messenger-backend
+backend-go/messenger-backend.exe
+backend-go/test-backend
+backend-go/build-manifest.json

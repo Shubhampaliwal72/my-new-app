@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isPackaged: process.env.NODE_ENV === 'production' || !(process as any).defaultApp,
   pingBackend: () => ipcRenderer.invoke('ping-backend'),
   getBackendStatus: () => ipcRenderer.invoke('get-backend-status'),
+  getDiagnostics: () => ipcRenderer.invoke('get-diagnostics'),
   invokeBackend: (path: string, options?: { method?: string; headers?: Record<string, string>; body?: any }) =>
     ipcRenderer.invoke('invoke-backend', { path, ...options }),
   getLocalIp: () => ipcRenderer.invoke('get-local-ip'),

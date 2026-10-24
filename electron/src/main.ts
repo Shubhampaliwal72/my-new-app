@@ -14,6 +14,8 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let closeActionPreference: 'minimize' | 'quit' = 'minimize';
 
+const APP_CONFIG = JSON.parse(fs.readFileSync(app.isPackaged ? path.join(process.resourcesPath,'app-config.json') : path.resolve(__dirname,'../../backend-go/app-config.json'),'utf8'));
+const LAUNCH_LOG_PATH = path.join(app.getPath('appData'),APP_CONFIG.name,'launch.log');
 const BACKEND_PORT = '8085';
 const HEALTH_URL = `http://127.0.0.1:${BACKEND_PORT}/api/health`;
 const IS_DEV = process.env.NODE_ENV !== 'production' && !app.isPackaged;
@@ -58,14 +60,15 @@ if (!gotTheLock) {
       if (!fs.existsSync(userDataDir)) {
         fs.mkdirSync(userDataDir, { recursive: true });
       }
-      const logFilePath = path.join(userDataDir, 'launch.log');
+      fs.mkdirSync(path.dirname(LAUNCH_LOG_PATH),{recursive:true});
+      const logFilePath = LAUNCH_LOG_PATH;
       fs.appendFileSync(logFilePath, `[${new Date().toISOString()}] ${msg}\n`);
     } catch {}
   }
 
   function showInWindowErrorPage(title: string, details: string, solution: string) {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    const logPath = path.join(app.getPath('userData'), 'launch.log');
+    const logPath = LAUNCH_LOG_PATH;
     const safeTitle = title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const safeDetails = details.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const safeSolution = solution.replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -75,7 +78,7 @@ if (!gotTheLock) {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>LAN Messenger - Startup Alert</title>
+  <title>${APP_CONFIG.name} - Startup Alert</title>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -596,11 +599,11 @@ if (!gotTheLock) {
 
     const appIcon = getAppIcon();
     tray = new Tray(appIcon);
-    tray.setToolTip('LAN Messenger (Active)');
+    tray.setToolTip(`${APP_CONFIG.name} (Active)`);
 
     const contextMenu = Menu.buildFromTemplate([
       {
-        label: 'Open LAN Messenger',
+        label: `Open ${APP_CONFIG.name}`,
         click: () => restoreAndFocusWindow(),
       },
       {
@@ -614,7 +617,7 @@ if (!gotTheLock) {
       },
       { type: 'separator' },
       {
-        label: 'Quit LAN Messenger',
+        label: `Quit ${APP_CONFIG.name}`,
         click: () => {
           isQuitting = true;
           cancelWindowDestroyTimer();
@@ -724,7 +727,7 @@ if (!gotTheLock) {
     if (app.isPackaged) {
       const resolvedFrontendPath = path.join(process.resourcesPath, 'frontend', 'index.html');
       const fileExists = fs.existsSync(resolvedFrontendPath);
-      const logFileLocation = path.join(app.getPath('userData'), 'launch.log');
+      const logFileLocation = LAUNCH_LOG_PATH;
 
       writeLaunchLog('====================================================');
       writeLaunchLog(`[Electron] [PROD] Resolved frontend path: ${resolvedFrontendPath}`);
@@ -1189,6 +1192,14 @@ if (!gotTheLock) {
    * Sets up IPC handlers for frontend communication.
    */
   function setupIpc() {
+    ipcMain.handle('get-diagnostics', () => ({
+      webSocket:{...notificationDiagnostics.webSocket},
+      notification:{supported:Notification.isSupported(),recent:[...notificationDiagnostics.recent]},
+      backendPort:BACKEND_PORT,rendererDestroyed:!mainWindow || mainWindow.isDestroyed(),
+      rendererVisible:!!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible(),
+      launchLogPath:LAUNCH_LOG_PATH,
+      limitation:'Electron show event is measured; visible Windows toast is NOT VERIFIED',
+    }));
     ipcMain.handle('ping-backend', async () => {
       return await checkBackendHealth();
     });
@@ -1486,7 +1497,7 @@ if (!gotTheLock) {
     ipcMain.on('show-notification', (_event, payload: { title: string; body: string; peerId?: string }) => {
       if (Notification.isSupported()) {
         const notification = new Notification({
-          title: payload.title || 'LAN Messenger',
+          title: payload.title || APP_CONFIG.name,
           body: payload.body || 'New message received',
           silent: false,
         });
@@ -1524,10 +1535,10 @@ if (!gotTheLock) {
       try {
         const tmpBat = path.join(os.tmpdir(), `lymora-firewall-${Date.now()}.bat`);
         const batContent = `@echo off\r\n` +
-          `netsh advfirewall firewall delete rule name="Lymora LAN TCP Messaging" >nul 2>&1\r\n` +
-          `netsh advfirewall firewall delete rule name="Lymora LAN UDP Discovery" >nul 2>&1\r\n` +
-          `netsh advfirewall firewall add rule name="Lymora LAN TCP Messaging" dir=in action=allow protocol=TCP localport=8889 profile=any\r\n` +
-          `netsh advfirewall firewall add rule name="Lymora LAN UDP Discovery" dir=in action=allow protocol=UDP localport=8888 profile=any\r\n` +
+          `netsh advfirewall firewall delete rule name="${APP_CONFIG.name} TCP Messaging" >nul 2>&1\r\n` +
+          `netsh advfirewall firewall delete rule name="${APP_CONFIG.name} UDP Discovery" >nul 2>&1\r\n` +
+          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} TCP Messaging" dir=in action=allow protocol=TCP localport=8889 profile=any\r\n` +
+          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} UDP Discovery" dir=in action=allow protocol=UDP localport=8888 profile=any\r\n` +
           `del "%~f0"\r\n`;
         fs.writeFileSync(tmpBat, batContent);
         execSync(`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '${tmpBat}' -Verb RunAs -Wait"`, { stdio: 'ignore' });
@@ -1573,8 +1584,8 @@ if (!gotTheLock) {
       });
 
       // Query Go backend runtime memory
-      let backendWorkingSetMB = 0;
-      let backendGoroutines = 0;
+      let backendWorkingSetMB: number | null = null;
+      let backendGoroutines: number | null = null;
       try {
         const memResp = await new Promise<any>((resolve) => {
           const req = http.get(`http://127.0.0.1:${BACKEND_PORT}/api/metrics/memory`, { agent: backendHttpAgent, timeout: 1200 }, (res) => {
@@ -1596,17 +1607,18 @@ if (!gotTheLock) {
       processes.push({
         pid: backendPid,
         type: 'Go Backend (messenger-backend.exe)',
-        workingSetMB: backendWorkingSetMB > 0 ? backendWorkingSetMB : 18.2,
-        peakWorkingSetMB: backendWorkingSetMB > 0 ? +(backendWorkingSetMB * 1.15).toFixed(1) : 21.4,
-        cpuPercent: 0.1,
+        workingSetMB: backendWorkingSetMB,
+        peakWorkingSetMB: null,
+        cpuPercent: null,
       });
 
-      const totalRAMMB = +(totalWorkingSetKB / 1024 + (backendWorkingSetMB > 0 ? backendWorkingSetMB : 18.2)).toFixed(1);
+      const totalRAMMB = backendWorkingSetMB === null ? null : +(totalWorkingSetKB / 1024 + backendWorkingSetMB).toFixed(1);
 
       return {
         totalRAMMB,
         electronTotalMB: +(totalWorkingSetKB / 1024).toFixed(1),
-        backendRAMMB: backendWorkingSetMB > 0 ? backendWorkingSetMB : 18.2,
+        backendRAMMB: backendWorkingSetMB,
+        backendMetricSource: "Go runtime Sys; not OS working set",
         backendGoroutines,
         processes,
         backgroundThrottling: false,
@@ -1618,14 +1630,26 @@ if (!gotTheLock) {
   function ensureWindowsFirewallRules(): void {
     if (process.platform !== 'win32') return;
     try {
-      execSync('netsh advfirewall firewall add rule name="Lymora LAN TCP Messaging" dir=in action=allow protocol=TCP localport=8889 profile=any', { stdio: 'ignore' });
-      execSync('netsh advfirewall firewall add rule name="Lymora LAN UDP Discovery" dir=in action=allow protocol=UDP localport=8888 profile=any', { stdio: 'ignore' });
+      execSync(`netsh advfirewall firewall add rule name="${APP_CONFIG.name} TCP Messaging" dir=in action=allow protocol=TCP localport=8889 profile=any`, { stdio: 'ignore' });
+      execSync(`netsh advfirewall firewall add rule name="${APP_CONFIG.name} UDP Discovery" dir=in action=allow protocol=UDP localport=8888 profile=any`, { stdio: 'ignore' });
       console.log('[Electron] Windows Firewall inbound rules for 8888/8889 verified.');
     } catch {}
   }
 
   let unreadMessageCount = 0;
   let mainWs: any = null;
+  const notificationDiagnostics = {
+    webSocket:{url:`ws://127.0.0.1:${BACKEND_PORT}/ws`,protocol:'STOMP 1.2',library:'globalThis.WebSocket',constructorAvailable:typeof (globalThis as any).WebSocket === 'function',state:'not-started',lastError:''},
+    recent:[] as Array<{eventId:string;stage:string;durationMs:number;detail:string}>,
+  };
+  const diagnosticHttpAgent=new http.Agent({keepAlive:true,maxSockets:2,maxFreeSockets:1});
+  function reportMainObservation(eventId:string,stage:string,started:number,detail='') {
+    const entry={eventId,stage,durationMs:Math.max(0,performance.now()-started),detail};
+    notificationDiagnostics.recent.push(entry);if(notificationDiagnostics.recent.length>20)notificationDiagnostics.recent.shift();
+    const body=JSON.stringify({...entry,source:'electron-main'});
+    const req=http.request({hostname:'127.0.0.1',port:Number(BACKEND_PORT),path:'/api/diagnostics/events',method:'POST',agent:diagnosticHttpAgent,timeout:1500,headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)}},res=>res.resume());
+    req.on('error',()=>{});req.on('timeout',()=>req.destroy());req.end(body);
+  }
 
   function connectMainWebSocket() {
     if (mainWs) {
@@ -1636,18 +1660,22 @@ if (!gotTheLock) {
     }
 
     const wsUrl = `ws://127.0.0.1:${BACKEND_PORT}/ws`;
+    notificationDiagnostics.webSocket.state="connecting";
     try {
       const ws = new (globalThis as any).WebSocket(wsUrl);
       mainWs = ws;
 
       ws.onopen = () => {
+        notificationDiagnostics.webSocket.state='open';
         console.log('[Electron-Main] WebSocket connection established to Go backend.');
         ws.send("CONNECT\naccept-version:1.2\nheart-beat:10000,10000\n\n\0");
         ws.send("SUBSCRIBE\nid:sub-main-messages\ndestination:/topic/messages\n\n\0");
       };
 
       ws.onmessage = (event: any) => {
+        const receivedAt=performance.now();
         const raw = typeof event.data === 'string' ? event.data : event.data?.toString() || '';
+        if(raw.startsWith('CONNECTED'))notificationDiagnostics.webSocket.state='stomp-connected';
         if (!raw.includes('destination:/topic/messages')) return;
         const bodyIdx = raw.indexOf('\n\n');
         if (bodyIdx === -1) return;
@@ -1655,24 +1683,30 @@ if (!gotTheLock) {
         try {
           const msg = JSON.parse(jsonStr);
           if (msg && !msg.outgoing && msg.type !== 'READ_RECEIPT') {
-            handleMainProcessIncomingMessage(msg);
+            handleMainProcessIncomingMessage(msg,receivedAt);
           }
         } catch {}
       };
 
-      ws.onerror = () => {};
+      ws.onerror = (event:any) => {notificationDiagnostics.webSocket.lastError=String(event?.message || 'WebSocket error (runtime supplied no details)');};
       ws.onclose = () => {
+        notificationDiagnostics.webSocket.state='closed';
         mainWs = null;
         setTimeout(connectMainWebSocket, 2000);
       };
-    } catch {
+    } catch(e:any) {
+      notificationDiagnostics.webSocket.state='failed';
+      notificationDiagnostics.webSocket.lastError=e.message;
       setTimeout(connectMainWebSocket, 2000);
     }
   }
 
-  function handleMainProcessIncomingMessage(msg: any) {
+  function handleMainProcessIncomingMessage(msg: any, receivedAt=performance.now()) {
+    const eventId=msg.diagnosticId || msg.id;
+    reportMainObservation(eventId,'main_ui_received',receivedAt,'local WebSocket callback -> parsed');
     const isUnfocused = !mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused() || !mainWindow.isVisible() || mainWindow.isMinimized();
 
+    if(!isUnfocused)reportMainObservation(eventId,'notification_suppressed',receivedAt,'window focused: existing policy');
     if (isUnfocused) {
       unreadMessageCount++;
       if (app.setBadgeCount) {
@@ -1683,6 +1717,7 @@ if (!gotTheLock) {
       }
 
       if (Notification.isSupported()) {
+        reportMainObservation(eventId,'notification_created',receivedAt);
         const senderName = msg.displayName || msg.from || 'LAN Peer';
         const bodyText = msg.body && typeof msg.body === 'string'
           ? (msg.body.length > 80 ? msg.body.substring(0, 77) + '...' : msg.body)
@@ -1695,13 +1730,16 @@ if (!gotTheLock) {
           silent: false,
         });
 
+        notification.on('show',()=>reportMainObservation(eventId,'notification_shown',receivedAt,'Electron show event; OS visibility NOT VERIFIED'));
+        notification.on('failed',(_event,error)=>reportMainObservation(eventId,'notification_failed',receivedAt,String(error)));
         notification.on('click', () => {
           const peerId = msg.senderPeerId || msg.from;
           restoreAndFocusWindow(peerId);
         });
 
         notification.show();
-      }
+        reportMainObservation(eventId,'notification_show_requested',receivedAt);
+      } else {reportMainObservation(eventId,'notification_unsupported',receivedAt);}
     }
   }
 

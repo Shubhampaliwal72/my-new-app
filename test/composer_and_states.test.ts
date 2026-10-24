@@ -9,7 +9,8 @@
  * 14. Light and dark theme readability for failed row, clock icon, and ticks
  */
 
-import { canTransitionStatus, MessageStatus } from '../src/types/messenger';
+import { canTransitionStatus } from '../frontend/src/types/messenger.ts';
+import type { MessageStatus } from '../frontend/src/types/messenger.ts';
 
 function assert(condition: boolean, message: string) {
   if (!condition) {

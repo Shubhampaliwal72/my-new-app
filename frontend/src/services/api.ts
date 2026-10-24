@@ -1,5 +1,6 @@
+import { startUIEvent, ensureUIEvent, newDiagnosticID, markUIEvent, uiElapsed, reportObservation } from './diagnostics';
 import { HealthResponse } from '../types/health';
-import { Peer, MessagePayload, SendMessageRequest } from '../types/messenger';
+import { Peer, MessagePayload, SendMessageRequest, PooledConnectionInfo } from '../types/messenger';
 import { CONFIG } from '../config/env';
 
 const BACKEND_BASE_URL = CONFIG.backendUrl;
@@ -38,7 +39,7 @@ export class ApiError extends Error {
 }
 
 /**
- * MessengerApiClient: Provides typed communication methods with the local Spring Boot backend.
+ * MessengerApiClient: Provides typed communication methods with the local Go backend.
  * Features robust error categorization (CORS vs Timeout vs Network vs HTTP 4xx/5xx).
  */
 export class MessengerApiClient {
@@ -290,6 +291,8 @@ export class MessengerApiClient {
   /**
    * Retrieves network interface diagnostics and resolved active IP details.
    */
+  async getTimingDiagnostics(): Promise<any> { return this.request("/api/diagnostics"); }
+
   async getDiagnostics(): Promise<{
     status: string;
     engine?: string;
@@ -323,6 +326,9 @@ export class MessengerApiClient {
     onlinePeersCount?: number;
     peersFound?: number;
     appearOffline?: boolean;
+    pooledConnectionsCount?: number;
+    pooledConnections?: Array<PooledConnectionInfo>;
+    retriesPerformed?: number;
     adapters?: Array<{
       name: string;
       ip: string;
@@ -331,6 +337,32 @@ export class MessengerApiClient {
     }>;
   }> {
     return this.request('/api/diagnostics');
+  }
+
+  /**
+   * Pre-warms TCP socket to a target peer in the background (Requirement 4).
+   */
+  async prewarmPeer(peerId: string): Promise<void> {
+    try {
+      await this.request<void>('/api/peers/prewarm', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ peerId }),
+      }, 2500);
+    } catch {}
+  }
+
+  /**
+   * Resets all pooled connections on network change or power resume (Requirement 3c).
+   */
+  async resetConnections(): Promise<void> {
+    try {
+      await this.request<void>('/api/connections/reset', {
+        method: 'POST',
+      }, 2500);
+    } catch {}
   }
 
   /**
@@ -361,21 +393,26 @@ export class MessengerApiClient {
 
   /**
    * Sends a 1-to-1 message to a peer over TCP.
-   * Uses a strict 5000ms timeout and supports manual cancellation via AbortSignal.
+   * Uses a tight 4500ms deadline (with transparent 1-time retry on the backend).
    */
-  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 12000): Promise<MessagePayload> {
-    return this.request<MessagePayload>(
+  async sendMessage(request: SendMessageRequest, signal?: AbortSignal, customTimeoutMs = 4500): Promise<MessagePayload> {
+    const id=ensureUIEvent(request.id || newDiagnosticID(),'message',request.targetPeerId);
+    markUIEvent(id,'http_request_started');
+    const started=performance.now();
+    try { return await this.request<MessagePayload>(
       '/api/messages',
       {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(request),
+        body: JSON.stringify({...request,diagnosticId:id,uiSendToRequestMs:uiElapsed(id)}),
         signal,
       },
       customTimeoutMs
-    );
+    ); } catch(e:any) {markUIEvent(id,"http_error",e.message);throw e;} finally {
+      markUIEvent(id,"http_completed");reportObservation(id,"ui_send_to_http_completed",uiElapsed(id),`request round trip ${performance.now()-started}ms; does not isolate acceptance`);
+    }
   }
 
   /**
@@ -395,15 +432,17 @@ export class MessengerApiClient {
    * Broadcasts or relays typing status to a target peer.
    */
   async sendTypingStatus(targetPeerId: string, isTyping: boolean): Promise<void> {
+    const diagnosticId=startUIEvent(newDiagnosticID(),"typing",targetPeerId);
+    const started=performance.now();
     try {
       await this.request<void>('/api/messages/typing', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ targetPeerId, isTyping }),
+        body: JSON.stringify({ targetPeerId, isTyping, diagnosticId }),
       });
-    } catch {}
+    } catch {} finally {markUIEvent(diagnosticId,'http_completed');reportObservation(diagnosticId,'typing_http_round_trip',performance.now()-started);}
   }
 
   /**
@@ -411,6 +450,16 @@ export class MessengerApiClient {
    */
   async getConversation(peerId: string): Promise<MessagePayload[]> {
     return this.request<MessagePayload[]>(`/api/messages/${encodeURIComponent(peerId)}`);
+  }
+
+  /**
+   * Clears all messages with a peer.
+   * scope: 'me' deletes locally; 'everyone' deletes locally and sends command to delete on peer's station.
+   */
+  async clearConversation(peerId: string, scope: 'me' | 'everyone' = 'me'): Promise<void> {
+    await this.request<void>(`/api/messages/${encodeURIComponent(peerId)}?scope=${scope}`, {
+      method: 'DELETE',
+    });
   }
 
   /**

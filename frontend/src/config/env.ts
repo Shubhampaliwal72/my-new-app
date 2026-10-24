@@ -1,3 +1,4 @@
+import appConfig from '../../../backend-go/app-config.json';
 /**
  * LAN Messenger - Centralized Environment & App Configuration
  * Reads from Next.js (process.env.NEXT_PUBLIC_*) and browser/Vite environment variables with safe fallbacks.
@@ -32,7 +33,7 @@ function readEnv(key: string, fallback: string): string {
 const httpPort = readEnv('HTTP_PORT', '8085');
 const udpDiscoveryPort = parseInt(readEnv('UDP_DISCOVERY_PORT', '8888'), 10);
 const tcpMessagePort = parseInt(readEnv('TCP_MESSAGE_PORT', '8889'), 10);
-const appName = readEnv('APP_NAME', 'LAN Messenger');
+const appName = readEnv('APP_NAME', appConfig.name);
 const defaultDisplayNameSource = readEnv('DEFAULT_DISPLAY_NAME_SOURCE', 'hostname');
 const defaultTheme = (readEnv('DEFAULT_THEME', 'dark') === 'light' ? 'light' : 'dark') as 'dark' | 'light';
 const defaultAccentColor = readEnv('DEFAULT_ACCENT_COLOR', '#4F46E5');

@@ -13,6 +13,15 @@ console.log('  Lymora LAN Desktop - Pre-Build Packaging Guard   ');
 console.log('====================================================');
 
 let hasErrors = false;
+const {inputs,binaryHash}=require('../../scripts/build-inputs.cjs');
+try {
+ if(fs.existsSync(path.resolve(__dirname,'../../src')))throw new Error('Duplicate root src/ exists; only frontend/src/ is supported.');
+ const frontend=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../frontend/dist/build-manifest.json'),'utf8'));
+ const backend=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../resources/backend/build-manifest.json'),'utf8'));
+ if(frontend.sourceHash!==inputs('frontend'))throw new Error('Frontend bundle is stale. Run npm run build from root.');
+ if(backend.sourceHash!==inputs('backend')||backend.binaryHash!==binaryHash(backendExePath))throw new Error('Staged backend is stale. Run npm run build:backend then npm run stage:backend.');
+ console.log('[PASS] Frontend and backend source/binary hashes match current source inputs.');
+} catch(e) {console.error('[FATAL ERROR] '+e.message);hasErrors=true;}
 
 // 1. Verify frontend production bundle
 if (!fs.existsSync(frontendDistPath)) {
@@ -40,7 +49,7 @@ if (!fs.existsSync(backendExePath)) {
   console.error('  To fix this:');
   console.error('    1. Open CMD at the project root');
   console.error('    2. Compile Go backend:');
-  console.error('       cd backend-go && set GOOS=windows&& set GOARCH=amd64&& go build -o messenger-backend.exe main.go');
+  console.error('       cd backend-go && set GOOS=windows&& set GOARCH=amd64&& go build -o messenger-backend.exe .');
   console.error('    3. Copy to electron resources:');
   console.error('       mkdir electron\\resources\\backend 2>nul');
   console.error('       copy /y backend-go\\messenger-backend.exe electron\\resources\\backend\\messenger-backend.exe');

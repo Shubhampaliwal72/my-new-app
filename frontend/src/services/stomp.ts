@@ -1,6 +1,7 @@
+import { observeSocketPayload } from './diagnostics';
 /**
- * Lightweight, zero-dependency STOMP-over-WebSocket client tailored for Spring Boot.
- * Connects directly to ws://localhost:8080/ws-messenger with auto-reconnect.
+ * Lightweight, zero-dependency STOMP-over-WebSocket client for the Go STOMP endpoint.
+ * Connects directly to the configured /ws-messenger endpoint with auto-reconnect.
  */
 
 import { CONFIG } from '../config/env';
@@ -27,9 +28,20 @@ export class SimpleStompClient {
   private hasTypingSubscription = false;
 
   private reconnectAttempts = 0;
+  private lastEventTime: number = 0;
 
   constructor(url: string = CONFIG.wsUrl) {
     this.url = url;
+  }
+
+  public getDiagnosticState() {return {url:this.url,readyState:this.ws?.readyState ?? null,stompConnected:this.isConnected,reconnectAttempts:this.reconnectAttempts,destroyed:this.isDestroyed};}
+
+  public getConnected(): boolean {
+    return this.isConnected && this.ws?.readyState === WebSocket.OPEN;
+  }
+
+  public getLastEventTime(): number {
+    return this.lastEventTime;
   }
 
   public connect(onConnected?: () => void) {
@@ -110,6 +122,7 @@ export class SimpleStompClient {
   }
 
   private handleFrame(raw: string, onConnected?: () => void) {
+    const diagnosticStarted=performance.now();
     const trimmed = raw.trim();
 
     // Check for raw JSON frames
@@ -128,18 +141,24 @@ export class SimpleStompClient {
 
     if (command === 'CONNECTED') {
       this.isConnected = true;
+      this.lastEventTime = Date.now();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('lan_socket_reconnected'));
+      }
       if (onConnected) onConnected();
 
       // Ensure standard topics are subscribed
       this.sendSubscribe('sub-messages', '/topic/messages');
       this.sendSubscribe('sub-peers', '/topic/peers');
       this.sendSubscribe('sub-typing', '/topic/typing');
+      this.sendSubscribe('sub-messages-cleared', '/topic/messages/cleared');
 
       // Re-subscribe all registered destinations
       for (const [id, sub] of this.subscriptions.entries()) {
         this.sendSubscribe(id, sub.destination);
       }
     } else if (command === 'MESSAGE') {
+      this.lastEventTime = Date.now();
       let bodyIndex = -1;
       let dest = '';
 
@@ -156,6 +175,7 @@ export class SimpleStompClient {
         const rawBody = lines.slice(bodyIndex).join('\n').replace(/\0.*$/, '').trim();
         try {
           const parsed = JSON.parse(rawBody);
+          observeSocketPayload(parsed,dest,diagnosticStarted);
           for (const sub of this.subscriptions.values()) {
             if (sub.destination === dest) {
               sub.handler(parsed);
@@ -165,6 +185,8 @@ export class SimpleStompClient {
             this.triggerListeners('typing', parsed);
           } else if (dest === '/topic/messages') {
             this.triggerListeners('message', parsed);
+          } else if (dest === '/topic/messages/cleared') {
+            this.triggerListeners('messages_cleared', parsed);
           } else if (dest === '/topic/peers') {
             this.triggerListeners('peers', parsed);
           } else if (parsed.event) {
@@ -272,8 +294,8 @@ export class SimpleStompClient {
   private scheduleReconnect() {
     if (this.isDestroyed || this.reconnectTimeout) return;
     this.reconnectAttempts++;
-    // Exponential backoff: 1s, 2s, 4s, up to 10s max, plus random jitter
-    const delay = Math.min(1000 * Math.pow(1.5, Math.min(this.reconnectAttempts, 6)), 10000) + Math.random() * 500;
+    // Reconnect immediately with capped backoff (maximum 2 seconds)
+    const delay = Math.min(200 * Math.pow(1.5, Math.min(this.reconnectAttempts, 5)), 2000);
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = null;
       this.connect();

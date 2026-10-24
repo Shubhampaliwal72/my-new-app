@@ -1,6 +1,5 @@
 {
   "name": "lymoralan-desktop",
-  "productName": "Lymora LAN",
   "version": "1.0.0",
   "description": "Secure, serverless peer-to-peer desktop LAN messenger by lymora.in",
   "author": "Lymora LAN Team",
@@ -11,16 +10,15 @@
     "verify:packaging": "node scripts/verify-packaging.cjs",
     "dev": "tsc && electron .",
     "start": "electron .",
-    "dist": "npm run verify:packaging && npm run build && npx electron-builder --win nsis",
-    "dist:dir": "npm run verify:packaging && npm run build && npx electron-builder --dir",
-    "dist:win": "npm run verify:packaging && npm run build && npx electron-builder --win nsis",
-    "dist:portable": "npm run verify:packaging && npm run build && npx electron-builder --win portable",
-    "dist:mac": "npm run build && electron-builder --mac",
-    "dist:linux": "npm run build && electron-builder --linux"
+    "dist": "npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --win nsis",
+    "dist:dir": "npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --dir",
+    "dist:win": "npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --win nsis",
+    "dist:portable": "npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --win portable",
+    "dist:mac": "npm run build && electron-builder --config electron-builder.cjs --mac",
+    "dist:linux": "npm run build && electron-builder --config electron-builder.cjs --linux"
   },
   "build": {
     "appId": "in.lymora.lan",
-    "productName": "Lymora LAN",
     "compression": "maximum",
     "asar": true,
     "electronLanguages": [
@@ -38,7 +36,8 @@
         "from": "resources/backend",
         "to": "backend",
         "filter": [
-          "messenger-backend.exe"
+          "messenger-backend.exe",
+          "build-manifest.json"
         ]
       },
       {
@@ -65,12 +64,10 @@
       "icon": "resources/icon.png"
     },
     "nsis": {
-      "artifactName": "Lymora-LAN-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Lymora LAN",
       "include": "scripts/installer.nsh"
     },
     "mac": {
@@ -78,16 +75,14 @@
         "dmg",
         "zip"
       ],
-      "category": "public.app-category.utilities",
-      "artifactName": "Lymora-LAN-${version}-mac.${ext}"
+      "category": "public.app-category.utilities"
     },
     "linux": {
       "target": [
         "AppImage",
         "deb"
       ],
-      "category": "Network",
-      "artifactName": "Lymora-LAN-${version}-linux.${ext}"
+      "category": "Network"
     }
   },
   "dependencies": {},

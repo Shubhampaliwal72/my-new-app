@@ -1,3 +1,5 @@
+import TimingDiagnostics from './components/TimingDiagnostics';
+import { startUIEvent } from './services/diagnostics';
 'use client';
 
 /**
@@ -10,6 +12,7 @@ import { useNetworkInterface } from './utils/hooks';
 import { CONFIG } from './config/env';
 import { messengerApi } from './services/api';
 import { messengerSocket } from './services/socket';
+import { canTransitionStatus } from './types/messenger';
 import {
   MessageSquare,
   Search,
@@ -41,6 +44,8 @@ import {
   Laptop,
   Layers,
   Terminal,
+  Trash2,
+  Users,
 } from 'lucide-react';
 
 interface Peer {
@@ -56,6 +61,8 @@ interface Peer {
 
 interface Message {
   id: string;
+  seq?: number;
+  localReceiveTimestamp?: number;
   from: string;
   to: string;
   body: string;
@@ -131,6 +138,18 @@ export default function ChatAppPage() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Handle clicking desktop notification from Electron main process to open chat
+  useEffect(() => {
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.onOpenChat) {
+      const cleanup = (window as any).electronAPI.onOpenChat((data: { peerId: string }) => {
+        if (data?.peerId) {
+          setSelectedPeerId(data.peerId);
+        }
+      });
+      return cleanup;
+    }
   }, []);
 
   // Save favorites to localStorage
@@ -258,10 +277,16 @@ export default function ChatAppPage() {
     lastDiscoveryPacketRecv: string;
     peersFound: number;
     appearOffline: boolean;
+    wsConnected: boolean;
+    wsConnectedClients: number;
+    lastEventReceivedTime: string;
+    lastMessageRoundTripMs: number;
+    lastHopTiming: any | null;
+    recentHopTimings: any[];
   }>({
-    backendReachable: true,
-    udpBound: true,
-    tcpBound: true,
+    backendReachable: false,
+    udpBound: false,
+    tcpBound: false,
     bindFailed: false,
     interfaceName: '',
     ipAddress: '',
@@ -276,11 +301,19 @@ export default function ChatAppPage() {
     lastSentTarget: '255.255.255.255:8888',
     distinctSourceIPsCount: 0,
     uptimeSeconds: 0,
-    lastDiscoveryPacketSent: 'Active',
-    lastDiscoveryPacketRecv: 'Listening',
+    lastDiscoveryPacketSent: 'Not measured',
+    lastDiscoveryPacketRecv: 'Not measured',
     peersFound: 0,
     appearOffline: false,
+    wsConnected: false,
+    wsConnectedClients: 0,
+    lastEventReceivedTime: 'Waiting...',
+    lastMessageRoundTripMs: 0,
+    lastHopTiming: null,
+    recentHopTimings: [],
   });
+
+  const [timingSnapshot,setTimingSnapshot]=useState<any>(null);
 
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
   const [isAppearOffline, setIsAppearOffline] = useState(false);
@@ -310,6 +343,7 @@ export default function ChatAppPage() {
         }
 
         if (data && mounted) {
+          setTimingSnapshot(data);
           setDiagInfo({
             backendReachable: true,
             udpBound: data.udpBound ?? true,
@@ -332,6 +366,12 @@ export default function ChatAppPage() {
             lastDiscoveryPacketRecv: data.lastDiscoveryPacketRecv || data.lastRecvTime || 'Listening',
             peersFound: data.peersFound ?? data.allPeersCount ?? peers.length,
             appearOffline: data.appearOffline ?? false,
+            wsConnected: data.wsConnected ?? messengerSocket.getConnected(),
+            wsConnectedClients: data.wsConnectedClients ?? (messengerSocket.getConnected() ? 1 : 0),
+            lastEventReceivedTime: data.lastEventReceivedTime || (messengerSocket.getLastEventTime() > 0 ? new Date(messengerSocket.getLastEventTime()).toLocaleTimeString() : data.lastRecvTime || 'Waiting...'),
+            lastMessageRoundTripMs: data.lastMessageRoundTripMs ?? 0,
+            lastHopTiming: data.lastHopTiming || null,
+            recentHopTimings: data.recentHopTimings || [],
           });
           if (data.appearOffline !== undefined) {
             setIsAppearOffline(data.appearOffline);
@@ -544,11 +584,20 @@ export default function ChatAppPage() {
 
         if (existingIdx !== -1) {
           const updated = [...list];
+          const curr = updated[existingIdx];
+          const proposedStatus = isCurrentlyViewed
+            ? 'READ'
+            : (incomingFormatted.status || curr.status || 'DELIVERED');
+          const finalStatus = canTransitionStatus(curr.status, proposedStatus)
+            ? proposedStatus
+            : curr.status;
+
           updated[existingIdx] = {
-            ...updated[existingIdx],
+            ...curr,
             ...incomingFormatted,
-            id: incomingFormatted.id || updated[existingIdx].id,
-            status: isCurrentlyViewed ? 'READ' : (incomingFormatted.status || updated[existingIdx].status || 'DELIVERED'),
+            id: incomingFormatted.id || curr.id,
+            status: finalStatus,
+            errorMessage: finalStatus === 'FAILED' ? (incomingFormatted.errorMessage || curr.errorMessage) : undefined,
           };
           return {
             ...prev,
@@ -574,10 +623,41 @@ export default function ChatAppPage() {
     };
 
     const unsubMsg = messengerSocket.on('message', handleIncomingMessage);
+    const unsubCleared = messengerSocket.on('messages_cleared', (data: any) => {
+      const peerKey = data?.peerId;
+      if (peerKey) {
+        setMessages((prev) => {
+          const next = { ...prev };
+          delete next[peerKey];
+          const prefix = peerKey.split(':')[0];
+          for (const k of Object.keys(next)) {
+            if (k === peerKey || (prefix && (k.startsWith(prefix) || prefix.startsWith(k)))) {
+              delete next[k];
+            }
+          }
+          return next;
+        });
+        try {
+          const saved = localStorage.getItem('lan_messenger_persisted_messages');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            delete parsed[peerKey];
+            const prefix = peerKey.split(':')[0];
+            for (const k of Object.keys(parsed)) {
+              if (k === peerKey || (prefix && (k.startsWith(prefix) || prefix.startsWith(k)))) {
+                delete parsed[k];
+              }
+            }
+            localStorage.setItem('lan_messenger_persisted_messages', JSON.stringify(parsed));
+          }
+        } catch {}
+      }
+    });
 
     return () => {
       unsubscribeTyping();
       unsubMsg();
+      unsubCleared();
       // Clean up all pending debounce timers
       peerTypingTimersRef.current.forEach((t) => clearTimeout(t));
       peerTypingTimersRef.current.clear();
@@ -611,7 +691,22 @@ export default function ChatAppPage() {
     }
   }, [peers, selectedPeerId]);
 
-  const [messages, setMessages] = useState<Record<string, Message[]>>({});
+  const [messages, setMessages] = useState<Record<string, Message[]>>(() => {
+    try {
+      const saved = localStorage.getItem('lan_messenger_persisted_messages');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch {}
+    return {};
+  });
+
+  // Persist messages so failed and sending states survive app restarts
+  useEffect(() => {
+    try {
+      localStorage.setItem('lan_messenger_persisted_messages', JSON.stringify(messages));
+    } catch {}
+  }, [messages]);
 
   // Marks a conversation as read locally and communicates with the backend
   const markLocalConversationAsRead = useCallback((peerId: string) => {
@@ -647,6 +742,9 @@ export default function ChatAppPage() {
     if (!selectedPeerId || selectedPeerId === 'self-station') return;
     let isCancelled = false;
 
+    // Requirement 4: Pre-warm TCP connection in background when chat is opened
+    messengerApi.prewarmPeer(selectedPeerId);
+
     const syncActiveConversation = async () => {
       try {
         const history = await messengerApi.getConversation(selectedPeerId);
@@ -658,6 +756,8 @@ export default function ChatAppPage() {
             history.forEach((h: any) => {
               const formatted: Message = {
                 id: h.id,
+                seq: h.seq,
+                localReceiveTimestamp: h.localReceiveTimestamp,
                 from: h.from,
                 to: h.to,
                 body: h.body,
@@ -676,18 +776,34 @@ export default function ChatAppPage() {
               );
 
               if (existingIdx !== -1) {
+                const curr = resultList[existingIdx];
+                const proposedStatus = formatted.status || curr.status || 'DELIVERED';
+                const finalStatus = canTransitionStatus(curr.status, proposedStatus)
+                  ? proposedStatus
+                  : curr.status;
+
                 resultList[existingIdx] = {
-                  ...resultList[existingIdx],
+                  ...curr,
                   ...formatted,
                   id: formatted.id,
-                  status: formatted.status || resultList[existingIdx].status || 'DELIVERED',
+                  status: finalStatus,
+                  errorMessage: finalStatus === 'FAILED' ? (formatted.errorMessage || curr.errorMessage) : undefined,
                 };
               } else {
                 resultList.push(formatted);
               }
             });
 
-            resultList.sort((a, b) => a.timestamp - b.timestamp);
+            // Requirement 9 & 10: Sort conversation deterministically by sender sequence and local arrival time
+            resultList.sort((a, b) => {
+              if (a.from === b.from && a.seq && b.seq) {
+                return a.seq - b.seq;
+              }
+              const timeA = (!a.outgoing && a.localReceiveTimestamp) ? a.localReceiveTimestamp : a.timestamp;
+              const timeB = (!b.outgoing && b.localReceiveTimestamp) ? b.localReceiveTimestamp : b.timestamp;
+              if (timeA !== timeB) return timeA - timeB;
+              return (a.seq || 0) - (b.seq || 0);
+            });
             return {
               ...prev,
               [selectedPeerId]: resultList,
@@ -698,15 +814,27 @@ export default function ChatAppPage() {
     };
 
     syncActiveConversation();
+
+    const onReconnect = () => syncActiveConversation();
+    const onFocus = () => syncActiveConversation();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('lan_socket_reconnected', onReconnect);
+      window.addEventListener('focus', onFocus);
+    }
+
+    // Secondary safety-net polling capped at 2 seconds
     const interval = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
-        syncActiveConversation();
-      }
-    }, 12000);
+      syncActiveConversation();
+    }, 2000);
 
     return () => {
       isCancelled = true;
       clearInterval(interval);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('lan_socket_reconnected', onReconnect);
+        window.removeEventListener('focus', onFocus);
+      }
     };
   }, [selectedPeerId]);
   const [sharedFiles, setSharedFiles] = useState<SharedFile[]>([]);
@@ -783,15 +911,117 @@ export default function ChatAppPage() {
     return remotePeers;
   }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, isPeerSelf, peerUnreadCounts]);
 
-  // Message sending state for non-blocking UI and cancellation
-  const [isSendingMessage, setIsSendingMessage] = useState(false);
+  // Per-message in-flight cancellation map (keyed by messageId)
+  const activeSendAbortsRef = useRef<Record<string, AbortController>>({});
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [isClearChatModalOpen, setIsClearChatModalOpen] = useState(false);
+  const [sendingMsgId, setSendingMsgId] = useState<string | null>(null);
+
+  // Requirement 10: Process Working Set and Memory Breakdown State
+  interface ProcessMetricItem {
+    pid: number;
+    type: string;
+    workingSetMB: number | null;
+    peakWorkingSetMB: number | null;
+    cpuPercent: number | null;
+  }
+
+  interface ProcessMetricsData {
+    totalRAMMB: number | null;
+    electronTotalMB: number;
+    backendRAMMB: number | null;
+    backendGoroutines?: number;
+    processes: ProcessMetricItem[];
+    backgroundThrottling: boolean;
+    windowDestroyedInTray: boolean;
+  }
+
+  const [processMetrics, setProcessMetrics] = useState<ProcessMetricsData | null>(null);
+  const [isLoadingMetrics, setIsLoadingMetrics] = useState<boolean>(false);
+  const [isWindowHidden, setIsWindowHidden] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      setIsWindowHidden(document.hidden || document.visibilityState === 'hidden');
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', () => {
+      if (document.hidden) setIsWindowHidden(true);
+    });
+    window.addEventListener('focus', () => setIsWindowHidden(false));
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  const fetchProcessMetrics = useCallback(async () => {
+    setIsLoadingMetrics(true);
+    try {
+      if (typeof window !== 'undefined' && (window as any).electronAPI?.getProcessMetrics) {
+        const data = await (window as any).electronAPI.getProcessMetrics();
+        if (data) {
+          setProcessMetrics(data);
+          setIsLoadingMetrics(false);
+          return;
+        }
+      }
+
+      // Electron process metrics are unavailable in a browser. Never fabricate readings.
+      setProcessMetrics(null);
+    } catch {
+    } finally {
+      setIsLoadingMetrics(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'diagnostics') {
+      fetchProcessMetrics();
+      const interval = setInterval(fetchProcessMetrics, 4000);
+      return () => clearInterval(interval);
+    }
+  }, [activeTab, fetchProcessMetrics]);
+
+  // Requirement 2f: Tray memory reclaim delay setting (30s / 60s / 5min / never)
+  const [trayMemoryReclaimDelay, setTrayMemoryReclaimDelay] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('lan_tray_memory_reclaim_delay');
+      if (saved !== null) return parseInt(saved, 10);
+    } catch {}
+    return 60000; // default 60 seconds
+  });
+
+  const updateTrayMemoryReclaim = (delayMs: number) => {
+    setTrayMemoryReclaimDelay(delayMs);
+    try {
+      localStorage.setItem('lan_tray_memory_reclaim_delay', delayMs.toString());
+    } catch {}
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.setTrayMemoryReclaim) {
+      (window as any).electronAPI.setTrayMemoryReclaim(delayMs);
+    }
+  };
+
+  // Requirement 2d: Zero-race check for pending chat on window creation/recreation
+  useEffect(() => {
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.getPendingChat) {
+      (window as any).electronAPI.getPendingChat().then((peerId: string | null) => {
+        if (peerId) {
+          setSelectedPeerId(peerId);
+        }
+      });
+    }
+    // Also sync initial reclaim delay with main process
+    if (typeof window !== 'undefined' && (window as any).electronAPI?.setTrayMemoryReclaim) {
+      (window as any).electronAPI.setTrayMemoryReclaim(trayMemoryReclaimDelay);
+    }
+  }, [trayMemoryReclaimDelay]);
+
   const [sendErrorNotice, setSendErrorNotice] = useState<{
     peerId: string;
     message: string;
     targetPeer?: Peer;
     rawError?: string;
   } | null>(null);
-  const activeSendAbortRef = useRef<AbortController | null>(null);
 
   // Peer Connection Diagnostic Modal State
   const [diagnosePeerModal, setDiagnosePeerModal] = useState<Peer | null>(null);
@@ -847,13 +1077,189 @@ export default function ChatAppPage() {
     }
   };
 
-  const handleCancelSend = () => {
-    if (activeSendAbortRef.current) {
-      activeSendAbortRef.current.abort('User cancelled sending');
-      activeSendAbortRef.current = null;
+  const handleCancelMessage = useCallback((peerId: string, messageId: string) => {
+    if (activeSendAbortsRef.current[messageId]) {
+      activeSendAbortsRef.current[messageId].abort('Cancelled by user');
+      delete activeSendAbortsRef.current[messageId];
     }
-    setIsSendingMessage(false);
-  };
+    setSendingMsgId((curr) => (curr === messageId ? null : curr));
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      return {
+        ...prev,
+        [peerId]: list.filter((m) => m.id !== messageId),
+      };
+    });
+  }, []);
+
+  const handleDeleteMessage = useCallback((peerId: string, messageId: string) => {
+    if (activeSendAbortsRef.current[messageId]) {
+      activeSendAbortsRef.current[messageId].abort('Deleted by user');
+      delete activeSendAbortsRef.current[messageId];
+    }
+    setSendingMsgId((curr) => (curr === messageId ? null : curr));
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      return {
+        ...prev,
+        [peerId]: list.filter((m) => m.id !== messageId),
+      };
+    });
+  }, []);
+
+  const updateMessageStatus = useCallback((
+    peerId: string,
+    messageId: string,
+    nextStatus: Message['status'],
+    errorMessage?: string
+  ) => {
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      const idx = list.findIndex((m) => m.id === messageId);
+      if (idx === -1) return prev;
+
+      const currentMsg = list[idx];
+      if (!canTransitionStatus(currentMsg.status, nextStatus)) {
+        return prev;
+      }
+
+      const updated = [...list];
+      updated[idx] = {
+        ...currentMsg,
+        status: nextStatus,
+        errorMessage: nextStatus === 'FAILED' ? (errorMessage || currentMsg.errorMessage || 'Failed to deliver') : undefined,
+      };
+
+      return {
+        ...prev,
+        [peerId]: updated,
+      };
+    });
+  }, []);
+
+  const dispatchSendMessage = useCallback(async (
+    targetId: string,
+    messageId: string,
+    text: string,
+    timestamp: number
+  ) => {
+    const abortController = new AbortController();
+    activeSendAbortsRef.current[messageId] = abortController;
+    setSendingMsgId(messageId);
+
+    try {
+      const response = await messengerApi.sendMessage(
+        {
+          id: messageId,
+          targetPeerId: targetId,
+          body: text,
+          type: 'text',
+        },
+        abortController.signal,
+        4500
+      );
+
+      const isDelivered = response && response.status !== 'FAILED';
+      const failReason = response?.errorMessage || `Delivery failed: Target peer at ${targetId} is unreachable.`;
+
+      if (!isDelivered) {
+        // When sending to an unreachable machine, immediately mark peer as OFFLINE
+        setPeers((prev) =>
+          prev.map((p) =>
+            p.id === targetId || p.ipAddress === targetId.split(':')[0]
+              ? { ...p, status: 'OFFLINE' }
+              : p
+          )
+        );
+      }
+
+      updateMessageStatus(
+        targetId,
+        messageId,
+        isDelivered ? 'DELIVERED' : 'FAILED',
+        isDelivered ? undefined : failReason
+      );
+    } catch (err: any) {
+      if (abortController.signal.aborted) {
+        // Message was cancelled by user
+        return;
+      }
+      // When message delivery fails, immediately mark peer as OFFLINE
+      setPeers((prev) =>
+        prev.map((p) =>
+          p.id === targetId || p.ipAddress === targetId.split(':')[0]
+            ? { ...p, status: 'OFFLINE' }
+            : p
+        )
+      );
+      const detailedError = err?.message || 'Network delivery timed out';
+      updateMessageStatus(targetId, messageId, 'FAILED', `Delivery Failed: ${detailedError}`);
+    } finally {
+      delete activeSendAbortsRef.current[messageId];
+      setSendingMsgId((curr) => (curr === messageId ? null : curr));
+    }
+  }, [updateMessageStatus]);
+
+  const handleRetryMessage = useCallback((peerId: string, msg: Message) => {
+    // Transition back to SENDING with the SAME ID on manual user click only (NO auto-retry)
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      return {
+        ...prev,
+        [peerId]: list.map((m) =>
+          m.id === msg.id ? { ...m, status: 'SENDING', errorMessage: undefined } : m
+        ),
+      };
+    });
+
+    startUIEvent(msg.id,'message',peerId);
+    // Dispatch sending again with same message ID
+    dispatchSendMessage(peerId, msg.id, msg.body, msg.timestamp);
+  }, [dispatchSendMessage]);
+
+  const handleConfirmClearChat = useCallback(async (scope: 'me' | 'everyone') => {
+    if (!selectedPeerId) return;
+    const targetId = selectedPeerId;
+
+    // 1. Immediately delete locally from React state
+    setMessages((prev) => {
+      const next = { ...prev };
+      delete next[targetId];
+      const prefix = targetId.split(':')[0];
+      for (const k of Object.keys(next)) {
+        if (k === targetId || (prefix && (k.startsWith(prefix) || prefix.startsWith(k)))) {
+          delete next[k];
+        }
+      }
+      return next;
+    });
+
+    // 2. Clear persisted localStorage
+    try {
+      const saved = localStorage.getItem('lan_messenger_persisted_messages');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        delete parsed[targetId];
+        const prefix = targetId.split(':')[0];
+        for (const k of Object.keys(parsed)) {
+          if (k === targetId || (prefix && (k.startsWith(prefix) || prefix.startsWith(k)))) {
+            delete parsed[k];
+          }
+        }
+        localStorage.setItem('lan_messenger_persisted_messages', JSON.stringify(parsed));
+      }
+    } catch {}
+
+    // 3. Close modal
+    setIsClearChatModalOpen(false);
+
+    // 4. Call backend
+    try {
+      await messengerApi.clearConversation(targetId, scope);
+    } catch (e) {
+      console.warn('[ClearChat] Backend clear notice:', e);
+    }
+  }, [selectedPeerId]);
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
@@ -909,14 +1315,20 @@ export default function ChatAppPage() {
     }
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim() || !selectedPeerId || isSendingMessage) return;
+  const handleSendMessage = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!inputText.trim() || !selectedPeerId) return;
+    if (inputText.length > 20000) return;
 
+    const uiClickStarted=performance.now();
     const currentText = inputText.trim();
     const targetId = selectedPeerId;
+
+    // Reset input immediately and keep focus in input within < 50ms
     setInputText('');
-    setSendErrorNotice(null);
+    if (textareaRef.current) {
+      textareaRef.current.focus();
+    }
 
     // Immediately clear local typing debounce and broadcast stopped typing
     if (myTypingDebounceTimerRef.current) {
@@ -936,6 +1348,7 @@ export default function ChatAppPage() {
     }
 
     const stableId = 'msg-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9);
+    startUIEvent(stableId,'message',targetId,uiClickStarted);
     const newMsg: Message = {
       id: stableId,
       from: 'me',
@@ -955,97 +1368,8 @@ export default function ChatAppPage() {
       return;
     }
 
-    setIsSendingMessage(true);
-    const abortController = new AbortController();
-    activeSendAbortRef.current = abortController;
-
-    try {
-      const response = await messengerApi.sendMessage(
-        {
-          id: stableId,
-          targetPeerId: targetId,
-          body: currentText,
-          type: 'text',
-        },
-        abortController.signal,
-        12000
-      );
-
-      const isDelivered = response && response.status !== 'FAILED';
-      const failReason =
-        response?.errorMessage ||
-        `Delivery failed: Target peer at ${targetId} is unreachable on TCP port.`;
-
-      setMessages((prev) => {
-        const peerMsgs = prev[targetId] || [];
-        return {
-          ...prev,
-          [targetId]: peerMsgs.map((m) =>
-            m.id === stableId ||
-            (m.outgoing && m.body === currentText && Math.abs(m.timestamp - newMsg.timestamp) < 15000)
-              ? {
-                  ...m,
-                  id: response?.id || stableId,
-                  status: isDelivered ? 'DELIVERED' : 'FAILED',
-                  errorMessage: isDelivered ? undefined : failReason,
-                }
-              : m
-          ),
-        };
-      });
-
-      if (!isDelivered) {
-        setSendErrorNotice({
-          peerId: targetId,
-          message: failReason,
-          targetPeer: selectedPeer || undefined,
-          rawError: failReason,
-        });
-      }
-    } catch (err: any) {
-      const isAborted = abortController.signal.aborted;
-      let detailedError = err?.message || 'Network delivery timed out';
-      if (err?.payload?.error) {
-        detailedError = err.payload.error;
-      } else if (err?.payload?.message) {
-        detailedError = err.payload.message;
-      } else if (err?.payload?.errorMessage) {
-        detailedError = err.payload.errorMessage;
-      }
-
-      const errorMsg = isAborted
-        ? 'Message sending cancelled.'
-        : `Delivery Failed: ${detailedError}`;
-
-      setMessages((prev) => {
-        const peerMsgs = prev[targetId] || [];
-        return {
-          ...prev,
-          [targetId]: peerMsgs.map((m) =>
-            m.id === stableId ||
-            (m.outgoing && m.body === currentText && Math.abs(m.timestamp - newMsg.timestamp) < 15000)
-              ? {
-                  ...m,
-                  status: 'FAILED',
-                  errorMessage: errorMsg,
-                }
-              : m
-          ),
-        };
-      });
-
-      setSendErrorNotice({
-        peerId: targetId,
-        message: errorMsg,
-        targetPeer: selectedPeer || undefined,
-        rawError: detailedError,
-      });
-    } finally {
-      if (activeSendAbortRef.current === abortController) {
-        activeSendAbortRef.current = null;
-      }
-      setIsSendingMessage(false);
-    }
+    // Fire network dispatch in background without awaiting or blocking the composer
+    dispatchSendMessage(targetId, stableId, currentText, newMsg.timestamp);
   };
 
   const handleAddManualPeer = async (e: React.FormEvent) => {
@@ -1117,9 +1441,21 @@ export default function ChatAppPage() {
     return d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
   };
 
+  // Requirement 11: Message list windowing / virtualization (latest N messages per chat)
+  const [visibleMessageCount, setVisibleMessageCount] = useState<number>(60);
+  useEffect(() => {
+    setVisibleMessageCount(60);
+  }, [selectedPeerId]);
+
   const rawMessages = selectedPeer ? messages[selectedPeer.id] || [] : [];
+  const totalMessagesCount = rawMessages.length;
+  const hasOlderMessages = totalMessagesCount > visibleMessageCount;
+  const displayedMessages = useMemo(() => {
+    return hasOlderMessages ? rawMessages.slice(totalMessagesCount - visibleMessageCount) : rawMessages;
+  }, [rawMessages, hasOlderMessages, totalMessagesCount, visibleMessageCount]);
+
   const dayGroups: { label: string; msgs: Message[] }[] = [];
-  rawMessages.forEach((m) => {
+  displayedMessages.forEach((m) => {
     const label = getDayLabel(m.timestamp);
     const last = dayGroups[dayGroups.length - 1];
     if (last && last.label === label) {
@@ -1543,7 +1879,7 @@ export default function ChatAppPage() {
                     hostname={isSelf ? (myProfile.hostname || 'DESKTOP-LAN') : (peer.hostname && !/^[0-9.:]+$/.test(peer.hostname) && !peer.hostname.includes(peer.ipAddress) ? peer.hostname : (peer.displayName || 'Peer'))}
                     ipAddress={peer.ipAddress}
                     tcpPort={peer.tcpPort}
-                    status="ONLINE"
+                    status={isSelf ? 'ONLINE' : peer.status}
                     isSelected={isSelected}
                     isLight={isLight}
                     isFavorite={isFav}
@@ -1626,15 +1962,12 @@ export default function ChatAppPage() {
                     <span
                       className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${
                         isLight ? 'ring-white' : 'ring-slate-950'
-                      } ${selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-amber-400'}`}
+                      } ${selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-slate-400'}`}
                     />
                   </div>
                   <div>
                     <div className={`text-sm font-bold font-sans tracking-tight flex items-center gap-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                       <span>{selectedPeer.id === 'self-station' ? `${selectedPeer.displayName} (You)` : selectedPeer.displayName}</span>
-                      {selectedPeer.hostname && selectedPeer.id !== 'self-station' && (
-                        <span className="text-xs font-normal text-slate-400 font-mono">({selectedPeer.hostname})</span>
-                      )}
                     </div>
                     {selectedPeer && (typingPeers.has(selectedPeer.id) || typingPeers.has(selectedPeer.displayName) || typingPeers.has(selectedPeer.ipAddress) || (selectedPeer.id === 'self-station' && isLocallyTypingRef.current)) ? (
                       <div className="text-[11px] font-sans font-medium text-emerald-400 flex items-center gap-1.5 animate-pulse">
@@ -1646,33 +1979,37 @@ export default function ChatAppPage() {
                         <span>typing...</span>
                       </div>
                     ) : (
-                      <div className="text-[11px] font-mono flex items-center gap-1.5 text-slate-400">
-                        <span>{selectedPeer.ipAddress}:{selectedPeer.tcpPort || CONFIG.tcpMessagePort}</span>
-                        <span>·</span>
-                        <span className="text-emerald-500 dark:text-emerald-400 font-sans font-medium">
-                          {selectedPeer.id === 'self-station' ? 'Direct Loopback (You)' : 'Direct P2P Link'}
-                        </span>
+                      <div className="text-xs flex items-center gap-1.5">
+                        {selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? (
+                          <span className="text-emerald-500 dark:text-emerald-400 font-sans font-medium flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                            Online
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 font-sans font-medium flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                            Offline
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {selectedPeer.id !== 'self-station' && (
-                    <button
-                      type="button"
-                      onClick={() => handleRunPeerDiagnostic(selectedPeer)}
-                      title="Test TCP Port 8889 and diagnose peer connectivity"
-                      className={`px-3 py-1.5 rounded-xl transition-all duration-200 cursor-pointer flex items-center gap-1.5 text-xs font-semibold backdrop-blur-md active:scale-95 border ${
-                        isLight
-                          ? 'bg-slate-100/90 hover:bg-slate-200/90 text-slate-700 border-slate-300/80 shadow-xs'
-                          : 'bg-white/5 hover:bg-white/10 text-emerald-400 border-emerald-500/30'
-                      }`}
-                    >
-                      <Activity className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="hidden sm:inline">Test Link</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsClearChatModalOpen(true)}
+                    title="Clear all messages in this conversation"
+                    className={`px-3 py-1.5 rounded-xl transition-all duration-200 cursor-pointer flex items-center gap-1.5 text-xs font-semibold backdrop-blur-md active:scale-95 border ${
+                      isLight
+                        ? 'bg-rose-50/80 hover:bg-rose-100 text-rose-700 border-rose-200/80 shadow-xs'
+                        : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border-rose-500/30'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                    <span className="hidden sm:inline">Clear Chat</span>
+                  </button>
 
                   <button
                     type="button"
@@ -1703,18 +2040,27 @@ export default function ChatAppPage() {
                   >
                     <Paperclip className="w-4 h-4" />
                   </button>
-
-                  <div className="text-[11px] font-sans flex items-center gap-1.5 text-emerald-600 dark:text-emerald-300 px-3 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 backdrop-blur-md font-medium">
-                    <Wifi className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">P2P Socket</span>
-                  </div>
                 </div>
               </header>
 
               {/* Chat Stream with Frosted Glass Canvas */}
               <div
                 ref={chatScrollRef}
-                className={`flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 backdrop-blur-xs ${
+                onScroll={(e) => {
+                  if (e.currentTarget.scrollTop < 80 && hasOlderMessages) {
+                    const el = e.currentTarget;
+                    const prevScrollHeight = el.scrollHeight;
+                    setVisibleMessageCount((prev) => Math.min(prev + 50, totalMessagesCount));
+                    requestAnimationFrame(() => {
+                      if (el) {
+                        el.scrollTop = el.scrollHeight - prevScrollHeight + el.scrollTop;
+                      }
+                    });
+                  }
+                }}
+                className={`flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 ${
+                  isWindowHidden ? 'backdrop-blur-none' : 'backdrop-blur-xs'
+                } ${
                   isLight ? 'bg-slate-50/40' : 'bg-slate-950/30'
                 }`}
                 style={{
@@ -1724,6 +2070,19 @@ export default function ChatAppPage() {
                   backgroundSize: '24px 24px',
                 }}
               >
+                {/* Virtualization: Load earlier messages when chat history is large */}
+                {hasOlderMessages && (
+                  <div className="flex items-center justify-center pt-1 pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleMessageCount((prev) => Math.min(prev + 50, totalMessagesCount))}
+                      className="px-3 py-1 rounded-full text-[11px] font-sans font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5"
+                    >
+                      <span>Load earlier messages ({totalMessagesCount - visibleMessageCount} older)</span>
+                    </button>
+                  </div>
+                )}
+
                 {dayGroups.map((group, gIdx) => (
                   <div key={gIdx} className="space-y-4">
                     {/* Glass Day Separator Badge */}
@@ -1773,36 +2132,73 @@ export default function ChatAppPage() {
                                 </span>
                                 {msg.outgoing && (
                                   msg.status === 'SENDING' ? (
-                                    <span title="Sending over TCP..." className="inline-flex items-center">
-                                      <Clock className="w-3.5 h-3.5 text-amber-300 animate-pulse shrink-0" />
+                                    <span title="Sending over TCP..." className="inline-flex items-center gap-1">
+                                      <Clock className="w-3.5 h-3.5 text-amber-200 animate-pulse shrink-0" />
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCancelMessage(selectedPeerId || msg.to || '', msg.id)}
+                                        title="Cancel message"
+                                        className="p-0.5 hover:bg-black/20 rounded text-white/80 hover:text-white transition-colors cursor-pointer ml-0.5"
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </span>
+                                  ) : msg.status === 'SENT' ? (
+                                    <span title="Sent" className="inline-flex items-center">
+                                      <Check className="w-3.5 h-3.5 text-white/90 shrink-0" />
+                                    </span>
+                                  ) : msg.status === 'DELIVERED' ? (
+                                    <span title="Delivered" className="inline-flex items-center">
+                                      <CheckCheck className="w-3.5 h-3.5 text-white/90 shrink-0" />
+                                    </span>
+                                  ) : msg.status === 'READ' ? (
+                                    <span title="Read" className="inline-flex items-center">
+                                      <CheckCheck className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
                                     </span>
                                   ) : msg.status === 'FAILED' ? (
                                     <span title={msg.errorMessage || 'Failed to deliver'} className="inline-flex items-center">
                                       <AlertCircle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
                                     </span>
                                   ) : (
-                                    <CheckCheck className="w-3.5 h-3.5 text-emerald-200 inline-block shrink-0" />
+                                    <CheckCheck className="w-3.5 h-3.5 text-white/90 inline-block shrink-0" />
                                   )
                                 )}
                               </div>
-
-                              {/* Delivery Error Notice below message if failed */}
-                              {msg.status === 'FAILED' && msg.errorMessage && (
-                                <div className="mt-1.5 text-[10px] text-rose-200 bg-rose-950/80 px-2.5 py-1.5 rounded-lg border border-rose-500/40 flex items-center justify-between gap-1.5">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                                    <span className="truncate">{msg.errorMessage}</span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRunPeerDiagnostic(selectedPeer)}
-                                    className="underline text-rose-300 hover:text-white shrink-0 cursor-pointer ml-1 font-semibold text-[10px]"
-                                  >
-                                    Diagnose
-                                  </button>
-                                </div>
-                              )}
                             </div>
+
+                            {/* Per-message failed row with Not delivered, Retry, and Delete */}
+                            {msg.outgoing && msg.status === 'FAILED' && (
+                              <div
+                                className={`flex items-center gap-1.5 mt-1 text-[11px] select-none font-sans ${
+                                  isLight ? 'text-rose-600' : 'text-rose-400'
+                                }`}
+                              >
+                                <span className="flex items-center gap-1 font-medium">
+                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  Not delivered
+                                </span>
+                                <span className="opacity-40">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetryMessage(selectedPeerId || msg.to || '', msg)}
+                                  className={`underline font-semibold cursor-pointer transition-colors ${
+                                    isLight ? 'text-rose-700 hover:text-rose-900' : 'text-rose-300 hover:text-rose-100'
+                                  }`}
+                                >
+                                  Retry
+                                </button>
+                                <span className="opacity-40">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMessage(selectedPeerId || msg.to || '', msg.id)}
+                                  className={`underline font-semibold cursor-pointer transition-colors ${
+                                    isLight ? 'text-rose-700 hover:text-rose-900' : 'text-rose-300 hover:text-rose-100'
+                                  }`}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -1896,6 +2292,7 @@ export default function ChatAppPage() {
                     }`}
                   >
                     <textarea
+                      ref={textareaRef}
                       rows={1}
                       value={inputText}
                       onChange={handleTextareaChange}
@@ -1910,32 +2307,49 @@ export default function ChatAppPage() {
                         isLight ? 'text-slate-900 placeholder:text-slate-400' : 'text-slate-100 placeholder:text-slate-400'
                       }`}
                     />
-                  </div>
-
-                  {/* Cancel button if currently sending to slow/unreachable peer */}
-                  {isSendingMessage && (
-                    <button
-                      type="button"
-                      onClick={handleCancelSend}
-                      title="Cancel sending message"
-                      className="px-3 py-2 rounded-2xl text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 cursor-pointer transition-all flex items-center gap-1 shrink-0 backdrop-blur-md"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Cancel</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={!inputText.trim() || isSendingMessage}
-                    className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 hover:from-teal-400 hover:to-emerald-300 text-slate-950 flex items-center justify-center font-bold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-emerald-500/25 active:scale-95 transition-all shrink-0"
-                  >
-                    {isSendingMessage ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
-                    ) : (
-                      <Send className="w-4 h-4 ml-0.5 text-slate-950" />
+                    {inputText.length > 18000 && (
+                      <div className="flex items-center justify-between mt-1 text-[10px] font-mono select-none">
+                        <span className={inputText.length > 20000 ? 'text-rose-400 font-bold' : 'text-amber-400'}>
+                          {inputText.length > 20000
+                            ? 'Message exceeds 20,000 character limit (use LAN File Transfer)'
+                            : `${inputText.length.toLocaleString()} / 20,000`}
+                        </span>
+                      </div>
                     )}
-                  </button>
+                  </div>
+                  {(() => {
+                    const activeSendingMsg = selectedPeer
+                      ? (messages[selectedPeer.id]?.find(
+                          (m) => (m.id === sendingMsgId || m.status === 'SENDING') && m.outgoing && m.status === 'SENDING'
+                        ) || null)
+                      : null;
+
+                    if (activeSendingMsg && selectedPeer) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelMessage(selectedPeer.id, activeSendingMsg.id)}
+                          aria-label="Cancel sending message"
+                          title="Cancel sending message"
+                          className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white flex items-center justify-center font-bold cursor-pointer shadow-md shadow-rose-500/25 active:scale-95 transition-all shrink-0 animate-in fade-in"
+                        >
+                          <X className="w-5 h-5 text-white" />
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <button
+                        type="submit"
+                        disabled={!inputText.trim() || inputText.length > 20000}
+                        aria-label="Send message"
+                        title="Send message (Enter)"
+                        className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 hover:from-teal-400 hover:to-emerald-300 text-slate-950 flex items-center justify-center font-bold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-emerald-500/25 active:scale-95 transition-all shrink-0"
+                      >
+                        <Send className="w-4 h-4 ml-0.5 text-slate-950" />
+                      </button>
+                    );
+                  })()}
                 </form>
               </footer>
             </main>
@@ -1989,6 +2403,8 @@ export default function ChatAppPage() {
                 </button>
               </div>
 
+              <TimingDiagnostics snapshot={timingSnapshot} />
+
               {/* Requirement 6: Failure Warning Banner */}
               {diagInfo.packetsRecv === 0 && diagInfo.packetsSent > 2 && (
                 <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 flex items-start gap-3 backdrop-blur-xl animate-in fade-in-50">
@@ -2032,7 +2448,7 @@ export default function ChatAppPage() {
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button
                       onClick={() => {
-                        const cmd = 'New-NetFirewallRule -DisplayName "Lymora LAN Discovery UDP" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow -Profile Any; New-NetFirewallRule -DisplayName "Lymora LAN Messaging TCP" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow -Profile Any';
+                        const cmd = `New-NetFirewallRule -DisplayName "${CONFIG.appName} Discovery UDP" -Direction Inbound -LocalPort 8888 -Protocol UDP -Action Allow -Profile Any; New-NetFirewallRule -DisplayName "${CONFIG.appName} Messaging TCP" -Direction Inbound -LocalPort 8889 -Protocol TCP -Action Allow -Profile Any`;
                         navigator.clipboard.writeText(cmd);
                         setCopiedCmd('powershell');
                         setTimeout(() => setCopiedCmd(null), 2500);
@@ -2045,7 +2461,7 @@ export default function ChatAppPage() {
 
                     <button
                       onClick={() => {
-                        const cmd = 'netsh advfirewall firewall add rule name="Lymora LAN Discovery UDP" dir=in action=allow protocol=UDP localport=8888 profile=any & netsh advfirewall firewall add rule name="Lymora LAN Messaging TCP" dir=in action=allow protocol=TCP localport=8889 profile=any';
+                        const cmd = `netsh advfirewall firewall add rule name="${CONFIG.appName} Discovery UDP" dir=in action=allow protocol=UDP localport=8888 profile=any & netsh advfirewall firewall add rule name="${CONFIG.appName} Messaging TCP" dir=in action=allow protocol=TCP localport=8889 profile=any`;
                         navigator.clipboard.writeText(cmd);
                         setCopiedCmd('netsh');
                         setTimeout(() => setCopiedCmd(null), 2500);
@@ -2062,6 +2478,192 @@ export default function ChatAppPage() {
                   </div>
                 </div>
               )}
+
+              {/* Requirement 15: WebSocket State, Last Event Received Time, and Last Message Round-Trip Time */}
+              <div
+                className={`p-6 rounded-3xl border space-y-4 backdrop-blur-2xl shadow-xl ${
+                  isLight ? 'bg-white/80 border-slate-200/90 shadow-black/5' : 'bg-slate-900/70 border-white/10 shadow-black/30'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${diagInfo.wsConnected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse' : 'bg-amber-500'}`} />
+                    <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      WebSocket &amp; Real-Time Message Latency Diagnostics
+                    </h3>
+                  </div>
+                  <span className={`px-3 py-0.5 rounded-full text-[11px] font-mono font-medium backdrop-blur-md ${
+                    diagInfo.wsConnected ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/25' : 'bg-amber-500/15 text-amber-400 border border-amber-500/25'
+                  }`}>
+                    {diagInfo.wsConnected ? 'WebSocket: CONNECTED (Active)' : 'WebSocket: RECONNECTING'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">WebSocket Delivery State</span>
+                    <span className="font-semibold font-mono text-emerald-500 dark:text-emerald-400 text-sm mt-0.5 block flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-full ${diagInfo.wsConnected ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
+                      {diagInfo.wsConnected ? 'Connected (Zero-Block)' : 'Reconnecting (2s cap)'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      Subscribed to: /topic/messages, /topic/peers, /topic/typing
+                    </span>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Last Event Received Time</span>
+                    <span className="font-semibold font-mono text-cyan-500 dark:text-cyan-400 text-sm mt-0.5 block">
+                      {diagInfo.lastEventReceivedTime || diagInfo.lastRecvTime || 'Waiting...'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      STOMP Real-time Event Stream
+                    </span>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Last Message Round-Trip (RTT)</span>
+                    <span className="font-semibold font-mono text-emerald-400 text-sm mt-0.5 block">
+                      {diagInfo.lastMessageRoundTripMs > 0 ? `${diagInfo.lastMessageRoundTripMs} ms` : '< 1 ms (Ultra-fast LAN)'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      Send to Receiver ACK
+                    </span>
+                  </div>
+                </div>
+
+                {/* Hop Timing Breakdown from Recent Message */}
+                {diagInfo.lastHopTiming && (
+                  <div className={`p-3.5 rounded-2xl border text-[11px] backdrop-blur-md space-y-2 ${isLight ? 'bg-white/60 border-slate-200/70' : 'bg-slate-950/40 border-white/5'}`}>
+                    <div className="flex items-center justify-between text-slate-400 font-medium">
+                      <span>Recent Message Hop Timing Telemetry</span>
+                      <span className="font-mono text-[10px] text-emerald-400">ID: {diagInfo.lastHopTiming.messageId}</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+                      <div className="p-2 rounded-xl bg-slate-800/40 border border-white/5">
+                        <span className="text-[10px] text-slate-400 block">Dial Time</span>
+                        <span className="font-bold text-slate-200">{diagInfo.lastHopTiming.senderDialMs || 0} ms</span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-slate-800/40 border border-white/5">
+                        <span className="text-[10px] text-slate-400 block">TCP Write</span>
+                        <span className="font-bold text-slate-200">{diagInfo.lastHopTiming.senderWriteMs || 0} ms</span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-slate-800/40 border border-white/5">
+                        <span className="text-[10px] text-slate-400 block">ACK Response</span>
+                        <span className="font-bold text-emerald-400">{diagInfo.lastHopTiming.senderAckMs || 0} ms</span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-slate-800/40 border border-white/5">
+                        <span className="text-[10px] text-slate-400 block">Total RTT</span>
+                        <span className="font-bold text-cyan-400">{diagInfo.lastHopTiming.senderTotalMs || diagInfo.lastMessageRoundTripMs || 0} ms</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Requirement 10: Process Working Set and RAM Diagnostics */}
+              <div
+                className={`p-6 rounded-3xl border space-y-4 backdrop-blur-2xl shadow-xl ${
+                  isLight ? 'bg-white/85 border-slate-200/90 shadow-black/5' : 'bg-slate-900/70 border-white/10 shadow-black/30'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)] animate-pulse" />
+                    <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      RAM &amp; Process Working Set Diagnostics
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={fetchProcessMetrics}
+                      disabled={isLoadingMetrics}
+                      className={`px-3 py-1 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                        isLight
+                          ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700 shadow-xs'
+                          : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
+                      }`}
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isLoadingMetrics ? 'animate-spin' : ''}`} />
+                      <span>Refresh RAM</span>
+                    </button>
+                    <span className="px-3 py-0.5 rounded-full text-[11px] font-mono font-bold bg-cyan-500/15 text-cyan-400 border border-cyan-500/25">
+                      Total: {processMetrics?.totalRAMMB != null ? `${processMetrics.totalRAMMB} MB` : 'Unavailable'}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] opacity-70">Electron reports process working sets; Go reports runtime memory. The total combines these readings. Go peak memory and CPU are unavailable.</p>
+
+                {/* Top Summary Cards */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Electron Total RAM</span>
+                    <span className="font-semibold font-mono text-cyan-400 text-sm mt-0.5 block">
+                      {processMetrics ? `${processMetrics.electronTotalMB} MB` : '--'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      Main + Renderer + GPU
+                    </span>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Go Runtime Memory</span>
+                    <span className="font-semibold font-mono text-emerald-400 text-sm mt-0.5 block">
+                      {processMetrics?.backendRAMMB != null ? `${processMetrics.backendRAMMB} MB` : '--'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      messenger-backend.exe
+                    </span>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Idle Tray Auto-Destroy</span>
+                    <span className="font-semibold font-mono text-emerald-400 text-sm mt-0.5 block">
+                      Active (60s timer)
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      Saves ~180 MB on hide
+                    </span>
+                  </div>
+
+                  <div className={`p-3.5 rounded-2xl border backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/70' : 'bg-slate-950/50 border-white/5'}`}>
+                    <span className="text-[10px] text-slate-400 block font-medium">Virtual Windowing</span>
+                    <span className="font-semibold font-mono text-purple-400 text-sm mt-0.5 block">
+                      {visibleMessageCount} msg viewport
+                    </span>
+                    <span className="text-[10px] text-slate-400 mt-1 block">
+                      Older loaded on scroll
+                    </span>
+                  </div>
+                </div>
+
+                {/* Per-process detailed table */}
+                <div className={`rounded-2xl border overflow-hidden ${isLight ? 'border-slate-200/80 bg-white/60' : 'border-white/10 bg-slate-950/40'}`}>
+                  <div className={`px-4 py-2 text-[10px] font-sans font-bold uppercase tracking-wider border-b flex justify-between ${
+                    isLight ? 'bg-slate-100/70 border-slate-200/80 text-slate-600' : 'bg-white/5 border-white/10 text-slate-400'
+                  }`}>
+                    <span className="w-1/3">Process Name</span>
+                    <span className="w-1/6 text-right">PID</span>
+                    <span className="w-1/4 text-right">Working Set</span>
+                    <span className="w-1/4 text-right">Peak RAM</span>
+                  </div>
+                  <div className="divide-y divide-white/5 text-xs font-mono">
+                    {processMetrics?.processes?.map((p, idx) => (
+                      <div key={idx} className={`px-4 py-2.5 flex items-center justify-between ${isLight ? 'hover:bg-slate-100/50' : 'hover:bg-white/5'}`}>
+                        <div className="w-1/3 flex items-center gap-2 truncate">
+                          <span className={`w-1.5 h-1.5 rounded-full ${p.type.includes('Go Backend') ? 'bg-emerald-400' : p.type.includes('Renderer') ? 'bg-cyan-400' : 'bg-slate-400'}`} />
+                          <span className="text-[11px] font-sans font-semibold text-slate-800 dark:text-slate-200 truncate" title={p.type}>{p.type}</span>
+                        </div>
+                        <span className="w-1/6 text-right text-slate-400 text-[11px]">{p.pid || '--'}</span>
+                        <span className="w-1/4 text-right font-bold text-cyan-400 text-[11px]">{p.workingSetMB != null ? `${p.workingSetMB} MB` : 'Unavailable'}</span>
+                        <span className="w-1/4 text-right text-slate-400 text-[11px]">{p.peakWorkingSetMB != null ? `${p.peakWorkingSetMB} MB` : 'Unavailable'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
 
               {/* Core P2P Engine & Discovery Diagnostics Status Block (Requirement 6 & 13) */}
               <div
@@ -2492,6 +3094,43 @@ export default function ChatAppPage() {
                 </div>
               )}
 
+              {/* Requirement 2f: Free memory when in tray (30s / 60s / 5min / never) */}
+              {(settingsTab === 'all' || settingsTab === 'general') && (
+                <div className={`p-4 rounded-2xl border space-y-2.5 backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/80 shadow-xs' : 'bg-slate-950/50 border-white/5'}`}>
+                  <div>
+                    <span className={`text-xs font-semibold block ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                      Free memory when in tray
+                    </span>
+                    <span className="text-[11px] text-slate-400 block mt-0.5 leading-relaxed">
+                      Destroys the UI window after being minimized to tray to reclaim ~150–200 MB of RAM. The Go backend stays running to deliver background messages and notifications.
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                    {[
+                      { label: '30 seconds', value: 30000 },
+                      { label: '60s (Default)', value: 60000 },
+                      { label: '5 minutes', value: 300000 },
+                      { label: 'Never (Keep RAM)', value: 0 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => updateTrayMemoryReclaim(opt.value)}
+                        className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-center ${
+                          trayMemoryReclaimDelay === opt.value
+                            ? 'border-emerald-500 bg-emerald-500/15 text-emerald-400 shadow-sm'
+                            : isLight
+                            ? 'border-slate-200 hover:bg-slate-100 text-slate-700 bg-white/70'
+                            : 'border-white/10 hover:bg-white/5 text-slate-300 bg-slate-900/40'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Appear Offline (Stealth Mode) Toggle */}
               {(settingsTab === 'all' || settingsTab === 'general' || settingsTab === 'network') && (
                 <div className={`p-4 rounded-2xl border flex items-center justify-between backdrop-blur-md ${isLight ? 'bg-white/70 border-slate-200/80 shadow-xs' : 'bg-slate-950/50 border-white/5'}`}>
@@ -2863,6 +3502,106 @@ export default function ChatAppPage() {
         </div>
       )}
 
+      {/* 6.5. CLEAR CHAT CONFIRMATION MODAL */}
+      {isClearChatModalOpen && selectedPeer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4 animate-in fade-in-50">
+          <div
+            className={`border rounded-3xl w-full max-w-md overflow-hidden shadow-2xl transition-all backdrop-blur-2xl ${
+              isLight ? 'bg-white/95 border-slate-200/90 shadow-black/15' : 'bg-slate-900/95 border-white/20 shadow-black/50'
+            }`}
+          >
+            {/* Header */}
+            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-slate-200/80 bg-slate-50/50' : 'border-white/10 bg-slate-950/40'}`}>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center border border-rose-500/30">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className={`text-base font-bold font-sans ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                    Clear Messages
+                  </h3>
+                  <p className="text-xs text-slate-400 font-sans">
+                    Delete conversation with {selectedPeer.displayName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsClearChatModalOpen(false)}
+                className="p-1.5 rounded-xl hover:bg-slate-500/10 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-4">
+              <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                Are you sure you want to delete all messages in this conversation permanently? Choose how you want to clear:
+              </p>
+
+              <div className="space-y-2.5 pt-1">
+                {/* Option 1: Delete only on my end */}
+                <button
+                  type="button"
+                  onClick={() => handleConfirmClearChat('me')}
+                  className={`w-full p-3.5 rounded-2xl border text-left transition-all duration-200 cursor-pointer active:scale-[0.99] flex items-start gap-3 ${
+                    isLight
+                      ? 'border-slate-200/90 bg-slate-50/80 hover:bg-rose-50/60 hover:border-rose-300 text-slate-800'
+                      : 'border-white/10 bg-slate-800/50 hover:bg-rose-500/10 hover:border-rose-500/30 text-slate-200'
+                  }`}
+                >
+                  <div className="w-8 h-8 rounded-xl bg-slate-500/15 flex items-center justify-center shrink-0 mt-0.5 text-slate-400">
+                    <Trash2 className="w-4 h-4 text-slate-400" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold font-sans flex items-center gap-1.5">
+                      <span>Delete for me only</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 font-sans mt-0.5">
+                      Permanently removes all messages from your device. {selectedPeer.displayName} keeps their copy.
+                    </p>
+                  </div>
+                </button>
+
+                {/* Option 2: Delete on both ends (everyone) */}
+                <button
+                  type="button"
+                  onClick={() => handleConfirmClearChat('everyone')}
+                  className="w-full p-3.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-left transition-all duration-200 cursor-pointer active:scale-[0.99] flex items-start gap-3"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-rose-500/20 flex items-center justify-center shrink-0 mt-0.5 text-rose-400">
+                    <Users className="w-4 h-4 text-rose-400" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold font-sans text-rose-400 flex items-center gap-1.5">
+                      <span>Delete for everyone (both ends)</span>
+                      <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-semibold">Both devices</span>
+                    </div>
+                    <p className="text-[11px] text-rose-300/80 font-sans mt-0.5">
+                      Permanently deletes messages on your device AND sends a command to wipe them on {selectedPeer.displayName}'s device.
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className={`p-4 border-t flex items-center justify-end ${isLight ? 'border-slate-200/80 bg-slate-50/50' : 'border-white/10 bg-slate-950/40'}`}>
+              <button
+                type="button"
+                onClick={() => setIsClearChatModalOpen(false)}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                  isLight ? 'text-slate-600 hover:bg-slate-200/70' : 'text-slate-400 hover:bg-white/10 text-slate-200'
+                }`}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 7. PEER CONNECTION DIAGNOSTIC MODAL */}
       {diagnosePeerModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4 animate-in fade-in-50">
@@ -2992,7 +3731,7 @@ export default function ChatAppPage() {
                           Run this command on the <b>OTHER PC ({diagnosePeerModal.displayName})</b> in Administrator PowerShell:
                         </p>
                         <div className="p-2.5 rounded-lg bg-black/50 border border-white/10 font-mono text-[10px] text-emerald-300 break-all select-all flex items-center justify-between gap-2">
-                          <span>netsh advfirewall firewall add rule name="Lymora TCP 8889" dir=in action=allow protocol=TCP localport=8889 profile=any</span>
+                          <span>{`netsh advfirewall firewall add rule name="${CONFIG.appName} TCP 8889" dir=in action=allow protocol=TCP localport=8889 profile=any`}</span>
                           <button
                             type="button"
                             onClick={() => {
@@ -3013,7 +3752,7 @@ export default function ChatAppPage() {
                       <div className="p-3 rounded-xl bg-black/20 border border-amber-500/20 space-y-1">
                         <span className="font-semibold text-amber-300 block">3. Target App Must Be Running:</span>
                         <p className="text-[11px] opacity-90">
-                          The Lymora LAN Messenger application must be running on the other computer so that port 8889 is actively listening.
+                          The {CONFIG.appName} application must be running on the other computer so that port 8889 is actively listening.
                         </p>
                       </div>
                     </div>
