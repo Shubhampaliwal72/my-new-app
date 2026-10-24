@@ -49,7 +49,7 @@ if (!fs.existsSync(backendExePath)) {
   console.error('  To fix this:');
   console.error('    1. Open CMD at the project root');
   console.error('    2. Compile Go backend:');
-  console.error('       cd backend-go && set GOOS=windows&& set GOARCH=amd64&& go build -o messenger-backend.exe .');
+  console.error('       cd backend-go && set GOOS=windows&& set GOARCH=amd64&& go build -o messenger-backend.exe ./cmd/messenger');
   console.error('    3. Copy to electron resources:');
   console.error('       mkdir electron\\resources\\backend 2>nul');
   console.error('       copy /y backend-go\\messenger-backend.exe electron\\resources\\backend\\messenger-backend.exe');

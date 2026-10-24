@@ -13,18 +13,14 @@ where node >nul 2>nul
 if %errorlevel% neq 0 (
     echo [FATAL ERROR] Node.js is not installed or not found in system PATH!
     echo Please install Node.js 22.14+ from https://nodejs.org
-    pause
+    if not defined CI pause
     exit /b 1
 )
 
 REM Step 1: Clean old packaging artifacts
 echo [1/5] Cleaning old electron\dist-installer directory...
-if exist "electron\dist-installer" (
-    rmdir /s /q "electron\dist-installer" 2>nul
-    if exist "electron\dist-installer" (
-        echo [WARNING] Could not fully remove old dist-installer. Close any running Lymora LAN instances.
-    )
-)
+node scripts\clean-installer.cjs
+if errorlevel 1 exit /b 1
 
 REM Step 2: Build frontend production bundle
 echo [2/5] Building React + Tailwind frontend production bundle...
@@ -52,7 +48,7 @@ call npm install
 if %errorlevel% neq 0 (
     echo [FATAL ERROR] Failed to run 'npm install' in electron folder!
     cd ..
-    pause
+    if not defined CI pause
     exit /b 1
 )
 
@@ -60,7 +56,7 @@ call npm run dist:win
 if %errorlevel% neq 0 (
     echo [FATAL ERROR] Electron packaging failed!
     cd ..
-    pause
+    if not defined CI pause
     exit /b 1
 )
 cd ..
@@ -90,4 +86,4 @@ echo    (If messages time out, right-click and "Run as administrator" on both PC
 echo.
 echo Distribute Lymora LAN-Setup-1.0.0.exe to your second PC on the same LAN network.
 echo ===================================================
-pause
+if not defined CI pause

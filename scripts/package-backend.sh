@@ -14,7 +14,7 @@ cd "$BACKEND_DIR"
 
 # 1. Build Linux native binary
 echo "[1/3] Compiling Go backend binary for Linux with stripped symbols..."
-go build -ldflags="-s -w" -trimpath -o messenger-backend .
+go build -ldflags="-s -w" -trimpath -o messenger-backend ./cmd/messenger
 
 # 2. Cross-compile Windows binary
 echo "[2/3] Cross-compiling Go backend executable for Windows (amd64) with stripped symbols..."

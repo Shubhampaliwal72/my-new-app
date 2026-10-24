@@ -11,7 +11,11 @@ function inputs(kind) {
   }
  }
  if(kind==='frontend'){visit('frontend/src');visit('shared');names.push('frontend/index.html','frontend/vite.config.ts','frontend/package.json','backend-go/app-config.json');}
- else {for(const name of fs.readdirSync(path.join(root,'backend-go')))if((name.endsWith('.go')&&!name.endsWith('_test.go'))||name==='go.mod'||name==='app-config.json')names.push('backend-go/'+name);}
+ else {
+  visit('backend-go/cmd');
+  visit('backend-go/internal');
+  names.push('backend-go/appconfig.go','backend-go/go.mod','backend-go/app-config.json');
+ }
  const hash=crypto.createHash('sha256');
  for(const name of names.sort()){hash.update(name);hash.update(fs.readFileSync(path.join(root,name)));}
  return hash.digest('hex');
