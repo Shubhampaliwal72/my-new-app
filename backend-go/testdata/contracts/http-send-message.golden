@@ -1,0 +1,24 @@
+{
+  "body": {
+    "attemptCount": "number",
+    "body": "string:HTTP contract",
+    "createdAt": "number",
+    "diagnosticId": "string:\u003cvolatile\u003e",
+    "displayName": "string:Contract Station",
+    "from": "string:\u003cvolatile\u003e",
+    "id": "string:\u003cvolatile\u003e",
+    "nextRetryTime": "number",
+    "outgoing": true,
+    "senderPeerId": "string:\u003cvolatile\u003e",
+    "seq": "number",
+    "status": "string:DELIVERED",
+    "targetPeerId": "string:\u003cvolatile\u003e",
+    "timestamp": "number",
+    "to": "string:\u003cvolatile\u003e",
+    "type": "string:text"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

@@ -1,0 +1,11 @@
+{
+  "body": {
+    "clientObservations": [],
+    "eventTimelines": [],
+    "note": "string:independent of store and connection-pool locks"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

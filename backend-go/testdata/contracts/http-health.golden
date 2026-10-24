@@ -1,0 +1,12 @@
+{
+  "body": {
+    "appName": "string:Lymora LAN",
+    "port": "number",
+    "status": "string:UP",
+    "timestamp": "number"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

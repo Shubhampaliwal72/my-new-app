@@ -1,0 +1,15 @@
+{
+  "body": {
+    "displayName": "string:Contract Station",
+    "hostname": "string:\u003cvolatile\u003e",
+    "ipAddress": "string:\u003cvolatile\u003e",
+    "lanEngineActive": false,
+    "message": "string:Searching for Network",
+    "status": "string:SEARCHING",
+    "tcpPort": "number"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

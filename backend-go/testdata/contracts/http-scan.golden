@@ -1,0 +1,16 @@
+{
+  "body": {
+    "autoDetectedIp": "string:\u003cvolatile\u003e",
+    "displayName": "string:Contract Station",
+    "hostname": "string:\u003cvolatile\u003e",
+    "id": "string:\u003cvolatile\u003e",
+    "ipAddress": "string:\u003cvolatile\u003e",
+    "lastSeenEpochMs": "number",
+    "status": "string:ONLINE",
+    "tcpPort": "number"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

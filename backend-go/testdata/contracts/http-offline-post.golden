@@ -1,0 +1,10 @@
+{
+  "body": {
+    "appearOffline": true,
+    "success": true
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

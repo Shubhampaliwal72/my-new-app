@@ -1,0 +1,10 @@
+{
+  "body": {
+    "ok": true,
+    "peerId": "string:\u003cvolatile\u003e"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

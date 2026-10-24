@@ -1,0 +1,1 @@
+{"diagnosticId":"contract-outbound","id":"contract-outbound","seq":1,"type":"text","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","displayName":"Contract Station"}

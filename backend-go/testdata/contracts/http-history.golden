@@ -1,0 +1,18 @@
+{
+  "body": [
+    {
+      "body": "string:contract history",
+      "from": "string:\u003cvolatile\u003e",
+      "id": "string:\u003cvolatile\u003e",
+      "outgoing": false,
+      "status": "string:DELIVERED",
+      "timestamp": "number",
+      "to": "string:\u003cvolatile\u003e",
+      "type": "string:text"
+    }
+  ],
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

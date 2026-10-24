@@ -1,0 +1,14 @@
+{
+  "body": [
+    {
+      "hasGateway": true,
+      "ip": "string:\u003cvolatile\u003e",
+      "isPreferred": true,
+      "name": "string:\u003cvolatile\u003e"
+    }
+  ],
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

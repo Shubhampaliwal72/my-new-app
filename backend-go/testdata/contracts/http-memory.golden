@@ -1,0 +1,14 @@
+{
+  "body": {
+    "allocMB": "number",
+    "goroutines": "number",
+    "numGC": "number",
+    "sysMB": "number",
+    "timestamp": "number",
+    "totalAllocMB": "number"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

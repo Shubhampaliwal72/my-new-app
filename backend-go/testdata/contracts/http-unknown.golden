@@ -1,0 +1,7 @@
+{
+  "body": "404 page not found\n",
+  "contentType": "text/plain; charset=utf-8",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 404
+}

@@ -1,0 +1,16 @@
+{
+  "body": {
+    "error": "string:tcp ping to 127.0.0.1:\u003cport\u003e failed",
+    "ipAddress": "string:\u003cvolatile\u003e",
+    "latencyMs": "number",
+    "reachable": false,
+    "status": "string:PING_SENT",
+    "success": false,
+    "tcpPort": "number",
+    "timestamp": "number"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}

@@ -1,0 +1,7 @@
+{
+  "body": "unexpected EOF\n",
+  "contentType": "text/plain; charset=utf-8",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 400
+}

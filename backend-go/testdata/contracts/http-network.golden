@@ -1,0 +1,25 @@
+{
+  "body": {
+    "adapters": [
+      {
+        "hasGateway": true,
+        "ip": "string:\u003cvolatile\u003e",
+        "isPreferred": true,
+        "name": "string:\u003cvolatile\u003e"
+      }
+    ],
+    "autoDetectedIp": "string:\u003cvolatile\u003e",
+    "displayName": "string:Contract Station",
+    "hostname": "string:\u003cvolatile\u003e",
+    "ipAddress": "string:\u003cvolatile\u003e",
+    "lanEngineActive": true,
+    "manualIpOverride": "string:",
+    "status": "string:ACTIVE",
+    "tcpPort": "number",
+    "timestamp": "number"
+  },
+  "contentType": "application/json",
+  "credentials": "true",
+  "origin": "http://contract.invalid",
+  "status": 200
+}
