@@ -1,0 +1,1 @@
+MEASURED: Windows backend built from current sources; source/binary hashes recorded.

@@ -1,0 +1,66 @@
+{
+  "commit": "fb1f35a51f8c4e21723096f68cc958db86b776e1",
+  "tree": ".gitignore\nbackend-go/\n  data/\n  go.mod\n  main.go\n  main_test.go\n  messenger-backend\n  messenger-backend.exe\n  test-backend\nbuild-exe.bat\nelectron/\n  data/\n  dist/\n  dist-installer/\n  package-lock.json\n  package.json\n  resources/\n  scripts/\n  src/\n  tsconfig.json\nfix-firewall.bat\nfrontend/\n  .next/\n  dist/\n  index.html\n  out/\n  package.json\n  src/\n  tsconfig.json\n  vite.config.ts\nindex.html\nmetadata.json\nNETWORK_DEBUGGING.md\npackage.json\nREADME.md\nscripts/\n  package-backend.bat\n  package-backend.sh\nsrc/\n  App.tsx\n  ChatPage.tsx\n  components/\n  config/\n  context/\n  index.css\n  main.tsx\n  services/\n  types/\n  utils/\n  vite-env.d.ts\ntest/\n  composer_and_states.test.ts\ntsconfig.json\nvite.config.ts",
+  "largest": [
+    {
+      "path": "src/ChatPage.tsx",
+      "lines": 3820
+    },
+    {
+      "path": "backend-go/main.go",
+      "lines": 3656
+    },
+    {
+      "path": "frontend/src/ChatPage.tsx",
+      "lines": 3077
+    },
+    {
+      "path": "electron/src/main.ts",
+      "lines": 1822
+    },
+    {
+      "path": "frontend/src/utils/hooks.ts",
+      "lines": 745
+    },
+    {
+      "path": "src/utils/hooks.ts",
+      "lines": 745
+    },
+    {
+      "path": "src/services/api.ts",
+      "lines": 529
+    },
+    {
+      "path": "frontend/src/services/api.ts",
+      "lines": 490
+    },
+    {
+      "path": "backend-go/main_test.go",
+      "lines": 384
+    },
+    {
+      "path": "README.md",
+      "lines": 341
+    },
+    {
+      "path": "src/services/stomp.ts",
+      "lines": 315
+    },
+    {
+      "path": "frontend/src/services/stomp.ts",
+      "lines": 298
+    },
+    {
+      "path": "NETWORK_DEBUGGING.md",
+      "lines": 264
+    },
+    {
+      "path": "test/composer_and_states.test.ts",
+      "lines": 247
+    },
+    {
+      "path": "frontend/src/components/IdentityCard.tsx",
+      "lines": 211
+    }
+  ]
+}

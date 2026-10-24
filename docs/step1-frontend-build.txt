@@ -1,0 +1,14 @@
+
+> lan-messenger-frontend@1.0.0 build
+> vite build
+
+vite v8.3.3 building client environment for production...
+transforming...
+✓ 1672 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.94 kB │ gzip:   0.43 kB
+dist/assets/index-B6CO-OPo.css   81.64 kB │ gzip:  11.84 kB
+dist/assets/index-BtuQIaMs.js   373.79 kB │ gzip: 102.84 kB
+
+✓ built in 731ms

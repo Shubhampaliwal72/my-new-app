@@ -1,0 +1,192 @@
+=== RUN   Test100MessagesLatency
+2026/10/24 12:37:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50332
+2026/10/24 12:37:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:50335
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=warmup-1 seq=1 total=2ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-0 seq=2 total=0ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-1 seq=3 total=0ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-2 seq=4 total=0ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-3 seq=5 total=0ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-4 seq=6 total=3ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-5 seq=7 total=1ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-6 seq=8 total=1ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-7 seq=9 total=2ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-8 seq=10 total=2ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-9 seq=11 total=6ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-10 seq=12 total=6ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-11 seq=13 total=3ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-12 seq=14 total=12ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-13 seq=15 total=19ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-14 seq=16 total=12ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-15 seq=17 total=19ms status=DELIVERED
+2026/10/24 12:37:49 [HOP-TIMING][SENDER] msg=bench-msg-16 seq=18 total=28ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-17 seq=19 total=98ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-18 seq=20 total=16ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-19 seq=21 total=2ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-20 seq=22 total=7ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-21 seq=23 total=2ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-22 seq=24 total=0ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-23 seq=25 total=12ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-24 seq=26 total=11ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-25 seq=27 total=27ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-26 seq=28 total=4ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-27 seq=29 total=32ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-28 seq=30 total=51ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-29 seq=31 total=233ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-30 seq=32 total=114ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-31 seq=33 total=6ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-32 seq=34 total=6ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-33 seq=35 total=13ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-34 seq=36 total=2ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-35 seq=37 total=1ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-36 seq=38 total=25ms status=DELIVERED
+2026/10/24 12:37:50 [HOP-TIMING][SENDER] msg=bench-msg-37 seq=39 total=35ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-38 seq=40 total=325ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-39 seq=41 total=68ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-40 seq=42 total=15ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-41 seq=43 total=35ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-42 seq=44 total=12ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-43 seq=45 total=5ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-44 seq=46 total=45ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-45 seq=47 total=15ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-46 seq=48 total=29ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-47 seq=49 total=232ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-48 seq=50 total=8ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-49 seq=51 total=2ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-50 seq=52 total=1ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-51 seq=53 total=0ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-52 seq=54 total=1ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-53 seq=55 total=4ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-54 seq=56 total=7ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-55 seq=57 total=0ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-56 seq=58 total=2ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-57 seq=59 total=0ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-58 seq=60 total=2ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-59 seq=61 total=4ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-60 seq=62 total=12ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-61 seq=63 total=1ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-62 seq=64 total=1ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-63 seq=65 total=15ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-64 seq=66 total=1ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-65 seq=67 total=5ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-66 seq=68 total=1ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-67 seq=69 total=0ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-68 seq=70 total=8ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-69 seq=71 total=26ms status=DELIVERED
+2026/10/24 12:37:51 [HOP-TIMING][SENDER] msg=bench-msg-70 seq=72 total=31ms status=DELIVERED
+2026/10/24 12:37:52 [HOP-TIMING][SENDER] msg=bench-msg-71 seq=73 total=1316ms status=DELIVERED
+2026/10/24 12:37:52 [HOP-TIMING][SENDER] msg=bench-msg-72 seq=74 total=9ms status=DELIVERED
+2026/10/24 12:37:52 [HOP-TIMING][SENDER] msg=bench-msg-73 seq=75 total=23ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-74 seq=76 total=1ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-75 seq=77 total=61ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-76 seq=78 total=76ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-77 seq=79 total=13ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-78 seq=80 total=9ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-79 seq=81 total=25ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-80 seq=82 total=0ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-81 seq=83 total=36ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-82 seq=84 total=1ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-83 seq=85 total=42ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-84 seq=86 total=6ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-85 seq=87 total=7ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-86 seq=88 total=656ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-87 seq=89 total=25ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-88 seq=90 total=2ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-89 seq=91 total=0ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-90 seq=92 total=1ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-91 seq=93 total=0ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-92 seq=94 total=12ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-93 seq=95 total=14ms status=DELIVERED
+2026/10/24 12:37:53 [HOP-TIMING][SENDER] msg=bench-msg-94 seq=96 total=2ms status=DELIVERED
+2026/10/24 12:37:54 [HOP-TIMING][SENDER] msg=bench-msg-95 seq=97 total=3ms status=DELIVERED
+2026/10/24 12:37:54 [HOP-TIMING][SENDER] msg=bench-msg-96 seq=98 total=0ms status=DELIVERED
+2026/10/24 12:37:54 [HOP-TIMING][SENDER] msg=bench-msg-97 seq=99 total=16ms status=DELIVERED
+2026/10/24 12:37:54 [HOP-TIMING][SENDER] msg=bench-msg-98 seq=100 total=0ms status=DELIVERED
+2026/10/24 12:37:54 [HOP-TIMING][SENDER] msg=bench-msg-99 seq=101 total=1ms status=DELIVERED
+    main_test.go:92: === 100 MESSAGES LATENCY BENCHMARK RESULTS ===
+    main_test.go:93: Min Latency:     0s (0 ms)
+    main_test.go:94: Average Latency: 41.934418ms (41 ms)
+    main_test.go:95: Max Latency:     1.3164111s (1316 ms)
+    main_test.go:96: Target:          < 500 ms
+    main_test.go:99: Max latency 1.3164111s exceeded 500ms target
+    main_test.go:105: Instance B stored 43 messages
+2026/10/24 12:37:54 [P2P-Pool] Reset all pooled connections.
+2026/10/24 12:37:54 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test100MessagesLatency (4.28s)
+=== RUN   TestStalledTCPConnectionDoesNotBlockMessages
+2026/10/24 12:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56298
+2026/10/24 12:37:54 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56299
+2026/10/24 12:37:55 [HOP-TIMING][SENDER] msg=stalled-test-0 seq=1 total=842ms status=DELIVERED
+    main_test.go:138: Message with stalled conn open took: 842.7043ms
+    main_test.go:140: Latency 842.7043ms exceeded 500ms during stalled connection
+2026/10/24 12:37:55 [HOP-TIMING][SENDER] msg=stalled-test-1 seq=2 total=473ms status=DELIVERED
+    main_test.go:138: Message with stalled conn open took: 473.908ms
+2026/10/24 12:37:56 [HOP-TIMING][SENDER] msg=stalled-test-2 seq=3 total=680ms status=DELIVERED
+    main_test.go:138: Message with stalled conn open took: 882.2719ms
+    main_test.go:140: Latency 882.2719ms exceeded 500ms during stalled connection
+2026/10/24 12:37:56 [HOP-TIMING][SENDER] msg=stalled-test-3 seq=4 total=1ms status=DELIVERED
+    main_test.go:138: Message with stalled conn open took: 1.5765ms
+2026/10/24 12:37:56 [HOP-TIMING][SENDER] msg=stalled-test-4 seq=5 total=16ms status=DELIVERED
+    main_test.go:138: Message with stalled conn open took: 16.9226ms
+2026/10/24 12:37:56 [P2P-Pool] Reset all pooled connections.
+2026/10/24 12:37:56 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestStalledTCPConnectionDoesNotBlockMessages (2.90s)
+=== RUN   TestMessageSentDuringSubnetSweep
+2026/10/24 12:37:57 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56302
+2026/10/24 12:37:57 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56303
+2026/10/24 12:37:57 [HOP-TIMING][SENDER] msg=sweep-test-0 seq=1 total=10ms status=DELIVERED
+    main_test.go:171: Message during subnet sweep took: 10.302ms
+2026/10/24 12:37:57 [HOP-TIMING][SENDER] msg=sweep-test-1 seq=2 total=12ms status=DELIVERED
+    main_test.go:171: Message during subnet sweep took: 12.2137ms
+2026/10/24 12:37:57 [HOP-TIMING][SENDER] msg=sweep-test-2 seq=3 total=26ms status=DELIVERED
+    main_test.go:171: Message during subnet sweep took: 26.215ms
+2026/10/24 12:37:57 [HOP-TIMING][SENDER] msg=sweep-test-3 seq=4 total=12ms status=DELIVERED
+    main_test.go:171: Message during subnet sweep took: 12.6034ms
+2026/10/24 12:37:57 [HOP-TIMING][SENDER] msg=sweep-test-4 seq=5 total=11ms status=DELIVERED
+    main_test.go:171: Message during subnet sweep took: 11.998ms
+2026/10/24 12:37:57 [P2P-Pool] Reset all pooled connections.
+2026/10/24 12:37:57 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestMessageSentDuringSubnetSweep (0.68s)
+=== RUN   TestSilentConnectionDeathTransparentRetry
+2026/10/24 12:37:57 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56305
+2026/10/24 12:37:57 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56306
+2026/10/24 12:37:57 [HOP-TIMING][SENDER] msg=warmup-conn-1 seq=1 total=167ms status=DELIVERED
+2026/10/24 12:37:58 [HOP-TIMING][SENDER] msg=after-stale-2 seq=2 total=335ms status=DELIVERED
+    main_test.go:221: Transparent retry succeeded in 335.9337ms (Target: < 3000ms)
+    main_test.go:227: Retries performed by pool: 1
+2026/10/24 12:37:58 [P2P-Pool] Reset all pooled connections.
+2026/10/24 12:37:58 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestSilentConnectionDeathTransparentRetry (0.59s)
+=== RUN   TestMessageDeduplication
+2026/10/24 12:37:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56309
+2026/10/24 12:37:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56310
+2026/10/24 12:37:58 [HOP-TIMING][SENDER] msg=unique-dedup-id-789 seq=1 total=187ms status=DELIVERED
+2026/10/24 12:37:58 [DEDUP] Duplicate message ignored: id=unique-dedup-id-789 from=Shubh seq=2
+2026/10/24 12:37:58 [HOP-TIMING][SENDER] msg=unique-dedup-id-789 seq=2 total=189ms status=DELIVERED
+    main_test.go:268: Receiver store count for message ID 'unique-dedup-id-789': 0
+    main_test.go:270: Expected exactly 1 copy of message, found 0 (deduplication failed)
+2026/10/24 12:37:58 [P2P-Pool] Reset all pooled connections.
+2026/10/24 12:37:58 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestMessageDeduplication (0.51s)
+=== RUN   TestPeerRestart
+2026/10/24 12:37:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56312
+2026/10/24 12:37:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56313
+2026/10/24 12:37:58 [HOP-TIMING][SENDER] msg=pre-restart-1 seq=1 total=19ms status=DELIVERED
+2026/10/24 12:37:58 [P2P-Pool] Reset all pooled connections.
+2026/10/24 12:37:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56313
+2026/10/24 12:37:58 [HOP-TIMING][SENDER] msg=post-restart-2 seq=2 total=15ms status=DELIVERED
+    main_test.go:316: Successfully sent message after peer restart
+2026/10/24 12:37:58 [P2P-Pool] Reset all pooled connections.
+2026/10/24 12:37:58 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestPeerRestart (0.25s)
+=== RUN   TestLongMessageHopTimings
+2026/10/24 12:37:59 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56315
+2026/10/24 12:37:59 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56316
+    main_test.go:339: === LONG MESSAGE LATENCY & HOP TIMING BREAKDOWN ===
+2026/10/24 12:37:59 [HOP-TIMING][SENDER] msg=size-bench-10 seq=1 total=378ms status=DELIVERED
+    main_test.go:374: 10 B message was not stored in receiver B
+2026/10/24 12:37:59 [P2P-Pool] Reset all pooled connections.
+2026/10/24 12:37:59 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestLongMessageHopTimings (0.41s)
+FAIL
+FAIL	github.com/yourname/messenger-backend	11.752s
+FAIL

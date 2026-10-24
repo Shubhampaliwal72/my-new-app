@@ -1,3 +1,5 @@
+> Step 1 measurement checkpoint: see [CURRENT_STATE](docs/CURRENT_STATE.md), [build/run and two-PC collection](docs/STEP1_RUNBOOK.md), and [measured checks](docs/STEP1_VERIFICATION.md). The sole frontend is now `frontend/`; root npm commands delegate there. Build the whole Go package (`go build .`), including `diagnostics.go`. Older instructions below may describe the pre-refactor layout.
+
 # Lymora LAN Messenger — Build & Multi-Computer Testing Guide
 
 A serverless, private, peer-to-peer (P2P) desktop and web local area network (LAN) messenger featuring a modern glassmorphic interface with real-time bi-directional messaging, live typing status, and high-speed direct TCP file sharing. Operates entirely across your local Wi-Fi, Ethernet, or mobile hotspot network with **zero cloud servers, zero third-party tracking, and zero internet connection required**.
