@@ -52,7 +52,7 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-call npm run dist:win
+call npm run dist:win -- --publish never
 if %errorlevel% neq 0 (
     echo [FATAL ERROR] Electron packaging failed!
     cd ..
