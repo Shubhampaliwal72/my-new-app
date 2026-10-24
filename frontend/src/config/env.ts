@@ -1,7 +1,8 @@
 import appConfig from '../../../backend-go/app-config.json';
+import { electronBridge } from '../integrations/electron/bridge';
 /**
  * LAN Messenger - Centralized Environment & App Configuration
- * Reads from Next.js (process.env.NEXT_PUBLIC_*) and browser/Vite environment variables with safe fallbacks.
+ * Reads Vite configuration, preload addresses, and legacy NEXT_PUBLIC compatibility variables.
  */
 
 function readEnv(key: string, fallback: string): string {
@@ -15,8 +16,8 @@ function readEnv(key: string, fallback: string): string {
     }
   }
   // 2. Browser / Vite import.meta.env (NEXT_PUBLIC_* or standard)
-  if (typeof import.meta !== 'undefined' && (import.meta as any).env) {
-    const metaEnv = (import.meta as any).env;
+  if (typeof import.meta !== 'undefined' && import.meta.env) {
+    const metaEnv = import.meta.env;
     if (metaEnv[`NEXT_PUBLIC_${key}`] !== undefined && metaEnv[`NEXT_PUBLIC_${key}`] !== '') {
       return String(metaEnv[`NEXT_PUBLIC_${key}`]);
     }
@@ -43,8 +44,8 @@ function getComputedBackendUrl(port: string): string {
   if (explicit) return explicit;
 
   // 1. If running under Electron with preload bridge, use local loopback backend URL
-  if (typeof window !== 'undefined' && (window as any).electronAPI?.backendUrl) {
-    return (window as any).electronAPI.backendUrl;
+  if (typeof window !== 'undefined' && electronBridge?.backendUrl) {
+    return electronBridge.backendUrl;
   }
 
   if (typeof window !== 'undefined' && window.location) {
@@ -66,9 +67,12 @@ function getComputedWsUrl(port: string): string {
   const explicit = readEnv('WS_URL', '');
   if (explicit) return explicit;
 
+  const explicitBackend = readEnv('BACKEND_URL', '');
+  if (explicitBackend) return `${explicitBackend.replace(/^http/, 'ws').replace(/\/$/, '')}/ws-messenger`;
+
   // 1. If running under Electron with preload bridge, always use local WS URL
-  if (typeof window !== 'undefined' && (window as any).electronAPI?.wsUrl) {
-    return (window as any).electronAPI.wsUrl;
+  if (typeof window !== 'undefined' && electronBridge?.wsUrl) {
+    return electronBridge.wsUrl;
   }
 
   if (typeof window !== 'undefined' && window.location) {
@@ -91,10 +95,11 @@ export const CONFIG = {
   appName,
   httpPort,
   backendUrl,
+  loopbackBackendUrl: `http://127.0.0.1:${httpPort}`,
   wsUrl,
   udpDiscoveryPort,
   tcpMessagePort,
   defaultDisplayNameSource,
   defaultTheme,
-  defaultAccentColor,
+  defaultAccentColor
 };

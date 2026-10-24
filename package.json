@@ -17,7 +17,10 @@
     "electron": "cd electron && npm run dev",
     "package:backend": "bash scripts/package-backend.sh",
     "package:dist": "cd electron && npm run dist",
-    "test:composer": "node --experimental-strip-types test/composer_and_states.test.ts"
+    "test:composer": "node --experimental-strip-types test/composer_and_states.test.ts",
+    "test:frontend": "node --import ./test/register-typescript.mjs --test frontend/tests/*.test.ts",
+    "test:electron-renderer": "node scripts/run-electron-smoke.cjs",
+    "typecheck:frontend-tests": "node frontend/node_modules/typescript/bin/tsc --project frontend/tsconfig.tests.json"
   },
   "dependencies": {},
   "devDependencies": {}

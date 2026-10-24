@@ -1,14 +1,12 @@
-'use client';
-
-import React from 'react';
-import { Star } from 'lucide-react';
+import { Star } from "lucide-react";
+import React from "react";
 
 export interface IdentityCardProps {
   displayName?: string | null;
   hostname?: string | null;
   ipAddress: string;
   tcpPort?: number | null;
-  status?: 'ONLINE' | 'AWAY' | 'OFFLINE' | string;
+  status?: "ONLINE" | "AWAY" | "OFFLINE" | string;
   isSelf?: boolean;
   isSelected?: boolean;
   subtitle?: string | null;
@@ -24,7 +22,7 @@ export interface IdentityCardProps {
 }
 
 export function getInitials(name: string): string {
-  if (!name) return '??';
+  if (!name) return "??";
   const parts = name.trim().split(/\s+/);
   if (parts.length >= 2) {
     return (parts[0][0] + parts[1][0]).toUpperCase();
@@ -52,7 +50,7 @@ export default function IdentityCard({
   hostname,
   ipAddress,
   tcpPort,
-  status = 'ONLINE',
+  status = "ONLINE",
   isSelf = false,
   isSelected = false,
   subtitle,
@@ -63,38 +61,49 @@ export default function IdentityCard({
   isFavorite = false,
   onToggleFavorite,
   onClick,
-  className = '',
+  className = ""
 }: IdentityCardProps) {
-  const isOnline = status === 'ONLINE' || isSelf;
+  const isOnline = status === "ONLINE" || isSelf;
 
-  const rawHost = hostname && !isNumericOrIdString(hostname) ? hostname.trim() : '';
-  const rawName = displayName && displayName.trim() ? displayName.trim() : '';
+  const rawHost =
+    hostname && !isNumericOrIdString(hostname) ? hostname.trim() : "";
+  const rawName = displayName && displayName.trim() ? displayName.trim() : "";
 
   // User-friendly display name is preferred over raw hostname
   let primaryTitle = rawName || rawHost;
-  if (!primaryTitle || primaryTitle === 'DESKTOP-LAN') {
-    primaryTitle = isSelf ? 'This Device' : 'Peer Device';
+  if (!primaryTitle || primaryTitle === "DESKTOP-LAN") {
+    primaryTitle = isSelf ? "This Device" : "Peer Device";
   }
 
-  const initials = isSelf ? 'ME' : getInitials(primaryTitle || 'User');
-  const portSuffix = tcpPort ? `:${tcpPort}` : '';
-  const cleanIp = ipAddress && ipAddress.trim() ? ipAddress.trim() : '127.0.0.1';
+  const initials = isSelf ? "ME" : getInitials(primaryTitle || "User");
+  const portSuffix = tcpPort ? `:${tcpPort}` : "";
+  const cleanIp =
+    ipAddress && ipAddress.trim() ? ipAddress.trim() : "127.0.0.1";
   const formattedIp = `${cleanIp}${portSuffix}`;
 
   return (
     <div
+
       onClick={onClick}
-      className={`group relative flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl select-none transition-all duration-200 backdrop-blur-md ${
-        onClick ? 'cursor-pointer' : ''
-      } ${
-        isSelected
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? primaryTitle : undefined}
+      onKeyDown={onClick ? (event) => {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          onClick();
+        }
+      } : undefined}
+      className={`group relative flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl select-none transition-all duration-200 backdrop-blur-md ${onClick ? "cursor-pointer" : ""
+        } ${isSelected
           ? isLight
-            ? 'bg-white/95 text-slate-900 shadow-md shadow-emerald-500/5 border border-emerald-500/40 ring-1 ring-emerald-500/25 scale-[1.01]'
-            : 'bg-slate-800/85 text-white shadow-lg shadow-emerald-500/10 border border-emerald-500/40 ring-1 ring-emerald-500/20 scale-[1.01]'
+            ? "bg-white/95 text-slate-900 shadow-md shadow-emerald-500/5 border border-emerald-500/40 ring-1 ring-emerald-500/25 scale-[1.01]"
+            : "bg-slate-800/85 text-white shadow-lg shadow-emerald-500/10 border border-emerald-500/40 ring-1 ring-emerald-500/20 scale-[1.01]"
           : isLight
-          ? 'bg-white/40 hover:bg-white/80 text-slate-800 border border-slate-200/50 hover:border-slate-300/80 hover:shadow-sm'
-          : 'bg-slate-900/35 hover:bg-slate-800/60 text-slate-200 border border-white/5 hover:border-white/10 hover:shadow-sm'
-      } ${className}`}
+            ? "bg-white/40 hover:bg-white/80 text-slate-800 border border-slate-200/50 hover:border-slate-300/80 hover:shadow-sm"
+            : "bg-slate-900/35 hover:bg-slate-800/60 text-slate-200 border border-white/5 hover:border-white/10 hover:shadow-sm"
+        } ${className}`}
+
     >
       {/* Left: Circular Avatar with live status indicator dot */}
       <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
@@ -107,15 +116,14 @@ export default function IdentityCard({
             />
           ) : (
             <div
-              className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs tracking-wider transition-all duration-200 shadow-sm ${
-                isSelf
-                  ? 'bg-gradient-to-tr from-teal-600 to-emerald-500 text-white shadow-emerald-500/20'
+              className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs tracking-wider transition-all duration-200 shadow-sm ${isSelf
+                  ? "bg-linear-to-tr from-teal-600 to-emerald-500 text-white shadow-emerald-500/20"
                   : isSelected
-                  ? 'bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 font-extrabold shadow-emerald-500/30'
-                  : isLight
-                  ? 'bg-slate-200/80 text-slate-700 border border-slate-300/60'
-                  : 'bg-slate-800/80 text-slate-200 border border-white/10'
-              }`}
+                    ? "bg-linear-to-tr from-emerald-500 to-teal-400 text-slate-950 font-extrabold shadow-emerald-500/30"
+                    : isLight
+                      ? "bg-slate-200/80 text-slate-700 border border-slate-300/60"
+                      : "bg-slate-800/80 text-slate-200 border border-white/10"
+                }`}
             >
               {initials}
             </div>
@@ -123,15 +131,13 @@ export default function IdentityCard({
 
           {/* Status Indicator Dot with subtle aura glow */}
           <span
-            className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${
-              isLight ? 'ring-white' : 'ring-slate-900'
-            } ${
-              isOnline
-                ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
-                : status === 'AWAY'
-                ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]'
-                : 'bg-slate-500'
-            }`}
+            className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${isLight ? "ring-white" : "ring-slate-900"
+              } ${isOnline
+                ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+                : status === "AWAY"
+                  ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]"
+                  : "bg-slate-500"
+              }`}
           />
         </div>
 
@@ -141,15 +147,14 @@ export default function IdentityCard({
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               <span
-                className={`text-xs font-semibold font-sans truncate tracking-tight ${
-                  isSelected
+                className={`text-xs font-semibold font-sans truncate tracking-tight ${isSelected
                     ? isLight
-                      ? 'text-emerald-950 font-bold'
-                      : 'text-white font-bold'
+                      ? "text-emerald-950 font-bold"
+                      : "text-white font-bold"
                     : isLight
-                    ? 'text-slate-900'
-                    : 'text-slate-100'
-                }`}
+                      ? "text-slate-900"
+                      : "text-slate-100"
+                  }`}
               >
                 {primaryTitle}
               </span>
@@ -166,14 +171,15 @@ export default function IdentityCard({
                 <button
                   type="button"
                   onClick={onToggleFavorite}
-                  className={`p-0.5 rounded transition-opacity ${
-                    isFavorite
-                      ? 'text-amber-400 opacity-100'
-                      : 'text-slate-500 opacity-0 group-hover:opacity-100 hover:text-amber-400'
-                  }`}
-                  title={isFavorite ? 'Unfavorite' : 'Add to Favorites'}
+                  className={`p-0.5 rounded transition-opacity ${isFavorite
+                      ? "text-amber-400 opacity-100"
+                      : "text-slate-500 opacity-0 group-hover:opacity-100 hover:text-amber-400"
+                    }`}
+                  title={isFavorite ? "Unfavorite" : "Add to Favorites"}
                 >
-                  <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400' : ''}`} />
+                  <Star
+                    className={`w-3.5 h-3.5 ${isFavorite ? "fill-amber-400" : ""}`}
+                  />
                 </button>
               )}
 
@@ -188,7 +194,9 @@ export default function IdentityCard({
           {/* Below it: IP address & port (or message preview) */}
           <div className="text-[11px] truncate mt-0.5 flex items-center gap-1.5 font-sans tracking-tight">
             {subtitle ? (
-              <span className={`truncate ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+              <span
+                className={`truncate ${isLight ? "text-slate-600" : "text-slate-400"}`}
+              >
                 {subtitle}
               </span>
             ) : (
@@ -202,9 +210,7 @@ export default function IdentityCard({
 
       {/* Right Action */}
       {rightAction && (
-        <div className="shrink-0 flex items-center pl-1">
-          {rightAction}
-        </div>
+        <div className="shrink-0 flex items-center pl-1">{rightAction}</div>
       )}
     </div>
   );

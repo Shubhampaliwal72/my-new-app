@@ -5,6 +5,7 @@ export interface Peer {
   tcpPort: number;
   status: 'ONLINE' | 'AWAY' | 'OFFLINE';
   lastSeenEpochMs: number;
+  deviceType?: 'laptop' | 'desktop' | 'mobile';
   avatarUrl?: string;
   hostname?: string;
   autoDetectedIp?: string;
@@ -56,11 +57,11 @@ export function canTransitionStatus(
 }
 
 
-export interface MessagePayload {
+export interface Message {
   id: string;
   seq?: number;
   localReceiveTimestamp?: number;
-  type: string;
+  type?: string;
   from: string;
   to: string;
   body: string;
@@ -69,6 +70,19 @@ export interface MessagePayload {
   status?: MessageStatus;
   errorMessage?: string;
   transport?: string;
+  senderPeerId?: string;
+  targetPeerId?: string;
+  diagnosticId?: string;
+  fileAttachment?: { name: string; size: string; type: string };
+}
+
+export interface MessagePayload extends Message { type: string; }
+export type ConversationMessages = Record<string, Message[]>;
+export type ActiveTab = 'chats' | 'diagnostics' | 'files';
+export type ChatFilter = 'all' | 'unread' | 'favorites' | 'online';
+export interface SharedFile {
+  id: string; name: string; size: string; sender: string; senderIp: string; timestamp: number;
+  status: 'completed' | 'transferring' | 'available'; progress?: number;
 }
 
 export interface PooledConnectionInfo {

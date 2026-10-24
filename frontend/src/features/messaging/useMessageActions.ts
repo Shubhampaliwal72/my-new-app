@@ -1,0 +1,196 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { messengerApi } from "../../services/api";
+import { startUIEvent } from "../../services/diagnostics";
+import { errorMessage as describeError } from '../../types/guards';
+import type { Message, Peer } from "../../types/messenger";
+import { canTransitionStatus } from "../../types/messenger";
+import type { usePeers } from '../contacts/usePeers';
+import { clearConversation } from './messages';
+import { submitMessage } from './submitMessage';
+import type { useConversations } from './useConversations';
+import type { useMessagingEvents } from './useMessagingEvents';
+
+type Options = Pick<ReturnType<typeof useConversations>, 'setMessages' | 'selectedPeerId'>
+  & Pick<ReturnType<typeof usePeers>, 'setPeers'>
+  & Pick<ReturnType<typeof useMessagingEvents>, 'inputText' | 'setInputText' | 'textareaRef' | 'stopTyping'>;
+
+export function useMessageActions({ setMessages, setPeers, selectedPeerId, inputText, setInputText, textareaRef, stopTyping }: Options) {
+  const activeSendAbortsRef = useRef<Record<string, AbortController>>({});
+  useEffect(() => () => {
+    Object.values(activeSendAbortsRef.current).forEach(controller => controller.abort());
+    activeSendAbortsRef.current = {};
+  }, []);
+
+  const [isClearChatModalOpen, setIsClearChatModalOpen] = useState(false);
+
+
+  const [sendErrorNotice, setSendErrorNotice] = useState<{
+    peerId: string;
+    message: string;
+    targetPeer?: Peer;
+    rawError?: string;
+  } | null>(null);
+
+  const handleCancelMessage = useCallback((peerId: string, messageId: string) => {
+    if (activeSendAbortsRef.current[messageId]) {
+      activeSendAbortsRef.current[messageId].abort('Cancelled by user');
+      delete activeSendAbortsRef.current[messageId];
+    }
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      return {
+        ...prev,
+        [peerId]: list.filter((m) => m.id !== messageId),
+      };
+    });
+  }, []);
+
+  // Cancel and delete both remove the local bubble and cancel its pending UI request.
+  const handleDeleteMessage = handleCancelMessage;
+
+  const updateMessageStatus = useCallback((
+    peerId: string,
+    messageId: string,
+    nextStatus: Message['status'],
+    errorMessage?: string
+  ) => {
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      const idx = list.findIndex((m) => m.id === messageId);
+      if (idx === -1) return prev;
+
+      const currentMsg = list[idx];
+      if (!canTransitionStatus(currentMsg.status, nextStatus)) {
+        return prev;
+      }
+
+      const updated = [...list];
+      updated[idx] = {
+        ...currentMsg,
+        status: nextStatus,
+        errorMessage: nextStatus === 'FAILED' ? (errorMessage || currentMsg.errorMessage || 'Failed to deliver') : undefined,
+      };
+
+      return {
+        ...prev,
+        [peerId]: updated,
+      };
+    });
+  }, []);
+
+  const dispatchSendMessage = useCallback(async (
+    targetId: string,
+    messageId: string,
+    text: string
+  ) => {
+    const abortController = new AbortController();
+    activeSendAbortsRef.current[messageId] = abortController;
+
+    try {
+      const response = await messengerApi.sendMessage(
+        {
+          id: messageId,
+          targetPeerId: targetId,
+          body: text,
+          type: 'text',
+        },
+        abortController.signal,
+        4500
+      );
+
+      const status = response?.status || 'SENDING';
+      const failed = status === 'FAILED';
+      const failReason = response?.errorMessage || `Delivery failed: Target peer at ${targetId} is unreachable.`;
+
+      if (failed) {
+        // When sending to an unreachable machine, immediately mark peer as OFFLINE
+        setPeers((prev) =>
+          prev.map((p) =>
+            p.id === targetId || p.ipAddress === targetId.split(':')[0]
+              ? { ...p, status: 'OFFLINE' }
+              : p
+          )
+        );
+      }
+
+      updateMessageStatus(
+        targetId,
+        messageId,
+        status,
+        failed ? failReason : undefined
+      );
+    } catch (err: unknown) {
+      if (abortController.signal.aborted) {
+        // Message was cancelled by user
+        return;
+      }
+      // When message delivery fails, immediately mark peer as OFFLINE
+      setPeers((prev) =>
+        prev.map((p) =>
+          p.id === targetId || p.ipAddress === targetId.split(':')[0]
+            ? { ...p, status: 'OFFLINE' }
+            : p
+        )
+      );
+      const detailedError = describeError(err, 'Network delivery timed out');
+      updateMessageStatus(targetId, messageId, 'FAILED', `Delivery Failed: ${detailedError}`);
+    } finally {
+      delete activeSendAbortsRef.current[messageId];
+    }
+  }, [updateMessageStatus, setPeers]);
+
+  const handleRetryMessage = useCallback((peerId: string, msg: Message) => {
+    // Transition back to SENDING with the SAME ID on manual user click only (NO auto-retry)
+    setMessages((prev) => {
+      const list = prev[peerId] || [];
+      return {
+        ...prev,
+        [peerId]: list.map((m) =>
+          m.id === msg.id ? { ...m, status: 'SENDING', errorMessage: undefined } : m
+        ),
+      };
+    });
+
+    startUIEvent(msg.id, 'message', peerId);
+    // Dispatch sending again with same message ID
+    dispatchSendMessage(peerId, msg.id, msg.body);
+  }, [dispatchSendMessage, setMessages]);
+
+  const handleConfirmClearChat = useCallback(async (scope: 'me' | 'everyone') => {
+    if (!selectedPeerId) return;
+    const targetId = selectedPeerId;
+
+    setMessages(previous => clearConversation(previous, targetId));
+
+    // 3. Close modal
+    setIsClearChatModalOpen(false);
+
+    // 4. Call backend
+    try {
+      await messengerApi.clearConversation(targetId, scope);
+    } catch (e) {
+      console.warn('[ClearChat] Backend clear notice:', e);
+    }
+  }, [selectedPeerId, setMessages]);
+
+  const handleSendMessage = (event?: React.FormEvent) => {
+    event?.preventDefault();
+    submitMessage({
+      text: inputText, target: selectedPeerId,
+      resetComposer: () => { setInputText(''); textareaRef.current?.focus(); stopTyping(); },
+      addMessage: message => setMessages(previous => ({ ...previous, [message.to]: [...(previous[message.to] || []), message] })),
+      dispatch: message => { void dispatchSendMessage(message.to, message.id, message.body); },
+    });
+  };
+  return {
+    isClearChatModalOpen,
+    setIsClearChatModalOpen,
+    sendErrorNotice,
+    setSendErrorNotice,
+    handleCancelMessage,
+    handleDeleteMessage,
+    handleRetryMessage,
+    handleConfirmClearChat,
+    handleSendMessage
+  };
+}

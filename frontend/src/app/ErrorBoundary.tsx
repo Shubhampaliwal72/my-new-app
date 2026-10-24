@@ -1,5 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
-import ChatAppPage from './ChatPage';
+import { Component, ErrorInfo, ReactNode } from 'react';
 
 interface Props {
   children?: ReactNode;
@@ -10,7 +9,7 @@ interface State {
   error?: Error;
 }
 
-class ErrorBoundary extends Component<Props, State> {
+export default class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
   };
@@ -52,12 +51,4 @@ class ErrorBoundary extends Component<Props, State> {
     }
     return this.props.children;
   }
-}
-
-export default function App() {
-  return (
-    <ErrorBoundary>
-      <ChatAppPage />
-    </ErrorBoundary>
-  );
 }

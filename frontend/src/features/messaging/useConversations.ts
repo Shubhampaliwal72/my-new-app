@@ -1,0 +1,65 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { electronBridge } from '../../integrations/electron/bridge';
+import { messengerApi } from '../../services/api';
+import type { ConversationMessages } from '../../types/messenger';
+import type { usePeers } from '../contacts/usePeers';
+import { MESSAGE_STORAGE_KEY, markConversationRead, mergeHistory, readPersistedMessages, resolveConversation, unreadCounts } from './messages';
+
+type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'>;
+
+export function useConversations({ selfPeer, peers }: Options) {
+  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ConversationMessages>(() => {
+    try { return readPersistedMessages(JSON.parse(localStorage.getItem(MESSAGE_STORAGE_KEY) || '{}')); }
+    catch { return {}; }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(messages)); }
+    catch { console.warn('[Messages] Local history could not be persisted. Backend history is still available.'); }
+  }, [messages]);
+
+  const markLocalConversationAsRead = useCallback((peerId: string) => {
+    setMessages(previous => markConversationRead(previous, peerId));
+    messengerApi.markAsRead(peerId).catch(() => console.warn('[Messages] Read receipt could not be sent.'));
+  }, []);
+
+  useEffect(() => {
+    if (selectedPeerId && selectedPeerId !== 'self-station') markLocalConversationAsRead(selectedPeerId);
+  }, [selectedPeerId, markLocalConversationAsRead]);
+
+  useEffect(() => {
+    if (!selectedPeerId || selectedPeerId === 'self-station') return;
+    let cancelled = false, inFlight = false;
+    messengerApi.prewarmPeer(selectedPeerId);
+    const sync = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const history = await messengerApi.getConversation(selectedPeerId);
+        if (!cancelled && history.length) setMessages(previous => {
+          const key = resolveConversation(previous, selectedPeerId);
+          return { ...previous, [key]: mergeHistory(previous[key] || [], history) };
+        });
+      } catch { /* Preserve the conversation during a disconnection; the next sync retries. */ }
+      finally { inFlight = false; }
+    };
+    void sync();
+    window.addEventListener('lan_socket_reconnected', sync);
+    window.addEventListener('focus', sync);
+    const interval = setInterval(sync, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener('lan_socket_reconnected', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, [selectedPeerId]);
+
+  useEffect(() => electronBridge.onOpenChat?.(({ peerId }) => setSelectedPeerId(peerId)), []);
+
+  const selectedPeer = selectedPeerId === 'self-station' ? selfPeer : peers.find(peer => peer.id === selectedPeerId) || null;
+  const peerUnreadCounts = useMemo(() => unreadCounts(messages), [messages]);
+  const totalUnreadCount = Object.values(peerUnreadCounts).reduce((sum, count) => sum + count, 0);
+  return { selectedPeerId, setSelectedPeerId, messages, setMessages, markLocalConversationAsRead, selectedPeer, peerUnreadCounts, totalUnreadCount };
+}

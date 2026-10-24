@@ -1,39 +1,16 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { resolveLocalIpv4 } from './network';
-import { CONFIG } from '../config/env';
-import { messengerApi } from '../services/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CONFIG } from '../../config/env';
+import { electronBridge } from '../../integrations/electron/bridge';
+import { readAdapters, readNetworkState } from '../../types/guards';
+import type { NetworkState } from '../../types/network';
+import { resolveLocalIpv4 } from '../../utils/network';
+import { useTimeouts } from '../../utils/useTimeouts';
+import { usePeerReconnection } from './usePeerReconnection';
 
-async function multiFetch(path: string, options: RequestInit = {}): Promise<Response | null> {
-  const candidates = [
-    CONFIG.backendUrl ? `${CONFIG.backendUrl}${path}` : '',
-    path,
-    `http://127.0.0.1:8085${path}`,
-  ].filter(Boolean);
+import { fetchBackendCandidates as multiFetch } from '../../services/backendFetch';
 
-  for (const url of candidates) {
-    try {
-      const res = await fetch(url, options);
-      if (res && res.ok) return res;
-    } catch {}
-  }
-  return null;
-}
-
-export interface StationProfile {
-  displayName: string;
-  hostname: string;
-  ipAddress: string;
-  tcpPort: number;
-  autoDetectedIp?: string;
-  manualIpOverride?: string | null;
-}
-
-export interface NetworkAdapter {
-  name: string;
-  ip: string;
-  hasGateway?: boolean;
-  isPreferred?: boolean;
-}
+import type { NetworkAdapter, StationProfile } from '../../types/network';
+export type { NetworkAdapter, StationProfile } from '../../types/network';
 
 export interface ReconnectingPeerInfo {
   id: string;
@@ -73,10 +50,11 @@ export interface UseNetworkInterfaceOptions {
  * routing state maintenance, and automated peer reconnection utility.
  */
 export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
+  const schedule = useTimeouts();
   const pollIntervalMs = options?.pollIntervalMs ?? 3000;
   const initialDisplayName = options?.initialDisplayName || '';
-  const autoReconnectOfflinePeers = options?.autoReconnectOfflinePeers ?? true;
-  const reconnectIntervalMs = Math.max(options?.reconnectIntervalMs ?? 8000, 3000);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   const getInitialHost = () => {
     if (typeof window !== 'undefined' && window.location?.hostname) {
@@ -117,7 +95,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const isMountedRef = useRef<boolean>(true);
 
   /**
-   * Refreshes network state from Electron IPC, Spring Boot backend, and physical adapters.
+   * Refreshes network state from Electron IPC, Go backend, and physical adapters.
    * @param isManual true if triggered by user button click (shows toast feedback)
    */
   const refreshNetwork = useCallback(
@@ -131,10 +109,10 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
 
       try {
         // 1. Check native Electron kernel routing table and hostname
-        if (typeof window !== 'undefined' && (window as any).electronAPI) {
+        if (typeof window !== 'undefined' && electronBridge) {
           try {
-            if ((window as any).electronAPI.getLocalIp) {
-              const ipcIp = await (window as any).electronAPI.getLocalIp();
+            if (electronBridge.getLocalIp) {
+              const ipcIp = await electronBridge.getLocalIp();
               if (ipcIp && ipcIp !== '127.0.0.1' && !ipcIp.includes('Detecting')) {
                 resolvedIp = ipcIp;
                 if (isMountedRef.current) {
@@ -143,8 +121,8 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
                 }
               }
             }
-            if ((window as any).electronAPI.getHostname) {
-              const ipcHost = await (window as any).electronAPI.getHostname();
+            if (electronBridge.getHostname) {
+              const ipcHost = await electronBridge.getHostname();
               if (ipcHost && !/^\d+$/.test(ipcHost) && !/^[0-9.:]+$/.test(ipcHost) && isMountedRef.current) {
                 setMyProfile((prev) => {
                   const shouldAdoptHost = !prev.displayName || prev.displayName === 'My Station' || prev.displayName.startsWith('User-');
@@ -156,25 +134,25 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
                 });
               }
             }
-          } catch {}
+          } catch { }
         }
 
         // 2. Query physical PC adapters via Electron if available
-        if (typeof window !== 'undefined' && (window as any).electronAPI?.getAllAdapters) {
+        if (typeof window !== 'undefined' && electronBridge?.getAllAdapters) {
           try {
-            const list = await (window as any).electronAPI.getAllAdapters();
+            const list = await electronBridge.getAllAdapters();
             if (Array.isArray(list) && list.length > 0 && isMountedRef.current) {
               setDetectedAdapters(list);
               if (!resolvedIp && list[0]?.ip) {
                 resolvedIp = list[0].ip;
               }
             }
-          } catch {}
+          } catch { }
         }
 
         // 3. Clean, cache-busting fetch to backend /api/network/refresh and /api/profile
         const timestamp = Date.now();
-        let data: any = null;
+        let data: NetworkState | null = null;
 
         try {
           const res = await multiFetch(`/api/network/refresh?_t=${timestamp}`, {
@@ -186,9 +164,9 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
             },
           });
           if (res && res.ok) {
-            data = await res.json().catch(() => null);
+            data = await res.json().then(readNetworkState).catch(() => null);
           }
-        } catch {}
+        } catch { }
 
         // Fallback to /api/profile if /api/network/refresh was unreachable or lacked details
         if (!data || !data.hostname || !data.ipAddress) {
@@ -198,7 +176,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
               cache: 'no-store',
             });
             if (profRes && profRes.ok) {
-              const profData = await profRes.json().catch(() => null);
+              const profData = await profRes.json().then(readNetworkState).catch(() => null);
               if (profData) {
                 data = {
                   ...profData,
@@ -209,7 +187,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
                 };
               }
             }
-          } catch {}
+          } catch { }
         }
 
         if (data && isMountedRef.current) {
@@ -256,14 +234,15 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
               manualIpOverride: data.manualIpOverride ?? prev.manualIpOverride,
             };
 
-            if (options?.onIpChange && newIp && newIp !== prevIpRef.current) {
-              options.onIpChange(newIp, prevIpRef.current);
-            }
-            if (newIp) {
-              prevIpRef.current = newIp;
-            }
             return updated;
           });
+
+          if (optionsRef.current?.onIpChange && newIp && newIp !== prevIpRef.current) {
+            optionsRef.current.onIpChange(newIp, prevIpRef.current);
+          }
+          if (newIp) {
+            prevIpRef.current = newIp;
+          }
 
           if (newIp) {
             resolvedIp = newIp;
@@ -273,7 +252,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           try {
             const adaptersRes = await multiFetch(`/api/network/adapters?_t=${timestamp}`);
             if (adaptersRes && adaptersRes.ok) {
-              const list = await adaptersRes.json().catch(() => null);
+              const list = await adaptersRes.json().then(readAdapters).catch(() => null);
               if (Array.isArray(list) && list.length > 0 && isMountedRef.current) {
                 setDetectedAdapters(list);
                 const bestIp = list[0].ip;
@@ -284,7 +263,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
                 }
               }
             }
-          } catch {}
+          } catch { }
         }
 
         // 4. Fallback to network.ts if adapters are still empty
@@ -299,7 +278,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
                 setNetworkStatus('ACTIVE');
               }
             }
-          } catch {}
+          } catch { }
         }
 
         if (isManual && isMountedRef.current) {
@@ -314,13 +293,13 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
       } finally {
         if (isManual && isMountedRef.current) {
           setIsRefreshing(false);
-          setTimeout(() => {
+          schedule(() => {
             if (isMountedRef.current) setNetworkRefreshToast(null);
           }, 3500);
         }
       }
     },
-    [options, detectedAdapters.length]
+    [detectedAdapters.length, schedule]
   );
 
   /**
@@ -352,14 +331,14 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           refreshNetwork(true);
         }
 
-        setTimeout(() => {
+        schedule(() => {
           if (isMountedRef.current) setNetworkRefreshToast(null);
         }, 3500);
       } catch {
         setNetworkRefreshToast('IP updated locally');
       }
     },
-    [myProfile.displayName, refreshNetwork]
+    [myProfile.displayName, refreshNetwork, schedule]
   );
 
   /**
@@ -378,7 +357,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
             manualIpOverride: myProfile.manualIpOverride,
           }),
         });
-      } catch {}
+      } catch { }
     },
     [myProfile.manualIpOverride]
   );
@@ -396,15 +375,15 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
       inFlight = true;
 
       // 1. Quick Electron IPC check
-      if (typeof window !== 'undefined' && (window as any).electronAPI?.getLocalIp) {
-        (window as any).electronAPI
+      if (typeof window !== 'undefined' && electronBridge?.getLocalIp) {
+        electronBridge
           .getLocalIp()
           .then((ipcIp: string) => {
             if (ipcIp && ipcIp !== '127.0.0.1' && !ipcIp.includes('Detecting') && isMountedRef.current) {
               setMyProfile((prev) => (prev.ipAddress !== ipcIp ? { ...prev, ipAddress: ipcIp } : prev));
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       }
 
       // 2. Silent backend check with fail-safe timeout
@@ -416,13 +395,13 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         signal: controller.signal,
         headers: { Accept: 'application/json' },
       })
-        .then((res) => (res && res.ok ? res.json() : null))
+        .then((res) => (res && res.ok ? res.json().then(readNetworkState) : null))
         .then((data) => {
           clearTimeout(timeoutId);
           if (!data || !isMountedRef.current) return;
 
           if (Array.isArray(data.adapters) && data.adapters.length > 0) {
-            setDetectedAdapters((prev) => (prev.length === 0 ? data.adapters : prev));
+            setDetectedAdapters((prev) => (prev.length === 0 ? data.adapters || prev : prev));
           }
 
           const ip =
@@ -472,254 +451,18 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         });
     }, Math.max(pollIntervalMs, 4000));
 
-    // Listen to Electron backend-ready notification
-    if (typeof window !== 'undefined' && (window as any).electronAPI?.onBackendReady) {
-      (window as any).electronAPI.onBackendReady(({ isReady }: { isReady: boolean }) => {
-        if (isReady && isMountedRef.current) {
-          refreshNetwork(false);
-        }
-      });
-    }
+    const unsubscribeReady = electronBridge.onBackendReady?.(({ isReady }) => {
+      if (isReady && isMountedRef.current) void refreshNetwork(false);
+    });
 
     return () => {
       isMountedRef.current = false;
       clearInterval(intervalId);
+      unsubscribeReady?.();
     };
   }, [pollIntervalMs, refreshNetwork]);
 
-  // =========================================================================
-  // Automated Reconnection Utility for Offline Peers
-  // =========================================================================
-
-  const [offlinePeers, setOfflinePeers] = useState<ReconnectingPeerInfo[]>([]);
-  const [isReconnectingPeers, setIsReconnectingPeers] = useState(false);
-  const [lastReconnectedPeer, setLastReconnectedPeer] = useState<{
-    id: string;
-    ipAddress: string;
-    displayName?: string;
-    timestamp: number;
-  } | null>(null);
-  const [reconnectionStats, setReconnectionStats] = useState<ReconnectionStats>({
-    totalPingAttempts: 0,
-    successfulReconnections: 0,
-    lastAttemptEpochMs: 0,
-    activeOfflineTargets: 0,
-  });
-
-  // Track status transitions: peerId -> previous status ('ONLINE' | 'OFFLINE' | ...)
-  const prevPeerStatusesRef = useRef<Map<string, string>>(new Map());
-
-  // Track retry metadata per peer: peerId -> { transitionedAt, retryCount, lastPingAt, isPinging }
-  const peerRetryMetadataRef = useRef<
-    Map<string, { transitionedAt: number; retryCount: number; lastPingAt: number; isPinging: boolean }>
-  >(new Map());
-
-  const inFlightReconnectionRef = useRef<boolean>(false);
-  const onPeerReconnectedRef = useRef(options?.onPeerReconnected);
-  onPeerReconnectedRef.current = options?.onPeerReconnected;
-  const onPeerPingAttemptRef = useRef(options?.onPeerPingAttempt);
-  onPeerPingAttemptRef.current = options?.onPeerPingAttempt;
-
-  // Detect and track peers transitioning to 'OFFLINE'
-  useEffect(() => {
-    if (!options?.peers) return;
-
-    const currentMap = new Map<string, string>();
-    const offlineList: ReconnectingPeerInfo[] = [];
-
-    options.peers.forEach((peer) => {
-      currentMap.set(peer.id, peer.status || 'ONLINE');
-      const prevStatus = prevPeerStatusesRef.current.get(peer.id);
-
-      if (peer.status === 'OFFLINE') {
-        offlineList.push(peer);
-        if (prevStatus && prevStatus !== 'OFFLINE') {
-          // Explicit transition from ONLINE/AWAY to OFFLINE
-          peerRetryMetadataRef.current.set(peer.id, {
-            transitionedAt: Date.now(),
-            retryCount: 0,
-            lastPingAt: 0,
-            isPinging: false,
-          });
-        } else if (!peerRetryMetadataRef.current.has(peer.id)) {
-          peerRetryMetadataRef.current.set(peer.id, {
-            transitionedAt: Date.now(),
-            retryCount: 0,
-            lastPingAt: 0,
-            isPinging: false,
-          });
-        }
-      } else if (peer.status === 'ONLINE') {
-        if (prevStatus === 'OFFLINE') {
-          peerRetryMetadataRef.current.delete(peer.id);
-        }
-      }
-    });
-
-    prevPeerStatusesRef.current = currentMap;
-    setOfflinePeers(offlineList);
-    setReconnectionStats((prev) => ({
-      ...prev,
-      activeOfflineTargets: offlineList.length,
-    }));
-  }, [options?.peers]);
-
-  /**
-   * Attempts an immediate re-ping on a specific offline peer.
-   */
-  const reconnectPeer = useCallback(
-    async (peer: { id?: string; ipAddress: string; tcpPort?: number; displayName?: string }): Promise<boolean> => {
-      if (!peer.ipAddress) return false;
-      const peerId = peer.id || `${peer.ipAddress}:${peer.tcpPort || CONFIG.tcpMessagePort}`;
-
-      const meta = peerRetryMetadataRef.current.get(peerId) || {
-        transitionedAt: Date.now(),
-        retryCount: 0,
-        lastPingAt: 0,
-        isPinging: false,
-      };
-      meta.isPinging = true;
-      meta.lastPingAt = Date.now();
-      meta.retryCount += 1;
-      peerRetryMetadataRef.current.set(peerId, meta);
-
-      try {
-        setReconnectionStats((prev) => ({
-          ...prev,
-          totalPingAttempts: prev.totalPingAttempts + 1,
-          lastAttemptEpochMs: Date.now(),
-        }));
-
-        const result = await messengerApi.pingPeer(
-          peer.ipAddress,
-          peer.tcpPort || CONFIG.tcpMessagePort,
-          peerId
-        );
-
-        const isOnline = !!(result.reachable || result.status === 'ONLINE');
-        onPeerPingAttemptRef.current?.(peerId, isOnline);
-
-        if (isOnline) {
-          peerRetryMetadataRef.current.delete(peerId);
-          if (isMountedRef.current) {
-            setLastReconnectedPeer({
-              id: peerId,
-              ipAddress: peer.ipAddress,
-              displayName: peer.displayName,
-              timestamp: Date.now(),
-            });
-            setReconnectionStats((prev) => ({
-              ...prev,
-              successfulReconnections: prev.successfulReconnections + 1,
-              activeOfflineTargets: Math.max(0, prev.activeOfflineTargets - 1),
-            }));
-            setOfflinePeers((prev) => prev.filter((p) => p.id !== peerId && p.ipAddress !== peer.ipAddress));
-          }
-          onPeerReconnectedRef.current?.({
-            id: peerId,
-            ipAddress: peer.ipAddress,
-            displayName: peer.displayName,
-            tcpPort: peer.tcpPort || CONFIG.tcpMessagePort,
-          });
-          return true;
-        }
-        return false;
-      } catch {
-        onPeerPingAttemptRef.current?.(peerId, false);
-        return false;
-      } finally {
-        meta.isPinging = false;
-        peerRetryMetadataRef.current.set(peerId, meta);
-      }
-    },
-    []
-  );
-
-  /**
-   * Sweeps and periodically re-pings peers in OFFLINE status.
-   */
-  const reconnectOfflinePeers = useCallback(
-    async (force: boolean = false): Promise<{ attempted: number; reconnected: number }> => {
-      if (inFlightReconnectionRef.current && !force) {
-        return { attempted: 0, reconnected: 0 };
-      }
-      inFlightReconnectionRef.current = true;
-      if (isMountedRef.current) setIsReconnectingPeers(true);
-
-      let targets = offlinePeers;
-
-      // If no offline peers found in current state, attempt to fetch from backend
-      if (targets.length === 0) {
-        try {
-          const allPeers = await messengerApi.getAllPeers();
-          if (Array.isArray(allPeers)) {
-            targets = allPeers.filter((p) => p.status === 'OFFLINE');
-            if (isMountedRef.current && targets.length > 0) {
-              setOfflinePeers(targets);
-            }
-          }
-        } catch {}
-      }
-
-      let attempted = 0;
-      let reconnected = 0;
-
-      try {
-        const now = Date.now();
-        for (const peer of targets) {
-          if (!isMountedRef.current) break;
-          const meta = peerRetryMetadataRef.current.get(peer.id);
-
-          // Rate-limiting: don't re-ping if pinged in the last 4s unless forced
-          if (!force && meta && meta.lastPingAt && now - meta.lastPingAt < 4000) {
-            continue;
-          }
-
-          // Exponential backoff for repeatedly unreachable peers
-          if (!force && meta && meta.retryCount > 3) {
-            const backoffMs = Math.min(30000, 4000 * Math.pow(1.5, Math.min(meta.retryCount - 3, 5)));
-            if (now - meta.lastPingAt < backoffMs) {
-              continue;
-            }
-          }
-
-          attempted++;
-          const success = await reconnectPeer(peer);
-          if (success) {
-            reconnected++;
-          }
-        }
-      } finally {
-        inFlightReconnectionRef.current = false;
-        if (isMountedRef.current) setIsReconnectingPeers(false);
-      }
-
-      return { attempted, reconnected };
-    },
-    [offlinePeers, reconnectPeer]
-  );
-
-  // Background automated periodic reconnection loop
-  useEffect(() => {
-    if (!autoReconnectOfflinePeers) return;
-
-    // Run first reconnection sweep shortly after mount
-    const initialTimer = setTimeout(() => {
-      if (isMountedRef.current) {
-        reconnectOfflinePeers(false);
-      }
-    }, 2500);
-
-    const intervalId = setInterval(() => {
-      if (!isMountedRef.current) return;
-      reconnectOfflinePeers(false);
-    }, reconnectIntervalMs);
-
-    return () => {
-      clearTimeout(initialTimer);
-      clearInterval(intervalId);
-    };
-  }, [autoReconnectOfflinePeers, reconnectIntervalMs, reconnectOfflinePeers]);
+  const reconnection = usePeerReconnection(options);
 
   return {
     myProfile,
@@ -732,14 +475,6 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
     refreshNetwork: () => refreshNetwork(true),
     applyManualIp,
     updateDisplayName,
-
-    // Automated offline peer reconnection utility
-    offlinePeers,
-    offlinePeersCount: offlinePeers.length,
-    isReconnectingPeers,
-    reconnectOfflinePeers,
-    reconnectPeer,
-    lastReconnectedPeer,
-    reconnectionStats,
+    ...reconnection
   };
 }

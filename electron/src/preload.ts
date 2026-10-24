@@ -1,16 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-export interface NotificationPayload {
-  title: string;
-  body: string;
-  peerId?: string;
-}
+import type { ElectronAPI, NotificationPayload } from '../../shared/electron-api';
 
 /**
  * Preload script exposing a secure, typed IPC bridge to the renderer.
  * Keeps Node.js APIs isolated from web context (Security Best Practice).
  */
-contextBridge.exposeInMainWorld('electronAPI', {
+const electronAPI: ElectronAPI = {
   platform: process.platform,
   backendPort: 8085,
   backendUrl: 'http://127.0.0.1:8085',
@@ -19,14 +15,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   pingBackend: () => ipcRenderer.invoke('ping-backend'),
   getBackendStatus: () => ipcRenderer.invoke('get-backend-status'),
   getDiagnostics: () => ipcRenderer.invoke('get-diagnostics'),
-  invokeBackend: (path: string, options?: { method?: string; headers?: Record<string, string>; body?: any }) =>
+  invokeBackend: (path: string, options?: { method?: string; headers?: Record<string, string>; body?: unknown }) =>
     ipcRenderer.invoke('invoke-backend', { path, ...options }),
   getLocalIp: () => ipcRenderer.invoke('get-local-ip'),
   getHostname: () => ipcRenderer.invoke('get-hostname'),
   getAllAdapters: () => ipcRenderer.invoke('get-all-adapters'),
   getNetworkInterfaces: () => ipcRenderer.invoke('get-network-interfaces'),
   onBackendReady: (callback: (data: { isReady: boolean }) => void) => {
-    ipcRenderer.on('backend-ready', (_event, data) => callback(data));
+    const listener = (_event: unknown, data: {isReady:boolean}) => callback(data);
+    ipcRenderer.on('backend-ready', listener);
+    return () => ipcRenderer.removeListener('backend-ready', listener);
   },
   showNotification: (payload: NotificationPayload) => {
     ipcRenderer.send('show-notification', payload);
@@ -44,7 +42,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   restoreWindow: () => ipcRenderer.invoke('restore-window'),
   closeWindow: () => ipcRenderer.invoke('close-window'),
   onMaximizedChange: (callback: (isMaximized: boolean) => void) => {
-    const listener = (_event: any, isMax: boolean) => callback(isMax);
+    const listener = (_event: unknown, isMax: boolean) => callback(isMax);
     ipcRenderer.on('window-maximized-change', listener);
     return () => ipcRenderer.removeListener('window-maximized-change', listener);
   },
@@ -60,4 +58,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setTrayMemoryReclaim: (delayMs: number) => ipcRenderer.send('set-tray-memory-reclaim', delayMs),
   getTrayMemoryReclaim: () => ipcRenderer.invoke('get-tray-memory-reclaim'),
   getPendingChat: () => ipcRenderer.invoke('get-pending-chat'),
-});
+};
+
+contextBridge.exposeInMainWorld('electronAPI', electronAPI);

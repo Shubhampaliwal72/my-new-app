@@ -1,0 +1,43 @@
+import { useMemo } from "react";
+import type { useConversations } from '../messaging/useConversations';
+import type { usePreferences } from '../settings/usePreferences';
+import type { usePeers } from './usePeers';
+
+type Options = Pick<ReturnType<typeof usePreferences>, 'searchQuery' | 'chatFilter' | 'favoritePeerIds'>
+  & Pick<ReturnType<typeof usePeers>, 'peers' | 'isPeerSelf'>
+  & Pick<ReturnType<typeof useConversations>, 'peerUnreadCounts' | 'messages'>;
+
+export function useContactFilter({ searchQuery, peers, isPeerSelf, chatFilter, favoritePeerIds, peerUnreadCounts, messages }: Options) {
+  const filteredPeers = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+
+    const remotePeers = peers.filter((p) => {
+      // Exclude own machine from remote chat list
+      if (isPeerSelf(p)) return false;
+
+      const matchesSearch =
+        !q ||
+        p.displayName.toLowerCase().includes(q) ||
+        (p.hostname && p.hostname.toLowerCase().includes(q)) ||
+        p.ipAddress.includes(q);
+
+      if (!matchesSearch) return false;
+
+      if (chatFilter === 'favorites') {
+        return favoritePeerIds.includes(p.id);
+      }
+      if (chatFilter === 'online') {
+        return p.status === 'ONLINE';
+      }
+      if (chatFilter === 'unread') {
+        const count = peerUnreadCounts[p.id] || 0;
+        return count > 0;
+      }
+      return true;
+    });
+
+    // Requirement: Never list own machine in peers list
+    return remotePeers;
+  }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, isPeerSelf, peerUnreadCounts]);
+  return { filteredPeers };
+}

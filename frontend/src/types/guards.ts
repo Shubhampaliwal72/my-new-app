@@ -1,0 +1,93 @@
+import type { MessagePayload, MessageStatus, Peer } from './messenger';
+import type { NetworkAdapter, NetworkState } from './network';
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function errorMessage(error: unknown, fallback = 'Request failed'): string {
+  if (error instanceof Error) return error.message;
+  if (isRecord(error)) {
+    for (const key of ['errorMessage', 'message', 'error']) {
+      if (typeof error[key] === 'string') return error[key];
+    }
+  }
+  return fallback;
+}
+
+export function isMessageStatus(value: unknown): value is MessageStatus {
+  return value === 'SENDING' || value === 'SENT' || value === 'DELIVERED' ||
+    value === 'READ' || value === 'FAILED';
+}
+
+const optionalString = (value: unknown) => typeof value === 'string' ? value : undefined;
+const optionalNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+export function readMessage(value: unknown): MessagePayload | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || !value.id ||
+    typeof value.body !== 'string' || typeof value.from !== 'string' ||
+    typeof value.to !== 'string' || typeof value.outgoing !== 'boolean' ||
+    typeof value.timestamp !== 'number' || !Number.isFinite(value.timestamp)) return null;
+  return {
+    id: value.id,
+    body: value.body,
+    from: value.from,
+    to: value.to,
+    outgoing: value.outgoing,
+    timestamp: value.timestamp,
+    type: optionalString(value.type) ?? 'text',
+    status: isMessageStatus(value.status) ? value.status : value.status === 'PENDING' ? 'SENDING' : undefined,
+    seq: optionalNumber(value.seq),
+    localReceiveTimestamp: optionalNumber(value.localReceiveTimestamp),
+    senderPeerId: optionalString(value.senderPeerId),
+    targetPeerId: optionalString(value.targetPeerId),
+    diagnosticId: optionalString(value.diagnosticId),
+    errorMessage: optionalString(value.errorMessage),
+    transport: optionalString(value.transport),
+    fileAttachment: isRecord(value.fileAttachment) && typeof value.fileAttachment.name === 'string' &&
+      typeof value.fileAttachment.size === 'string' && typeof value.fileAttachment.type === 'string'
+      ? { name: value.fileAttachment.name, size: value.fileAttachment.size, type: value.fileAttachment.type } : undefined
+  };
+}
+
+export function readAdapters(value: unknown): NetworkAdapter[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRecord).filter(item => typeof item.name === 'string' && typeof item.ip === 'string')
+    .map(item => ({ name: String(item.name), ip: String(item.ip), hasGateway: item.hasGateway === true, isPreferred: item.isPreferred === true }));
+}
+
+export function readNetworkState(value: unknown): NetworkState | null {
+  if (!isRecord(value)) return null;
+  return {
+    hostname: optionalString(value.hostname),
+    displayName: optionalString(value.displayName),
+    ipAddress: optionalString(value.ipAddress),
+    tcpPort: optionalNumber(value.tcpPort),
+    autoDetectedIp: optionalString(value.autoDetectedIp),
+    manualIpOverride: optionalString(value.manualIpOverride),
+    status: optionalString(value.status),
+    lanEngineActive: value.lanEngineActive === true,
+    adapters: readAdapters(value.adapters)
+  };
+}
+
+export function readPeer(value: unknown): Peer | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.displayName !== 'string' ||
+    typeof value.ipAddress !== 'string' || typeof value.tcpPort !== 'number' ||
+    !Number.isFinite(value.tcpPort) || value.tcpPort < 1 || value.tcpPort > 65535 ||
+    (value.status !== 'ONLINE' && value.status !== 'AWAY' && value.status !== 'OFFLINE')) return null;
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ipAddress: value.ipAddress,
+    tcpPort: value.tcpPort,
+    status: value.status,
+    lastSeenEpochMs: optionalNumber(value.lastSeenEpochMs) ?? 0,
+    hostname: optionalString(value.hostname),
+    autoDetectedIp: optionalString(value.autoDetectedIp),
+    manualIpOverride: optionalString(value.manualIpOverride),
+    avatarUrl: optionalString(value.avatarUrl),
+    deviceType: value.deviceType === 'desktop' || value.deviceType === 'laptop' || value.deviceType === 'mobile'
+      ? value.deviceType : undefined
+  };
+}

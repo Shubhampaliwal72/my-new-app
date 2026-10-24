@@ -1,0 +1,45 @@
+import { isRecord, readMessage, readPeer } from '../types/guards';
+import type { MessagePayload, Peer } from '../types/messenger';
+
+export interface TypingEventPayload {
+  peerId: string;
+  targetPeerId?: string;
+  isTyping: boolean;
+  from?: string;
+  senderIp?: string;
+  timestamp?: number;
+  diagnosticId?: string;
+}
+
+export interface SocketEvents {
+  message: MessagePayload;
+  typing: TypingEventPayload;
+  peers: Peer[];
+  messages_cleared: { peerId: string };
+}
+
+export const TOPICS = {
+  message: '/topic/messages', peers: '/topic/peers',
+  typing: '/topic/typing', messages_cleared: '/topic/messages/cleared',
+} satisfies Record<keyof SocketEvents, string>;
+export type SocketEventName = keyof SocketEvents;
+
+export function readSocketEvent(name: SocketEventName, value: unknown): SocketEvents[SocketEventName] | null {
+  if (name === 'message') return readMessage(value);
+  if (name === 'peers') {
+    if (!Array.isArray(value)) return null;
+    return value.map(readPeer).filter((peer): peer is Peer => peer !== null);
+  }
+  if (!isRecord(value)) return null;
+  if (name === 'messages_cleared') return typeof value.peerId === 'string' ? { peerId: value.peerId } : null;
+  const peerId = typeof value.peerId === 'string' ? value.peerId : typeof value.from === 'string' ? value.from : '';
+  if (!peerId || typeof value.isTyping !== 'boolean') return null;
+  return {
+    peerId, isTyping: value.isTyping,
+    from: typeof value.from === 'string' ? value.from : undefined,
+    targetPeerId: typeof value.targetPeerId === 'string' ? value.targetPeerId : undefined,
+    senderIp: typeof value.senderIp === 'string' ? value.senderIp : undefined,
+    timestamp: typeof value.timestamp === 'number' ? value.timestamp : undefined,
+    diagnosticId: typeof value.diagnosticId === 'string' ? value.diagnosticId : undefined,
+  };
+}

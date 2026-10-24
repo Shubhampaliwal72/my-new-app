@@ -10,7 +10,7 @@ function inputs(kind) {
    if(entry.isDirectory())visit(name);else if(!name.endsWith('_test.go'))names.push(name);
   }
  }
- if(kind==='frontend'){visit('frontend/src');names.push('frontend/index.html','frontend/vite.config.ts','frontend/package.json','backend-go/app-config.json');}
+ if(kind==='frontend'){visit('frontend/src');visit('shared');names.push('frontend/index.html','frontend/vite.config.ts','frontend/package.json','backend-go/app-config.json');}
  else {for(const name of fs.readdirSync(path.join(root,'backend-go')))if((name.endsWith('.go')&&!name.endsWith('_test.go'))||name==='go.mod'||name==='app-config.json')names.push('backend-go/'+name);}
  const hash=crypto.createHash('sha256');
  for(const name of names.sort()){hash.update(name);hash.update(fs.readFileSync(path.join(root,name)));}

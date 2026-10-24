@@ -1,3 +1,4 @@
+import { electronBridge } from '../integrations/electron/bridge';
 export interface NetworkInterfaceDetail {
   name: string;
   address: string;
@@ -41,8 +42,8 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
 
   try {
     // 1. Check native Electron bridge if running inside desktop environment
-    if (typeof window !== 'undefined' && (window as any).electronAPI) {
-      const electronAPI = (window as any).electronAPI;
+    if (typeof window !== 'undefined' && electronBridge) {
+      const electronAPI = electronBridge;
 
       // Try getAllAdapters first
       if (typeof electronAPI.getAllAdapters === 'function') {
@@ -53,7 +54,7 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
               addValidIp(ad.name || 'Network Adapter', ad.ip, !!ad.hasGateway);
             }
           }
-        } catch {}
+        } catch { }
       }
 
       // Try getNetworkInterfaces (standard os.networkInterfaces())
@@ -61,7 +62,7 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
         try {
           const raw = await electronAPI.getNetworkInterfaces();
           if (raw && typeof raw === 'object') {
-            for (const [name, addrs] of Object.entries<any>(raw)) {
+            for (const [name, addrs] of Object.entries(raw)) {
               if (!Array.isArray(addrs)) continue;
               for (const addr of addrs) {
                 if (!addr.internal) {
@@ -70,7 +71,7 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
               }
             }
           }
-        } catch {}
+        } catch { }
       }
 
       // Query getLocalIp
@@ -80,7 +81,7 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
           if (singleIp && !singleIp.includes('Detecting')) {
             addValidIp('Primary Adapter', singleIp, true);
           }
-        } catch {}
+        } catch { }
       }
     }
 
@@ -93,15 +94,15 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
     }
 
     // 3. WebRTC ICE Candidate local IP detection (supported in modern browsers)
-    if (typeof window !== 'undefined' && (window as any).RTCPeerConnection && detectedList.length === 0) {
+    if (typeof window !== 'undefined' && window.RTCPeerConnection && detectedList.length === 0) {
       try {
         const webrtcIp = await getBrowserWebRtcCandidate();
         if (webrtcIp) {
           addValidIp('Wi-Fi / Ethernet', webrtcIp, true);
         }
-      } catch {}
+      } catch { }
     }
-  } catch {}
+  } catch { }
 
   return detectedList;
 }
@@ -112,7 +113,7 @@ export async function resolveLocalIpv4(): Promise<NetworkInterfaceDetail[]> {
 function getBrowserWebRtcCandidate(): Promise<string | null> {
   return new Promise((resolve) => {
     try {
-      const RTCPC = (window as any).RTCPeerConnection || (window as any).webkitRTCPeerConnection;
+      const RTCPC = window.RTCPeerConnection;
       if (!RTCPC) {
         resolve(null);
         return;
@@ -126,14 +127,15 @@ function getBrowserWebRtcCandidate(): Promise<string | null> {
           resolved = true;
           try {
             pc.close();
-          } catch {}
+          } catch { }
+          clearTimeout(timer);
           resolve(ip);
         }
       };
 
       const timer = setTimeout(() => finish(null), 1200);
 
-      pc.onicecandidate = (event: any) => {
+      pc.onicecandidate = (event: RTCPeerConnectionIceEvent) => {
         if (!event || !event.candidate || !event.candidate.candidate) return;
         const cand = event.candidate.candidate;
         const match = cand.match(/\b(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)\b/);
@@ -145,7 +147,7 @@ function getBrowserWebRtcCandidate(): Promise<string | null> {
 
       pc.createDataChannel('');
       pc.createOffer()
-        .then((offer: any) => pc.setLocalDescription(offer))
+        .then((offer: RTCSessionDescriptionInit) => pc.setLocalDescription(offer))
         .catch(() => finish(null));
     } catch {
       resolve(null);
@@ -165,7 +167,7 @@ export function resolveLocalIpv4Sync(): NetworkInterfaceDetail[] {
  */
 export async function resolvePrimaryLocalIpv4(): Promise<string> {
   const allInterfaces = await resolveLocalIpv4();
-  const ipv4Only = allInterfaces.filter((i) => i.family === 'IPv4' || (i.family as any) === 4);
+  const ipv4Only = allInterfaces.filter((i) => i.family === 'IPv4');
 
   if (ipv4Only.length === 0) {
     return '127.0.0.1';

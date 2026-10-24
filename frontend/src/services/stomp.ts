@@ -1,320 +1,156 @@
-import { observeSocketPayload } from './diagnostics';
-/**
- * Lightweight, zero-dependency STOMP-over-WebSocket client for the Go STOMP endpoint.
- * Connects directly to the configured /ws-messenger endpoint with auto-reconnect.
- */
-
 import { CONFIG } from '../config/env';
+import { isRecord } from '../types/guards';
+import { observeSocketPayload } from './diagnostics';
+import type { SocketEventName, SocketEvents } from './socketEvents';
+import { readSocketEvent, TOPICS } from './socketEvents';
 
-type MessageHandler = (payload: any) => void;
+export type { TypingEventPayload } from './socketEvents';
 
-export interface TypingEventPayload {
-  peerId: string;
-  targetPeerId?: string;
-  isTyping: boolean;
-  from?: string;
-  timestamp?: number;
-}
+type Listener = (payload: unknown) => void;
 
+/** One socket and one subscription per topic, shared by the screen's event owner. */
 export class SimpleStompClient {
-  private url: string;
   private ws: WebSocket | null = null;
-  private subscriptions: Map<string, { destination: string; handler: MessageHandler }> = new Map();
-  private eventListeners: Map<string, Set<MessageHandler>> = new Map();
-  private subCounter = 0;
-  private isConnected = false;
-  private reconnectTimeout: any = null;
-  private isDestroyed = false;
-  private hasTypingSubscription = false;
-
+  private listeners = new Map<SocketEventName, Set<Listener>>();
+  private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+  private connected = false;
   private reconnectAttempts = 0;
-  private lastEventTime: number = 0;
+  private lastEventTime = 0;
+  private lastError = '';
+  private onConnected?: () => void;
 
-  constructor(url: string = CONFIG.wsUrl) {
-    this.url = url;
+  constructor(private url = CONFIG.wsUrl) { }
+
+  getDiagnosticState() {
+    return {
+      url: this.url, readyState: this.ws?.readyState ?? null, stompConnected: this.connected,
+      reconnectAttempts: this.reconnectAttempts, destroyed: this.stopped, lastError: this.lastError
+    };
   }
+  getConnected(): boolean { return this.connected && this.ws?.readyState === 1; }
+  getLastEventTime(): number { return this.lastEventTime; }
 
-  public getDiagnosticState() {return {url:this.url,readyState:this.ws?.readyState ?? null,stompConnected:this.isConnected,reconnectAttempts:this.reconnectAttempts,destroyed:this.isDestroyed};}
-
-  public getConnected(): boolean {
-    return this.isConnected && this.ws?.readyState === WebSocket.OPEN;
-  }
-
-  public getLastEventTime(): number {
-    return this.lastEventTime;
-  }
-
-  public connect(onConnected?: () => void) {
-    if (this.isDestroyed) return;
-
-    // Prevent duplicate connection attempts while already CONNECTING or OPEN
-    if (this.ws) {
-      if (this.ws.readyState === WebSocket.CONNECTING) {
-        return;
-      }
-      if (this.ws.readyState === WebSocket.OPEN) {
-        if (this.isConnected && onConnected) {
-          onConnected();
-        }
-        return;
-      }
-      // If CLOSING or CLOSED, clean up handlers
-      try {
-        this.ws.onopen = null;
-        this.ws.onmessage = null;
-        this.ws.onclose = null;
-        this.ws.onerror = null;
-        this.ws.close();
-      } catch {}
-      this.ws = null;
-    }
-
+  connect(onConnected?: () => void) {
+    if (onConnected) this.onConnected = onConnected;
+    this.stopped = false;
+    if (this.ws && (this.ws.readyState === 0 || this.ws.readyState === 1)) return;
+    if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
+    this.reconnectTimeout = null;
     try {
       const socket = new WebSocket(this.url);
       this.ws = socket;
-
       socket.onopen = () => {
         if (this.ws !== socket) return;
-        this.reconnectAttempts = 0;
-        if (socket.readyState === WebSocket.OPEN) {
-          try {
-            // Send STOMP CONNECT frame
-            const connectFrame = 'CONNECT\naccept-version:1.1,1.2\nheart-beat:10000,10000\n\n\0';
-            socket.send(connectFrame);
-          } catch (err) {
-            console.warn('Socket connect frame send ignored:', err);
-          }
-        }
+        socket.send('CONNECT\naccept-version:1.1,1.2\nheart-beat:10000,10000\n\n\0');
       };
-
-      socket.onmessage = (event) => {
-        if (this.ws !== socket) return;
-        const raw = event.data?.toString() || '';
-        this.handleFrame(raw, onConnected);
+      socket.onmessage = event => {
+        if (this.ws !== socket || typeof event.data !== 'string') return;
+        for (const frame of event.data.split('\0')) this.handleFrame(frame);
       };
-
       socket.onclose = () => {
         if (this.ws !== socket) return;
-        this.isConnected = false;
+        this.ws = null;
+        this.connected = false;
         this.scheduleReconnect();
       };
-
       socket.onerror = () => {
         if (this.ws !== socket) return;
-        this.isConnected = false;
+        this.connected = false;
+        this.lastError = 'WebSocket connection error';
       };
     } catch {
+      this.lastError = 'WebSocket connection could not be created';
       this.scheduleReconnect();
     }
   }
 
-  private triggerListeners(event: string, data: any) {
-    const listeners = this.eventListeners.get(event);
-    if (listeners) {
-      listeners.forEach((handler) => {
-        try {
-          handler(data);
-        } catch (err) {
-          console.error(`Error in listener for ${event}:`, err);
-        }
-      });
-    }
+  on<K extends SocketEventName>(event: K, handler: (payload: SocketEvents[K]) => void): () => void {
+    let listeners = this.listeners.get(event);
+    if (!listeners) this.listeners.set(event, listeners = new Set());
+    // dispatch validates the event before it reaches this typed boundary.
+    const listener: Listener = payload => handler(payload as SocketEvents[K]);
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
   }
 
-  private handleFrame(raw: string, onConnected?: () => void) {
-    const diagnosticStarted=performance.now();
-    const trimmed = raw.trim();
-
-    // Check for raw JSON frames
-    if (trimmed.startsWith('{')) {
+  emit<K extends SocketEventName>(event: K, payload: SocketEvents[K]) {
+    const data = { ...payload, event, type: event, timestamp: Date.now() };
+    if (this.ws?.readyState === 1) {
       try {
-        const parsed = JSON.parse(trimmed);
-        const eventName = parsed.event || parsed.type;
-        if (eventName) {
-          this.triggerListeners(eventName, parsed);
-        }
-      } catch {}
+        this.ws.send(this.connected
+          ? `SEND\ndestination:${TOPICS[event]}\ncontent-type:application/json\n\n${JSON.stringify(data)}\0`
+          : JSON.stringify(data));
+      } catch { this.lastError = 'WebSocket send failed'; }
     }
+    this.dispatch(event, data);
+  }
 
-    const lines = raw.split('\n');
-    const command = lines[0].trim();
+  disconnect() {
+    this.stopped = true;
+    this.connected = false;
+    if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
+    this.reconnectTimeout = null;
+    const socket = this.ws;
+    this.ws = null;
+    socket?.close();
+  }
 
+  private dispatch(event: SocketEventName, payload: unknown) {
+    const parsed = readSocketEvent(event, payload);
+    if (parsed === null) { this.lastError = `Ignored invalid ${event} event`; return; }
+    this.listeners.get(event)?.forEach(listener => {
+      try { listener(parsed); }
+      catch { this.lastError = `Listener failed for ${event}`; }
+    });
+  }
+
+  private handleFrame(raw: string) {
+    const started = performance.now();
+    const frame = raw.replace(/^\s+/, '');
+    if (!frame) return;
+    if (frame.startsWith('{')) {
+      try {
+        const parsed: unknown = JSON.parse(frame);
+        if (isRecord(parsed)) {
+          const name = parsed.event || parsed.type;
+          if (typeof name === 'string' && Object.hasOwn(TOPICS, name)) this.dispatch(name as SocketEventName, parsed);
+        }
+      } catch { this.lastError = 'Ignored malformed JSON event'; }
+      return;
+    }
+    const command = frame.split('\n', 1)[0].trim();
     if (command === 'CONNECTED') {
-      this.isConnected = true;
+      if (this.connected) return;
+      this.connected = true;
+      this.reconnectAttempts = 0;
       this.lastEventTime = Date.now();
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('lan_socket_reconnected'));
+      for (const [event, destination] of Object.entries(TOPICS)) {
+        this.ws?.send(`SUBSCRIBE\nid:sub-${event}\ndestination:${destination}\n\n\0`);
       }
-      if (onConnected) onConnected();
-
-      // Ensure standard topics are subscribed
-      this.sendSubscribe('sub-messages', '/topic/messages');
-      this.sendSubscribe('sub-peers', '/topic/peers');
-      this.sendSubscribe('sub-typing', '/topic/typing');
-      this.sendSubscribe('sub-messages-cleared', '/topic/messages/cleared');
-
-      // Re-subscribe all registered destinations
-      for (const [id, sub] of this.subscriptions.entries()) {
-        this.sendSubscribe(id, sub.destination);
-      }
-    } else if (command === 'MESSAGE') {
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('lan_socket_reconnected'));
+      this.onConnected?.();
+      return;
+    }
+    if (command !== 'MESSAGE') return;
+    const split = /\r?\n\r?\n/.exec(frame);
+    if (!split || split.index === undefined) return;
+    const destination = /^destination:(.*)$/m.exec(frame.slice(0, split.index))?.[1]?.trim();
+    const name = (Object.keys(TOPICS) as SocketEventName[]).find(key => TOPICS[key] === destination);
+    if (!name || !destination) return;
+    try {
+      const parsed: unknown = JSON.parse(frame.slice(split.index + split[0].length));
       this.lastEventTime = Date.now();
-      let bodyIndex = -1;
-      let dest = '';
-
-      for (let i = 1; i < lines.length; i++) {
-        if (lines[i].startsWith('destination:')) {
-          dest = lines[i].substring('destination:'.length).trim();
-        } else if (lines[i] === '' || lines[i] === '\r') {
-          bodyIndex = i + 1;
-          break;
-        }
-      }
-
-      if (bodyIndex !== -1) {
-        const rawBody = lines.slice(bodyIndex).join('\n').replace(/\0.*$/, '').trim();
-        try {
-          const parsed = JSON.parse(rawBody);
-          observeSocketPayload(parsed,dest,diagnosticStarted);
-          for (const sub of this.subscriptions.values()) {
-            if (sub.destination === dest) {
-              sub.handler(parsed);
-            }
-          }
-          if (dest === '/topic/typing') {
-            this.triggerListeners('typing', parsed);
-          } else if (dest === '/topic/messages') {
-            this.triggerListeners('message', parsed);
-          } else if (dest === '/topic/messages/cleared') {
-            this.triggerListeners('messages_cleared', parsed);
-          } else if (dest === '/topic/peers') {
-            this.triggerListeners('peers', parsed);
-          } else if (parsed.event) {
-            this.triggerListeners(parsed.event, parsed);
-          }
-        } catch {
-          // Non-JSON payload
-        }
-      }
-    }
-  }
-
-  /**
-   * Emits a socket event over STOMP/WebSocket and dispatches directly to local listeners.
-   */
-  public emit(event: string, payload: any) {
-    const data = typeof payload === 'object' && payload !== null ? payload : { value: payload };
-    const eventPayload = { event, type: event, ...data, timestamp: Date.now() };
-
-    // 1. Send over WebSocket if connected
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      try {
-        if (this.isConnected) {
-          const dest = event === 'typing' ? '/topic/typing' : `/topic/${event}`;
-          const frame = `SEND\ndestination:${dest}\ncontent-type:application/json\n\n${JSON.stringify(eventPayload)}\0`;
-          this.ws.send(frame);
-        } else {
-          this.ws.send(JSON.stringify(eventPayload));
-        }
-      } catch (err) {
-        console.warn('Socket emit ignored:', err);
-      }
-    }
-
-    // 2. Dispatch to internal in-memory listeners
-    this.triggerListeners(event, eventPayload);
-  }
-
-  /**
-   * Subscribes to a socket event.
-   */
-  public on(event: string, handler: MessageHandler): () => void {
-    if (!this.eventListeners.has(event)) {
-      this.eventListeners.set(event, new Set());
-    }
-    this.eventListeners.get(event)!.add(handler);
-
-    // Auto-subscribe STOMP topic if subscribing to typing
-    if (event === 'typing' && !this.hasTypingSubscription) {
-      this.hasTypingSubscription = true;
-      this.subscribe('/topic/typing', (payload) => {
-        this.triggerListeners('typing', payload);
-      });
-    }
-
-    return () => {
-      this.eventListeners.get(event)?.delete(handler);
-    };
-  }
-
-  public send(destination: string, payload: any) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isConnected) {
-      try {
-        const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
-        const frame = `SEND\ndestination:${destination}\ncontent-type:application/json\n\n${body}\0`;
-        this.ws.send(frame);
-      } catch (err) {
-        console.warn('Socket send ignored:', err);
-      }
-    }
-  }
-
-  public subscribe(destination: string, handler: MessageHandler): string {
-    const subId = `sub-${this.subCounter++}`;
-    this.subscriptions.set(subId, { destination, handler });
-
-    if (this.isConnected) {
-      this.sendSubscribe(subId, destination);
-    }
-    return subId;
-  }
-
-  private sendSubscribe(subId: string, destination: string) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      try {
-        const frame = `SUBSCRIBE\nid:${subId}\ndestination:${destination}\nack:auto\n\n\0`;
-        this.ws.send(frame);
-      } catch (err) {
-        console.warn('Socket subscribe ignored:', err);
-      }
-    }
-  }
-
-  public unsubscribe(subId: string) {
-    this.subscriptions.delete(subId);
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      try {
-        this.ws.send(`UNSUBSCRIBE\nid:${subId}\n\n\0`);
-      } catch (err) {
-        console.warn('Socket unsubscribe ignored:', err);
-      }
-    }
+      observeSocketPayload(parsed, destination, started);
+      this.dispatch(name, parsed);
+    } catch { this.lastError = 'Ignored malformed STOMP payload'; }
   }
 
   private scheduleReconnect() {
-    if (this.isDestroyed || this.reconnectTimeout) return;
+    if (this.stopped || this.reconnectTimeout) return;
     this.reconnectAttempts++;
-    // Reconnect immediately with capped backoff (maximum 2 seconds)
     const delay = Math.min(200 * Math.pow(1.5, Math.min(this.reconnectAttempts, 5)), 2000);
-    this.reconnectTimeout = setTimeout(() => {
-      this.reconnectTimeout = null;
-      this.connect();
-    }, delay);
-  }
-
-  public disconnect() {
-    this.isDestroyed = true;
-    if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
-    if (this.ws) {
-      try {
-        this.ws.close();
-      } catch {}
-    }
-    this.ws = null;
+    this.reconnectTimeout = setTimeout(() => { this.reconnectTimeout = null; this.connect(); }, delay);
   }
 }
-
-/**
- * Shared singleton WebSocket / socket instance for the LAN Messenger client.
- */
 export const messengerSocket = new SimpleStompClient();

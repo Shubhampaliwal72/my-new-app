@@ -1,0 +1,124 @@
+// Test-only Electron host: real production renderer + preload, isolated HTTP/STOMP fixtures.
+// This does not launch Go, discover LAN peers, or test production tray/notification code.
+const {app,BrowserWindow,ipcMain}=require('electron');
+const http=require('node:http'),crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path');
+const root=path.resolve(__dirname,'../..'),output=path.join(root,'.codex-backup/frontend-smoke');
+fs.mkdirSync(output,{recursive:true});
+app.setPath('userData',path.join(output,'user-data-'+Date.now()));
+app.commandLine.appendSwitch('disable-gpu');
+const peers=[2,3].map(n=>({id:`192.0.2.${n}:8889`,displayName:`Renderer Peer ${n}`,hostname:`TEST-${n}`,ipAddress:`192.0.2.${n}`,tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()}));
+const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LOCAL',ipAddress:'192.0.2.1',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()};
+const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
+let win,connections=0;
+function route(url,body={}){
+  const pathname=new URL(url,'http://localhost').pathname;
+  if(pathname==='/api/profile'||pathname==='/api/network/refresh')return {...profile,adapters:[{name:'Test adapter',ip:profile.ipAddress}],lanEngineActive:true};
+  if(pathname==='/api/network/adapters')return [{name:'Test adapter',ip:profile.ipAddress}];
+  if(pathname.startsWith('/api/peers'))return peers;
+  if(pathname.startsWith('/api/diagnostics'))return {status:'ACTIVE',udpBound:false,tcpBound:false,ipAddress:profile.ipAddress,eventTimelines:[],clientObservations:[]};
+  if(pathname==='/api/messages'){
+    const message={...body,from:'me',to:body.targetPeerId,type:'text',outgoing:true,status:'SENDING',timestamp:Date.now()};
+    messages.push(message);return message;
+  }
+  if(pathname.endsWith('/read'))return {status:'OK'};
+  if(pathname.startsWith('/api/messages/'))return messages.filter(message=>message.to===decodeURIComponent(pathname.slice('/api/messages/'.length)));
+  return {status:'OK'};
+}
+const server=http.createServer((request,response)=>{
+  let body='';request.on('data',data=>body+=data);request.on('end',()=>{
+    response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});
+    response.end(JSON.stringify(route(request.url,body?JSON.parse(body):{})));
+  });
+});
+function writeFrame(socket,text){
+  const data=Buffer.from(text),header=data.length<126?Buffer.from([0x81,data.length]):Buffer.from([0x81,126,data.length>>8,data.length&255]);
+  socket.write(Buffer.concat([header,data]));
+}
+function broadcast(topic,payload){for(const socket of sockets)if(socket.topics.has(topic))writeFrame(socket,`MESSAGE\ndestination:${topic}\n\n${JSON.stringify(payload)}\0`);}
+server.on('upgrade',(request,socket)=>{
+  const accept=crypto.createHash('sha1').update(request.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n');
+  if(request.url==='/ws-messenger')connections++;socket.topics=new Set();sockets.add(socket);let buffer=Buffer.alloc(0);
+  socket.on('close',()=>sockets.delete(socket));socket.on('error',()=>{});
+  socket.on('data',data=>{
+    buffer=Buffer.concat([buffer,data]);
+    while(buffer.length>=2){
+      let size=buffer[1]&127,offset=2;
+      if(size===126){if(buffer.length<4)return;size=buffer.readUInt16BE(2);offset=4;}
+      if(size===127){socket.destroy();return;}
+      const masked=!!(buffer[1]&128),mask=masked?buffer.subarray(offset,offset+4):null;
+      if(masked)offset+=4;if(buffer.length<offset+size)return;
+      const opcode=buffer[0]&15,payload=Buffer.from(buffer.subarray(offset,offset+size));buffer=buffer.subarray(offset+size);
+      if(opcode===8){socket.end();return;}if(mask)for(let i=0;i<payload.length;i++)payload[i]^=mask[i%4];
+      const text=payload.toString();
+      if(text.startsWith('CONNECT'))writeFrame(socket,'CONNECTED\nversion:1.2\n\n\0');
+      if(text.startsWith('SUBSCRIBE'))socket.topics.add(/destination:([^\n]+)/.exec(text)?.[1]);
+    }
+  });
+});
+async function evaluate(fn,...args){return win.webContents.executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`);}
+async function waitFor(fn,label){
+  const until=Date.now()+8000;
+  while(Date.now()<until){if(await fn()){checks.push(label);return;}await new Promise(resolve=>setTimeout(resolve,50));}
+  throw new Error('Timed out: '+label);
+}
+async function finish(error){
+  if(error)errors.push(error.stack||String(error));
+  const result={passed:!errors.length,checks,errors,connections,electron:process.versions.electron,mainWebSocketConstructor:typeof globalThis.WebSocket,
+    scope:'Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested.'};
+  fs.writeFileSync(path.join(output,'result.json'),JSON.stringify(result,null,2));
+  console.log(JSON.stringify(result,null,2));
+  for(const socket of sockets)socket.destroy();server.close();app.exit(result.passed?0:1);
+}
+setTimeout(()=>finish(new Error('Electron renderer smoke deadline exceeded')),45000).unref();
+app.whenReady().then(async()=>{
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(8085,'127.0.0.1',resolve);});
+  ipcMain.handle('invoke-backend',(_event,{path:routePath,body})=>{requests.push(routePath);return {ok:true,status:200,data:route(routePath,body)};});
+  for(const [name,value]of Object.entries({'get-local-ip':profile.ipAddress,'get-hostname':profile.hostname,'get-all-adapters':[{name:'Test adapter',ip:profile.ipAddress}],'get-network-interfaces':{},'get-pending-chat':null,'ping-backend':{ok:true},'get-backend-status':{isProcessRunning:true},'get-process-metrics':null,'get-diagnostics':{scope:'test-host'}}))ipcMain.handle(name,()=>value);
+  win=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{preload:path.join(root,'electron/dist/preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+  win.webContents.on('console-message',(_event,level,message)=>{if(level>=3)errors.push(message);});
+  win.webContents.on('render-process-gone',(_event,details)=>errors.push('Renderer exited: '+details.reason));
+  await win.loadFile(path.join(root,'frontend/dist/index.html'));
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[role="button"][aria-label="Renderer Peer 2"]')),'preload, IPC and peer list render');
+  await waitFor(()=>[...sockets].some(socket=>socket.topics.size===4),'one STOMP subscription per topic');
+  await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
+  await evaluate(()=>document.querySelector('textarea').focus());
+  await win.webContents.insertText('Renderer smoke message');
+  await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value==='Renderer smoke message'),'native text input updates React state');
+  await evaluate(()=>document.querySelector('[aria-label="Send message"]').click());
+  await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value===''&&!!document.querySelector('main [title="Sending over TCP..."]')),'composer clears and SENDING remains pending');
+  await win.webContents.insertText('Second pending message');
+  await waitFor(()=>evaluate(()=>!document.querySelector('[aria-label="Send message"]').disabled),'composer stays sendable while an earlier message is pending');
+  await evaluate(()=>document.querySelector('[aria-label="Send message"]').click());
+  await waitFor(()=>messages.length===2,'a second message sends before the first completes');
+  const sent=messages[0];if(!sent)throw new Error('No send request captured');sent.status='DELIVERED';broadcast('/topic/messages',sent);
+  await waitFor(()=>evaluate(()=>!!document.querySelector('main [title="Delivered"]')),'WebSocket delivery advances the existing bubble');
+  const incoming={id:'incoming-fixture',from:peers[0].displayName,senderPeerId:peers[0].id,to:profile.id,body:'Incoming smoke message',timestamp:Date.now(),outgoing:false,type:'text',status:'DELIVERED'};
+  broadcast('/topic/messages',incoming);broadcast('/topic/messages',incoming);
+  await waitFor(()=>evaluate(()=>[...document.querySelectorAll('main p')].filter(element=>element.textContent==='Incoming smoke message').length===1),'duplicate inbound event renders once');
+  broadcast('/topic/typing',{peerId:peers[0].id,isTyping:true});
+  await waitFor(()=>evaluate(()=>document.querySelector('main header')?.textContent.includes('typing')),'typing start renders');
+  broadcast('/topic/typing',{peerId:peers[0].id,isTyping:false});
+  await waitFor(()=>evaluate(()=>!document.querySelector('main header')?.textContent.includes('typing')),'typing stop clears');
+  const badMessage={...sent,id:'failed-fixture',body:'Failed smoke message',status:'FAILED',errorMessage:'Test transport failure'};
+  broadcast('/topic/messages',badMessage);
+  await waitFor(()=>evaluate(()=>document.querySelector('main')?.textContent.includes('Not delivered')),'failed-message controls render');
+  await evaluate(()=>[...document.querySelectorAll('main button')].find(button=>button.textContent==='Retry')?.click());
+  await waitFor(()=>messages.some(message=>message.id==='failed-fixture'&&message.status==='SENDING'),'retry preserves original message ID');
+  await new Promise(resolve=>setTimeout(resolve,350));
+  fs.writeFileSync(path.join(output,'dark.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+  await evaluate(()=>document.querySelector('[aria-label="Switch to Light Mode"]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Switch to Dark Mode"]')),'light theme renders');
+  await new Promise(resolve=>setTimeout(resolve,350));
+  fs.writeFileSync(path.join(output,'light.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+  win.setSize(960,640);await waitFor(()=>evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'resizing keeps the application within the window');
+  if(connections!==1)throw new Error(`Expected one socket across UI changes; got ${connections}`);
+  checks.push('UI changes preserve the single socket');
+  const NodeWebSocket=require(path.join(root,'electron/node_modules/ws'));
+  const client=new NodeWebSocket('ws://127.0.0.1:8085/ws');
+  await new Promise((resolve,reject)=>{client.on('open',resolve);client.on('error',reject);});
+  checks.push('ws package opens a connection inside Electron main without a native constructor');
+  client.close();
+  await finish();
+}).catch(finish);
