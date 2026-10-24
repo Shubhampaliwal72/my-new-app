@@ -1,0 +1,14 @@
+package domain
+
+// Peer represents a discovered LAN node
+type Peer struct {
+	ID               string `json:"id"`
+	DisplayName      string `json:"displayName"`
+	IPAddress        string `json:"ipAddress"`
+	TCPPort          int    `json:"tcpPort"`
+	Status           string `json:"status"` // ONLINE, OFFLINE
+	LastSeenEpochMs  int64  `json:"lastSeenEpochMs"`
+	Hostname         string `json:"hostname,omitempty"`
+	AutoDetectedIP   string `json:"autoDetectedIp,omitempty"`
+	ManualIPOverride string `json:"manualIpOverride,omitempty"`
+}

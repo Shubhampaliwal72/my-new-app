@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/config"
+	"github.com/yourname/messenger-backend/internal/domain"
 	"io"
 	"log"
 	"net"
@@ -23,54 +25,11 @@ import (
 	"time"
 )
 
-// Config holds runtime configuration
-type Config struct {
-	HTTPPort          int
-	DiscoveryPort     int
-	TCPPort           int
-	BroadcastInterval time.Duration
-	SweepInterval     time.Duration
-	PeerTimeout       time.Duration
-	DataDir           string
-}
+type Config = config.Config
 
-// Peer represents a discovered LAN node
-type Peer struct {
-	ID               string `json:"id"`
-	DisplayName      string `json:"displayName"`
-	IPAddress        string `json:"ipAddress"`
-	TCPPort          int    `json:"tcpPort"`
-	Status           string `json:"status"` // ONLINE, OFFLINE
-	LastSeenEpochMs  int64  `json:"lastSeenEpochMs"`
-	Hostname         string `json:"hostname,omitempty"`
-	AutoDetectedIP   string `json:"autoDetectedIp,omitempty"`
-	ManualIPOverride string `json:"manualIpOverride,omitempty"`
-}
+type Peer = domain.Peer
 
-// MessagePayload represents a 1-to-1 message or receipt
-type MessagePayload struct {
-	DiagnosticID          string `json:"diagnosticId,omitempty"`
-	ID                    string `json:"id"`
-	Seq                   uint64 `json:"seq,omitempty"`
-	LocalReceiveTimestamp int64  `json:"localReceiveTimestamp,omitempty"`
-	Type                  string `json:"type"` // text, READ_RECEIPT
-	From                  string `json:"from"`
-	SenderPeerID          string `json:"senderPeerId,omitempty"`
-	To                    string `json:"to"`
-	TargetPeerID          string `json:"targetPeerId,omitempty"`
-	Body                  string `json:"body"`
-	Timestamp             int64  `json:"timestamp"`
-	CreatedAt             int64  `json:"createdAt,omitempty"`
-	NextRetryTime         int64  `json:"nextRetryTime,omitempty"`
-	AttemptCount          int    `json:"attemptCount,omitempty"`
-	Outgoing              bool   `json:"outgoing"`
-	Status                string `json:"status"` // SENDING, SENT, DELIVERED, READ, FAILED
-	ErrorMessage          string `json:"errorMessage,omitempty"`
-	Transport             string `json:"transport,omitempty"` // TCP or UDP
-	AdvertisedIP          string `json:"advertisedIp,omitempty"`
-	DisplayName           string `json:"displayName,omitempty"`
-	TCPPort               int    `json:"tcpPort,omitempty"`
-}
+type MessagePayload = domain.MessagePayload
 
 // PresencePacket represents a UDP discovery broadcast packet or direct datagram
 type PresencePacket struct {
@@ -87,42 +46,11 @@ type PresencePacket struct {
 	TargetPeerID string          `json:"targetPeerId,omitempty"`
 }
 
-// SendMessageRequest is incoming REST payload for sending messages
-type SendMessageRequest struct {
-	DiagnosticID      string  `json:"diagnosticId,omitempty"`
-	UISendToRequestMs float64 `json:"uiSendToRequestMs,omitempty"`
-	ID                string  `json:"id,omitempty"`
-	TargetPeerID      string  `json:"targetPeerId"`
-	Body              string  `json:"body"`
-	Type              string  `json:"type"`
-}
+type SendMessageRequest = domain.SendMessageRequest
 
-// Profile represents local station profile
-type Profile struct {
-	DisplayName      string `json:"displayName"`
-	Hostname         string `json:"hostname"`
-	IPAddress        string `json:"ipAddress"`
-	TCPPort          int    `json:"tcpPort"`
-	AutoDetectedIP   string `json:"autoDetectedIp"`
-	ManualIPOverride string `json:"manualIpOverride"`
-}
+type Profile = domain.Profile
 
-// HopTimings tracks millisecond breakdown across sender and receiver hops
-type HopTimings struct {
-	MessageID            string `json:"messageId"`
-	SenderUIRecvToDialMs int64  `json:"senderUiRecvToDialMs"`
-	SenderDialMs         int64  `json:"senderDialMs"`
-	SenderWriteMs        int64  `json:"senderWriteMs"`
-	SenderAckMs          int64  `json:"senderAckMs"`
-	SenderTotalMs        int64  `json:"senderTotalMs"`
-	ReceiverReadMs       int64  `json:"receiverReadMs"`
-	ReceiverAckMs        int64  `json:"receiverAckMs"`
-	ReceiverStoreMs      int64  `json:"receiverStoreMs"`
-	ReceiverBroadcastMs  int64  `json:"receiverBroadcastMs"`
-	ReceiverTotalMs      int64  `json:"receiverTotalMs"`
-	RoundTripMs          int64  `json:"roundTripMs"`
-	Timestamp            int64  `json:"timestamp"`
-}
+type HopTimings = domain.HopTimings
 
 // Store holds peers and messages with thread safety and background atomic file persistence
 type Store struct {
@@ -3145,45 +3073,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 func main() {
 	log.Printf("[Go-Backend] Initializing %s Go Backend Engine...", applicationName())
 
-	httpPort := 8085
-	if p := os.Getenv("HTTP_PORT"); p != "" {
-		if val, err := strconv.Atoi(p); err == nil && val > 0 {
-			httpPort = val
-		}
-	} else if p := os.Getenv("BACKEND_PORT"); p != "" {
-		if val, err := strconv.Atoi(p); err == nil && val > 0 {
-			httpPort = val
-		}
-	}
-
-	tcpPort := 8889
-	if p := os.Getenv("TCP_PORT"); p != "" {
-		if val, err := strconv.Atoi(p); err == nil && val > 0 {
-			tcpPort = val
-		}
-	}
-
-	discoveryPort := 8888
-	if p := os.Getenv("DISCOVERY_PORT"); p != "" {
-		if val, err := strconv.Atoi(p); err == nil && val > 0 {
-			discoveryPort = val
-		}
-	}
-
-	dataDir := "./data"
-	if d := os.Getenv("DATA_DIR"); d != "" {
-		dataDir = d
-	}
-
-	cfg := Config{
-		HTTPPort:          httpPort,
-		DiscoveryPort:     discoveryPort,
-		TCPPort:           tcpPort,
-		BroadcastInterval: 2 * time.Second,
-		SweepInterval:     25 * time.Second,
-		PeerTimeout:       30 * time.Second,
-		DataDir:           dataDir,
-	}
+	cfg := config.Load(applicationName())
 
 	wsHub := newWSHub()
 	store := newStore(cfg.DataDir, wsHub)
