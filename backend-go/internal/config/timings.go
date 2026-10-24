@@ -49,3 +49,10 @@ const (
 	ObservationCapacity      = 100
 	ObservationBodyLimit     = 8192
 )
+
+const (
+	BackoffFirst  = 500 * time.Millisecond
+	BackoffSecond = time.Second
+	BackoffThird  = 2 * time.Second
+	BackoffLater  = 5 * time.Second
+)

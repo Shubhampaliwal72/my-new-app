@@ -1,0 +1,61 @@
+package messaging
+
+import (
+	"github.com/yourname/messenger-backend/internal/config"
+	"github.com/yourname/messenger-backend/internal/diagnostics"
+	"github.com/yourname/messenger-backend/internal/domain"
+	"time"
+)
+
+type Publisher interface{ BroadcastTopic(string, interface{}) }
+type StateStore interface{ View() *domain.State }
+type MessageRepository interface {
+	AddMessage(string, *domain.MessagePayload)
+	UpdateMessage(*domain.MessagePayload)
+	RecordHopTiming(domain.HopTimings)
+}
+type ControlRepository interface {
+	MarkRead(string)
+	ClearMessages(string)
+}
+type PeerRepository interface {
+	GetSelfPeer() *domain.Peer
+	GetAllPeers() []*domain.Peer
+}
+type MessageStore interface {
+	StateStore
+	MessageRepository
+	ControlRepository
+	PeerRepository
+}
+type Resolver interface {
+	ResolveTargetPeer(string) (*domain.Peer, string, error)
+}
+type Delivery interface {
+	AttemptDirectSendObserved(*domain.MessagePayload, *diagnostics.Trace) error
+	SendTypingDirect(string, []byte, *domain.MessagePayload) (*domain.MessagePayload, error)
+}
+type Dispatcher interface {
+	DispatchMessage(string, string, string, string, time.Time, *diagnostics.Trace) (*domain.MessagePayload, error)
+}
+type Network interface {
+	Resolver
+	Delivery
+	Dispatcher
+}
+type PeerLearner interface{ RegisterTCPPeer(string, string) string }
+type Service struct {
+	Cfg             config.Config
+	Store           MessageStore
+	Publisher       Publisher
+	Diagnostics     *diagnostics.Log
+	Network         Network
+	Learning        PeerLearner
+	Dedup           *Deduplicator
+	TypingCoalescer *TypingCoalescer
+	Outbox          *OutboxService
+}
+
+func New(cfg config.Config, store MessageStore, publisher Publisher, log *diagnostics.Log, network Network) *Service {
+	return &Service{Cfg: cfg, Store: store, Publisher: publisher, Diagnostics: log, Network: network}
+}

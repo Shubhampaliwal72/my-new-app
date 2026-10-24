@@ -178,7 +178,7 @@ func TestCharacterizationOutboxOfflineDeferralAndExpiry(t *testing.T) {
 	expired := &MessagePayload{ID: "expired", To: "offline", TargetPeerID: "offline", From: "me", Body: "expired", Outgoing: true, Status: "SENDING", CreatedAt: now - 121000}
 	store.AddMessage("offline", pending)
 	store.AddMessage("offline", expired)
-	obs := &OutboxService{Store: store}
+	obs := &OutboxService{Store: store, Publisher: store.WSHub}
 	obs.ProcessOutbox()
 	if pending.Status != "SENDING" || pending.NextRetryTime < now+3900 {
 		t.Fatalf("offline deferral changed: %+v", pending)

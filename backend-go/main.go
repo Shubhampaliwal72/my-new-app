@@ -3,12 +3,12 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/discovery"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"github.com/yourname/messenger-backend/internal/events"
+	"github.com/yourname/messenger-backend/internal/messaging"
 	"github.com/yourname/messenger-backend/internal/netinfo"
 	"github.com/yourname/messenger-backend/internal/protocol"
 	"github.com/yourname/messenger-backend/internal/storage"
@@ -20,8 +20,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
-	"sync"
 	"syscall"
 	"time"
 )
@@ -58,44 +56,6 @@ func getAllAdapters() []map[string]interface{} { return netinfo.GetAllAdapters()
 // Message Deduplicator (Part 1.2c: Ring buffer of last 1,000 IDs)
 // -------------------------------------------------------------
 
-type Deduplicator struct {
-	Mu      sync.Mutex       `json:"-"`
-	SeenIDs map[string]int64 `json:"-"`
-	Ring    []string         `json:"-"`
-	Head    int              `json:"-"`
-	MaxSize int              `json:"-"`
-}
-
-func newDeduplicator(maxSize int) *Deduplicator {
-	if maxSize <= 0 {
-		maxSize = 1000
-	}
-	return &Deduplicator{
-		SeenIDs: make(map[string]int64, maxSize),
-		Ring:    make([]string, maxSize),
-		MaxSize: maxSize,
-	}
-}
-
-func (d *Deduplicator) MarkSeen(id string) bool {
-	if id == "" {
-		return false
-	}
-	d.Mu.Lock()
-	defer d.Mu.Unlock()
-	if _, exists := d.SeenIDs[id]; exists {
-		return true // duplicate
-	}
-	oldID := d.Ring[d.Head]
-	if oldID != "" {
-		delete(d.SeenIDs, oldID)
-	}
-	d.Ring[d.Head] = id
-	d.SeenIDs[id] = time.Now().UnixMilli()
-	d.Head = (d.Head + 1) % d.MaxSize
-	return false
-}
-
 // -------------------------------------------------------------
 // Pooled TCP Connections (Part 1: Stale Connection Prevention)
 // -------------------------------------------------------------
@@ -106,359 +66,11 @@ type ConnectionPoolStats = domain.ConnectionPoolStats
 // TCP Messaging Service (P2P Sockets with strict timeouts)
 // -------------------------------------------------------------
 
-type TypingCoalescer struct {
-	Tm        *TCPMessaging               `json:"-"`
-	Mu        sync.Mutex                  `json:"-"`
-	PeerState map[string]*peerTypingState `json:"-"`
-}
-
-type peerTypingState struct {
-	Mu           sync.Mutex  `json:"-"`
-	TargetPeerID string      `json:"-"`
-	IsTyping     bool        `json:"-"`
-	LastSentMs   int64       `json:"-"`
-	Timer        *time.Timer `json:"-"`
-}
-
-func newTypingCoalescer(tm *TCPMessaging) *TypingCoalescer {
-	return &TypingCoalescer{
-		Tm:        tm,
-		PeerState: make(map[string]*peerTypingState),
-	}
-}
-
-// 11. Send "typing" on FIRST keystroke immediately, then refresh every ~3s while typing continues
-func (tc *TypingCoalescer) QueueTyping(targetPeerID string, isTyping bool, diagnosticID string) {
-	tc.Mu.Lock()
-	state, exists := tc.PeerState[targetPeerID]
-	if !exists {
-		state = &peerTypingState{
-			TargetPeerID: targetPeerID,
-		}
-		tc.PeerState[targetPeerID] = state
-	}
-	tc.Mu.Unlock()
-
-	state.Mu.Lock()
-	defer state.Mu.Unlock()
-
-	now := time.Now().UnixMilli()
-	state.IsTyping = isTyping
-
-	if !isTyping {
-		// Stopped typing: send immediately
-		if state.Timer != nil {
-			state.Timer.Stop()
-			state.Timer = nil
-		}
-		state.LastSentMs = now
-		go func(pID string) {
-			_, _ = tc.Tm.SendMessageObserved("", pID, "false", "TYPING", diagnosticID)
-		}(targetPeerID)
-		return
-	}
-
-	// First keystroke: send immediately! Refresh every 3 seconds while typing continues.
-	if now-state.LastSentMs >= 3000 || state.LastSentMs == 0 {
-		state.LastSentMs = now
-		go func(pID string) {
-			_, _ = tc.Tm.SendMessageObserved("", pID, "true", "TYPING", diagnosticID)
-		}(targetPeerID)
-	}
-}
-
 // -------------------------------------------------------------
 // OutboxService: Background resilient sender for outgoing messages
 // -------------------------------------------------------------
 
-type OutboxService struct {
-	Store      *Store        `json:"-"`
-	TcpService *TCPMessaging `json:"-"`
-	NotifyCh   chan struct{} `json:"-"`
-	StopCh     chan struct{} `json:"-"`
-	Mu         sync.Mutex    `json:"-"`
-}
-
-func newOutboxService(store *Store, tcpService *TCPMessaging) *OutboxService {
-	obs := &OutboxService{
-		Store:      store,
-		TcpService: tcpService,
-		NotifyCh:   make(chan struct{}, 1),
-		StopCh:     make(chan struct{}),
-	}
-	go obs.Loop()
-	return obs
-}
-
-func (obs *OutboxService) Trigger() {
-	select {
-	case obs.NotifyCh <- struct{}{}:
-	default:
-	}
-}
-
-func (obs *OutboxService) Stop() {
-	select {
-	case <-obs.StopCh:
-	default:
-		close(obs.StopCh)
-	}
-}
-
-func (obs *OutboxService) Loop() {
-	ticker := time.NewTicker(400 * time.Millisecond)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-obs.StopCh:
-			return
-		case <-ticker.C:
-			obs.ProcessOutbox()
-		case <-obs.NotifyCh:
-			obs.ProcessOutbox()
-		}
-	}
-}
-
-func (obs *OutboxService) ProcessOutbox() {
-	obs.Mu.Lock()
-	defer obs.Mu.Unlock()
-
-	now := time.Now().UnixMilli()
-	var pending []*MessagePayload
-
-	obs.Store.Mu.RLock()
-	for _, msgs := range obs.Store.Messages {
-		for _, m := range msgs {
-			if m != nil && m.Outgoing && (m.Status == "SENDING" || m.Status == "PENDING") {
-				pending = append(pending, m)
-			}
-		}
-	}
-	obs.Store.Mu.RUnlock()
-
-	for _, m := range pending {
-		// Requirement 1c: After 2 minutes, mark failed and keep it for manual retry
-		if m.CreatedAt > 0 && now-m.CreatedAt > 2*60*1000 {
-			m.Status = "FAILED"
-			m.ErrorMessage = "Couldn't reach peer after 2 minutes of retries."
-			obs.Store.UpdateMessage(m)
-			obs.Store.WSHub.BroadcastTopic("/topic/messages", m)
-			continue
-		}
-
-		// Wait until NextRetryTime
-		if m.NextRetryTime > 0 && now < m.NextRetryTime {
-			continue
-		}
-
-		targetPeerID := m.TargetPeerID
-		if targetPeerID == "" {
-			targetPeerID = m.To
-		}
-
-		// Check if target peer is online
-		obs.Store.Mu.RLock()
-		peer, exists := obs.Store.Peers[targetPeerID]
-		if !exists {
-			cleanIP := strings.Split(targetPeerID, ":")[0]
-			for _, p := range obs.Store.Peers {
-				if p.IPAddress == cleanIP {
-					peer = p
-					exists = true
-					break
-				}
-			}
-		}
-		isOnline := exists && peer != nil && peer.Status == "ONLINE"
-		obs.Store.Mu.RUnlock()
-
-		if !isOnline {
-			// Delay check while peer is offline
-			m.NextRetryTime = now + 4000
-			obs.Store.UpdateMessage(m)
-			continue
-		}
-
-		m.AttemptCount++
-		// Requirement 1b: Backoff: ~0.5s, 1s, 2s, then every 5s
-		backoffMs := int64(500)
-		if m.AttemptCount == 2 {
-			backoffMs = 1000
-		} else if m.AttemptCount == 3 {
-			backoffMs = 2000
-		} else if m.AttemptCount >= 4 {
-			backoffMs = 5000
-		}
-		m.NextRetryTime = now + backoffMs
-
-		err := obs.TcpService.AttemptDirectSend(m)
-		if err == nil {
-			m.Status = "DELIVERED"
-			m.ErrorMessage = ""
-			obs.Store.UpdateMessage(m)
-			obs.Store.WSHub.BroadcastTopic("/topic/messages", m)
-			log.Printf("[Outbox] Message %s delivered to %s on attempt %d", m.ID, targetPeerID, m.AttemptCount)
-		} else {
-			m.ErrorMessage = err.Error()
-			obs.Store.UpdateMessage(m)
-			if strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "timeout") {
-				obs.Store.SetPeerOffline(targetPeerID)
-			}
-		}
-	}
-}
-
-type TCPMessaging struct {
-	Learning interface{ RegisterTCPPeer(string, string) string }
-	*transport.Service
-	Store           *Store
-	TypingCoalescer *TypingCoalescer
-	Dedup           *Deduplicator
-	Outbox          *OutboxService
-}
-
-func newTCPMessaging(cfg Config, store *Store) *TCPMessaging {
-	network := transport.New(cfg, store, diagnosticForStore(store))
-	tm := &TCPMessaging{Service: network, Store: store, Dedup: newDeduplicator(config.DedupCapacity)}
-	network.Pool = transport.NewPeerConnectionPool(network)
-	network.PeerDispatcher = transport.NewDispatcher(network)
-	network.Sender = tm
-	network.Receiver = tm
-	network.Controls = tm
-	tm.Learning = &discovery.LearnFromTCP{Cfg: cfg, Store: store}
-	network.Learner = tm.Learning
-	tm.TypingCoalescer = newTypingCoalescer(tm)
-	store.Pool = network.Pool
-	store.Prewarmer = tm
-	tm.Outbox = newOutboxService(store, tm)
-	network.Outbox = tm.Outbox
-	store.Outbox = tm.Outbox
-	return tm
-}
-
 func tcpRemoteIPv4(conn net.Conn) string { return netinfo.RemoteIPv4(conn) }
-
-func (t *TCPMessaging) RegisterTCPPeer(ip, name string) string {
-	return t.Learning.RegisterTCPPeer(ip, name)
-}
-
-func (t *TCPMessaging) SendMessage(msgID, targetPeerID, body, msgType string) (*MessagePayload, error) {
-	return t.SendMessageObserved(msgID, targetPeerID, body, msgType, msgID)
-}
-
-func (t *TCPMessaging) SendMessageObserved(msgID, targetPeerID, body, msgType, diagnosticID string, acceptedAt ...time.Time) (*MessagePayload, error) {
-	kind := "message"
-	if msgType == "TYPING" {
-		kind = "typing"
-	}
-	trace := t.Diagnostics.Begin(diagnosticID, kind, "sender", "TCP", targetPeerID)
-	if len(acceptedAt) > 0 {
-		trace.Mu.Lock()
-		trace.Start = acceptedAt[0]
-		trace.Last = acceptedAt[0]
-		trace.Mu.Unlock()
-	}
-	trace.Mark("backend_accepted", "HTTP entry -> decoded request when invoked from HTTP; otherwise SendMessage entry")
-	tRestRecv := time.Now()
-
-	// Direct or typing: bypass queue if typing (Requirement 11)
-	if msgType == "TYPING" {
-		return t.SendDirect(msgID, targetPeerID, body, msgType, tRestRecv, trace)
-	}
-
-	return t.Service.DispatchMessage(msgID, targetPeerID, body, msgType, tRestRecv, trace)
-}
-
-func (t *TCPMessaging) SendDirect(msgID, targetPeerID, body, msgType string, tRestRecv time.Time, trace *DiagnosticTrace) (*MessagePayload, error) {
-	peer, targetAddr, err := t.ResolveTargetPeer(targetPeerID)
-	if err != nil {
-		return nil, err
-	}
-
-	self := t.Store.GetSelfPeer()
-	selfPeerID := fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
-	canonicalID := strings.TrimSpace(msgID)
-	if canonicalID == "" {
-		canonicalID = fmt.Sprintf("msg-%d-%d", time.Now().UnixNano(), time.Now().UnixNano()%10000)
-	}
-
-	// Requirement 9: Sequence number allocated from Store
-	var seq uint64
-	if msgType != "TYPING" && msgType != "PING" {
-		seq = t.Store.GetNextSeq(targetPeerID)
-	}
-
-	now := time.Now().UnixMilli()
-	trace.Mark("dequeued", "worker started, resolving target and constructing payload")
-	msg := &MessagePayload{
-		DiagnosticID:  trace.EventID,
-		ID:            canonicalID,
-		Seq:           seq,
-		Type:          msgType,
-		From:          self.DisplayName,
-		DisplayName:   self.DisplayName,
-		SenderPeerID:  selfPeerID,
-		To:            targetPeerID,
-		TargetPeerID:  targetPeerID,
-		Body:          body,
-		Timestamp:     now,
-		CreatedAt:     now,
-		NextRetryTime: now + 500,
-		AttemptCount:  1,
-		Outgoing:      true,
-		Status:        "SENDING",
-	}
-
-	// Requirement 1a: Persist outgoing message immediately to disk
-	if msgType != "TYPING" && msgType != "PING" {
-		t.Store.AddMessage(targetPeerID, msg)
-	}
-
-	if msgType == "TYPING" {
-		payloadBytes, _ := json.Marshal(msg)
-		payloadBytes = append(payloadBytes, '\n')
-		return t.SendTypingDirect(targetAddr, payloadBytes, msg)
-	}
-
-	// 1. Attempt immediate delivery
-	tDialStart := time.Now()
-	directErr := t.AttemptDirectSendObserved(msg, trace)
-	tAckDone := time.Now()
-
-	if directErr == nil {
-		msg.Status = "DELIVERED"
-		msg.ErrorMessage = ""
-		t.Store.UpdateMessage(msg)
-		t.Store.WSHub.BroadcastTopic("/topic/messages", msg)
-
-		totalMs := tAckDone.Sub(tRestRecv).Milliseconds()
-		log.Printf("[HOP-TIMING][SENDER] msg=%s seq=%d total=%dms status=%s", msg.ID, msg.Seq, totalMs, msg.Status)
-
-		t.Store.RecordHopTiming(HopTimings{
-			MessageID:            msg.ID,
-			SenderUIRecvToDialMs: tDialStart.Sub(tRestRecv).Milliseconds(),
-			SenderTotalMs:        totalMs,
-			RoundTripMs:          totalMs,
-			Timestamp:            time.Now().UnixMilli(),
-		})
-
-		return msg, nil
-	}
-
-	// 2. Immediate delivery failed (peer offline / network blip): queued in persistent outbox!
-	log.Printf("[Outbox] Direct send to %s failed (%v). Message %s queued for background retry.", targetPeerID, directErr, msg.ID)
-	msg.Status = "SENDING"
-	msg.ErrorMessage = fmt.Sprintf("Couldn't reach %s. Queued for automatic retry.", peer.DisplayName)
-	t.Store.UpdateMessage(msg)
-	t.Store.WSHub.BroadcastTopic("/topic/messages", msg)
-	if t.Store.Outbox != nil {
-		t.Store.Outbox.Trigger()
-	}
-
-	return msg, nil
-}
 
 // -------------------------------------------------------------
 // WebSocket Hub with Non-Blocking Per-Client Buffers & STOMP Support
@@ -587,46 +199,6 @@ func newWSHub() *WSHub                               { return wshub.New(context.
 func writeWSFrame(w io.Writer, payload []byte) error { return wshub.WriteFrame(w, payload) }
 func readWSFrame(r *bufio.Reader) ([]byte, error)    { return wshub.ReadFrame(r) }
 
-func (t *TCPMessaging) MarkSeen(id string) bool   { return t.Dedup.MarkSeen(id) }
-func (t *TCPMessaging) MarkRead(peer string)      { t.Store.MarkRead(peer) }
-func (t *TCPMessaging) ClearMessages(peer string) { t.Store.ClearMessages(peer) }
-func (t *TCPMessaging) ReceiveMessage(m MessagePayload, remoteIP string, self *Peer, trace *DiagnosticTrace) {
-	trace.Mark("receiver_worker_started", "goroutine scheduled after ACK")
-	canonicalPeerID := t.RegisterTCPPeer(remoteIP, m.From)
-	trace.Mark("peer_registration_completed", "includes local interface/self checks and store lock")
-	if canonicalPeerID == "" {
-		canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.Cfg.TCPPort)
-	}
-
-	m.Outgoing = false
-	m.Status = "DELIVERED"
-	m.LocalReceiveTimestamp = time.Now().UnixMilli() // Requirement 10: Receiver's local receive time
-	if m.ID == "" {
-		m.ID = fmt.Sprintf("msg-%d", time.Now().UnixNano())
-	}
-	if m.Timestamp == 0 {
-		m.Timestamp = m.LocalReceiveTimestamp
-	}
-	m.SenderPeerID = canonicalPeerID
-	m.To = fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
-
-	t.Store.AddMessage(canonicalPeerID, &m)
-	t.Store.WSHub.BroadcastTopic("/topic/peers", t.Store.GetAllPeers())
-}
-func (t *TCPMessaging) PublishTyping(canonicalPeerID string, msg MessagePayload, remoteIP, traceID string) {
-	t.Store.WSHub.BroadcastTopic("/topic/typing", map[string]interface{}{
-		"diagnosticId":        traceID,
-		"diagnosticTransport": "TCP",
-		"peerId":              canonicalPeerID,
-		"from":                msg.From,
-		"senderIp":            remoteIP,
-		"targetPeerId":        msg.To,
-		"isTyping":            msg.Body == "true" || msg.Body == "1",
-		"event":               "typing",
-		"timestamp":           time.Now().UnixMilli(),
-	})
-}
-
 type PooledConn = transport.PooledConn
 type PeerConnectionPool = transport.Pool
 type PeerDispatcher = transport.Dispatcher
@@ -651,4 +223,50 @@ func newUDPDiscovery(cfg Config, store *Store) *UDPDiscovery {
 	u.Prewarmer = dynamicPrewarmer{store}
 	u.Strategies = discovery.Strategies{Broadcast: &discovery.BroadcastStrategy{Manager: u}, Sweep: &discovery.SweepStrategy{Manager: u}, Manual: &discovery.ManualStrategy{Manager: u}, Learn: &discovery.LearnFromTCP{Cfg: cfg, Store: store}}
 	return u
+}
+
+type Deduplicator = messaging.Deduplicator
+type TypingCoalescer = messaging.TypingCoalescer
+type OutboxService = messaging.OutboxService
+
+func newDeduplicator(size int) *Deduplicator { return messaging.NewDeduplicator(size) }
+
+type TCPMessaging struct {
+	*messaging.Service
+	Transport *transport.Service
+	Pool      *transport.Pool
+	Listener  net.Listener
+}
+
+func (t *TCPMessaging) Start() error {
+	err := t.Transport.Start()
+	t.Listener = t.Transport.Listener
+	return err
+}
+func (t *TCPMessaging) Stop()                 { t.Transport.Stop() }
+func (t *TCPMessaging) Prewarm(target string) { t.Transport.Prewarm(target) }
+func (t *TCPMessaging) AttemptDirectSend(m *MessagePayload) error {
+	return t.Transport.AttemptDirectSend(m)
+}
+func (t *TCPMessaging) SendReadReceipt(peer, id string) { t.Transport.SendReadReceipt(peer, id) }
+func newTCPMessaging(cfg Config, store *Store) *TCPMessaging {
+	network := transport.New(cfg, store, diagnosticForStore(store))
+	service := messaging.New(cfg, store, store.WSHub, diagnosticForStore(store), network)
+	tm := &TCPMessaging{Service: service, Transport: network}
+	network.Pool = transport.NewPeerConnectionPool(network)
+	tm.Pool = network.Pool
+	network.PeerDispatcher = transport.NewDispatcher(network)
+	service.Dedup = messaging.NewDeduplicator(config.DedupCapacity)
+	service.Learning = &discovery.LearnFromTCP{Cfg: cfg, Store: store}
+	network.Sender = service
+	network.Receiver = service
+	network.Controls = service
+	network.Learner = service.Learning
+	service.TypingCoalescer = messaging.NewTypingCoalescer(service)
+	store.Pool = network.Pool
+	store.Prewarmer = network
+	service.Outbox = messaging.NewOutboxService(store, network, store.WSHub, messaging.FixedBackoff{})
+	network.Outbox = service.Outbox
+	store.Outbox = service.Outbox
+	return tm
 }

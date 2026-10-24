@@ -4,16 +4,6 @@ import "github.com/yourname/messenger-backend/internal/domain"
 
 import ()
 
-func (s *Store) GetNextSeq(peerID string) uint64 {
-	s.SeqMu.Lock()
-	defer s.SeqMu.Unlock()
-	if s.SeqNums == nil {
-		s.SeqNums = make(map[string]uint64)
-	}
-	s.SeqNums[peerID]++
-	return s.SeqNums[peerID]
-}
-
 func (s *Store) RecordHopTiming(hop domain.HopTimings) {
 	s.HopMu.Lock()
 	defer s.HopMu.Unlock()
