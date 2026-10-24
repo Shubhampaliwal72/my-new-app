@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
@@ -49,13 +50,13 @@ func (strategy *SweepStrategy) run() {
 		_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: targetIP, Port: u.Cfg.DiscoveryPort})
 
 		if host > 40 && host%25 == 0 {
-			time.Sleep(2 * time.Millisecond)
+			time.Sleep(config.SweepDatagramPause)
 		}
 	}
 
 	// Active TCP 8889 sweep: for environments where UDP broadcast is blocked by router isolation or firewall
 	go func() {
-		sem := make(chan struct{}, 8)
+		sem := make(chan struct{}, config.SweepConcurrency)
 		for host := 1; host <= 254; host++ {
 			if host == selfHost {
 				continue
@@ -64,7 +65,7 @@ func (strategy *SweepStrategy) run() {
 			sem <- struct{}{}
 			go func(ip string) {
 				defer func() { <-sem }()
-				ok, name := u.Prober.ProbeTCP(ip, u.Cfg.TCPPort, 250*time.Millisecond, self, u.Store.View().InstanceID)
+				ok, name := u.Prober.ProbeTCP(ip, u.Cfg.TCPPort, config.SweepProbeTimeout, self, u.Store.View().InstanceID)
 				if !ok {
 					return
 				}

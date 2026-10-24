@@ -1,7 +1,6 @@
 package diagnostics
 
 import (
-	_ "embed"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"sync"

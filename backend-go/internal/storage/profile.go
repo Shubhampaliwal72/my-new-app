@@ -1,9 +1,8 @@
 package storage
 
-import "github.com/yourname/messenger-backend/internal/domain"
-
 import (
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
 	"time"
 )
 

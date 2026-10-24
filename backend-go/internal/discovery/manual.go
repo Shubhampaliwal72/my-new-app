@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"time"
 )
@@ -30,7 +31,7 @@ func (s *ManualStrategy) Discover(ctx context.Context, request Request) *domain.
 
 	go func() {
 		self := store.GetSelfPeer()
-		if ok, name := s.Manager.Prober.ProbeTCP(req.IPAddress, req.TCPPort, 1500*time.Millisecond, self, store.View().InstanceID); ok {
+		if ok, name := s.Manager.Prober.ProbeTCP(req.IPAddress, req.TCPPort, config.FreshDialTimeout, self, store.View().InstanceID); ok {
 			store.View().Mu.Lock()
 			if p, ok := store.View().Peers[peerID]; ok {
 				p.Status = "ONLINE"

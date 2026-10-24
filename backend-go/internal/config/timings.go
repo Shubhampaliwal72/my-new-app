@@ -1,6 +1,8 @@
 package config
 
-import "time"
+import (
+	"time"
+)
 
 // These are compatibility values, not latency targets or measured timings.
 const (
@@ -60,4 +62,10 @@ const (
 const (
 	ObservationEventIDBytes = 200
 	ObservationDetailBytes  = 2000
+)
+
+const (
+	SweepDatagramPause = 2 * time.Millisecond
+	SweepProbeTimeout  = 250 * time.Millisecond
+	SweepConcurrency   = 8
 )

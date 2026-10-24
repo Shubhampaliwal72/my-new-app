@@ -3,7 +3,7 @@ package transport
 import (
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
-	"log"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"net"
 	"time"
 )
@@ -20,6 +20,7 @@ func (t *Service) Start() error {
 	return nil
 }
 
+// KNOWN-DEFECT: Stop does not join accepted handlers or dispatcher workers (fix in Step 3)
 func (t *Service) Stop() {
 	close(t.StopChan)
 	if t.Outbox != nil {

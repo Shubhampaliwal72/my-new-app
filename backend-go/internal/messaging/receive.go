@@ -42,15 +42,8 @@ func (t *Service) ReceiveMessage(m domain.MessagePayload, remoteIP string, self 
 }
 
 func (t *Service) PublishTyping(canonicalPeerID string, msg domain.MessagePayload, remoteIP, traceID string) {
-	t.Publisher.BroadcastTopic("/topic/typing", map[string]interface{}{
-		"diagnosticId":        traceID,
-		"diagnosticTransport": "TCP",
-		"peerId":              canonicalPeerID,
-		"from":                msg.From,
-		"senderIp":            remoteIP,
-		"targetPeerId":        msg.To,
-		"isTyping":            msg.Body == "true" || msg.Body == "1",
-		"event":               "typing",
-		"timestamp":           time.Now().UnixMilli(),
-	})
+	payload := domain.TypingEvent(canonicalPeerID, msg.From, remoteIP, msg.To, msg.Body == "true" || msg.Body == "1", time.Now().UnixMilli())
+	payload["diagnosticId"] = traceID
+	payload["diagnosticTransport"] = "TCP"
+	t.Publisher.BroadcastTopic("/topic/typing", payload)
 }

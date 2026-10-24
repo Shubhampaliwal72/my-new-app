@@ -1,8 +1,7 @@
 package storage
 
-import "github.com/yourname/messenger-backend/internal/domain"
-
 import (
+	"github.com/yourname/messenger-backend/internal/domain"
 	"strings"
 )
 
@@ -28,7 +27,7 @@ func (s *Store) AddMessage(targetPeerID string, msg *domain.MessagePayload) {
 				timeDiff = -timeDiff
 			}
 			if timeDiff < s.Options.ContentWindowMS {
-				if msg.Status != "" {
+				if domain.HasStatus(msg.Status) {
 					m.Status = msg.Status
 				}
 				if msg.ErrorMessage != "" {

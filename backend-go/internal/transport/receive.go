@@ -7,8 +7,9 @@ import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"github.com/yourname/messenger-backend/internal/netinfo"
-	"log"
+	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
 	"strings"
 	"time"
@@ -81,7 +82,7 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 
 		if msgType == "READ_RECEIPT" {
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-			_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
+			_, _ = conn.Write([]byte(protocol.ACKOK))
 			go func() {
 				t.Learner.RegisterTCPPeer(remoteIP, msg.From)
 				t.Controls.MarkRead(msg.From)
@@ -91,7 +92,7 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 
 		if msgType == "TYPING" {
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-			_, ackErr := conn.Write([]byte("{\"status\":\"OK\"}\n"))
+			_, ackErr := conn.Write([]byte(protocol.ACKOK))
 			trace.Failure(ackErr)
 			trace.Mark("ack_write_completed", "typing ACK preserves current behavior")
 			if ackErr == nil {
@@ -110,7 +111,7 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 
 		if msgType == "CLEAR_CHAT" {
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-			_, _ = conn.Write([]byte("{\"status\":\"OK\"}\n"))
+			_, _ = conn.Write([]byte(protocol.ACKOK))
 			go func() {
 				canonicalPeerID := t.Learner.RegisterTCPPeer(remoteIP, msg.From)
 				if canonicalPeerID == "" {
@@ -123,7 +124,7 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 
 		// KNOWN-DEFECT: ACK precedes dedup, memory storage and persistence (fix in Step 3).
 		_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-		_, ackErr := conn.Write([]byte("{\"status\":\"DELIVERED\"}\n"))
+		_, ackErr := conn.Write([]byte(protocol.ACKDelivered))
 		trace.Failure(ackErr)
 		trace.Mark("ack_write_completed", "before dedup, memory storage, disk and WebSocket")
 		if ackErr == nil {

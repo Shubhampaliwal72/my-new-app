@@ -1,6 +1,8 @@
 package domain
 
-import "sync"
+import (
+	"sync"
+)
 
 // State is the legacy in-memory record shared by repository views. Moving the
 // same mutex and pointer maps preserves lock order and pointer aliasing. Step 3

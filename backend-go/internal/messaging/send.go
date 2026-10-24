@@ -1,11 +1,12 @@
 package messaging
 
 import (
-	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
-	"log"
+	log "github.com/yourname/messenger-backend/internal/logging"
+	"github.com/yourname/messenger-backend/internal/protocol"
 	"strings"
 	"time"
 )
@@ -37,6 +38,7 @@ func (t *Service) SendMessageObserved(msgID, targetPeerID, body, msgType, diagno
 	return t.Network.DispatchMessage(msgID, targetPeerID, body, msgType, tRestRecv, trace)
 }
 
+// KNOWN-DEFECT: legacy status assignments bypass the forward-only policy (fix in Step 3)
 func (t *Service) SendDirect(msgID, targetPeerID, body, msgType string, tRestRecv time.Time, trace *diagnostics.Trace) (*domain.MessagePayload, error) {
 	peer, targetAddr, err := t.Network.ResolveTargetPeer(targetPeerID)
 	if err != nil {
@@ -71,7 +73,7 @@ func (t *Service) SendDirect(msgID, targetPeerID, body, msgType string, tRestRec
 		Body:          body,
 		Timestamp:     now,
 		CreatedAt:     now,
-		NextRetryTime: now + 500,
+		NextRetryTime: now + config.BackoffFirst.Milliseconds(),
 		AttemptCount:  1,
 		Outgoing:      true,
 		Status:        "SENDING",
@@ -83,8 +85,7 @@ func (t *Service) SendDirect(msgID, targetPeerID, body, msgType string, tRestRec
 	}
 
 	if msgType == "TYPING" {
-		payloadBytes, _ := json.Marshal(msg)
-		payloadBytes = append(payloadBytes, '\n')
+		payloadBytes, _ := protocol.EncodeFrame(msg)
 		return t.Network.SendTypingDirect(targetAddr, payloadBytes, msg)
 	}
 

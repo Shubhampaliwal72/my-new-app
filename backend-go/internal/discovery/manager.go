@@ -59,6 +59,7 @@ type LearnFromTCP struct {
 	Store LearningStore
 }
 
+// KNOWN-DEFECT: legacy jobs use stop channels but detached operations are not joined (fix in Step 3)
 type Manager struct {
 	Context                                  context.Context
 	Cfg                                      config.Config

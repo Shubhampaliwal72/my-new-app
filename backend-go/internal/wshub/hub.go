@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"github.com/yourname/messenger-backend/internal/events"
-	"log"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"sync"
 )
 

@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
-	"log"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -150,6 +150,7 @@ func (p *Pool) Count() int {
 	return len(seen)
 }
 
+// KNOWN-DEFECT: statistics read mutable connection fields without their mutex (fix in Step 3)
 func (p *Pool) GetStats() []domain.ConnectionPoolStats {
 	p.Mu.RLock()
 	defer p.Mu.RUnlock()

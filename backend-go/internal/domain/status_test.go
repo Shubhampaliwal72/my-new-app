@@ -1,6 +1,8 @@
 package domain
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestTransitions(t *testing.T) {
 	for _, row := range []struct {

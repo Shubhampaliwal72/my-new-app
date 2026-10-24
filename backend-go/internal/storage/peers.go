@@ -1,9 +1,8 @@
 package storage
 
-import "github.com/yourname/messenger-backend/internal/domain"
-
 import (
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
 	"strings"
 	"time"
 )
@@ -24,7 +23,7 @@ func (s *Store) UpsertPeer(p *domain.Peer) bool {
 	defer s.Mu.Unlock()
 
 	existing, exists := s.Peers[p.ID]
-	isNew := !exists || existing.Status != "ONLINE"
+	isNew := !exists || !domain.IsOnline(existing.Status)
 
 	s.Peers[p.ID] = p
 	return isNew
@@ -37,7 +36,7 @@ func (s *Store) GetOnlinePeers() []*domain.Peer {
 
 	result := make([]*domain.Peer, 0)
 	for _, p := range s.Peers {
-		if p.Status == "ONLINE" && !s.IsSelfPeerLocked(p.IPAddress, p.TCPPort, locals) {
+		if domain.IsOnline(p.Status) && !s.IsSelfPeerLocked(p.IPAddress, p.TCPPort, locals) {
 			result = append(result, p)
 		}
 	}
@@ -66,7 +65,7 @@ func (s *Store) PruneStalePeers(timeout time.Duration) {
 	changed := false
 
 	for _, p := range s.Peers {
-		if p.Status == "ONLINE" && p.LastSeenEpochMs < cutoff {
+		if domain.IsOnline(p.Status) && p.LastSeenEpochMs < cutoff {
 			p.Status = "OFFLINE"
 			changed = true
 			if s.Pool != nil {
@@ -88,7 +87,7 @@ func (s *Store) SetPeerOffline(peerID string) {
 	cleanTarget := strings.Split(peerID, ":")[0]
 	for id, p := range s.Peers {
 		if id == peerID || p.IPAddress == cleanTarget || p.ID == peerID {
-			if p.Status != "OFFLINE" {
+			if !domain.IsOffline(p.Status) {
 				p.Status = "OFFLINE"
 				changed = true
 			}

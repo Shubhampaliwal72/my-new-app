@@ -3,10 +3,11 @@ package discovery
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"github.com/yourname/messenger-backend/internal/netinfo"
 	"github.com/yourname/messenger-backend/internal/protocol"
-	"log"
 	"strings"
 	"time"
 )
@@ -55,17 +56,10 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
 			p.LastSeenEpochMs = now
 		}
 		u.Store.View().Mu.Unlock()
-		u.Publisher.BroadcastTopic("/topic/typing", map[string]interface{}{
-			"diagnosticId":        trace.EventID,
-			"diagnosticTransport": "UDP",
-			"peerId":              peerID,
-			"from":                packet.DisplayName,
-			"senderIp":            peerIP,
-			"targetPeerId":        packet.TargetPeerID,
-			"isTyping":            isTyping,
-			"event":               "typing",
-			"timestamp":           now,
-		})
+		payload := domain.TypingEvent(peerID, packet.DisplayName, peerIP, packet.TargetPeerID, isTyping, now)
+		payload["diagnosticId"] = trace.EventID
+		payload["diagnosticTransport"] = "UDP"
+		u.Publisher.BroadcastTopic("/topic/typing", payload)
 		return
 	}
 
@@ -119,7 +113,7 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
 	if normType == "HELLO" && !u.AppearOffline.Load() {
 		u.TelemetryMu.Lock()
 		lastReply := u.LastReplySent[peerIP]
-		shouldReply := (now - lastReply) > 2500
+		shouldReply := (now - lastReply) > config.PresenceReplyPeriod.Milliseconds()
 		if shouldReply {
 			u.LastReplySent[peerIP] = now
 		}
@@ -133,7 +127,7 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
 			if isNew {
 				go func(ip string, port int) {
 					self := u.Store.GetSelfPeer()
-					_, _ = u.Prober.ProbeTCP(ip, port, 1500*time.Millisecond, self, u.Store.View().InstanceID)
+					_, _ = u.Prober.ProbeTCP(ip, port, config.FreshDialTimeout, self, u.Store.View().InstanceID)
 				}(peerIP, peerPort)
 			}
 		}

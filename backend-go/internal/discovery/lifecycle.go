@@ -2,7 +2,9 @@ package discovery
 
 import (
 	"fmt"
-	"log"
+	"github.com/yourname/messenger-backend/internal/config"
+	"github.com/yourname/messenger-backend/internal/domain"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"net"
 	"time"
 )
@@ -54,16 +56,16 @@ func (u *Manager) Start() error {
 
 	// 3. Launch periodic subnet sweep with backoff (frequent in first minute, then every 30-45s)
 	go func() {
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(config.InitialSweepDelay)
 		u.TriggerSubnetSweep()
 
 		for {
 			elapsed := time.Since(time.UnixMilli(u.StartTimeMs))
 			var waitInterval time.Duration
-			if elapsed < 60*time.Second {
-				waitInterval = 6 * time.Second
+			if elapsed < config.InitialSweepWindow {
+				waitInterval = config.InitialSweepPeriod
 			} else {
-				waitInterval = 30 * time.Second
+				waitInterval = config.SteadySweepPeriod
 			}
 
 			select {
@@ -107,7 +109,7 @@ func (u *Manager) Stop() {
 	u.Store.View().Mu.RLock()
 	peersToNotify := make([]string, 0, len(u.Store.View().Peers))
 	for _, p := range u.Store.View().Peers {
-		if p.Status == "ONLINE" && p.IPAddress != "" {
+		if domain.IsOnline(p.Status) && p.IPAddress != "" {
 			peersToNotify = append(peersToNotify, p.IPAddress)
 		}
 	}
@@ -123,7 +125,7 @@ func (u *Manager) Stop() {
 }
 
 func (u *Manager) ListenLoop() {
-	buf := make([]byte, 4096)
+	buf := make([]byte, config.UDPBuffer)
 	for {
 		n, remoteAddr, err := u.Conn.ReadFromUDP(buf)
 		if err != nil {
@@ -131,7 +133,7 @@ func (u *Manager) ListenLoop() {
 			case <-u.StopChan:
 				return
 			default:
-				time.Sleep(100 * time.Millisecond)
+				time.Sleep(config.UDPRetryPause)
 				continue
 			}
 		}

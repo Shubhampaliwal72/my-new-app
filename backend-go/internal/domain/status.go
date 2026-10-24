@@ -59,3 +59,6 @@ func (e Error) Error() string { return string(e) }
 
 const ErrPeerNotFound Error = "peer not found"
 const ErrConnectionClosed Error = "connection is closed"
+
+func IsOffline(status string) bool        { return status == Offline }
+func HasStatus(status MessageStatus) bool { return status != "" }

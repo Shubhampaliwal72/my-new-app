@@ -3,7 +3,7 @@ package messaging
 import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
-	"log"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"strings"
 	"sync"
 	"time"

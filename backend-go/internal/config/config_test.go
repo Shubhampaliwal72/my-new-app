@@ -1,6 +1,8 @@
 package config
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestEnvironmentPrecedence(t *testing.T) {
 	t.Setenv("HTTP_PORT", "invalid")

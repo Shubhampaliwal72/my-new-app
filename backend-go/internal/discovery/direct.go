@@ -19,18 +19,7 @@ func (u *Manager) SendDirectPresence(ip string, packetType string) {
 	}
 
 	self := u.Store.GetSelfPeer()
-	packet := protocol.PresencePacket{
-		ID:           u.Store.View().InstanceID,
-		DisplayName:  self.DisplayName,
-		TCPPort:      self.TCPPort,
-		Status:       "ONLINE",
-		Hostname:     self.Hostname,
-		AdvertisedIP: self.IPAddress,
-		Type:         packetType,
-	}
-	if packetType == "BYE" {
-		packet.Status = "OFFLINE"
-	}
+	packet := protocol.DirectPresence(self, u.Store.View().InstanceID, packetType)
 	bytes, _ := json.Marshal(packet)
 
 	now := time.Now().UnixMilli()

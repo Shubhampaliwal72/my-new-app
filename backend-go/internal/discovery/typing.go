@@ -21,22 +21,7 @@ func (u *Manager) SendDirectTyping(targetIP string, isTyping bool, targetPeerID 
 		return
 	}
 	self := u.Store.GetSelfPeer()
-	isTypingStr := "false"
-	if isTyping {
-		isTypingStr = "true"
-	}
-	packet := protocol.PresencePacket{
-		DiagnosticID: trace.EventID,
-		ID:           u.Store.View().InstanceID,
-		DisplayName:  self.DisplayName,
-		TCPPort:      self.TCPPort,
-		Status:       "ONLINE",
-		Hostname:     self.Hostname,
-		AdvertisedIP: self.IPAddress,
-		Type:         "TYPING",
-		Body:         isTypingStr,
-		TargetPeerID: targetPeerID,
-	}
+	packet := protocol.TypingPresence(self, u.Store.View().InstanceID, targetPeerID, isTyping, trace.EventID)
 	bytes, _ := json.Marshal(packet)
 
 	now := time.Now().UnixMilli()

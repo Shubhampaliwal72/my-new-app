@@ -1,11 +1,10 @@
 package storage
 
-import "github.com/yourname/messenger-backend/internal/domain"
-
 import (
 	"encoding/json"
 	"fmt"
-	"log"
+	"github.com/yourname/messenger-backend/internal/domain"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"os"
 	"time"
 )
@@ -38,6 +37,7 @@ func (w *DBPersistenceWriter) Notify() {
 	}
 }
 
+// KNOWN-DEFECT: production shutdown neither stops nor joins this writer (fix in Step 3)
 func (w *DBPersistenceWriter) Loop() {
 	defer close(w.DoneCh)
 	var timer *time.Timer

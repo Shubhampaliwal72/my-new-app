@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"github.com/yourname/messenger-backend/internal/netinfo"
-	"log"
 	"net"
 	"net/http"
 )

@@ -19,18 +19,7 @@ func (strategy *BroadcastStrategy) run(packetType string) {
 		return
 	}
 	self := u.Store.GetSelfPeer()
-	packet := protocol.PresencePacket{
-		ID:           u.Store.View().InstanceID,
-		DisplayName:  self.DisplayName,
-		TCPPort:      self.TCPPort,
-		Status:       "ONLINE",
-		Hostname:     self.Hostname,
-		AdvertisedIP: self.IPAddress,
-		Type:         packetType,
-	}
-	if packetType == "BYE" || packetType == "LEAVING" {
-		packet.Status = "OFFLINE"
-	}
+	packet := protocol.BroadcastPresence(self, u.Store.View().InstanceID, packetType)
 
 	bytes, err := json.Marshal(packet)
 	if err != nil {

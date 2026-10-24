@@ -4,7 +4,7 @@ import (
 	"context"
 	appconfig "github.com/yourname/messenger-backend"
 	"github.com/yourname/messenger-backend/internal/config"
-	"log"
+	log "github.com/yourname/messenger-backend/internal/logging"
 	"os"
 	"os/signal"
 	"syscall"

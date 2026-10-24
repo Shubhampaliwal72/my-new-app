@@ -9,7 +9,7 @@ import (
 func ResolveLocalIPv4() string {
 	// 1. Try OS kernel routing table probe (0 packets sent, queries default gateway interface)
 	for _, target := range []string{"8.8.8.8:80", "1.1.1.1:80", "224.0.0.1:80"} {
-		if conn, err := net.DialTimeout("udp4", target, 100*time.Millisecond); err == nil {
+		if conn, err := net.DialTimeout("udp4", target, routeProbeTimeout); err == nil {
 			localAddr, ok := conn.LocalAddr().(*net.UDPAddr)
 			_ = conn.Close()
 			if ok && localAddr != nil && localAddr.IP.To4() != nil && !localAddr.IP.IsLoopback() {
@@ -102,3 +102,6 @@ func ResolveLocalIPv4() string {
 
 	return "127.0.0.1"
 }
+
+// A private OS-selection constant stays here to keep netinfo independent of config.
+const routeProbeTimeout = 100 * time.Millisecond

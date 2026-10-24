@@ -1,8 +1,8 @@
 package storage
 
-import "github.com/yourname/messenger-backend/internal/domain"
-
-import ()
+import (
+	"github.com/yourname/messenger-backend/internal/domain"
+)
 
 func (s *Store) RecordHopTiming(hop domain.HopTimings) {
 	s.HopMu.Lock()

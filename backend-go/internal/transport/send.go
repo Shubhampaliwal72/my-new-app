@@ -1,11 +1,11 @@
 package transport
 
 import (
-	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/protocol"
 	"time"
 )
 
@@ -67,11 +67,10 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 		return err
 	}
 
-	payloadBytes, err := json.Marshal(msg)
+	payloadBytes, err := protocol.EncodeFrame(msg)
 	if err != nil {
 		return err
 	}
-	payloadBytes = append(payloadBytes, '\n')
 
 	trace.Attempt(targetAddr, false)
 	trace.Mark("dial_or_reuse_started", "pool dial timeout 2000ms")

@@ -1,7 +1,6 @@
 package diagnostics
 
 import (
-	_ "embed"
 	"net"
 	"sync"
 	"time"

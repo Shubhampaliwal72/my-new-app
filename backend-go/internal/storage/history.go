@@ -1,9 +1,8 @@
 package storage
 
-import "github.com/yourname/messenger-backend/internal/domain"
-
 import (
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
 	"strings"
 	"time"
 )
@@ -129,7 +128,7 @@ func (s *Store) MarkRead(peerID string) {
 		kClean := strings.Split(k, ":")[0]
 		if targetKeys[k] || targetKeys[kClean] {
 			for _, m := range list {
-				if !m.Outgoing && m.Status != "READ" {
+				if !m.Outgoing && !domain.IsRead(m.Status) {
 					m.Status = "READ"
 					changed = true
 				}

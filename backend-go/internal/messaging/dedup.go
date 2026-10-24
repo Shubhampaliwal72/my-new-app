@@ -1,6 +1,7 @@
 package messaging
 
 import (
+	"github.com/yourname/messenger-backend/internal/config"
 	"sync"
 	"time"
 )
@@ -15,7 +16,7 @@ type Deduplicator struct {
 
 func NewDeduplicator(maxSize int) *Deduplicator {
 	if maxSize <= 0 {
-		maxSize = 1000
+		maxSize = config.DedupCapacity
 	}
 	return &Deduplicator{
 		SeenIDs: make(map[string]int64, maxSize),
