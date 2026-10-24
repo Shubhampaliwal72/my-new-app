@@ -9,6 +9,30 @@ import (
 type Bus struct {
 	mu            sync.RWMutex
 	subscriptions map[*Subscription]struct{}
+	observer      TraceProvider
+}
+
+type TraceProvider interface {
+	Lookup(interface{}) domain.Trace
+}
+
+func (b *Bus) SetObserver(observer TraceProvider) { b.mu.Lock(); b.observer = observer; b.mu.Unlock() }
+
+// BroadcastTopic retains the old enqueue trace phases around the same bounded queue.
+func (b *Bus) BroadcastTopic(destination string, payload interface{}) {
+	b.mu.RLock()
+	observer := b.observer
+	b.mu.RUnlock()
+	var trace domain.Trace = domain.NoTrace{}
+	if observer != nil {
+		trace = observer.Lookup(payload)
+	}
+	trace.Mark("websocket_enqueue_attempt", destination)
+	if b.Publish(domain.Event{Destination: destination, Payload: payload}) {
+		trace.Mark("websocket_enqueued", destination)
+	} else {
+		trace.Mark("websocket_dropped", "hub buffer 512 full")
+	}
 }
 
 type Subscription struct {

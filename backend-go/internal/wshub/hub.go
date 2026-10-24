@@ -71,17 +71,8 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 }
 
-func (h *Hub) BroadcastTopic(dest string, payload interface{}) {
-	var trace domain.Trace = domain.NoTrace{}
-	if h.Diagnostics != nil {
-		trace = h.Diagnostics.Lookup(payload)
-	}
-	trace.Mark("websocket_enqueue_attempt", dest)
-	if h.Bus.Publish(domain.Event{Destination: dest, Payload: payload}) {
-		trace.Mark("websocket_enqueued", dest)
-	} else {
-		trace.Mark("websocket_dropped", "hub buffer 512 full")
-	}
+func (h *Hub) BroadcastTopic(destination string, payload interface{}) {
+	h.Bus.BroadcastTopic(destination, payload)
 }
 
 func (h *Hub) GetConnectedClientsCount() int {

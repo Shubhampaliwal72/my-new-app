@@ -1,0 +1,47 @@
+package transport
+
+import (
+	"github.com/yourname/messenger-backend/internal/config"
+	"github.com/yourname/messenger-backend/internal/diagnostics"
+	"github.com/yourname/messenger-backend/internal/domain"
+	"net"
+	"time"
+)
+
+type PeerStore interface {
+	View() *domain.State
+	GetSelfPeer() *domain.Peer
+}
+type Sender interface {
+	SendDirect(string, string, string, string, time.Time, *diagnostics.Trace) (*domain.MessagePayload, error)
+}
+type Receiver interface {
+	MarkSeen(string) bool
+	ReceiveMessage(domain.MessagePayload, string, *domain.Peer, *diagnostics.Trace)
+}
+type PeerLearner interface{ RegisterTCPPeer(string, string) string }
+type ControlHandler interface {
+	MarkRead(string)
+	ClearMessages(string)
+	PublishTyping(string, domain.MessagePayload, string, string)
+}
+type Stopper interface{ Stop() }
+
+type Service struct {
+	Cfg            config.Config
+	Store          PeerStore
+	Diagnostics    *diagnostics.Log
+	Listener       net.Listener
+	StopChan       chan struct{}
+	Pool           *Pool
+	PeerDispatcher *Dispatcher
+	Sender         Sender
+	Receiver       Receiver
+	Learner        PeerLearner
+	Controls       ControlHandler
+	Outbox         Stopper
+}
+
+func New(cfg config.Config, store PeerStore, log *diagnostics.Log) *Service {
+	return &Service{Cfg: cfg, Store: store, Diagnostics: log, StopChan: make(chan struct{})}
+}

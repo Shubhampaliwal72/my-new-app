@@ -31,5 +31,6 @@ func diagnosticForStore(store *Store) *DiagnosticLog {
 func newStore(directory string, hub *WSHub) *Store {
 	d := newDiagnosticLog()
 	hub.Diagnostics = d
-	return storage.New(directory, storage.Options{Publisher: hub, Observer: storageDiagnosticAdapter{d}, LocalIPv4: collectLocalIPv4, SelfCheck: netinfo.IsSelfPeer, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
+	hub.Bus.SetObserver(d)
+	return storage.New(directory, storage.Options{Publisher: hub.Bus, Observer: storageDiagnosticAdapter{d}, LocalIPv4: collectLocalIPv4, SelfCheck: netinfo.IsSelfPeer, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
 }
