@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/netinfo"
 	"github.com/yourname/messenger-backend/internal/storage"
 )
 
@@ -30,5 +31,5 @@ func diagnosticForStore(store *Store) *DiagnosticLog {
 func newStore(directory string, hub *WSHub) *Store {
 	d := &DiagnosticLog{}
 	hub.Diagnostics = d
-	return storage.New(directory, storage.Options{Publisher: hub, Observer: storageDiagnosticAdapter{d}, LocalIPv4: collectLocalIPv4, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
+	return storage.New(directory, storage.Options{Publisher: hub, Observer: storageDiagnosticAdapter{d}, LocalIPv4: collectLocalIPv4, SelfCheck: netinfo.IsSelfPeer, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
 }

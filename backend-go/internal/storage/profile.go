@@ -7,15 +7,7 @@ import (
 	"time"
 )
 
-func (s *Store) ActiveIPLocked() string {
-	if s.Profile.ManualIPOverride != "" {
-		return s.Profile.ManualIPOverride
-	}
-	if s.Profile.AutoDetectedIP != "" && s.Profile.AutoDetectedIP != "127.0.0.1" {
-		return s.Profile.AutoDetectedIP
-	}
-	return s.Profile.IPAddress
-}
+func (s *Store) ActiveIPLocked() string { return s.Profile.ActiveIP() }
 
 func (s *Store) GetActiveIP() string {
 	s.Mu.RLock()

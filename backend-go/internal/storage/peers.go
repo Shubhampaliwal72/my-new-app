@@ -8,22 +8,8 @@ import (
 	"time"
 )
 
-func (s *Store) IsSelfPeerLocked(ip string, port int, localIPs map[string]struct{}) bool {
-	if port != 0 && port != s.Profile.TCPPort {
-		return false
-	}
-	ip = strings.TrimSpace(ip)
-	if ip == "" {
-		return false
-	}
-	if _, ok := localIPs[ip]; ok {
-		return true
-	}
-	activeIP := s.ActiveIPLocked()
-	if strings.EqualFold(ip, activeIP) || strings.EqualFold(ip, s.Profile.AutoDetectedIP) {
-		return true
-	}
-	return false
+func (s *Store) IsSelfPeerLocked(ip string, port int, locals map[string]struct{}) bool {
+	return s.Options.SelfCheck(s.Profile, ip, port, locals)
 }
 
 func (s *Store) IsSelfPeer(ip string, port int) bool {

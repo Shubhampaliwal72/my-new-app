@@ -9,3 +9,13 @@ type Profile struct {
 	AutoDetectedIP   string `json:"autoDetectedIp"`
 	ManualIPOverride string `json:"manualIpOverride"`
 }
+
+func (p Profile) ActiveIP() string {
+	if p.ManualIPOverride != "" {
+		return p.ManualIPOverride
+	}
+	if p.AutoDetectedIP != "" && p.AutoDetectedIP != "127.0.0.1" {
+		return p.AutoDetectedIP
+	}
+	return p.IPAddress
+}

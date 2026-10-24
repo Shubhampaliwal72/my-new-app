@@ -19,6 +19,7 @@ type PoolLifecycle interface {
 type RetryTrigger interface{ Trigger() }
 type Prewarmer interface{ Prewarm(string) }
 type Options struct {
+	SelfCheck       func(domain.Profile, string, int, map[string]struct{}) bool
 	Publisher       Publisher
 	Observer        Observer
 	LocalIPv4       func() map[string]struct{}
