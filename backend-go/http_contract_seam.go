@@ -3,9 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"net/http"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -39,17 +39,8 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 
 	// /api/metrics/memory
 	mux.HandleFunc("/api/metrics/memory", func(w http.ResponseWriter, r *http.Request) {
-		var m runtime.MemStats
-		runtime.ReadMemStats(&m)
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"allocMB":      float64(m.Alloc) / (1024 * 1024),
-			"totalAllocMB": float64(m.TotalAlloc) / (1024 * 1024),
-			"sysMB":        float64(m.Sys) / (1024 * 1024),
-			"numGC":        m.NumGC,
-			"goroutines":   runtime.NumGoroutine(),
-			"timestamp":    time.Now().UnixMilli(),
-		})
+		_ = json.NewEncoder(w).Encode(diagnostics.Memory())
 	})
 
 	// /api/peers and /api/peers/all and /api/peers/online
@@ -449,126 +440,8 @@ func newHTTPHandler(cfg Config, store *Store, udpService *UDPDiscovery, tcpServi
 
 	// /api/diagnostics
 	mux.HandleFunc("/api/diagnostics", func(w http.ResponseWriter, r *http.Request) {
-		self := store.GetSelfPeer()
-		onlinePeers := store.GetOnlinePeers()
-		adapters := getAllAdapters()
-
-		var lastSentStr, lastRecvStr string
-		lastSentMs := udpService.LastSent.Load()
-		if lastSentMs > 0 {
-			lastSentStr = time.UnixMilli(lastSentMs).Format("15:04:05")
-		} else {
-			lastSentStr = "Never"
-		}
-		lastRecvMs := udpService.LastReceived.Load()
-		if lastRecvMs > 0 {
-			lastRecvStr = time.UnixMilli(lastRecvMs).Format("15:04:05")
-		} else {
-			lastRecvStr = "Waiting..."
-		}
-
-		udpService.TelemetryMu.RLock()
-		lastRecvIP := udpService.LastRecvIP
-		lastRecvType := udpService.LastRecvType
-		lastSentTarget := udpService.LastSentTarget
-		distinctCount := len(udpService.DistinctSourceIPs)
-		udpService.TelemetryMu.RUnlock()
-
-		if lastRecvIP == "" {
-			lastRecvIP = "None"
-		}
-		if lastRecvType == "" {
-			lastRecvType = "None"
-		}
-		if lastSentTarget == "" {
-			lastSentTarget = fmt.Sprintf("255.255.255.255:%d", cfg.DiscoveryPort)
-		}
-
-		var broadcastInterfaceName string
-		for _, ad := range adapters {
-			if ipVal, ok := ad["ip"].(string); ok && ipVal == self.IPAddress {
-				if nVal, ok := ad["name"].(string); ok && nVal != "" {
-					broadcastInterfaceName = nVal
-					break
-				}
-			}
-		}
-		if broadcastInterfaceName == "" {
-			broadcastInterfaceName = self.Hostname
-		}
-
-		packetsSent := udpService.PacketsSent.Load()
-		packetsRecv := udpService.PacketsRecv.Load()
-		bindFailed := udpService.BindFailed.Load()
-		uptimeSeconds := int64(time.Since(time.UnixMilli(udpService.StartTimeMs)).Seconds())
-
-		lastHop := store.GetLastHop()
-		var lastRTT int64
-		if lastHop != nil {
-			lastRTT = lastHop.RoundTripMs
-		}
-
-		// Connection Pool Statistics (Requirement 13)
-		poolCount := tcpService.Pool.Count()
-		poolStats := tcpService.Pool.GetStats()
-		retriesCount := tcpService.Pool.RetriesPerformed.Load()
-
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"status":                  "UP",
-			"engine":                  "Go-P2P-Native",
-			"backendReachable":        true,
-			"activeIp":                self.IPAddress,
-			"autoDetectedIp":          self.AutoDetectedIP,
-			"manualIpOverride":        self.ManualIPOverride,
-			"hostname":                self.Hostname,
-			"resolvedViaNetworkUtils": self.IPAddress,
-			"osName":                  runtime.GOOS,
-			"osVersion":               "1.0",
-			"osArch":                  runtime.GOARCH,
-			"self":                    self,
-			"onlinePeersCount":        len(onlinePeers),
-			"allPeersCount":           len(store.GetAllPeers()),
-			"peersFound":              len(store.GetAllPeers()),
-			"discoveryPort":           cfg.DiscoveryPort,
-			"tcpPort":                 cfg.TCPPort,
-			"httpPort":                cfg.HTTPPort,
-			"udpBound":                !bindFailed && udpService.Conn != nil,
-			"tcpBound":                tcpService.Listener != nil,
-			"bindFailed":              bindFailed,
-			"uptimeSeconds":           uptimeSeconds,
-			"packetsSent":             packetsSent,
-			"packetsRecv":             packetsRecv,
-			"lastRecvTime":            lastRecvStr,
-			"lastRecvIP":              lastRecvIP,
-			"lastRecvType":            lastRecvType,
-			"lastSentTime":            lastSentStr,
-			"lastSentTarget":          lastSentTarget,
-			"distinctSourceIPsCount":  distinctCount,
-			"broadcastIP":             self.IPAddress,
-			"broadcastInterface":      broadcastInterfaceName,
-			"interfaceName":           broadcastInterfaceName,
-			"ipAddress":               self.IPAddress,
-			"lastDiscoveryPacketSent": lastSentStr,
-			"lastDiscoveryPacketRecv": lastRecvStr,
-			"lastSentEpochMs":         lastSentMs,
-			"lastRecvEpochMs":         lastRecvMs,
-			"appearOffline":           udpService.IsAppearOffline(),
-			"wsConnectedClients":      wsHub.GetConnectedClientsCount(),
-			"wsConnected":             wsHub.GetConnectedClientsCount() > 0,
-			"lastEventReceivedTime":   lastRecvStr,
-			"lastMessageRoundTripMs":  lastRTT,
-			"lastHopTiming":           lastHop,
-			"recentHopTimings":        store.GetRecentHops(),
-			"eventTimelines":          diagnosticForStore(store).SnapshotWithInterfaces(adapters),
-			"clientObservations":      diagnosticForStore(store).ClientSnapshot(),
-			"measurementNotes":        []string{"Durations use local monotonic clocks", "Cross-process/PC one-way transit is NOT VERIFIED; correlate by eventId", "stored_in_memory is not disk durability", "notification shown requires Electron show event; OS visual display NOT VERIFIED"},
-			"pooledConnectionsCount":  poolCount,
-			"pooledConnections":       poolStats,
-			"retriesPerformed":        retriesCount,
-			"timestamp":               time.Now().UnixMilli(),
-			"adapters":                adapters,
-		})
+		_ = json.NewEncoder(w).Encode(newCollector(cfg, store, udpService, tcpService, wsHub).Collect())
 	})
 
 	return corsMiddleware(mux)
