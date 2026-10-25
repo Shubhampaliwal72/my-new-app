@@ -9,7 +9,7 @@ import type { useMessageActions } from './useMessageActions';
 import type { useMessageWindow } from './useMessageWindow';
 import type { useMessagingEvents } from './useMessagingEvents';
 
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds' | 'setActiveTab'>
+type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer' | 'selectedPeerId'>
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef' | 'textareaRef' | 'inputText' | 'handleTextareaChange'>
   & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen' | 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage' | 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'>
@@ -26,7 +26,6 @@ export default function ConversationWorkspace({
   setIsClearChatModalOpen,
   toggleFavorite,
   favoritePeerIds,
-  setActiveTab,
   chatScrollRef,
   hasOlderMessages,
   setVisibleMessageCount,
@@ -57,7 +56,6 @@ export default function ConversationWorkspace({
       setIsClearChatModalOpen={setIsClearChatModalOpen}
       toggleFavorite={toggleFavorite}
       favoritePeerIds={favoritePeerIds}
-      setActiveTab={setActiveTab}
     />
 
     {/* Chat Stream with Frosted Glass Canvas */}
@@ -85,7 +83,6 @@ export default function ConversationWorkspace({
       handleRunPeerDiagnostic={handleRunPeerDiagnostic}
       setSendErrorNotice={setSendErrorNotice}
       handleSendMessage={handleSendMessage}
-      setActiveTab={setActiveTab}
       textareaRef={textareaRef}
       inputText={inputText}
       handleTextareaChange={handleTextareaChange}

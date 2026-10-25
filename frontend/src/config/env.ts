@@ -35,9 +35,7 @@ const httpPort = readEnv('HTTP_PORT', '8085');
 const udpDiscoveryPort = parseInt(readEnv('UDP_DISCOVERY_PORT', '8888'), 10);
 const tcpMessagePort = parseInt(readEnv('TCP_MESSAGE_PORT', '8889'), 10);
 const appName = readEnv('APP_NAME', appConfig.name);
-const defaultDisplayNameSource = readEnv('DEFAULT_DISPLAY_NAME_SOURCE', 'hostname');
 const defaultTheme = (readEnv('DEFAULT_THEME', 'dark') === 'light' ? 'light' : 'dark') as 'dark' | 'light';
-const defaultAccentColor = readEnv('DEFAULT_ACCENT_COLOR', '#c2410c');
 
 function getComputedBackendUrl(port: string): string {
   const explicit = readEnv('BACKEND_URL', '');
@@ -99,7 +97,5 @@ export const CONFIG = {
   wsUrl,
   udpDiscoveryPort,
   tcpMessagePort,
-  defaultDisplayNameSource,
-  defaultTheme,
-  defaultAccentColor
+  defaultTheme
 };

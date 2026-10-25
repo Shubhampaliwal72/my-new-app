@@ -3,24 +3,53 @@ import { getInitials } from '../IdentityCard';
 import type { usePeers } from '../../features/contacts/usePeers';
 import type { useConversations } from '../../features/messaging/useConversations';
 import type { usePreferences } from '../../features/settings/usePreferences';
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'setActiveTab' | 'activeTab' | 'setIsSettingsOpen' | 'isSettingsOpen' | 'setIsProfileOpen' | 'isProfileOpen'> & Pick<ReturnType<typeof useConversations>, 'totalUnreadCount'> & Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile'>;
+type Props = Pick<ReturnType<typeof usePreferences>, 'setActiveTab' | 'activeTab' | 'setIsSettingsOpen' | 'isSettingsOpen' | 'setIsProfileOpen' | 'isProfileOpen'> & Pick<ReturnType<typeof useConversations>, 'totalUnreadCount'> & Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile'>;
 export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCount, setIsSettingsOpen, isSettingsOpen, setIsProfileOpen, myDisplayName, myProfile, isProfileOpen }: Props) {
-    return <nav className="ui-rail" aria-label="Main navigation">
-    <div className="ui-rail-group">
-    <button className="ui-nav-button" data-active={activeTab === 'chats'} onClick={() => setActiveTab('chats')} aria-label="Chats" aria-current={activeTab === 'chats' ? 'page' : undefined} title="Chats">
-    <MessageSquare size={21}/>{totalUnreadCount > 0 && <span className="ui-count">{totalUnreadCount}
-        </span>}
-    </button>
-    <button className="ui-nav-button" data-active={activeTab === 'diagnostics'} onClick={() => setActiveTab('diagnostics')} aria-label="Network" aria-current={activeTab === 'diagnostics' ? 'page' : undefined} title="Network">
-    <Wifi size={21}/>
-    </button>
-    </div>
-    <div className="ui-rail-group">
-    <button className="ui-nav-button" data-active={isSettingsOpen} onClick={() => setIsSettingsOpen(true)} aria-label="Settings" title="Settings">
-    <Settings size={21}/>
-    </button>
-    <button className="ui-nav-button ui-profile-button" data-active={isProfileOpen} onClick={() => setIsProfileOpen(true)} aria-label="Your profile" title="Your profile">{getInitials(myDisplayName || myProfile.hostname || 'Me')}
-    </button>
-    </div>
-    </nav>;
+  return (
+    <nav className="ui-rail" aria-label="Main navigation">
+      <div className="ui-rail-group">
+        <button
+          className="ui-nav-button"
+          data-active={activeTab === 'chats'}
+          onClick={() => setActiveTab('chats')}
+          aria-label="Chats"
+          aria-current={activeTab === 'chats' ? 'page' : undefined}
+          title="Chats"
+        >
+          <MessageSquare size={21} />
+          {totalUnreadCount > 0 && <span className="ui-count">{totalUnreadCount}</span>}
+        </button>
+        <button
+          className="ui-nav-button"
+          data-active={activeTab === 'diagnostics'}
+          onClick={() => setActiveTab('diagnostics')}
+          aria-label="Network"
+          aria-current={activeTab === 'diagnostics' ? 'page' : undefined}
+          title="Network"
+        >
+          <Wifi size={21} />
+        </button>
+      </div>
+      <div className="ui-rail-group">
+        <button
+          className="ui-nav-button"
+          data-active={isSettingsOpen}
+          onClick={() => setIsSettingsOpen(true)}
+          aria-label="Settings"
+          title="Settings"
+        >
+          <Settings size={21} />
+        </button>
+        <button
+          className="ui-nav-button ui-profile-button"
+          data-active={isProfileOpen}
+          onClick={() => setIsProfileOpen(true)}
+          aria-label="Your profile"
+          title="Your profile"
+        >
+          {getInitials(myDisplayName || myProfile.hostname || 'Me')}
+        </button>
+      </div>
+    </nav>
+  );
 }

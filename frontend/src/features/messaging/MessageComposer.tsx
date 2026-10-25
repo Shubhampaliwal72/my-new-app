@@ -7,7 +7,7 @@ import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
 import type { useMessagingEvents } from './useMessagingEvents';
 
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'setActiveTab'>
+type Props = Pick<ReturnType<typeof usePreferences>, 'isLight'>
   & Pick<ReturnType<typeof useMessageActions>, 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer'>
   & Pick<ReturnType<typeof usePeers>, 'peers'>
@@ -28,18 +28,18 @@ export default function MessageComposer({
 }: Props) {
   if (!selectedPeer) return null;
   return (<footer
-    className={`p-3.5 sm:p-4 border-t transition-colors duration-200 backdrop-blur-2xl ${isLight
+    className={`p-3.5 sm:p-4 border-t transition-colors duration-[var(--duration-normal)] backdrop-blur-2xl ${isLight
       ? 'bg-white/70 border-slate-200/80'
       : 'bg-slate-950/60 border-white/10'
       }`}
   >
     {/* Non-blocking error notification banner */}
     {sendErrorNotice && sendErrorNotice.peerId === selectedPeer.id && (
-      <div className="mb-2.5 px-3.5 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 max-w-5xl mx-auto backdrop-blur-md animate-in fade-in">
+      <div className="mb-2.5 px-3.5 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-warning text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 max-w-5xl mx-auto backdrop-blur-md animate-in fade-in">
         <div className="flex items-start gap-2 min-w-0">
-          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
           <div className="min-w-0">
-            <span className="font-semibold block text-amber-300">Message Delivery Issue</span>
+            <span className="font-semibold block text-warning">Message Delivery Issue</span>
             <span className="text-[11px] opacity-90 break-words font-mono">{sendErrorNotice.message}</span>
           </div>
         </div>
@@ -50,9 +50,9 @@ export default function MessageComposer({
               const targetPeer = peers.find((p) => p.id === sendErrorNotice.peerId) || selectedPeer;
               if (targetPeer) handleRunPeerDiagnostic(targetPeer);
             }}
-            className="px-2.5 py-1 rounded-lg bg-orange-500/20 hover:bg-slate-500/10 text-orange-300 font-semibold text-[11px] cursor-pointer transition-colors border border-orange-500/40 flex items-center gap-1"
+            className="px-2.5 py-1 rounded-lg bg-accent/20 hover:bg-slate-500/10 text-highlight font-semibold text-[11px] cursor-pointer transition-colors border border-accent/40 flex items-center gap-1"
           >
-            <Activity className="w-3 h-3 text-orange-400" />
+            <Activity className="w-3 h-3 text-highlight" />
             Diagnose Link
           </button>
           <button
@@ -72,14 +72,14 @@ export default function MessageComposer({
                 } catch { }
               }
             }}
-            className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-300 font-medium text-[11px] cursor-pointer transition-colors border border-amber-500/40"
+            className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-warning font-medium text-[11px] cursor-pointer transition-colors border border-amber-500/40"
           >
             Fix Local Firewall
           </button>
           <button
             type="button"
             onClick={() => setSendErrorNotice(null)}
-            className="p-1 hover:bg-amber-500/20 rounded-md text-amber-400 cursor-pointer shrink-0"
+            className="p-1 hover:bg-amber-500/20 rounded-md text-warning cursor-pointer shrink-0"
             title="Dismiss notification"
           >
             <X className="w-3.5 h-3.5" />
@@ -92,9 +92,9 @@ export default function MessageComposer({
 
 
       <div
-        className={`flex-1 border rounded-2xl px-4 py-2 transition-all duration-200 backdrop-blur-xl ${isLight
-          ? 'bg-white border-slate-200 text-slate-900 focus-within:border-orange-500'
-          : 'bg-slate-900 border-white/10 text-slate-100 focus-within:border-orange-500'
+        className={`flex-1 border rounded-2xl px-4 py-2 transition-all duration-[var(--duration-normal)] backdrop-blur-xl ${isLight
+          ? 'bg-white border-slate-200 text-fg focus-within:border-accent'
+          : 'bg-slate-900 border-white/10 text-fg focus-within:border-accent'
           }`}
       >
         <textarea
@@ -110,13 +110,13 @@ export default function MessageComposer({
             }
           }}
           placeholder={`Message ${selectedPeer.displayName}... (Enter to send)`}
-          className={`w-full bg-transparent text-sm resize-none focus:outline-none max-h-32 leading-relaxed ${isLight ? 'text-slate-900 placeholder:text-slate-400' : 'text-slate-100 placeholder:text-slate-400'
+          className={`w-full bg-transparent text-sm resize-none focus:outline-none max-h-32 leading-relaxed ${'text-fg placeholder:text-muted'
             }`}
 
         />
         {inputText.length > 18000 && (
           <div className="flex items-center justify-between mt-1 text-[10px] font-mono select-none">
-            <span className={inputText.length > 20000 ? 'text-rose-400 font-bold' : 'text-amber-400'}>
+            <span className={inputText.length > 20000 ? 'text-error font-bold' : 'text-warning'}>
               {inputText.length > 20000
                 ? 'Message exceeds the 20,000 character limit'
                 : `${inputText.length.toLocaleString()} / 20,000`}

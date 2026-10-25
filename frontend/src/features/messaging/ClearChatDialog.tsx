@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Loader2, Monitor, Trash2, Users } from 'lucide-react';
-import Dialog from '../../components/Dialog';
+import Dialog from '../../components/ui/Dialog';
 import { errorMessage } from '../../types/guards';
-import type { usePreferences } from '../settings/usePreferences';
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight'> & Pick<ReturnType<typeof useConversations>, 'selectedPeer'> & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen' | 'handleConfirmClearChat'>;
+type Props = Pick<ReturnType<typeof useConversations>, 'selectedPeer'> & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen' | 'handleConfirmClearChat'>;
 export default function ClearChatDialog({ selectedPeer, setIsClearChatModalOpen, handleConfirmClearChat }: Props) {
   const [scope, setScope] = useState<'me' | 'everyone'>('me');
   const [busy, setBusy] = useState(false);

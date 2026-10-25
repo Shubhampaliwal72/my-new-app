@@ -1,0 +1,108 @@
+.ui-sidebar {
+  width: 304px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+}
+
+.ui-sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 23px 18px 18px;
+}
+
+.ui-sidebar-heading p {
+  font-size: var(--font-size-small);
+  color: var(--muted);
+  margin-top: 5px;
+}
+
+.ui-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  margin: 0 14px 14px;
+  color: var(--muted);
+}
+
+.ui-search input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--font-size-small);
+  outline: none;
+}
+
+.ui-filters {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0 14px var(--space-3);
+}
+
+.ui-filters button {
+  flex: 1;
+  border: 0;
+  border-radius: 7px;
+  padding: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-size-small);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.ui-filters button:hover {
+  background: var(--surface-hover);
+}
+
+.ui-filters button[data-active=true] {
+  background: var(--selected);
+  color: var(--accent-text);
+  font-weight: var(--font-weight-title);
+}
+
+.ui-peer-list {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 0 9px var(--space-3);
+}
+
+.ui-sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-top: 1px solid var(--border);
+  padding: 13px 18px;
+  font-size: var(--font-size-caption);
+  color: var(--muted);
+}
+
+.ui-empty-list {
+  padding: var(--space-9) 14px;
+  text-align: center;
+}
+
+.ui-empty-list p {
+  color: var(--muted);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-body);
+  margin: 10px 0 var(--space-5);
+}
+
+@media (max-width:1050px) {
+  .ui-sidebar {
+    width: 270px;
+  }
+}

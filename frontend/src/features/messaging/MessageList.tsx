@@ -38,9 +38,7 @@ export default function MessageList({
         });
       }
     }}
-    className={`flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 ${isWindowHidden ? 'backdrop-blur-none' : 'backdrop-blur-xs'
-      } ${isLight ? 'bg-slate-50/40' : 'bg-slate-950/30'
-      }`}
+    className={`flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 bg-conversation ${isWindowHidden ? 'backdrop-blur-none' : 'backdrop-blur-xs'}`}
 
   >
     {dayGroups.length === 0 && <div className="ui-empty"><strong>No messages yet</strong><p>Say hello to start this conversation.</p></div>}
@@ -50,7 +48,7 @@ export default function MessageList({
         <button
           type="button"
           onClick={() => setVisibleMessageCount((prev) => Math.min(prev + 50, totalMessagesCount))}
-          className="px-3 py-1 rounded-full text-[11px] font-sans font-medium bg-orange-500/10 hover:bg-slate-500/10 text-orange-400 border border-orange-500/30 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5"
+          className="px-3 py-1 rounded-full text-[11px] font-sans font-medium bg-accent/10 hover:bg-slate-500/10 text-highlight border border-accent/30 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5"
         >
           <span>Load earlier messages ({totalMessagesCount - visibleMessageCount} older)</span>
         </button>
@@ -64,7 +62,7 @@ export default function MessageList({
           <div
             className={`px-3.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md shadow-xs ${isLight
               ? 'bg-white/80 text-slate-600 border border-slate-200/90 shadow-sm'
-              : 'bg-slate-900/70 text-slate-300 border border-white/10 shadow-sm'
+              : 'bg-slate-900/70 text-secondary border border-white/10 shadow-sm'
               }`}
           >
             {group.label}
@@ -77,7 +75,6 @@ export default function MessageList({
             return (
               <MessageBubble
                 key={msg.id}
-                isLight={isLight}
                 handleCancelMessage={handleCancelMessage}
                 selectedPeerId={selectedPeerId}
                 handleRetryMessage={handleRetryMessage}

@@ -1,0 +1,6 @@
+{
+  "scope": "Static relative runtime TypeScript imports; type-only edges and external libraries excluded",
+  "modules": 59,
+  "missing": [],
+  "cycles": []
+}

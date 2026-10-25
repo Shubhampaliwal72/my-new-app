@@ -1,0 +1,136 @@
+.ui-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ui-app-header {
+  height: 62px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.ui-brand, .ui-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ui-brand strong {
+  font-size: var(--font-size-subtitle);
+  letter-spacing: -.4px;
+}
+
+.ui-brand .ui-muted {
+  font-size: var(--font-size-small);
+  margin-left: var(--space-2);
+}
+
+.ui-brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+}
+
+.ui-rail {
+  width: 68px;
+  flex: none;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 9px;
+}
+
+.ui-rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ui-nav-button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: transparent;
+  color: var(--muted);
+}
+
+.ui-nav-button:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.ui-nav-button[data-active=true] {
+  background: var(--selected);
+  color: var(--accent-text);
+}
+
+.ui-profile-button {
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+  border: 1px solid var(--border);
+  background: var(--inset);
+}
+
+.ui-nav-button>.ui-count {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+}
+
+.ui-welcome {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-9);
+  text-align: center;
+  gap: 17px;
+}
+
+.ui-welcome-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 23px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+}
+
+.ui-welcome p {
+  max-width: 330px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.ui-welcome small {
+  margin-top: var(--space-7);
+  color: var(--muted);
+  font-size: var(--font-size-caption);
+}
+
+@media (max-width:1050px) {
+  .ui-brand .ui-muted {
+    display: none;
+  }
+}

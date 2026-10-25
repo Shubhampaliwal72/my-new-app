@@ -1,6 +1,8 @@
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { CONFIG } from "../../config/env";
 import { electronBridge } from "../../integrations/electron/bridge";
+
+import { useTheme } from './useTheme';
 
 export function usePreferences() {
   const [activeTab, setActiveTab] = useState<'chats' | 'diagnostics'>('chats');
@@ -20,7 +22,7 @@ export function usePreferences() {
     return [];
   });
 
-  const [themeMode, setThemeMode] = useState<'dark' | 'light'>(() => { try { const saved=localStorage.getItem('lan_theme'); if(saved==='dark'||saved==='light')return saved; } catch {} return CONFIG.defaultTheme; });
+  const { themeMode, setThemeMode, isLight } = useTheme();
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -74,12 +76,6 @@ export function usePreferences() {
     }
   };
 
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme=themeMode;
-    document.documentElement.classList.toggle('dark',themeMode==='dark');
-    try { localStorage.setItem('lan_theme',themeMode); } catch {}
-  },[themeMode]);
-  const isLight = themeMode === 'light';
   return {
     activeTab,
     setActiveTab,

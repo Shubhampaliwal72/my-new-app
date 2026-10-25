@@ -11,16 +11,16 @@ export default function AdapterDiagnostics({ isLight, detectedAdapters, myProfil
       }`}
   >
     <div className="flex items-center justify-between">
-      <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+      <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${'text-secondary'}`}>
         Physical Network Adapters
       </h3>
-      <span className="text-[10px] font-mono text-slate-400">
+      <span className="text-[10px] font-mono text-muted">
         {detectedAdapters.length} Interface{detectedAdapters.length === 1 ? '' : 's'} Found
       </span>
     </div>
 
     {detectedAdapters.length === 0 ? (
-      <div className={`p-5 text-center rounded-2xl text-xs font-sans border backdrop-blur-md ${isLight ? 'bg-white/60 border-slate-200 text-slate-600' : 'bg-slate-950/50 border-white/5 text-slate-400'}`}>
+      <div className={`p-5 text-center rounded-2xl text-xs font-sans border backdrop-blur-md ${isLight ? 'bg-white/60 border-slate-200 text-slate-600' : 'bg-slate-950/50 border-white/5 text-muted'}`}>
         Scanning for network adapters. Refresh or enter IP manually in Settings.
       </div>
     ) : (
@@ -34,14 +34,14 @@ export default function AdapterDiagnostics({ isLight, detectedAdapters, myProfil
               }`}
           >
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-orange-500/10 text-orange-400 flex items-center justify-center font-mono text-[10px] font-bold border border-orange-500/20">
+              <div className="w-9 h-9 rounded-xl bg-accent/10 text-highlight flex items-center justify-center font-mono text-[10px] font-bold border border-accent/20">
                 NIC
               </div>
               <div>
-                <span className={`font-semibold font-sans block ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                <span className={`font-semibold font-sans block ${isLight ? 'text-fg' : 'text-slate-200'}`}>
                   {adapter.name}
                 </span>
-                <span className={`font-mono text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                <span className={`font-mono text-[11px] ${'text-muted'}`}>
                   {adapter.ip}
                 </span>
               </div>
@@ -49,12 +49,12 @@ export default function AdapterDiagnostics({ isLight, detectedAdapters, myProfil
 
             <div className="flex items-center gap-2">
               {adapter.hasGateway && (
-                <span className="text-[9px] font-sans font-medium text-orange-400 bg-orange-500/10 border border-orange-500/20 px-2 py-0.5 rounded-md">
+                <span className="text-[9px] font-sans font-medium text-highlight bg-accent/10 border border-accent/20 px-2 py-0.5 rounded-md">
                   Gateway Route
                 </span>
               )}
               {myProfile.ipAddress === adapter.ip ? (
-                <span className="text-[9px] font-sans font-medium text-orange-400 bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 rounded-md flex items-center gap-1">
+                <span className="text-[9px] font-sans font-medium text-highlight bg-accent/15 border border-accent/30 px-2 py-0.5 rounded-md flex items-center gap-1">
                   <Check className="w-3 h-3" />
                   <span>Active Bound</span>
                 </span>
@@ -62,8 +62,8 @@ export default function AdapterDiagnostics({ isLight, detectedAdapters, myProfil
                 <button
                   onClick={() => applyManualIp(adapter.ip)}
                   className={`text-[10px] font-sans font-semibold px-2.5 py-1 rounded-lg cursor-pointer transition-all border active:scale-95 ${isLight
-                    ? 'bg-white/80 border-slate-200 hover:bg-white text-slate-700 shadow-xs'
-                    : 'bg-slate-800/80 border-white/10 hover:bg-slate-800 text-slate-300'
+                    ? 'bg-white/80 border-slate-200 hover:bg-white text-secondary shadow-xs'
+                    : 'bg-slate-800/80 border-white/10 hover:bg-slate-800 text-secondary'
                     }`}
                 >
                   Bind

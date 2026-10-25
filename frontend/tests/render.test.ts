@@ -16,7 +16,7 @@ test('initial application shows simplified navigation without technical port lab
 test('composer Send control depends on input, independently of pending message bubbles',()=>{
   const props:Parameters<typeof MessageComposer>[0]={isLight:false,sendErrorNotice:null,
     selectedPeer:{id:'peer',displayName:'Peer',ipAddress:'192.0.2.2',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:0},
-    peers:[],handleRunPeerDiagnostic:async()=>{},setSendErrorNotice:()=>{},handleSendMessage:()=>{},setActiveTab:()=>{},
+    peers:[],handleRunPeerDiagnostic:async()=>{},setSendErrorNotice:()=>{},handleSendMessage:()=>{},
     textareaRef:{current:null},inputText:'Another message',handleTextareaChange:()=>{},
   };
   const html=renderToStaticMarkup(React.createElement(MessageComposer,props));
@@ -28,8 +28,8 @@ test('composer Send control depends on input, independently of pending message b
 for(const isLight of [false,true])test(`actual message bubble renders status and retry controls in ${isLight?'light':'dark'} theme`,()=>{
   const message:Message={id:'stable-id',from:'me',to:'peer',body:'Hello <LAN>',timestamp:1,outgoing:true,status:'FAILED'};
   let retried:Message|undefined,deleted='';
-  const props={msg:message,isLight,selectedPeerId:'peer',handleCancelMessage:()=>{},handleRetryMessage:(_peer:string,msg:Message)=>{retried=msg;},handleDeleteMessage:(_peer:string,id:string)=>{deleted=id;}};
-  const html=renderToStaticMarkup(React.createElement(MessageBubble,props));
+  const props={msg:message,selectedPeerId:'peer',handleCancelMessage:()=>{},handleRetryMessage:(_peer:string,msg:Message)=>{retried=msg;},handleDeleteMessage:(_peer:string,id:string)=>{deleted=id;}};
+  const html=renderToStaticMarkup(React.createElement('div',{'data-theme':isLight?'light':'dark'},React.createElement(MessageBubble,props)));
   assert.match(html,/Not delivered/);assert.match(html,/>\s*Retry\s*</);assert.match(html,/>\s*Delete\s*</);
   assert.match(html,/Hello &lt;LAN&gt;/);
   // Invoke the real button callbacks from the component's element tree.

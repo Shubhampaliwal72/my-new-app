@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CONFIG } from '../../config/env';
 import { messengerApi } from '../../services/api';
-import type { ReconnectingPeerInfo, ReconnectionStats, UseNetworkInterfaceOptions } from './useNetworkInterface';
+import type { ReconnectingPeerInfo, ReconnectionStats, UseNetworkInterfaceOptions } from './types';
 
 export function usePeerReconnection(options?: UseNetworkInterfaceOptions) {
   const autoReconnectOfflinePeers = options?.autoReconnectOfflinePeers ?? true;

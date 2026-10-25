@@ -1,0 +1,40 @@
+.glass-bubble-outgoing {
+  background: var(--outgoing);
+  color: var(--outgoing-fg);
+  border: 1px solid color-mix(in srgb,var(--accent) 30%,var(--border));
+  box-shadow: none;
+}
+
+.glass-bubble-incoming {
+  background: var(--bubble-incoming-bg);
+  color: var(--bubble-incoming-fg);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.ui-message-body {
+  font-size: var(--font-size-message);
+  line-height: var(--line-height-message);
+}
+
+.ui-message-meta {
+  color: var(--muted);
+  font-size: var(--font-size-caption);
+}
+
+.glass-bubble-outgoing .ui-message-meta {
+  color: var(--outgoing-fg);
+  opacity: .78;
+}
+
+.ui-message-meta button, .ui-message-meta svg {
+  color: inherit;
+}
+
+.ui-delivery-read {
+  color: var(--delivery-read);
+}
+
+.ui-delivery-pending {
+  color: var(--delivery-pending);
+}

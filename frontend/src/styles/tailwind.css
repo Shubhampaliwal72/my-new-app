@@ -1,0 +1,39 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-ui);
+  --color-bg: var(--bg);
+  --color-conversation: var(--conversation-bg);
+  --color-fg: var(--fg);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-border-focus: var(--focus);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--on-accent);
+  --color-muted: var(--muted);
+  --color-secondary: var(--secondary);
+  --color-highlight: var(--accent-text);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-info: var(--info);
+  --radius-control: var(--radius-small);
+  --radius-panel: var(--radius-large);
+  --text-body: var(--font-size-body);
+  --text-message: var(--font-size-message);
+  --color-slate-50: var(--palette-slate-50);
+  --color-slate-100: var(--palette-slate-100);
+  --color-slate-200: var(--palette-slate-200);
+  --color-slate-300: var(--palette-slate-300);
+  --color-slate-400: var(--palette-slate-400);
+  --color-slate-500: var(--palette-slate-500);
+  --color-slate-600: var(--palette-slate-600);
+  --color-slate-700: var(--palette-slate-700);
+  --color-slate-800: var(--palette-slate-800);
+  --color-slate-900: var(--palette-slate-900);
+  --color-slate-950: var(--palette-slate-950);
+  --color-orange-500: var(--palette-orange-500);
+  --color-orange-600: var(--palette-orange-600);
+  --color-orange-700: var(--palette-orange-700);
+}

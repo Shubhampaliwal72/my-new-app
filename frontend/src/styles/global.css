@@ -1,0 +1,92 @@
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: .5;
+}
+
+button, a, input, textarea, select, summary {
+  outline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
+button {
+  transition: background-color var(--duration-fast),color var(--duration-fast),border-color var(--duration-fast);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 6px;
+}
+
+.ui-app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: var(--font-size-body);
+}
+
+.ui-app h1, .ui-app h2, .ui-app h3, .ui-app p {
+  margin: 0;
+}
+
+.ui-app h1 {
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-title);
+  letter-spacing: -.5px;
+}
+
+.ui-app h2 {
+  font-size: var(--font-size-panel);
+  font-weight: var(--font-weight-title);
+}
+
+.ui-app h3 {
+  font-size: var(--font-size-message);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,4 +1,10 @@
-# Current state — clear chat and interface refresh
+# Current state — frontend cleanup and theme architecture
+
+The frontend-only cleanup is implemented in the working tree on `dev`. See [FRONTEND_CLEANUP.md](FRONTEND_CLEANUP.md) for the audit, final file inventory, central theme/style guide, retained functionality, root cleanup recommendations and focused verification. Frontend/test TypeScript, all 33 frontend tests, the production build and 31 hidden Electron renderer checks passed. The source manifest matches the new stylesheet graph. Backend, Electron main/preload, shared IPC contracts and root items were not modified. No new installer, commit or push was produced for this cleanup; the prior desktop installer below remains historical build output.
+
+---
+
+# Previous clear chat and interface refresh
 
 The requested clear-chat/UI follow-up is implemented on `dev` in the working tree. See [UI_CLEAR_CHAT_REFRESH.md](UI_CLEAR_CHAT_REFRESH.md) for the control ACK/history fix, simplified Chats/Network screens, orange/neutral themes, profile/settings behavior, verification and installer. All Go checks, 33 frontend tests, TypeScript checks and hidden Electron regressions passed. The rebuilt installer and current source/binary hashes are recorded in [ui-refresh-evidence/artifacts.json](ui-refresh-evidence/artifacts.json). The running installed app was left untouched; install the new build on both PCs for physical-device confirmation. Step 3B/3C have not started.
 

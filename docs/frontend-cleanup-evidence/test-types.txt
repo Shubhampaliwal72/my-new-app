@@ -1,0 +1,7 @@
+> npm.cmd run typecheck:frontend-tests
+
+> lan-messenger@1.0.0 typecheck:frontend-tests
+> node frontend/node_modules/typescript/bin/tsc --project frontend/tsconfig.tests.json
+
+
+EXIT 0

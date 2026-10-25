@@ -1,0 +1,132 @@
+.ui-network {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.ui-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.ui-page-heading p {
+  color: var(--muted);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-body);
+}
+
+.ui-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 15px;
+}
+
+.ui-card {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+
+.ui-summary-grid .ui-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ui-summary-grid svg {
+  color: var(--accent-text);
+  margin-bottom: 6px;
+}
+
+.ui-summary-grid small {
+  color: var(--muted);
+  font-size: var(--font-size-small);
+}
+
+.ui-summary-grid strong {
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -.5px;
+}
+
+.ui-summary-grid .ui-address {
+  font-size: var(--font-size-subtitle);
+  overflow-wrap: anywhere;
+}
+
+.ui-summary-grid p {
+  font-size: var(--font-size-small);
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.ui-device-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ui-device-row:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+
+.ui-device-row>div:nth-child(2) {
+  flex: 1;
+}
+
+.ui-device-row strong {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+}
+
+.ui-device-row p {
+  font-size: var(--font-size-small);
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.ui-badge {
+  color: var(--muted);
+  background: var(--inset);
+  border-radius: 6px;
+  padding: 5px var(--space-2);
+  font-size: var(--font-size-caption);
+}
+
+.ui-badge.is-online {
+  color: var(--success);
+}
+
+.ui-advanced-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+@media (max-width:1050px) {
+  .ui-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width:1050px) {
+  .ui-network {
+    padding: var(--space-6);
+  }
+}
+
+@media (max-width:1050px) {
+  .ui-summary-grid .ui-card {
+    gap: var(--space-2);
+  }
+}

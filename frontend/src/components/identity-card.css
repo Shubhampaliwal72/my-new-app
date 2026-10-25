@@ -1,0 +1,67 @@
+.ui-peer-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: var(--space-3) 9px;
+  margin-bottom: var(--space-1);
+  cursor: pointer;
+}
+
+.ui-peer-row:hover {
+  background: var(--surface-hover);
+}
+
+.ui-peer-row[data-selected=true] {
+  background: var(--inset);
+  border-color: var(--border);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.ui-peer-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.ui-peer-title {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ui-peer-title strong {
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-peer-copy p {
+  font-size: var(--font-size-small);
+  color: var(--muted);
+  margin-top: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-favorite {
+  display: none;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  padding: 2px;
+}
+
+.ui-peer-row:hover .ui-favorite, .ui-favorite:focus-visible {
+  display: block;
+}
+
+.ui-peer-action .ui-icon-button {
+  width: 24px;
+  min-height: 26px;
+  padding: var(--space-1);
+}

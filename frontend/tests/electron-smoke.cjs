@@ -134,6 +134,16 @@ app.whenReady().then(async()=>{
   fs.writeFileSync(path.join(output,'dark.png'),(await capture()).toPNG());
   await evaluate(()=>document.querySelector('[aria-label="Switch to Light Mode"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Switch to Dark Mode"]')),'light theme renders');
+  if(!await evaluate(()=>document.documentElement.dataset.theme==='light'&&getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()==='#f4f5f6'))throw new Error('Light CSS tokens did not follow the theme preference');
+  checks.push('light theme preference and runtime CSS tokens agree');
+  const themeMutation=await evaluate(()=>{
+    const root=document.documentElement;root.style.setProperty('--accent','#4c1d95');
+    const brand=document.querySelector('.ui-brand-icon'),primary=document.querySelector('.ui-button.ui-primary');
+    const colors=[brand,primary].map(element=>element?getComputedStyle(element).backgroundColor:null);
+    root.style.removeProperty('--accent');return colors;
+  });
+  if(themeMutation.some(color=>color!=='rgb(76, 29, 149)'))throw new Error('Shared primary controls did not follow the central accent token: '+themeMutation);
+  checks.push('one runtime accent token updates shared primary controls');
   await new Promise(resolve=>setTimeout(resolve,350));
   fs.writeFileSync(path.join(output,'light.png'),(await capture()).toPNG());
   await evaluate(()=>document.querySelector('[title="Clear all messages in this conversation"]').click());
@@ -165,6 +175,10 @@ app.whenReady().then(async()=>{
   await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')),'profile saves successfully and closes');
   if(profile.displayName!=='Updated Test Name')throw new Error('Profile update did not reach backend');
   checks.push('profile saves the explicit display-name change');
+  await evaluate(()=>{const button=document.querySelector('[aria-label="Your profile"]');button.focus();button.click();});
+  await waitFor(()=>evaluate(()=>!!document.activeElement?.closest('[role="dialog"]')),'shared dialog receives keyboard focus');
+  await evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+  await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&document.activeElement?.getAttribute('aria-label')==='Your profile'),'Escape closes the moved dialog and restores focus');
   await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');
   if(await evaluate(()=>!!document.querySelector('.ui-advanced-content')))throw new Error('Advanced diagnostics expanded by default');

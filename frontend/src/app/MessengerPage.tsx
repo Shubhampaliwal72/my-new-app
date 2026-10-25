@@ -23,35 +23,62 @@ import { usePreferences } from '../features/settings/usePreferences';
 import { useDesktopLifecycle } from '../integrations/electron/useDesktopLifecycle';
 import { useDocumentHidden } from '../utils/useDocumentHidden';
 export default function MessengerPage() {
-    const preferences = usePreferences();
-    const contacts = usePeers();
-    const conversations = useConversations(contacts);
-    const events = useMessagingEvents({ ...contacts, ...conversations });
-    const filters = useContactFilter({ ...preferences, ...contacts, ...conversations });
-    const diagnostics = useBackendDiagnostics({ ...contacts, activeTab: preferences.activeTab });
-    const probe = usePeerProbe(contacts);
-    const actions = useMessageActions({ ...contacts, ...conversations, ...events });
-    const manual = useManualPeer({ ...preferences, ...contacts, ...conversations });
-    const windowState = useMessageWindow(conversations);
-    const isWindowHidden = useDocumentHidden();
-    useDesktopLifecycle({ ...conversations, trayMemoryReclaimDelay: preferences.trayMemoryReclaimDelay });
-    return <div className="ui-app">
-    <AppHeader {...preferences} {...contacts}/>
-    <div className="ui-workspace">
-    <NavigationRail {...preferences} {...contacts} {...conversations}/>{preferences.activeTab === 'chats' && <ConversationSidebar {...preferences} {...contacts} {...conversations} {...filters} {...events}/>}{preferences.activeTab === 'chats' && (conversations.selectedPeer ? <ConversationWorkspace {...preferences} {...contacts} {...conversations} {...events} {...windowState} {...actions} {...probe} isWindowHidden={isWindowHidden}/> : <main className="ui-welcome">
-        <div className="ui-welcome-icon">
-        <MessageSquare size={32}/>
-        </div>
-        <h1>Good conversations start here.</h1>
-        <p>Choose a device to chat, or add someone on your local network.</p>
-        <button className="ui-button ui-primary" onClick={() => preferences.setIsAddPeerOpen(true)}>Add a device</button>
-        <small>{CONFIG.appName} · Directly on your network</small>
-        </main>)}{preferences.activeTab === 'diagnostics' && <NetworkDiagnostics {...preferences} {...contacts} {...diagnostics}/>}
+  const preferences = usePreferences();
+  const contacts = usePeers();
+  const conversations = useConversations(contacts);
+  const events = useMessagingEvents({ ...contacts, ...conversations });
+  const filters = useContactFilter({ ...preferences, ...contacts, ...conversations });
+  const diagnostics = useBackendDiagnostics({ ...contacts, activeTab: preferences.activeTab });
+  const probe = usePeerProbe(contacts);
+  const actions = useMessageActions({ ...contacts, ...conversations, ...events });
+  const manual = useManualPeer({ ...preferences, ...contacts, ...conversations });
+  const windowState = useMessageWindow(conversations);
+  const isWindowHidden = useDocumentHidden();
+  useDesktopLifecycle({ ...conversations, trayMemoryReclaimDelay: preferences.trayMemoryReclaimDelay });
+
+  return (
+    <div className="ui-app">
+      <AppHeader {...preferences} {...contacts} />
+      <div className="ui-workspace">
+        <NavigationRail {...preferences} {...contacts} {...conversations} />
+        {preferences.activeTab === 'chats' && (
+          <>
+            <ConversationSidebar {...preferences} {...contacts} {...conversations} {...filters} {...events} />
+            {conversations.selectedPeer ? (
+              <ConversationWorkspace
+                {...preferences}
+                {...contacts}
+                {...conversations}
+                {...events}
+                {...windowState}
+                {...actions}
+                {...probe}
+                isWindowHidden={isWindowHidden}
+              />
+            ) : (
+              <main className="ui-welcome">
+                <div className="ui-welcome-icon"><MessageSquare size={32} /></div>
+                <h1>Good conversations start here.</h1>
+                <p>Choose a device to chat, or add someone on your local network.</p>
+                <button className="ui-button ui-primary" onClick={() => preferences.setIsAddPeerOpen(true)}>
+                  Add a device
+                </button>
+                <small>{CONFIG.appName} · Directly on your network</small>
+              </main>
+            )}
+          </>
+        )}
+        {preferences.activeTab === 'diagnostics' && (
+          <NetworkDiagnostics {...preferences} {...contacts} {...diagnostics} />
+        )}
+      </div>
+      {preferences.isSettingsOpen && <SettingsDialog {...preferences} {...contacts} {...diagnostics} />}
+      {preferences.isAddPeerOpen && <AddPeerDialog {...preferences} {...manual} />}
+      {preferences.isProfileOpen && <ProfileDialog {...preferences} {...contacts} />}
+      {actions.isClearChatModalOpen && conversations.selectedPeer && (
+        <ClearChatDialog {...conversations} {...actions} />
+      )}
+      {probe.diagnosePeerModal && <PeerDiagnosticDialog {...preferences} {...contacts} {...probe} />}
     </div>
- {preferences.isSettingsOpen && <SettingsDialog {...preferences} {...contacts} {...diagnostics}/>}
- {preferences.isAddPeerOpen && <AddPeerDialog {...preferences} {...manual}/>}
- {preferences.isProfileOpen && <ProfileDialog {...preferences} {...contacts}/>}
- {actions.isClearChatModalOpen && conversations.selectedPeer && <ClearChatDialog {...preferences} {...conversations} {...actions}/>}
- {probe.diagnosePeerModal && <PeerDiagnosticDialog {...preferences} {...contacts} {...probe}/>}
- </div>;
+  );
 }

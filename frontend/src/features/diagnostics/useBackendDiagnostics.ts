@@ -71,8 +71,6 @@ export function useBackendDiagnostics({ myProfile, peers, activeTab }: Options) 
 
   const [timingSnapshot, setTimingSnapshot] = useState<BackendDiagnostics | null>(null);
 
-  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
-
   const [isAppearOffline, setIsAppearOffline] = useState(false);
 
   useEffect(() => {
@@ -194,5 +192,5 @@ export function useBackendDiagnostics({ myProfile, peers, activeTab }: Options) 
       await messengerApi.setAppearOffline(nextVal);
     } catch { }
   };
-  return { diagInfo, timingSnapshot, copiedCmd, setCopiedCmd, isAppearOffline, toggleAppearOffline };
+  return { diagInfo, timingSnapshot, isAppearOffline, toggleAppearOffline };
 }
