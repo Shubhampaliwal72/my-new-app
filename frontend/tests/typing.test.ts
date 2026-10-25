@@ -22,7 +22,7 @@ test('typing sends first, refreshes every 3 seconds, and stops after 3 seconds i
 test('clear, send and conversation switch stop the previous peer immediately',()=>{
  const clock=new Clock(),events:unknown[]=[];const local=new LocalTyping((...args)=>events.push(args),clock);
  local.input('a','x');local.input('b','x');local.stop();local.input('a','x');local.input('a','');clock.advance(10000);
- assert.deepEqual(events,[['a',true,1],['a',false,2],['b',true,1],['b',false,2],['a',true,3],['a',false,4]]);
+ assert.deepEqual(events,[['a',true,1],['a',false,2],['b',true,3],['b',false,4],['a',true,5],['a',false,6]]);
 });
 test('remote counter rejects stale start and stop; safety expires at five seconds',()=>{
  const clock=new Clock();let visible=new Map<string,number>();const remote=new RemoteTyping(value=>visible=value,clock);
@@ -35,4 +35,12 @@ test('message or offline peer clears all indicator aliases and timers',()=>{
  const clock=new Clock();let visible=new Map<string,number>();const remote=new RemoteTyping(value=>visible=value,clock);
  remote.receive('a',['a','name','ip'],true,1);remote.hide(['ip']);assert.equal(visible.size,0);assert.equal(clock.timers.size,0);
  remote.receive('a',['a','name','ip'],true,2);remote.hide(['a']);assert.equal(visible.size,0);remote.dispose();assert.equal(clock.timers.size,0);
+});
+
+test('typing counter does not restart when the same device changes address',()=>{
+ const clock=new Clock(),events:{peer:string;typing:boolean;counter:number}[]=[];
+ const local=new LocalTyping((peer,typing,counter)=>events.push({peer,typing,counter}),clock);
+ local.input('old-address','h');local.input('live-address','he');
+ assert.equal(events.at(-1)?.peer,'live-address');assert.equal(events.at(-1)?.typing,true);
+ assert.ok(events[2].counter>events[1].counter,'new-address typing would be rejected as older than the preceding stopped event');
 });

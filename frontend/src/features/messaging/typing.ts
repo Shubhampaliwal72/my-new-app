@@ -9,11 +9,14 @@ export class LocalTyping {
     peer = '';
     idle: unknown;
     refresh: unknown;
-    counts = new Map<string, number>();
     private lastInput = 0;
-    private seed: number;
-    constructor(private emit: (peer: string, typing: boolean, counter: number) => void, private time: TypingClock = clock) { this.seed = time.now() * 1000; }
-    private send(typing: boolean) { const count = (this.counts.get(this.peer) ?? this.seed) + 1; this.counts.set(this.peer, count); this.emit(this.peer, typing, count); }
+    private counter: number;
+    constructor(private emit: (peer: string, typing: boolean, counter: number) => void, private time: TypingClock = clock) { this.counter = time.now() * 1000; }
+    private send(typing: boolean) {
+        // Each peer receives an increasing subsequence. Address changes cannot
+        // restart it below a stopped event already observed by the same device.
+        this.emit(this.peer, typing, ++this.counter);
+    }
     input(peer: string, text: string) { if (this.peer && this.peer !== peer)
         this.stop(); this.peer = peer; if (!text.trim()) {
         this.stop();

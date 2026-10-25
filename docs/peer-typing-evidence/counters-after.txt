@@ -1,0 +1,38 @@
+MEASURED: node --import ./test/register-typescript.mjs --test frontend/tests/typing.test.ts
+TAP version 13
+# Subtest: typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
+ok 1 - typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
+  ---
+  duration_ms: 9.5892
+  ...
+# Subtest: clear, send and conversation switch stop the previous peer immediately
+ok 2 - clear, send and conversation switch stop the previous peer immediately
+  ---
+  duration_ms: 0.9948
+  ...
+# Subtest: remote counter rejects stale start and stop; safety expires at five seconds
+ok 3 - remote counter rejects stale start and stop; safety expires at five seconds
+  ---
+  duration_ms: 1.0686
+  ...
+# Subtest: message or offline peer clears all indicator aliases and timers
+ok 4 - message or offline peer clears all indicator aliases and timers
+  ---
+  duration_ms: 1.0144
+  ...
+# Subtest: typing counter does not restart when the same device changes address
+ok 5 - typing counter does not restart when the same device changes address
+  ---
+  duration_ms: 1.4208
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2286.1373
+
+EXIT 0

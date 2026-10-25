@@ -11,6 +11,7 @@ The typing cleanup used display names as well as endpoints. An offline row with 
 - Preserve discovered hostname on partial TCP updates. Present one preferred address for a discovered hostname/listening-port group with at most one live endpoint. Keep raw historical address records, expose retired addresses as optional `aliases` in the local peer DTO, and resolve them to the live route. Two simultaneously live endpoints and separate listening ports remain distinct; equal friendly names alone do not merge devices.
 - Replace full renderer peer snapshots rather than retaining unlisted rows forever. Reconcile address aliases and protect newer socket liveness from an older HTTP snapshot.
 - Match typing to the canonical endpoint, and clear it by endpoint/alias rather than shared display name. A stale offline alias cannot suppress or clear the live peer. Counters and existing three-/five-second timers remain.
+- Keep one increasing typing-counter stream across address/chat changes. Every peer receives an increasing subsequence; a new address cannot restart below the stopped event already received by that device.
 - Preserve conversation history across retired addresses, retarget an already-open chat, and apply read/clear to exact aliases. Clearing this device does not clear a different IP sharing its textual prefix. Initial sends and recovered messages use the canonical peer lane.
 
 The peer TCP/UDP protocol remains v2. Existing golden files are unchanged. The local HTTP/WS peer DTO gains only an optional `aliases` string array; existing clients can ignore it. Notification implementation is unchanged; the user reports it is working. This is a targeted follow-up to 3A, not the 3B transport or 3C lifecycle redesign.
@@ -21,6 +22,7 @@ The peer TCP/UDP protocol remains v2. Existing golden files are unchanged. The l
 | --- | --- | --- |
 | Actual renderer shows duplicate online/offline rows | [Failure](peer-typing-evidence/duplicates-before.txt) | [Pass](peer-typing-evidence/duplicates-after.txt) |
 | Peer refresh erases the live typing indicator | [Failure](peer-typing-evidence/typing-before.txt) | [Pass](peer-typing-evidence/typing-after.txt) |
+| Typing counter restarts after address change | [Failure](peer-typing-evidence/counters-before.txt) | [Pass](peer-typing-evidence/counters-after.txt) |
 | Backend identity, hostname preservation, history | [Failures](peer-typing-evidence/backend-before.txt) | [Passes](peer-typing-evidence/backend-after-final.txt) |
 | Go format/vet/build/tests, including architecture/contracts | | [Output](peer-typing-evidence/go-checks.txt) |
 | Frontend typechecks, peer/typing/history unit tests, composer tests | | [Output](peer-typing-evidence/frontend-checks.txt) |

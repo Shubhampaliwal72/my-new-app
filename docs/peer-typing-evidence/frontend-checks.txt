@@ -22,152 +22,157 @@ TAP version 13
 # Subtest: browser requests honor configured addresses and preserve SENDING
 ok 1 - browser requests honor configured addresses and preserve SENDING
   ---
-  duration_ms: 389.7387
+  duration_ms: 473.6522
   ...
 # Subtest: HTTP failure retains typed backend details
 ok 2 - HTTP failure retains typed backend details
   ---
-  duration_ms: 21.6719
+  duration_ms: 9.6134
   ...
 # Subtest: deadline covers response body reading and caller aborts remain cancellation
 ok 3 - deadline covers response body reading and caller aborts remain cancellation
   ---
-  duration_ms: 38.9344
+  duration_ms: 65.9794
   ...
 # Subtest: IPC deadline and cancellation never fall back to a second HTTP attempt
 ok 4 - IPC deadline and cancellation never fall back to a second HTTP attempt
   ---
-  duration_ms: 52.1505
+  duration_ms: 39.6049
   ...
 # Subtest: an unavailable IPC bridge falls back with the original stable message ID
 ok 5 - an unavailable IPC bridge falls back with the original stable message ID
   ---
-  duration_ms: 9.3686
+  duration_ms: 8.3487
   ...
 # Subtest: HTTP, socket and history updates merge by stable ID without downgrading READ
 ok 6 - HTTP, socket and history updates merge by stable ID without downgrading READ
   ---
-  duration_ms: 9.2149
+  duration_ms: 5.8416
   ...
 # Subtest: different stable IDs preserve repeated equal text; history merges exact IDs
 ok 7 - different stable IDs preserve repeated equal text; history merges exact IDs
   ---
-  duration_ms: 4.081
+  duration_ms: 3.7509
   ...
 # Subtest: history preserves sender sequence and inbound local arrival time
 ok 8 - history preserves sender sequence and inbound local arrival time
   ---
-  duration_ms: 1.0767
+  duration_ms: 3.9666
   ...
 # Subtest: reading and clearing one conversation preserve unrelated unread counts
 ok 9 - reading and clearing one conversation preserve unrelated unread counts
   ---
-  duration_ms: 3.0119
+  duration_ms: 2.7253
   ...
 # Subtest: peer identity resolves inbound and outbound aliases to canonical conversations
 ok 10 - peer identity resolves inbound and outbound aliases to canonical conversations
   ---
-  duration_ms: 1.9529
+  duration_ms: 10.3187
   ...
 # Subtest: untrusted messages, peers, profiles and stored history are validated
 ok 11 - untrusted messages, peers, profiles and stored history are validated
   ---
-  duration_ms: 3.0746
+  duration_ms: 3.978
   ...
 # Subtest: real submit workflow resets and focuses composer before a hanging network dispatch
 ok 12 - real submit workflow resets and focuses composer before a hanging network dispatch
   ---
-  duration_ms: 13.3628
+  duration_ms: 7.4859
   ...
 # Subtest: self-station submit stays local; invalid or oversized input does nothing
 ok 13 - self-station submit stays local; invalid or oversized input does nothing
   ---
-  duration_ms: 1.2386
+  duration_ms: 1.9512
   ...
 # Subtest: one live device replaces its offline address in complete peer snapshots
 ok 14 - one live device replaces its offline address in complete peer snapshots
   ---
-  duration_ms: 10.7213
+  duration_ms: 12.2274
   ...
 # Subtest: TCP refresh with omitted hostname retains known identity without merging display names
 ok 15 - TCP refresh with omitted hostname retains known identity without merging display names
   ---
-  duration_ms: 2.1614
+  duration_ms: 2.398
   ...
 # Subtest: an older HTTP snapshot cannot undo newer socket liveness
 ok 16 - an older HTTP snapshot cannot undo newer socket liveness
   ---
-  duration_ms: 1.5196
+  duration_ms: 1.3853
   ...
 # Subtest: typing belongs to the live canonical endpoint even when an offline alias shares its name
 ok 17 - typing belongs to the live canonical endpoint even when an offline alias shares its name
   ---
-  duration_ms: 1.5017
+  duration_ms: 2.1327
   ...
 # Subtest: address consolidation preserves and deduplicates history without duplicated unread counts
 ok 18 - address consolidation preserves and deduplicates history without duplicated unread counts
   ---
-  duration_ms: 2.4821
+  duration_ms: 3.8179
   ...
 # Subtest: initial application markup preserves the measured baseline structure and classes
 ok 19 - initial application markup preserves the measured baseline structure and classes
   ---
-  duration_ms: 103.6114
+  duration_ms: 112.8025
   ...
 # Subtest: composer Send control depends on input, independently of pending message bubbles
 ok 20 - composer Send control depends on input, independently of pending message bubbles
   ---
-  duration_ms: 5.9956
+  duration_ms: 6.4922
   ...
 # Subtest: actual message bubble renders status and retry controls in dark theme
 ok 21 - actual message bubble renders status and retry controls in dark theme
   ---
-  duration_ms: 248.8058
+  duration_ms: 217.8202
   ...
 # Subtest: actual message bubble renders status and retry controls in light theme
 ok 22 - actual message bubble renders status and retry controls in light theme
   ---
-  duration_ms: 20.9972
+  duration_ms: 13.3644
   ...
 # Subtest: actual STOMP client subscribes once, validates events, and cleans up across remount/reconnect
 ok 23 - actual STOMP client subscribes once, validates events, and cleans up across remount/reconnect
   ---
-  duration_ms: 438.7593
+  duration_ms: 429.4356
   ...
 # Subtest: message and peer events cross the typed validation boundary
 ok 24 - message and peer events cross the typed validation boundary
   ---
-  duration_ms: 5.5816
+  duration_ms: 5.7585
   ...
 # Subtest: typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
 ok 25 - typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
   ---
-  duration_ms: 35.533
+  duration_ms: 26.3816
   ...
 # Subtest: clear, send and conversation switch stop the previous peer immediately
 ok 26 - clear, send and conversation switch stop the previous peer immediately
   ---
-  duration_ms: 1.5494
+  duration_ms: 1.4586
   ...
 # Subtest: remote counter rejects stale start and stop; safety expires at five seconds
 ok 27 - remote counter rejects stale start and stop; safety expires at five seconds
   ---
-  duration_ms: 2.286
+  duration_ms: 1.6938
   ...
 # Subtest: message or offline peer clears all indicator aliases and timers
 ok 28 - message or offline peer clears all indicator aliases and timers
   ---
-  duration_ms: 1.5621
+  duration_ms: 1.536
   ...
-1..28
-# tests 28
+# Subtest: typing counter does not restart when the same device changes address
+ok 29 - typing counter does not restart when the same device changes address
+  ---
+  duration_ms: 1.639
+  ...
+1..29
+# tests 29
 # suites 0
-# pass 28
+# pass 29
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 7908.9954
+# duration_ms 8182.4342
 
 EXIT 0
 > npm.cmd run test:composer
@@ -190,7 +195,7 @@ EXIT 0
 ✅ SENDING -> FAILED is allowed
 
 --- TEST 2: Send Handler Timing & Composer Freedom (< 50ms) ---
-✅ Composer freed immediately in 1.04ms (Target: < 50ms)
+✅ Composer freed immediately in 1.50ms (Target: < 50ms)
 ✅ Input text cleared immediately on send
 ✅ Message added to list immediately
 ✅ Initial message status is SENDING
@@ -232,7 +237,7 @@ EXIT 0
 
 🎉 ALL COMPOSER & MESSAGE STATES TESTS PASSED SUCCESSFULLY!
 
-(node:13556) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+(node:19732) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
 EXIT 0
