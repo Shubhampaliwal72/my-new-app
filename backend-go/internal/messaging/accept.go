@@ -1,0 +1,103 @@
+package messaging
+
+import (
+	"fmt"
+	"github.com/yourname/messenger-backend/internal/config"
+	"github.com/yourname/messenger-backend/internal/diagnostics"
+	"github.com/yourname/messenger-backend/internal/domain"
+	"strings"
+	"time"
+)
+
+// AcceptMessage performs only validation and memory work before nonblocking enqueue.
+func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Time, trace *diagnostics.Trace) (*domain.MessagePayload, error) {
+	if strings.TrimSpace(body) == "" || strings.TrimSpace(target) == "" {
+		return nil, fmt.Errorf("target and body are required")
+	}
+	if kind == "" {
+		kind = "text"
+	}
+	peer, _, err := t.Network.ResolveTargetPeer(target)
+	if err != nil {
+		return nil, err
+	}
+	if peer.TCPPort < 1 || peer.TCPPort > 65535 {
+		return nil, fmt.Errorf("invalid target TCP port")
+	}
+	// Canonicalize aliases so initial sends and recovered outbox entries share one lane.
+	target = peer.ID
+	if target == "" {
+		return nil, fmt.Errorf("invalid target")
+	}
+	t.AcceptMu.Lock()
+	defer t.AcceptMu.Unlock()
+	for _, old := range t.Store.GetMessages(target) {
+		if id != "" && old.ID == id {
+			copy := *old
+			if copy.Status == domain.Failed && domain.CanTransition(copy.Status, domain.Sending) {
+				copy.Status = domain.Sending
+				copy.ErrorMessage = ""
+				copy.CreatedAt = time.Now().UnixMilli()
+				copy.AttemptCount = 1
+				t.Store.UpdateMessage(&copy)
+				t.Network.EnqueueMessage(&copy, trace)
+			}
+			return &copy, nil
+		}
+	}
+	if strings.TrimSpace(id) == "" {
+		id = fmt.Sprintf("msg-%d-%s", time.Now().UnixNano(), t.Store.View().InstanceID)
+	}
+	self := t.Store.GetSelfPeer()
+	now := time.Now().UnixMilli()
+	m := &domain.MessagePayload{DiagnosticID: trace.EventID, ID: id, Seq: t.NextSequence(target), Type: kind, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort), To: target, TargetPeerID: target, Body: body, Timestamp: now, CreatedAt: now, NextRetryTime: now + config.BackoffFirst.Milliseconds(), AttemptCount: 1, Outgoing: true, Status: "SENDING"}
+	t.Store.AddMessage(target, m)
+	response := *m // The accepted response cannot race the worker's status updates.
+	t.Network.EnqueueMessage(m, trace)
+	trace.Mark("accepted_and_queued", "SENDING stored; saturated lanes are recovered by the outbox scanner")
+	return &response, nil
+}
+
+// DeliverMessage is invoked only by the single sender for this peer. Retries
+// remain at the head of that lane; another peer has a different worker.
+func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Trace) (bool, time.Duration) {
+	for _, current := range t.Store.GetMessages(m.TargetPeerID) {
+		if current.ID == m.ID {
+			*m = *current
+			break
+		}
+	}
+	if !domain.IsPending(m.Status) {
+		return true, 0
+	}
+	now := time.Now().UnixMilli()
+	if m.CreatedAt > 0 && now-m.CreatedAt > config.OutboxExpiryMS {
+		m.Status = "FAILED"
+		m.ErrorMessage = "Couldn't reach peer after 2 minutes of retries."
+		t.Store.UpdateMessage(m)
+		t.Publisher.BroadcastTopic("/topic/messages", m)
+		return true, 0
+	}
+	if peer, ok := t.Store.View().PeerRegistry.Lookup(m.TargetPeerID); ok && !domain.IsOnline(peer.Status) {
+		return false, time.Duration(config.OfflineRetryMS) * time.Millisecond
+	}
+	trace.Mark("dequeued", "single per-peer sender attempt")
+	start := time.Now()
+	err := t.Network.AttemptDirectSendObserved(m, trace)
+	if err == nil {
+		m.Status = "DELIVERED"
+		m.ErrorMessage = ""
+		t.Store.UpdateMessage(m)
+		t.Publisher.BroadcastTopic("/topic/messages", m)
+		t.Store.RecordHopTiming(domain.HopTimings{MessageID: m.ID, SenderTotalMs: time.Since(start).Milliseconds(), RoundTripMs: time.Since(start).Milliseconds(), Timestamp: now})
+		return true, 0
+	}
+	m.AttemptCount++
+	delay := t.Policy.Delay(m.AttemptCount)
+	m.NextRetryTime = time.Now().Add(delay).UnixMilli()
+	// A temporary network failure stays SENDING; only expiry presents a failure.
+	m.ErrorMessage = ""
+	t.Store.UpdateMessage(m)
+	trace.Failure(err)
+	return false, delay
+}

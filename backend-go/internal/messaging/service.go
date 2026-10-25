@@ -4,12 +4,14 @@ import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"sync"
 	"time"
 )
 
 type Publisher interface{ BroadcastTopic(string, interface{}) }
 type StateStore interface{ View() *domain.State }
 type MessageRepository interface {
+	GetMessages(string) []*domain.MessagePayload
 	AddMessage(string, *domain.MessagePayload)
 	InsertMemory(string, *domain.MessagePayload) bool
 	PublishStored(*domain.MessagePayload)
@@ -44,12 +46,15 @@ type Network interface {
 	Resolver
 	Delivery
 	Dispatcher
+	EnqueueMessage(*domain.MessagePayload, *diagnostics.Trace) bool
 }
 type PeerLearner interface {
 	RegisterTCPPeer(string, string) string
 	LearnTCP(string, domain.MessagePayload) string
 }
 type Service struct {
+	AcceptMu        sync.Mutex
+	Policy          BackoffPolicy
 	Cfg             config.Config
 	Store           MessageStore
 	Publisher       Publisher
@@ -62,5 +67,5 @@ type Service struct {
 }
 
 func New(cfg config.Config, store MessageStore, publisher Publisher, log *diagnostics.Log, network Network) *Service {
-	return &Service{Cfg: cfg, Store: store, Publisher: publisher, Diagnostics: log, Network: network}
+	return &Service{Policy: FixedBackoff{}, Cfg: cfg, Store: store, Publisher: publisher, Diagnostics: log, Network: network}
 }

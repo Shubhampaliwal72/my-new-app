@@ -1,0 +1,13 @@
+MEASURED: go test ./internal/integration -run ^Test3ASilentPoolDeath -count=1 -timeout=10s -v
+=== RUN   Test3ASilentPoolDeathDoesNotBlockNewPeer
+2026/10/25 14:27:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60282
+2026/10/25 14:27:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60285
+    step3a_stall_test.go:107: new UDP peer registration waited on a silently stalled pooled connection
+2026/10/25 14:27:58 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:27:58 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3ASilentPoolDeathDoesNotBlockNewPeer (0.26s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	2.093s
+FAIL
+
+EXIT 1

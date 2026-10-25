@@ -1,5 +1,3 @@
-//go:build step3_reproduce
-
 package integration
 
 import (

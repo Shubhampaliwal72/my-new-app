@@ -1,0 +1,162 @@
+MEASURED: same regression copied to isolated step2-done archive; go test ./internal/integration -run ^Test3ASilentPoolDeath -count=1 -timeout=8s -v
+=== RUN   Test3ASilentPoolDeathDoesNotBlockNewPeer
+2026/10/25 14:30:12 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60414
+2026/10/25 14:30:12 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60417
+2026/10/25 14:30:12 [HOP-TIMING][SENDER] msg=stall-warmup seq=1 total=3ms status=DELIVERED
+    step3a_stall_test.go:113: new UDP peer registration waited on a silently stalled pooled connection
+2026/10/25 14:30:13 [P2P-Pool] Reset all pooled connections.
+panic: test timed out after 8s
+	running tests:
+		Test3ASilentPoolDeathDoesNotBlockNewPeer (8s)
+
+goroutine 35 [running]:
+testing.(*M).startAlarm.func1()
+	C:/Program Files/Go/src/testing/testing.go:2682 +0x345
+created by time.goFunc
+	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0xc000003500, {0x7ff7df00d91b?, 0x7ffe374e3480?}, 0x7ff7df01fd10)
+	C:/Program Files/Go/src/testing/testing.go:2005 +0x469
+testing.runTests.func1(0xc000003500)
+	C:/Program Files/Go/src/testing/testing.go:2477 +0x37
+testing.tRunner(0xc000003500, 0xc00014dc70)
+	C:/Program Files/Go/src/testing/testing.go:1934 +0xc3
+testing.runTests(0xc000008420, {0x7ff7df327420, 0x16, 0x16}, {0x7?, 0xc000044ac0?, 0x7ff7df32df40?})
+	C:/Program Files/Go/src/testing/testing.go:2475 +0x4b4
+testing.(*M).Run(0xc00007aaa0)
+	C:/Program Files/Go/src/testing/testing.go:2337 +0x63a
+main.main()
+	_testmain.go:87 +0x9b
+
+goroutine 7 [sync.Mutex.Lock]:
+internal/sync.runtime_SemacquireMutex(0x7ff7df336100?, 0x8?, 0xc000063b28?)
+	C:/Program Files/Go/src/runtime/sema.go:95 +0x25
+internal/sync.(*Mutex).lockSlow(0xc000044b88)
+	C:/Program Files/Go/src/internal/sync/mutex.go:149 +0x15d
+internal/sync.(*Mutex).Lock(...)
+	C:/Program Files/Go/src/internal/sync/mutex.go:70
+sync.(*Mutex).Lock(...)
+	C:/Program Files/Go/src/sync/mutex.go:46
+sync.(*RWMutex).Lock(0x7ff7dec4a885?)
+	C:/Program Files/Go/src/sync/rwmutex.go:150 +0x32
+github.com/yourname/messenger-backend/internal/transport.(*Pool).ResetAll(0xc000044b80)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/transport/pool.go:111 +0x45
+github.com/yourname/messenger-backend/internal/transport.(*Service).Stop(0xc000142240)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/transport/listener.go:34 +0x8d
+github.com/yourname/messenger-backend/internal/integration.(*TCPMessaging).Stop(...)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/integration/fixture_test.go:104
+runtime.Goexit()
+	C:/Program Files/Go/src/runtime/panic.go:615 +0x5e
+testing.(*common).FailNow(0xc0000036c0)
+	C:/Program Files/Go/src/testing/testing.go:1013 +0x4a
+testing.(*common).Fatal(0xc0000036c0, {0xc000063f30?, 0x7ff7df32df40?, 0x0?})
+	C:/Program Files/Go/src/testing/testing.go:1212 +0x4f
+github.com/yourname/messenger-backend/internal/integration.Test3ASilentPoolDeathDoesNotBlockNewPeer(0xc0000036c0)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/integration/step3a_stall_test.go:113 +0x97a
+testing.tRunner(0xc0000036c0, 0x7ff7df01fd10)
+	C:/Program Files/Go/src/testing/testing.go:1934 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:1997 +0x44b
+
+goroutine 8 [select]:
+github.com/yourname/messenger-backend/internal/wshub.(*Hub).Run(0xc000138190, {0x7ff7df095a18, 0x7ff7df3767a0})
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/wshub/hub.go:25 +0x132
+created by github.com/yourname/messenger-backend/internal/wshub.New in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/wshub/create.go:21 +0x154
+
+goroutine 9 [sync.RWMutex.RLock]:
+sync.runtime_SemacquireRWMutexR(0x60?, 0x8?, 0xc000288000?)
+	C:/Program Files/Go/src/runtime/sema.go:100 +0x25
+sync.(*RWMutex).RLock(...)
+	C:/Program Files/Go/src/sync/rwmutex.go:74
+github.com/yourname/messenger-backend/internal/storage.(*DBPersistenceWriter).FlushAtomic(0xc000033f50)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/storage/persistence.go:67 +0x4a
+github.com/yourname/messenger-backend/internal/storage.(*DBPersistenceWriter).Loop(0xc000033f50)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/storage/persistence.go:60 +0x112
+created by github.com/yourname/messenger-backend/internal/storage.newDBPersistenceWriter in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/storage/persistence.go:29 +0x11b
+
+goroutine 11 [sync.RWMutex.RLock]:
+sync.runtime_SemacquireRWMutexR(0xc000208101?, 0xd8?, 0x7ff7dec15c09?)
+	C:/Program Files/Go/src/runtime/sema.go:100 +0x25
+sync.(*RWMutex).RLock(...)
+	C:/Program Files/Go/src/sync/rwmutex.go:74
+github.com/yourname/messenger-backend/internal/messaging.(*OutboxService).ProcessOutbox(0xc000076180)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/messaging/outbox.go:72 +0x125
+github.com/yourname/messenger-backend/internal/messaging.(*OutboxService).Loop(0xc000076180)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/messaging/outbox.go:57 +0xd8
+created by github.com/yourname/messenger-backend/internal/messaging.NewOutboxService in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/messaging/outbox.go:29 +0x14f
+
+goroutine 13 [select]:
+github.com/yourname/messenger-backend/internal/wshub.(*Hub).Run(0xc0001381e0, {0x7ff7df095a18, 0x7ff7df3767a0})
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/wshub/hub.go:25 +0x132
+created by github.com/yourname/messenger-backend/internal/wshub.New in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/wshub/create.go:21 +0x154
+
+goroutine 14 [select]:
+github.com/yourname/messenger-backend/internal/storage.(*DBPersistenceWriter).Loop(0xc00017e450)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/storage/persistence.go:47 +0xc5
+created by github.com/yourname/messenger-backend/internal/storage.newDBPersistenceWriter in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/storage/persistence.go:29 +0x11b
+
+goroutine 20 [chan receive]:
+github.com/yourname/messenger-backend/internal/transport.(*Dispatcher).Worker(0xc0000084c8, {0x0?, 0x0?}, 0xc0001307e0)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/transport/dispatcher.go:55 +0x50
+created by github.com/yourname/messenger-backend/internal/transport.(*Dispatcher).GetOrCreatePeerChan in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/transport/dispatcher.go:49 +0x179
+
+goroutine 67 [sync.Mutex.Lock]:
+internal/sync.runtime_SemacquireMutex(0xc0002abd28?, 0xf?, 0xc0002abd48?)
+	C:/Program Files/Go/src/runtime/sema.go:95 +0x25
+internal/sync.(*Mutex).lockSlow(0xc000044b88)
+	C:/Program Files/Go/src/internal/sync/mutex.go:149 +0x15d
+internal/sync.(*Mutex).Lock(...)
+	C:/Program Files/Go/src/internal/sync/mutex.go:70
+sync.(*Mutex).Lock(...)
+	C:/Program Files/Go/src/sync/mutex.go:46
+sync.(*RWMutex).Lock(0x7ff7ded76232?)
+	C:/Program Files/Go/src/sync/rwmutex.go:150 +0x32
+github.com/yourname/messenger-backend/internal/transport.(*Pool).Remove(0xc000044b80, {0xc00000a790, 0xf})
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/transport/pool.go:91 +0x3d
+github.com/yourname/messenger-backend/internal/transport.(*Pool).CheckHeartbeats.func1(0xc0002a0000)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/transport/heartbeat.go:79 +0x3bf
+created by github.com/yourname/messenger-backend/internal/transport.(*Pool).CheckHeartbeats in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/transport/heartbeat.go:43 +0x296
+
+goroutine 68 [sync.Mutex.Lock]:
+internal/sync.runtime_SemacquireMutex(0x0?, 0x0?, 0x0?)
+	C:/Program Files/Go/src/runtime/sema.go:95 +0x25
+internal/sync.(*Mutex).lockSlow(0xc0002a0094)
+	C:/Program Files/Go/src/internal/sync/mutex.go:149 +0x15d
+internal/sync.(*Mutex).Lock(...)
+	C:/Program Files/Go/src/internal/sync/mutex.go:70
+sync.(*Mutex).Lock(...)
+	C:/Program Files/Go/src/sync/mutex.go:46
+github.com/yourname/messenger-backend/internal/transport.(*Pool).Remove(0xc000044b80, {0xc00000a720, 0xf})
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/transport/pool.go:97 +0xc5
+github.com/yourname/messenger-backend/internal/storage.(*Store).PruneStalePeers(0xc00007c9c0, 0xf4240)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/storage/peers.go:72 +0x1a4
+github.com/yourname/messenger-backend/internal/integration.Test3ASilentPoolDeathDoesNotBlockNewPeer.func2()
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/integration/step3a_stall_test.go:101 +0x25
+created by github.com/yourname/messenger-backend/internal/integration.Test3ASilentPoolDeathDoesNotBlockNewPeer in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/integration/step3a_stall_test.go:101 +0x845
+
+goroutine 51 [sync.RWMutex.RLock]:
+sync.runtime_SemacquireRWMutexR(0x7ff7df3779c0?, 0xd0?, 0x7ff7decfe2f3?)
+	C:/Program Files/Go/src/runtime/sema.go:100 +0x25
+sync.(*RWMutex).RLock(...)
+	C:/Program Files/Go/src/sync/rwmutex.go:74
+github.com/yourname/messenger-backend/internal/storage.(*Store).IsSelfPeer(0xc00007c9c0, {0xc000298310, 0xa}, 0x22b9)
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/storage/peers.go:16 +0x88
+github.com/yourname/messenger-backend/internal/discovery.(*Manager).HandleIncomingPacket(0xc000003dc0, {0xc0002bc000, 0x7c, 0x7c}, {0x7ff7deffb552, 0xa})
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/discovery/receive.go:29 +0x24c
+github.com/yourname/messenger-backend/internal/integration.Test3ASilentPoolDeathDoesNotBlockNewPeer.func3()
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/integration/step3a_stall_test.go:107 +0x95
+created by github.com/yourname/messenger-backend/internal/integration.Test3ASilentPoolDeathDoesNotBlockNewPeer in goroutine 7
+	D:/my-projects/my-new-app/.codex-backup/step3/baseline/backend-go/internal/integration/step3a_stall_test.go:106 +0x8dd
+FAIL	github.com/yourname/messenger-backend/internal/integration	10.121s
+FAIL
+
+EXIT 1

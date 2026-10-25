@@ -39,15 +39,15 @@ func (e *engine) watchInterfaces(ctx context.Context, initial string) {
 }
 func (e *engine) startHTTP(ctx context.Context) *http.Server {
 	handler := e.handler(ctx)
-	// KNOWN-DEFECT: HTTP/WS bind is public and has no per-launch token (fix in Step 3)
-	listener, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", e.cfg.HTTPPort))
+	// Electron and the renderer use loopback. Tokens/origin restrictions are a follow-up.
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", e.cfg.HTTPPort))
 	if err != nil {
 		log.Fatalf("[Go-Backend] Failed to bind HTTP server port %d: %v. Another process is already occupying this port.", e.cfg.HTTPPort, err)
 	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: config.HTTPHeaderTimeout, IdleTimeout: config.HTTPIdleTimeout}
 	server.SetKeepAlivesEnabled(true)
 	go func() {
-		log.Printf("[Go-Backend] HTTP REST API listening on 0.0.0.0:%d", e.cfg.HTTPPort)
+		log.Printf("[Go-Backend] HTTP REST API listening on 127.0.0.1:%d", e.cfg.HTTPPort)
 		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("[Go-Backend] HTTP server error: %v", err)
 		}

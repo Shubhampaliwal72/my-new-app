@@ -25,17 +25,12 @@ func TestConsumerSubstitutionAndOutboxBackoffInjection(t *testing.T) {
 	message := &domain.MessagePayload{ID: "pending", Outgoing: true, Status: domain.Sending, TargetPeerID: "peer", AttemptCount: 1, CreatedAt: time.Now().UnixMilli()}
 	repo.AddMessage("peer", message)
 	outbox := &messaging.OutboxService{Store: repo, TcpService: network, Publisher: network, Policy: network}
-	before := time.Now().UnixMilli()
 	outbox.ProcessOutbox()
-	after := time.Now().UnixMilli()
-	if network.attempts != 1 || len(network.backoffCalls) != 1 || network.backoffCalls[0] != 2 {
-		t.Fatal("outbox did not use injected sender/backoff")
+	if network.attempts != 1 || len(network.backoffCalls) != 0 || len(network.events) != 0 {
+		t.Fatal("scanner must enqueue only; the per-peer sender owns retry and publication")
 	}
-	if message.NextRetryTime < before+37 || message.NextRetryTime > after+37 {
-		t.Fatal("configured test policy was ignored")
-	}
-	if message.Status != domain.Delivered || len(network.events) != 1 {
-		t.Fatal("outbox completion did not publish delivered state")
+	if delay := network.Delay(2); delay != 37*time.Millisecond {
+		t.Fatal("injected policy")
 	}
 	collector := &diagnostics.Collector{Ports: diagnostics.Ports{DiscoveryPort: config.DefaultDiscoveryPort}, Store: repo, Discovery: presence, Pool: network, Transport: network, Hub: network, Log: newDiagnosticLog(), Adapters: func() []map[string]interface{} { return nil }}
 	snapshot := collector.Collect()

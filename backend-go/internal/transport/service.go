@@ -15,6 +15,7 @@ type PeerStore interface {
 }
 type Sender interface {
 	SendDirect(string, string, string, string, time.Time, *diagnostics.Trace) (*domain.MessagePayload, error)
+	DeliverMessage(*domain.MessagePayload, *diagnostics.Trace) (bool, time.Duration)
 }
 type Receiver interface {
 	MarkSeen(string) bool

@@ -8,6 +8,9 @@ import (
 )
 
 func (t *Service) SendTypingDirect(addr string, data []byte, m *domain.MessagePayload) (*domain.MessagePayload, error) {
+	if t.PeerDispatcher.IsBusy(m.TargetPeerID) {
+		return m, nil
+	}
 	if pc, ok := t.Pool.Lookup(addr); ok {
 		if !pc.Mu.TryLock() {
 			return m, nil

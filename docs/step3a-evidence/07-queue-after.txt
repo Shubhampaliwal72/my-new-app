@@ -1,0 +1,21 @@
+MEASURED: go test ./internal/integration -run Test3A(OutboxScan|PeerLaneIsolation|HTTPAcceptance|InvalidSend) -count=1 -timeout=15s -v
+=== RUN   Test3AHTTPAcceptanceDoesNotWaitForACK
+2026/10/25 14:25:17 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60371
+2026/10/25 14:25:17 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3AHTTPAcceptanceDoesNotWaitForACK (0.02s)
+=== RUN   Test3AInvalidSendDoesNotDereferenceNil
+2026/10/25 14:25:17 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60377
+2026/10/25 14:25:17 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3AInvalidSendDoesNotDereferenceNil (0.01s)
+=== RUN   Test3AOutboxScanNeverWaitsForNetwork
+--- PASS: Test3AOutboxScanNeverWaitsForNetwork (0.01s)
+=== RUN   Test3APeerLaneIsolation
+2026/10/25 14:25:17 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60378
+2026/10/25 14:25:17 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60379
+2026/10/25 14:25:17 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:25:17 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3APeerLaneIsolation (0.02s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	2.511s
+
+EXIT 0

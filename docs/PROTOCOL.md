@@ -47,3 +47,7 @@ MEASURED: regenerated through real loopback contract tests, not hand-edited expe
 - udp-typing-true.golden
 
 Evidence: [wire capture regeneration](step3a-evidence/06-wire-goldens.txt), [failing baseline](step3a-evidence/03-delivery-before.txt), [passing regressions](step3a-evidence/06-protocol-after.txt). These prove behavior on local test sockets, not two-PC performance or a diagnosis of the user's LAN.
+
+## Immediate HTTP acceptance (Step 3A)
+
+POST /api/messages validates the target/body, assigns an ID and per-peer sequence, stores SENDING, enqueues without waiting for sockets, and returns an owned SENDING snapshot. A full lane retains the pending message for the scanner. One per-peer worker handles initial attempts and persisted retries; the scanner does no network I/O. The legacy synchronous dispatcher capability has bounded admission/result waits. The only changed HTTP golden is http-send-message.golden: DELIVERED becomes SENDING; all other bytes/fields remain identical. WebSocket goldens remain unchanged. DELIVERED is published only after the matching receiver-memory ACK.

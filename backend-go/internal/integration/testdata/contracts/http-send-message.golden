@@ -11,7 +11,7 @@
     "outgoing": true,
     "senderPeerId": "string:\u003cvolatile\u003e",
     "seq": "number",
-    "status": "string:DELIVERED",
+    "status": "string:SENDING",
     "targetPeerId": "string:\u003cvolatile\u003e",
     "timestamp": "number",
     "to": "string:\u003cvolatile\u003e",

@@ -35,7 +35,7 @@ func (t *Service) SendMessageObserved(msgID, targetPeerID, body, msgType, diagno
 		return t.SendDirect(msgID, targetPeerID, body, msgType, tRestRecv, trace)
 	}
 
-	return t.Network.DispatchMessage(msgID, targetPeerID, body, msgType, tRestRecv, trace)
+	return t.AcceptMessage(msgID, targetPeerID, body, msgType, tRestRecv, trace)
 }
 
 // KNOWN-DEFECT: legacy status assignments bypass the forward-only policy (fix in Step 3)

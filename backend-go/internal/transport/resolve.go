@@ -16,25 +16,14 @@ func (t *Service) Prewarm(targetPeerID string) {
 }
 
 func (t *Service) ResolveTargetPeer(targetPeerID string) (*domain.Peer, string, error) {
-	t.Store.View().PeerMu.RLock()
-	peer, exists := t.Store.View().Peers[targetPeerID]
-	if !exists {
-		for _, p := range t.Store.View().Peers {
-			if p.IPAddress == targetPeerID || p.ID == targetPeerID || p.DisplayName == targetPeerID {
-				peer = p
-				exists = true
-				break
-			}
-		}
-	}
-	t.Store.View().PeerMu.RUnlock()
+	peer, exists := t.Store.View().PeerRegistry.Lookup(targetPeerID)
 
 	if !exists {
 		parts := strings.Split(targetPeerID, ":")
 		if len(parts) == 2 {
 			port, _ := strconv.Atoi(parts[1])
-			if port <= 0 {
-				port = t.Cfg.TCPPort
+			if port <= 0 || port > 65535 || net.ParseIP(parts[0]) == nil {
+				return nil, "", fmt.Errorf("invalid target address")
 			}
 			peer = &domain.Peer{
 				ID:        targetPeerID,

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// KNOWN-DEFECT: admitted tasks wait for a result without a timeout (fix in Step 3).
+// Legacy synchronous capability is bounded; HTTP acceptance uses EnqueueMessage.
 func (t *Service) DispatchMessage(msgID, targetPeerID, body, msgType string, tRestRecv time.Time, trace *diagnostics.Trace) (*domain.MessagePayload, error) {
 	// Dispatch through per-peer sequential queue
 	ch := t.PeerDispatcher.GetOrCreatePeerChan(targetPeerID)
@@ -27,8 +27,14 @@ func (t *Service) DispatchMessage(msgID, targetPeerID, body, msgType string, tRe
 	select {
 	case ch <- task:
 		trace.Mark("queued", "waiting for sequential peer worker")
-		res := <-resultCh
-		return res.Msg, res.Err
+		select {
+		case res := <-resultCh:
+			return res.Msg, res.Err
+		case <-t.StopChan:
+			return nil, fmt.Errorf("sender stopped")
+		case <-time.After(config.DispatcherAdmission):
+			return nil, fmt.Errorf("delivery result timeout")
+		}
 	case <-time.After(config.DispatcherAdmission):
 		return nil, fmt.Errorf("outbound queue for peer %s is saturated", targetPeerID)
 	}

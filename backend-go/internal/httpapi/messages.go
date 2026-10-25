@@ -17,14 +17,17 @@ func (h *Router) send(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	// KNOWN-DEFECT: admitted sends wait without an overall timeout (fix in Step 3)
+	// Acceptance returns after validation, memory insertion and queue admission.
 	msg, err := h.Service.SendMessage(req, accepted)
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
-		w.WriteHeader(http.StatusGatewayTimeout)
+		w.WriteHeader(http.StatusBadRequest)
 		errMsg := err.Error()
-		// KNOWN-DEFECT: error path dereferences a potentially nil message (fix in Step 3)
-		respond(w, map[string]interface{}{"error": errMsg, "message": errMsg, "errorMessage": errMsg, "status": "FAILED", "id": msg.ID, "payload": msg})
+		id := req.ID
+		if msg != nil {
+			id = msg.ID
+		}
+		respond(w, map[string]interface{}{"error": errMsg, "message": errMsg, "errorMessage": errMsg, "status": "FAILED", "id": id, "payload": msg})
 		return
 	}
 	respond(w, msg)

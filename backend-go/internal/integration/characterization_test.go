@@ -201,9 +201,15 @@ func TestCharacterizationOutboxOnlineDelivery(t *testing.T) {
 	msg := &MessagePayload{ID: "outbox-online", From: "outbox peer", TargetPeerID: peer, To: peer, Body: "outbox delivery", Type: "text", Outgoing: true, Status: "SENDING", CreatedAt: time.Now().UnixMilli()}
 	store.AddMessage(peer, msg)
 	tm.Outbox.ProcessOutbox()
-	store.Mu.RLock()
-	status := store.Messages[peer][0].Status
-	store.Mu.RUnlock()
+	deadline := time.Now().Add(3 * time.Second)
+	status := ""
+	for time.Now().Before(deadline) {
+		status = store.GetMessages(peer)[0].Status
+		if status == "DELIVERED" {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
 	if status != "DELIVERED" {
 		t.Fatalf("outbox status %s", status)
 	}

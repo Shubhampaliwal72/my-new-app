@@ -3,6 +3,7 @@ package integration
 import (
 	"bufio"
 	"context"
+	"fmt"
 	appconfig "github.com/yourname/messenger-backend"
 	"github.com/yourname/messenger-backend/internal/app"
 	"github.com/yourname/messenger-backend/internal/config"
@@ -138,4 +139,21 @@ func newHTTPHandler(cfg Config, store *Store, udp *UDPDiscovery, tcp *TCPMessagi
 }
 func observeDiagnostic(d *DiagnosticLog, w http.ResponseWriter, r *http.Request) {
 	httpapi.New(&app.Service{Config: config.New(applicationName()), Log: d}).ServeHTTP(w, r)
+}
+
+func (t *TCPMessaging) SendMessage(id, target, body, kind string) (*MessagePayload, error) {
+	m, err := t.Service.SendMessage(id, target, body, kind)
+	if err != nil || kind == "TYPING" {
+		return m, err
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, stored := range t.Store.GetMessages(m.TargetPeerID) {
+			if stored.ID == m.ID && !domain.IsPending(stored.Status) {
+				return stored, nil
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return m, fmt.Errorf("test delivery waiter timed out for %s", id)
 }

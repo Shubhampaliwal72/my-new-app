@@ -1,5 +1,3 @@
-//go:build step3_reproduce
-
 package integration
 
 import (
@@ -54,6 +52,7 @@ func Test3APeerLaneIsolation(t *testing.T) {
 	}
 	defer listener.Close()
 	closed := make(chan struct{})
+	entered := make(chan struct{}, 1)
 	defer close(closed)
 	go func() {
 		for {
@@ -61,7 +60,15 @@ func Test3APeerLaneIsolation(t *testing.T) {
 			if e != nil {
 				return
 			}
-			go func() { defer c.Close(); bufio.NewReader(c).ReadBytes('\n'); <-closed }()
+			go func() {
+				defer c.Close()
+				bufio.NewReader(c).ReadBytes('\n')
+				select {
+				case entered <- struct{}{}:
+				default:
+				}
+				<-closed
+			}()
 		}
 	}()
 	blocked := listener.Addr().String()
@@ -72,9 +79,14 @@ func Test3APeerLaneIsolation(t *testing.T) {
 		fmt.Sscan(p, &n)
 		store.UpsertPeer(&Peer{ID: target, IPAddress: host, TCPPort: n, Status: "ONLINE"})
 	}
-	for _, target := range []string{blocked, healthy} {
-		store.AddMessage(target, &MessagePayload{ID: target, TargetPeerID: target, To: target, Type: "text", Body: "isolation", Outgoing: true, Status: "SENDING", CreatedAt: time.Now().UnixMilli()})
+	store.AddMessage(blocked, &MessagePayload{ID: blocked, TargetPeerID: blocked, To: blocked, Type: "text", Body: "isolation", Outgoing: true, Status: "SENDING", CreatedAt: time.Now().UnixMilli()})
+	go sender.Outbox.ProcessOutbox()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("stall fixture was not entered")
 	}
+	store.AddMessage(healthy, &MessagePayload{ID: healthy, TargetPeerID: healthy, To: healthy, Type: "text", Body: "isolation", Outgoing: true, Status: "SENDING", CreatedAt: time.Now().UnixMilli()})
 	go sender.Outbox.ProcessOutbox()
 	deadline := time.Now().Add(300 * time.Millisecond)
 	for time.Now().Before(deadline) {

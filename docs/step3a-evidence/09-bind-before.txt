@@ -1,0 +1,11 @@
+MEASURED: go test ./cmd/messenger -run ^Test3AHTTPAcceptsOnlyLoopback$ -count=1 -timeout=10s -v
+=== RUN   Test3AHTTPAcceptsOnlyLoopback
+2026/10/25 14:29:24 [Go-Backend] HTTP REST API listening on 0.0.0.0:60301
+    lifecycle_test.go:54: HTTP/WS listener accepted a non-loopback address: 10.65.90.228
+2026/10/25 14:29:24 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3AHTTPAcceptsOnlyLoopback (0.04s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/cmd/messenger	1.755s
+FAIL
+
+EXIT 1

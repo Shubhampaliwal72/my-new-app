@@ -58,3 +58,8 @@ func (d *discoveryDouble) IsAppearOffline() bool                                
 func (d *discoveryDouble) AddManualPeer(domain.ManualPeerRequest) *domain.Peer       { return nil }
 func (d *discoveryDouble) SendDirectTyping(string, bool, string, *diagnostics.Trace) {}
 func (d *discoveryDouble) Telemetry() domain.DiscoveryTelemetry                      { return domain.DiscoveryTelemetry{} }
+
+func (n *networkDouble) EnqueueMessage(*domain.MessagePayload, *diagnostics.Trace) bool {
+	n.attempts++
+	return true
+}

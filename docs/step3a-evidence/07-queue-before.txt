@@ -1,0 +1,28 @@
+MEASURED: go test -tags step3_reproduce ./internal/integration -run Test3A(OutboxScan|PeerLaneIsolation|HTTPAcceptance|InvalidSend) -count=1 -timeout=15s -v
+=== RUN   Test3AHTTPAcceptanceDoesNotWaitForACK
+2026/10/25 14:24:04 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60910
+    step3a_http_test.go:45: e: HTTP handler waited for peer ACK instead of returning within 50 ms
+2026/10/25 14:24:04 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:24:04 [Outbox] Direct send to 127.0.0.1:60913 failed (dial tcp 127.0.0.1:60913: connectex: No connection could be made because the target machine actively refused it.). Message http-no-ack queued for background retry.
+--- FAIL: Test3AHTTPAcceptanceDoesNotWaitForACK (0.07s)
+=== RUN   Test3AInvalidSendDoesNotDereferenceNil
+2026/10/25 14:24:04 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60916
+    step3a_http_test.go:53: e: invalid target panicked instead of returning validation error: runtime error: invalid memory address or nil pointer dereference
+2026/10/25 14:24:04 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3AInvalidSendDoesNotDereferenceNil (0.01s)
+=== RUN   Test3AOutboxScanNeverWaitsForNetwork
+    step3a_queue_test.go:42: g: outbox scan waited across a network attempt instead of queueing it
+2026/10/25 14:24:04 [Outbox] Message outbox-lock delivered to peer on attempt 1
+--- FAIL: Test3AOutboxScanNeverWaitsForNetwork (0.11s)
+=== RUN   Test3APeerLaneIsolation
+2026/10/25 14:24:04 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60917
+2026/10/25 14:24:04 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60918
+    step3a_queue_test.go:108: g: healthy peer delivery waited behind another peer's stalled ACK
+2026/10/25 14:24:05 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:24:05 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3APeerLaneIsolation (0.32s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	2.180s
+FAIL
+
+EXIT 1

@@ -2,10 +2,8 @@ package messaging
 
 import (
 	"github.com/yourname/messenger-backend/internal/config"
+	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
-	log "github.com/yourname/messenger-backend/internal/logging"
-	"strings"
-	"sync"
 	"time"
 )
 
@@ -16,7 +14,6 @@ type OutboxService struct {
 	TcpService AttemptSender `json:"-"`
 	NotifyCh   chan struct{} `json:"-"`
 	StopCh     chan struct{} `json:"-"`
-	Mu         sync.Mutex    `json:"-"`
 }
 
 func NewOutboxService(store OutboxStore, tcpService AttemptSender, publisher Publisher, policy BackoffPolicy) *OutboxService {
@@ -61,26 +58,22 @@ func (obs *OutboxService) Loop() {
 	}
 }
 
+// Scans only memory and enqueues: no scan lock and no direct network path.
 func (obs *OutboxService) ProcessOutbox() {
-	// KNOWN-DEFECT: scan mutex spans network attempts and peers run serially (fix in Step 3)
-	obs.Mu.Lock()
-	defer obs.Mu.Unlock()
-
 	now := time.Now().UnixMilli()
 	var pending []*domain.MessagePayload
-
-	obs.Store.View().Mu.RLock()
-	for _, msgs := range obs.Store.View().Messages {
-		for _, m := range msgs {
-			if m != nil && m.Outgoing && (domain.IsPending(m.Status)) {
-				pending = append(pending, m)
+	state := obs.Store.View()
+	state.Mu.RLock()
+	for _, list := range state.Messages {
+		for _, m := range list {
+			if m != nil && m.Outgoing && domain.IsPending(m.Status) {
+				copy := *m
+				pending = append(pending, &copy)
 			}
 		}
 	}
-	obs.Store.View().Mu.RUnlock()
-
+	state.Mu.RUnlock()
 	for _, m := range pending {
-		// Requirement 1c: After 2 minutes, mark failed and keep it for manual retry
 		if m.CreatedAt > 0 && now-m.CreatedAt > config.OutboxExpiryMS {
 			m.Status = "FAILED"
 			m.ErrorMessage = "Couldn't reach peer after 2 minutes of retries."
@@ -88,58 +81,21 @@ func (obs *OutboxService) ProcessOutbox() {
 			obs.Publisher.BroadcastTopic("/topic/messages", m)
 			continue
 		}
-
-		// Wait until NextRetryTime
-		if m.NextRetryTime > 0 && now < m.NextRetryTime {
+		if m.NextRetryTime > now {
 			continue
 		}
-
-		targetPeerID := m.TargetPeerID
-		if targetPeerID == "" {
-			targetPeerID = m.To
+		target := m.TargetPeerID
+		if target == "" {
+			target = m.To
+			m.TargetPeerID = target
 		}
-
-		// Check if target peer is online
-		obs.Store.View().PeerMu.RLock()
-		peer, exists := obs.Store.View().Peers[targetPeerID]
-		if !exists {
-			cleanIP := strings.Split(targetPeerID, ":")[0]
-			for _, p := range obs.Store.View().Peers {
-				if p.IPAddress == cleanIP {
-					peer = p
-					exists = true
-					break
-				}
-			}
-		}
-		isOnline := exists && peer != nil && domain.IsOnline(peer.Status)
-		obs.Store.View().PeerMu.RUnlock()
-
-		if !isOnline {
-			// Delay check while peer is offline
+		peer, exists := state.PeerRegistry.Lookup(target)
+		if !exists || !domain.IsOnline(peer.Status) {
 			m.NextRetryTime = now + config.OfflineRetryMS
 			obs.Store.UpdateMessage(m)
 			continue
 		}
-
-		m.AttemptCount++
-		// Requirement 1b: Backoff: ~0.5s, 1s, 2s, then every 5s
-		m.NextRetryTime = now + obs.Policy.Delay(m.AttemptCount).Milliseconds()
-
-		err := obs.TcpService.AttemptDirectSend(m)
-		if err == nil {
-			m.Status = "DELIVERED"
-			m.ErrorMessage = ""
-			obs.Store.UpdateMessage(m)
-			obs.Publisher.BroadcastTopic("/topic/messages", m)
-			log.Printf("[Outbox] Message %s delivered to %s on attempt %d", m.ID, targetPeerID, m.AttemptCount)
-		} else {
-			m.ErrorMessage = err.Error()
-			obs.Store.UpdateMessage(m)
-			if strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "timeout") {
-				obs.Store.SetPeerOffline(targetPeerID)
-			}
-		}
+		obs.TcpService.EnqueueMessage(m, nil)
 	}
 }
 
@@ -149,5 +105,5 @@ type OutboxStore interface {
 	SetPeerOffline(string)
 }
 type AttemptSender interface {
-	AttemptDirectSend(*domain.MessagePayload) error
+	EnqueueMessage(*domain.MessagePayload, *diagnostics.Trace) bool
 }

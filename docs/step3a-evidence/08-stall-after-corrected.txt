@@ -1,0 +1,13 @@
+MEASURED: go test ./internal/integration -run ^Test3ASilentPoolDeath -count=1 -timeout=10s -v
+=== RUN   Test3ASilentPoolDeathDoesNotBlockNewPeer
+2026/10/25 14:28:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60291
+2026/10/25 14:28:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60294
+2026/10/25 14:28:34 [DiscoveryService] Discovered online peer via REPLY: 'New peer' (192.0.2.77:8889)
+    step3a_stall_test.go:122: MEASURED: new peer registered in 467.9515ms while old connection awaited heartbeat timeout
+2026/10/25 14:28:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:28:34 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3ASilentPoolDeathDoesNotBlockNewPeer (0.52s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	2.282s
+
+EXIT 0
