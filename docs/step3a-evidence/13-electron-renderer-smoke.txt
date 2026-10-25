@@ -1,0 +1,21 @@
+MEASURED: node scripts/run-electron-smoke.cjs
+
+{
+  "passed": false,
+  "checks": [],
+  "errors": [
+    "Renderer exited: launch-failed",
+    "Error: ERR_FAILED (-2) loading 'file:///D:\\my-projects\\my-new-app\\frontend\\dist\\index.html'\n    at rejectAndCleanup (node:electron/js2c/browser_init:2:80099)\n    at finishListener (node:electron/js2c/browser_init:2:80261)\n    at WebContents.stopLoadingListener (node:electron/js2c/browser_init:2:80648)\n    at WebContents.emit (node:events:518:28)"
+  ],
+  "connections": 0,
+  "electron": "32.3.3",
+  "mainWebSocketConstructor": "undefined",
+  "scope": "Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested."
+}
+[4920:1025/144432.590:ERROR:os_crypt_win.cc(72)] Failed to encrypt: The system cannot find the file specified. (0x2)
+[4920:1025/144433.252:ERROR:gpu_process_host.cc(1007)] GPU process exited unexpectedly: exit_code=-1073741515
+[4920:1025/144433.306:ERROR:gpu_process_host.cc(1007)] GPU process exited unexpectedly: exit_code=-1073741515
+[4920:1025/144433.335:ERROR:gpu_process_host.cc(1007)] GPU process exited unexpectedly: exit_code=-1073741515
+[4920:1025/144433.379:ERROR:gpu_process_host.cc(1007)] GPU process exited unexpectedly: exit_code=-1073741515
+
+EXIT 1

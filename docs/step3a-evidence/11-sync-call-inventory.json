@@ -1,0 +1,101 @@
+{
+  "measurement": "MEASURED source AST before Step 3A Electron changes; frequencies require caller trace, not runtime counts",
+  "calls": [
+    {
+      "line": 271,
+      "api": "execSync",
+      "owner": "initBackend",
+      "command": "'taskkill /F /IM messenger-backend.exe'"
+    },
+    {
+      "line": 273,
+      "api": "execSync",
+      "owner": "initBackend",
+      "command": "'pkill -9 -f messenger-backend'"
+    },
+    {
+      "line": 392,
+      "api": "execSync",
+      "owner": "killBackendProcess",
+      "command": "`taskkill /pid ${pid} /T /F`"
+    },
+    {
+      "line": 395,
+      "api": "execSync",
+      "owner": "killBackendProcess",
+      "command": "`taskkill /F /IM messenger-backend.exe`"
+    },
+    {
+      "line": 955,
+      "api": "execSync",
+      "owner": "detectLocalNetworkIpv4",
+      "command": "'route print 0.0.0.0'"
+    },
+    {
+      "line": 984,
+      "api": "execSync",
+      "owner": "detectLocalNetworkIpv4",
+      "command": "'ipconfig'"
+    },
+    {
+      "line": 1025,
+      "api": "execSync",
+      "owner": "detectLocalNetworkIpv4",
+      "command": "`powershell.exe -NoProfile -Command \"(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1 | Get-NetIPAddress -ErrorAction SilentlyContinue | Where-Object { $_.AddressFamily -eq 'IPv4' -and $_.IPAddress -notlike '169.254*' -and $_.IPAddress -ne '127.0.0.1' } | Select-Object -ExpandProperty IPAddress -First 1)\"`"
+    },
+    {
+      "line": 1037,
+      "api": "execSync",
+      "owner": "detectLocalNetworkIpv4",
+      "command": "`ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7}'`"
+    },
+    {
+      "line": 1138,
+      "api": "execSync",
+      "owner": "detectLocalNetworkIpv4",
+      "command": "`powershell.exe -NoProfile -Command \"(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '169.254*' -and $_.IPAddress -ne '127.0.0.1' -and $_.InterfaceAlias -notlike '*Loopback*' -and $_.InterfaceAlias -notlike '*vEthernet*' } | Select-Object -ExpandProperty IPAddress -First 1)\"`"
+    },
+    {
+      "line": 1149,
+      "api": "execSync",
+      "owner": "detectLocalNetworkIpv4",
+      "command": "'ipconfig'"
+    },
+    {
+      "line": 1162,
+      "api": "execSync",
+      "owner": "detectLocalNetworkIpv4",
+      "command": "`ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7}'`"
+    },
+    {
+      "line": 1174,
+      "api": "execSync",
+      "owner": "detectLocalNetworkIpv4",
+      "command": "`hostname -I | awk '{print $1}'`"
+    },
+    {
+      "line": 1286,
+      "api": "execSync",
+      "owner": "ipcMain.handle 'get-all-adapters'",
+      "command": "'ipconfig'"
+    },
+    {
+      "line": 1545,
+      "api": "execSync",
+      "owner": "ipcMain.handle 'fix-firewall-elevation'",
+      "command": "`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"Start-Process -FilePath '${tmpBat}' -Verb RunAs -Wait\"`"
+    },
+    {
+      "line": 1634,
+      "api": "execSync",
+      "owner": "ensureWindowsFirewallRules",
+      "command": "`netsh advfirewall firewall add rule name=\"${APP_CONFIG.name} TCP Messaging\" dir=in action=allow protocol=TCP localport=8889 profile=any`"
+    },
+    {
+      "line": 1635,
+      "api": "execSync",
+      "owner": "ensureWindowsFirewallRules",
+      "command": "`netsh advfirewall firewall add rule name=\"${APP_CONFIG.name} UDP Discovery\" dir=in action=allow protocol=UDP localport=8888 profile=any`"
+    }
+  ]
+}

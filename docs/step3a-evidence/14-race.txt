@@ -1,0 +1,4 @@
+MEASURED: go test -race ./...
+go: -race requires cgo; enable cgo by setting CGO_ENABLED=1
+
+EXIT 2

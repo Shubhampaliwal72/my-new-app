@@ -1,0 +1,95 @@
+MEASURED: node --test electron/tests/step3a.test.cjs
+TAP version 13
+# Subtest: a seventh local backend request does not wait behind six stalled requests
+not ok 1 - a seventh local backend request does not wait behind six stalled requests
+  ---
+  duration_ms: 228.2198
+  location: 'D:\\my-projects\\my-new-app\\electron\\tests\\step3a.test.cjs:3:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    six-socket agent queued the seventh request
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (D:\my-projects\my-new-app\electron\tests\step3a.test.cjs:14:10)
+    async Test.run (node:internal/test_runner/test:980:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: main has no synchronous child-process calls
+not ok 2 - main has no synchronous child-process calls
+  ---
+  duration_ms: 978.0566
+  location: 'D:\\my-projects\\my-new-app\\electron\\tests\\step3a.test.cjs:17:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   'execSync:271',
+    +   'execSync:273',
+    +   'execSync:392',
+    +   'execSync:395',
+    +   'execSync:955',
+    +   'execSync:984',
+    +   'execSync:1025',
+    +   'execSync:1037',
+    +   'execSync:1138',
+    +   'execSync:1149',
+    +   'execSync:1162',
+    +   'execSync:1174',
+    +   'execSync:1286',
+    +   'execSync:1545',
+    +   'execSync:1634',
+    +   'execSync:1635'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'execSync:271'
+    1: 'execSync:273'
+    2: 'execSync:392'
+    3: 'execSync:395'
+    4: 'execSync:955'
+    5: 'execSync:984'
+    6: 'execSync:1025'
+    7: 'execSync:1037'
+    8: 'execSync:1138'
+    9: 'execSync:1149'
+    10: 'execSync:1162'
+    11: 'execSync:1174'
+    12: 'execSync:1286'
+    13: 'execSync:1545'
+    14: 'execSync:1634'
+    15: 'execSync:1635'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (D:\my-projects\my-new-app\electron\tests\step3a.test.cjs:19:291)
+    Test.runInAsyncScope (node:async_hooks:211:14)
+    Test.run (node:internal/test_runner/test:979:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:677:18)
+    Test.postRun (node:internal/test_runner/test:1090:19)
+    Test.run (node:internal/test_runner/test:1018:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1440.6435
+
+EXIT 1
