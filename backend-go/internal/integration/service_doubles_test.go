@@ -7,6 +7,7 @@ import (
 )
 
 type networkDouble struct {
+	failure      error
 	attempts     int
 	events       []domain.Event
 	backoffCalls []int
@@ -18,7 +19,10 @@ func (n *networkDouble) ResolveTargetPeer(target string) (*domain.Peer, string, 
 func (n *networkDouble) AttemptDirectSendObserved(m *domain.MessagePayload, _ *diagnostics.Trace) error {
 	return n.AttemptDirectSend(m)
 }
-func (n *networkDouble) AttemptDirectSend(*domain.MessagePayload) error { n.attempts++; return nil }
+func (n *networkDouble) AttemptDirectSend(*domain.MessagePayload) error {
+	n.attempts++
+	return n.failure
+}
 func (n *networkDouble) SendTypingDirect(_ string, _ []byte, m *domain.MessagePayload) (*domain.MessagePayload, error) {
 	return m, nil
 }

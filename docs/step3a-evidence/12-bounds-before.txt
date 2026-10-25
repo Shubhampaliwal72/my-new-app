@@ -1,0 +1,16 @@
+MEASURED: same regression copied to isolated step2-done archive; go test ./internal/integration -run Test3A(DispatcherResult|BusyMessage) -count=1 -timeout=8s -v
+=== RUN   Test3ADispatcherResultHasDeadline
+2026/10/25 14:43:56 [MessagingService] TCP ServerSocket bound on 0.0.0.0:64088
+    step3a_bounds_test.go:38: dispatcher result wait exceeded its four-second deadline
+2026/10/25 14:44:01 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3ADispatcherResultHasDeadline (4.51s)
+=== RUN   Test3ABusyMessageSocketDropsTypingWithoutWaiting
+2026/10/25 14:44:01 [MessagingService] TCP ServerSocket bound on 0.0.0.0:64091
+    step3a_bounds_test.go:61: typing waited on the busy message transaction mutex
+2026/10/25 14:44:01 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3ABusyMessageSocketDropsTypingWithoutWaiting (0.11s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	6.406s
+FAIL
+
+EXIT 1

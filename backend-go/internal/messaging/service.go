@@ -66,6 +66,10 @@ type Service struct {
 	Outbox          *OutboxService
 }
 
-func New(cfg config.Config, store MessageStore, publisher Publisher, log *diagnostics.Log, network Network) *Service {
-	return &Service{Policy: FixedBackoff{}, Cfg: cfg, Store: store, Publisher: publisher, Diagnostics: log, Network: network}
+func New(cfg config.Config, store MessageStore, publisher Publisher, log *diagnostics.Log, network Network, policies ...BackoffPolicy) *Service {
+	var policy BackoffPolicy = FixedBackoff{}
+	if len(policies) > 0 {
+		policy = policies[0]
+	}
+	return &Service{Policy: policy, Cfg: cfg, Store: store, Publisher: publisher, Diagnostics: log, Network: network}
 }

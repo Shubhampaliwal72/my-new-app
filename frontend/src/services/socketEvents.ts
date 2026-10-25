@@ -3,6 +3,7 @@ import type { MessagePayload, Peer } from '../types/messenger';
 
 export interface TypingEventPayload {
   peerId: string;
+  counter?: number;
   targetPeerId?: string;
   isTyping: boolean;
   from?: string;
@@ -36,6 +37,7 @@ export function readSocketEvent(name: SocketEventName, value: unknown): SocketEv
   if (!peerId || typeof value.isTyping !== 'boolean') return null;
   return {
     peerId, isTyping: value.isTyping,
+    counter: typeof value.counter === 'number' ? value.counter : undefined,
     from: typeof value.from === 'string' ? value.from : undefined,
     targetPeerId: typeof value.targetPeerId === 'string' ? value.targetPeerId : undefined,
     senderIp: typeof value.senderIp === 'string' ? value.senderIp : undefined,

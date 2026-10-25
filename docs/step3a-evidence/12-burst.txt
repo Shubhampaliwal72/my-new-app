@@ -1,0 +1,17 @@
+MEASURED: go test ./internal/integration -run ^Test100MessagesLatency$ -count=1 -timeout=30s -v
+=== RUN   Test100MessagesLatency
+2026/10/25 14:41:15 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60230
+2026/10/25 14:41:15 [MessagingService] TCP ServerSocket bound on 0.0.0.0:60233
+    main_test.go:94: === 100 MESSAGES LATENCY BENCHMARK RESULTS ===
+    main_test.go:95: Min Latency:     1.0546ms (1 ms)
+    main_test.go:96: Average Latency: 1.539787ms (1 ms)
+    main_test.go:97: Max Latency:     3.1081ms (3 ms)
+    main_test.go:98: Target:          < 500 ms
+    main_test.go:125: Instance B stored 101 messages
+2026/10/25 14:41:15 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:41:15 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test100MessagesLatency (0.23s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	2.400s
+
+EXIT 0

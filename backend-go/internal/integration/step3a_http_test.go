@@ -33,9 +33,11 @@ func Test3AHTTPAcceptanceDoesNotWaitForACK(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest("POST", "/api/messages", strings.NewReader(body))
 	done := make(chan struct{})
+	started := time.Now()
 	go func() { newHTTPHandler(sender.Cfg, store, udp, sender, hub).ServeHTTP(response, request); close(done) }()
 	select {
 	case <-done:
+		t.Logf("MEASURED: HTTP SENDING acceptance returned in %v with peer ACK stalled", time.Since(started))
 		if response.Code != 200 || !strings.Contains(response.Body.String(), "SENDING") {
 			t.Fatalf("e: expected immediate SENDING, got %d %s", response.Code, response.Body.String())
 		}

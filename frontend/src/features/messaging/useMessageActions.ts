@@ -159,6 +159,7 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
   const handleConfirmClearChat = useCallback(async (scope: 'me' | 'everyone') => {
     if (!selectedPeerId) return;
     const targetId = selectedPeerId;
+    stopTyping();
 
     setMessages(previous => clearConversation(previous, targetId));
 
@@ -171,7 +172,7 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
     } catch (e) {
       console.warn('[ClearChat] Backend clear notice:', e);
     }
-  }, [selectedPeerId, setMessages]);
+  }, [selectedPeerId, setMessages, stopTyping]);
 
   const handleSendMessage = (event?: React.FormEvent) => {
     event?.preventDefault();

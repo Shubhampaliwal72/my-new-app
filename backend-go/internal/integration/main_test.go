@@ -120,7 +120,7 @@ func Test100MessagesLatency(t *testing.T) {
 				missing = append(missing, id)
 			}
 		}
-		t.Logf("MEASURED: %d/%d present in receiver memory after 5s; missing IDs at observation: %v. ACK-before-store protocol does not promise completed history at ACK time; this benchmark reports, not guarantees, burst durability.", len(msgsB), numMessages+1, missing)
+		t.Fatalf("MEASURED: %d/%d present in receiver memory after delivery ACKs; missing IDs: %v. Protocol v2 ACKs promise completed memory insertion.", len(msgsB), numMessages+1, missing)
 	}
 	t.Logf("Instance B stored %d messages", len(msgsB))
 }

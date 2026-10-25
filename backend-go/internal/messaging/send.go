@@ -38,8 +38,11 @@ func (t *Service) SendMessageObserved(msgID, targetPeerID, body, msgType, diagno
 	return t.AcceptMessage(msgID, targetPeerID, body, msgType, tRestRecv, trace)
 }
 
-// KNOWN-DEFECT: legacy status assignments bypass the forward-only policy (fix in Step 3)
+// Legacy synchronous adapter: storage owns values and enforces forward-only updates.
 func (t *Service) SendDirect(msgID, targetPeerID, body, msgType string, tRestRecv time.Time, trace *diagnostics.Trace) (*domain.MessagePayload, error) {
+	return t.sendDirect(msgID, targetPeerID, body, msgType, tRestRecv, trace, 0)
+}
+func (t *Service) sendDirect(msgID, targetPeerID, body, msgType string, tRestRecv time.Time, trace *diagnostics.Trace, counter uint64) (*domain.MessagePayload, error) {
 	peer, targetAddr, err := t.Network.ResolveTargetPeer(targetPeerID)
 	if err != nil {
 		return nil, err
@@ -62,6 +65,7 @@ func (t *Service) SendDirect(msgID, targetPeerID, body, msgType string, tRestRec
 	trace.Mark("dequeued", "worker started, resolving target and constructing payload")
 	msg := &domain.MessagePayload{
 		DiagnosticID:  trace.EventID,
+		TypingCounter: counter,
 		ID:            canonicalID,
 		Seq:           seq,
 		Type:          msgType,

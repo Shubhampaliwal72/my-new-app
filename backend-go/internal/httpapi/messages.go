@@ -70,10 +70,11 @@ func (h *Router) typing(w http.ResponseWriter, r *http.Request, accepted time.Ti
 		DiagnosticID string `json:"diagnosticId"`
 		TargetPeerID string `json:"targetPeerId"`
 		IsTyping     bool   `json:"isTyping"`
+		Counter      uint64 `json:"counter"`
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	h.Service.SetTyping(req.DiagnosticID, req.TargetPeerID, req.IsTyping, accepted)
+	h.Service.SetTyping(req.DiagnosticID, req.TargetPeerID, req.IsTyping, accepted, req.Counter)
 	respond(w, map[string]interface{}{"success": true})
 }

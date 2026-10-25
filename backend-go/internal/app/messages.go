@@ -20,8 +20,8 @@ func (s *Service) ClearMessages(peer, scope string) {
 		go func() { _, _ = s.Sender.SendMessage("", peer, "clear", "CLEAR_CHAT") }()
 	}
 }
-func (s *Service) SetTyping(id, target string, typing bool, accepted time.Time) {
+func (s *Service) SetTyping(id, target string, typing bool, accepted time.Time, counters ...uint64) {
 	if target != "" && target != "self-station" {
-		s.Typing.QueueTyping(target, typing, id)
+		s.Typing.QueueTyping(target, typing, id, counters...)
 	}
 }

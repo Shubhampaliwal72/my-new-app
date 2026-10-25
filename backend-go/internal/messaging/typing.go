@@ -14,10 +14,11 @@ type TypingCoalescer struct {
 }
 
 type peerTypingState struct {
-	Mu           sync.Mutex  `json:"-"`
-	TargetPeerID string      `json:"-"`
-	IsTyping     bool        `json:"-"`
-	LastSentMs   int64       `json:"-"`
+	Mu           sync.Mutex `json:"-"`
+	TargetPeerID string     `json:"-"`
+	IsTyping     bool       `json:"-"`
+	LastSentMs   int64      `json:"-"`
+	Counter      uint64
 	Timer        *time.Timer `json:"-"`
 }
 
@@ -29,7 +30,7 @@ func NewTypingCoalescer(tm TypingSender) *TypingCoalescer {
 }
 
 // 11. Send "typing" on FIRST keystroke immediately, then refresh every ~3s while typing continues
-func (tc *TypingCoalescer) QueueTyping(targetPeerID string, isTyping bool, diagnosticID string) {
+func (tc *TypingCoalescer) QueueTyping(targetPeerID string, isTyping bool, diagnosticID string, counters ...uint64) {
 	tc.Mu.Lock()
 	state, exists := tc.PeerState[targetPeerID]
 	if !exists {
@@ -43,6 +44,14 @@ func (tc *TypingCoalescer) QueueTyping(targetPeerID string, isTyping bool, diagn
 	state.Mu.Lock()
 	defer state.Mu.Unlock()
 
+	counter := state.Counter + 1
+	if len(counters) > 0 && counters[0] > 0 {
+		counter = counters[0]
+		if counter <= state.Counter {
+			return
+		}
+	}
+	state.Counter = counter
 	now := time.Now().UnixMilli()
 	state.IsTyping = isTyping
 
@@ -54,20 +63,29 @@ func (tc *TypingCoalescer) QueueTyping(targetPeerID string, isTyping bool, diagn
 		}
 		state.LastSentMs = now
 		go func(pID string) {
-			_, _ = tc.Tm.SendMessageObserved("", pID, "false", "TYPING", diagnosticID)
+			_, _ = tc.Tm.SendTypingObserved(pID, false, counter, diagnosticID)
 		}(targetPeerID)
 		return
 	}
 
 	// First keystroke: send immediately! Refresh every 3 seconds while typing continues.
-	if now-state.LastSentMs >= config.TypingPeriod.Milliseconds() || state.LastSentMs == 0 {
+	if len(counters) > 0 || now-state.LastSentMs >= config.TypingPeriod.Milliseconds() || state.LastSentMs == 0 {
 		state.LastSentMs = now
 		go func(pID string) {
-			_, _ = tc.Tm.SendMessageObserved("", pID, "true", "TYPING", diagnosticID)
+			_, _ = tc.Tm.SendTypingObserved(pID, true, counter, diagnosticID)
 		}(targetPeerID)
 	}
 }
 
 type TypingSender interface {
-	SendMessageObserved(string, string, string, string, string, ...time.Time) (*domain.MessagePayload, error)
+	SendTypingObserved(string, bool, uint64, string) (*domain.MessagePayload, error)
+}
+
+func (t *Service) SendTypingObserved(target string, typing bool, counter uint64, id string) (*domain.MessagePayload, error) {
+	body := "false"
+	if typing {
+		body = "true"
+	}
+	trace := t.Diagnostics.Begin(id, "typing", "sender", "TCP", target)
+	return t.sendDirect(id, target, body, "TYPING", time.Now(), trace, counter)
 }

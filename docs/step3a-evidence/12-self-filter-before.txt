@@ -1,0 +1,9 @@
+MEASURED: go test ./internal/integration -run ^Test3ADifferentListenPort -count=1 -timeout=5s -v
+=== RUN   Test3ADifferentListenPortDoesNotEnumerateAdapters
+    step3a_self_test.go:22: self filter waited for adapter enumeration despite a different listening port
+--- FAIL: Test3ADifferentListenPortDoesNotEnumerateAdapters (0.11s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	1.934s
+FAIL
+
+EXIT 1

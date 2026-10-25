@@ -12,10 +12,16 @@ func (s *Store) IsSelfPeerLocked(ip string, port int, locals map[string]struct{}
 }
 
 func (s *Store) IsSelfPeer(ip string, port int) bool {
-	locals := s.Options.LocalIPv4()
 	s.ProfileMu.RLock()
-	defer s.ProfileMu.RUnlock()
-	return s.IsSelfPeerLocked(ip, port, locals)
+	profile := s.Profile
+	s.ProfileMu.RUnlock()
+	// Two instances on different listening ports cannot be the same instance.
+	// Avoid potentially slow OS adapter enumeration in this decisive case.
+	if port != 0 && port != profile.TCPPort {
+		return false
+	}
+	locals := s.Options.LocalIPv4()
+	return s.Options.SelfCheck(profile, ip, port, locals)
 }
 
 func (s *Store) UpsertPeer(p *domain.Peer) bool { return s.PeerRegistry.Put(p) }

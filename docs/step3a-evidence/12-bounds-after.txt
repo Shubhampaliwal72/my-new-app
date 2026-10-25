@@ -1,0 +1,13 @@
+MEASURED: go test ./internal/integration -run Test3A(DispatcherResult|BusyMessage) -count=1 -timeout=10s -v
+=== RUN   Test3ADispatcherResultHasDeadline
+2026/10/25 14:44:06 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54912
+2026/10/25 14:44:10 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3ADispatcherResultHasDeadline (4.02s)
+=== RUN   Test3ABusyMessageSocketDropsTypingWithoutWaiting
+2026/10/25 14:44:10 [MessagingService] TCP ServerSocket bound on 0.0.0.0:57619
+2026/10/25 14:44:10 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3ABusyMessageSocketDropsTypingWithoutWaiting (0.01s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	6.335s
+
+EXIT 0

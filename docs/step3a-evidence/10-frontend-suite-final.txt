@@ -1,0 +1,128 @@
+MEASURED: node --import ./test/register-typescript.mjs --test frontend/tests/httpClient.test.ts frontend/tests/messages.test.ts frontend/tests/render.test.ts frontend/tests/socket.test.ts frontend/tests/typing.test.ts
+TAP version 13
+# Subtest: browser requests honor configured addresses and preserve SENDING
+ok 1 - browser requests honor configured addresses and preserve SENDING
+  ---
+  duration_ms: 126.3768
+  ...
+# Subtest: HTTP failure retains typed backend details
+ok 2 - HTTP failure retains typed backend details
+  ---
+  duration_ms: 3.6964
+  ...
+# Subtest: deadline covers response body reading and caller aborts remain cancellation
+ok 3 - deadline covers response body reading and caller aborts remain cancellation
+  ---
+  duration_ms: 18.2115
+  ...
+# Subtest: IPC deadline and cancellation never fall back to a second HTTP attempt
+ok 4 - IPC deadline and cancellation never fall back to a second HTTP attempt
+  ---
+  duration_ms: 21.8684
+  ...
+# Subtest: an unavailable IPC bridge falls back with the original stable message ID
+ok 5 - an unavailable IPC bridge falls back with the original stable message ID
+  ---
+  duration_ms: 4.2326
+  ...
+# Subtest: HTTP, socket and history updates merge by stable ID without downgrading READ
+ok 6 - HTTP, socket and history updates merge by stable ID without downgrading READ
+  ---
+  duration_ms: 2.861
+  ...
+# Subtest: different stable IDs preserve repeated equal text; history merges exact IDs
+ok 7 - different stable IDs preserve repeated equal text; history merges exact IDs
+  ---
+  duration_ms: 1.604
+  ...
+# Subtest: history preserves sender sequence and inbound local arrival time
+ok 8 - history preserves sender sequence and inbound local arrival time
+  ---
+  duration_ms: 0.541
+  ...
+# Subtest: reading and clearing one conversation preserve unrelated unread counts
+ok 9 - reading and clearing one conversation preserve unrelated unread counts
+  ---
+  duration_ms: 1.2559
+  ...
+# Subtest: peer identity resolves inbound and outbound aliases to canonical conversations
+ok 10 - peer identity resolves inbound and outbound aliases to canonical conversations
+  ---
+  duration_ms: 0.5273
+  ...
+# Subtest: untrusted messages, peers, profiles and stored history are validated
+ok 11 - untrusted messages, peers, profiles and stored history are validated
+  ---
+  duration_ms: 1.337
+  ...
+# Subtest: real submit workflow resets and focuses composer before a hanging network dispatch
+ok 12 - real submit workflow resets and focuses composer before a hanging network dispatch
+  ---
+  duration_ms: 2.5782
+  ...
+# Subtest: self-station submit stays local; invalid or oversized input does nothing
+ok 13 - self-station submit stays local; invalid or oversized input does nothing
+  ---
+  duration_ms: 0.5117
+  ...
+# Subtest: initial application markup preserves the measured baseline structure and classes
+ok 14 - initial application markup preserves the measured baseline structure and classes
+  ---
+  duration_ms: 30.0176
+  ...
+# Subtest: composer Send control depends on input, independently of pending message bubbles
+ok 15 - composer Send control depends on input, independently of pending message bubbles
+  ---
+  duration_ms: 1.934
+  ...
+# Subtest: actual message bubble renders status and retry controls in dark theme
+ok 16 - actual message bubble renders status and retry controls in dark theme
+  ---
+  duration_ms: 104.4284
+  ...
+# Subtest: actual message bubble renders status and retry controls in light theme
+ok 17 - actual message bubble renders status and retry controls in light theme
+  ---
+  duration_ms: 4.4185
+  ...
+# Subtest: actual STOMP client subscribes once, validates events, and cleans up across remount/reconnect
+ok 18 - actual STOMP client subscribes once, validates events, and cleans up across remount/reconnect
+  ---
+  duration_ms: 425.2757
+  ...
+# Subtest: message and peer events cross the typed validation boundary
+ok 19 - message and peer events cross the typed validation boundary
+  ---
+  duration_ms: 2.8399
+  ...
+# Subtest: typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
+ok 20 - typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
+  ---
+  duration_ms: 17.5043
+  ...
+# Subtest: clear, send and conversation switch stop the previous peer immediately
+ok 21 - clear, send and conversation switch stop the previous peer immediately
+  ---
+  duration_ms: 0.9474
+  ...
+# Subtest: remote counter rejects stale start and stop; safety expires at five seconds
+ok 22 - remote counter rejects stale start and stop; safety expires at five seconds
+  ---
+  duration_ms: 1.0506
+  ...
+# Subtest: message or offline peer clears all indicator aliases and timers
+ok 23 - message or offline peer clears all indicator aliases and timers
+  ---
+  duration_ms: 4.4997
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3416.0579
+
+EXIT 0

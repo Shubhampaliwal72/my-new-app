@@ -41,7 +41,7 @@ func (d *deliveryRecorder) AddManualPeer(domain.ManualPeerRequest) *domain.Peer 
 func (d *deliveryRecorder) SendDirectTyping(ip string, typing bool, target string, _ *diagnostics.Trace) {
 	d.calls = append(d.calls, "UDP:"+ip)
 }
-func (d *deliveryRecorder) QueueTyping(target string, typing bool, id string) {
+func (d *deliveryRecorder) QueueTyping(target string, typing bool, id string, counters ...uint64) {
 	d.calls = append(d.calls, "TCP:"+target)
 }
 func (d *deliveryRecorder) BroadcastTopic(topic string, payload interface{}) {

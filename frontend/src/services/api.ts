@@ -234,7 +234,7 @@ export class MessengerApiClient {
   /**
    * Broadcasts or relays typing status to a target peer.
    */
-  async sendTypingStatus(targetPeerId: string, isTyping: boolean): Promise<void> {
+  async sendTypingStatus(targetPeerId: string, isTyping: boolean, counter?: number): Promise<void> {
     const diagnosticId = startUIEvent(newDiagnosticID(), "typing", targetPeerId);
     const started = performance.now();
     try {
@@ -243,7 +243,7 @@ export class MessengerApiClient {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ targetPeerId, isTyping, diagnosticId }),
+        body: JSON.stringify({ targetPeerId, isTyping, diagnosticId, counter }),
       });
     } catch { } finally { markUIEvent(diagnosticId, 'http_completed'); reportObservation(diagnosticId, 'typing_http_round_trip', performance.now() - started); }
   }

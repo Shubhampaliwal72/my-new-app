@@ -53,7 +53,9 @@ type Sender interface {
 	SendMessage(string, string, string, string) (*domain.MessagePayload, error)
 	SendMessageObserved(string, string, string, string, string, ...time.Time) (*domain.MessagePayload, error)
 }
-type TypingSender interface{ QueueTyping(string, bool, string) }
+type TypingSender interface {
+	QueueTyping(string, bool, string, ...uint64)
+}
 type ConnectionControl interface {
 	Prewarm(string)
 	SendReadReceipt(string, string)

@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"errors"
 	"github.com/yourname/messenger-backend/internal/app"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
@@ -29,8 +30,11 @@ func TestConsumerSubstitutionAndOutboxBackoffInjection(t *testing.T) {
 	if network.attempts != 1 || len(network.backoffCalls) != 0 || len(network.events) != 0 {
 		t.Fatal("scanner must enqueue only; the per-peer sender owns retry and publication")
 	}
-	if delay := network.Delay(2); delay != 37*time.Millisecond {
-		t.Fatal("injected policy")
+	network.failure = errors.New("simulated offline connection")
+	service := messaging.New(config.New("test"), repo, network, newDiagnosticLog(), network, network)
+	done, delay := service.DeliverMessage(message, service.Diagnostics.Begin(message.ID, "message", "sender", "TCP", "peer"))
+	if done || delay != 37*time.Millisecond || len(network.backoffCalls) != 1 || network.backoffCalls[0] != 2 {
+		t.Fatal("per-peer delivery did not use its injected retry policy")
 	}
 	collector := &diagnostics.Collector{Ports: diagnostics.Ports{DiscoveryPort: config.DefaultDiscoveryPort}, Store: repo, Discovery: presence, Pool: network, Transport: network, Hub: network, Log: newDiagnosticLog(), Adapters: func() []map[string]interface{} { return nil }}
 	snapshot := collector.Collect()
