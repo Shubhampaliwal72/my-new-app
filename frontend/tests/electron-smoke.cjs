@@ -11,8 +11,9 @@ if(process.env.LYMORA_PEER_REGRESSION)peers.push({...peers[0],id:'172.20.10.4:88
 const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LOCAL',ipAddress:'192.0.2.1',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()};
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
 let win,connections=0,fixturePort=0;
-function route(url,body={}){
+function route(url,body={},method="GET"){
   const pathname=new URL(url,'http://localhost').pathname;
+  if(pathname==='/api/profile'&&method==='PUT')Object.assign(profile,body);
   if(pathname==='/api/profile'||pathname==='/api/network/refresh')return {...profile,adapters:[{name:'Test adapter',ip:profile.ipAddress}],lanEngineActive:true};
   if(pathname==='/api/network/adapters')return [{name:'Test adapter',ip:profile.ipAddress}];
   if(pathname.startsWith('/api/peers'))return peers;
@@ -22,13 +23,14 @@ function route(url,body={}){
     messages.push(message);return message;
   }
   if(pathname.endsWith('/read'))return {status:'OK'};
+  if(pathname.startsWith('/api/messages/')&&method==='DELETE'){messages.length=0;return {status:'OK'};}
   if(pathname.startsWith('/api/messages/'))return messages.filter(message=>message.to===decodeURIComponent(pathname.slice('/api/messages/'.length)));
   return {status:'OK'};
 }
 const server=http.createServer((request,response)=>{
   let body='';request.on('data',data=>body+=data);request.on('end',()=>{
     response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});
-    response.end(JSON.stringify(route(request.url,body?JSON.parse(body):{})));
+    response.end(JSON.stringify(route(request.url,body?JSON.parse(body):{},request.method)));
   });
 });
 function writeFrame(socket,text){
@@ -57,6 +59,7 @@ server.on('upgrade',(request,socket)=>{
     }
   });
 });
+async function capture(){await new Promise(resolve=>setTimeout(resolve,350));return win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});}
 async function evaluate(fn,...args){return win.webContents.executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`);}
 async function waitFor(fn,label){
   const until=Date.now()+8000;
@@ -77,9 +80,9 @@ app.whenReady().then(async()=>{
   fixturePort=server.address().port;
   const isolatedPreload=path.join(output,'preload-'+fixturePort+'.cjs');
   fs.writeFileSync(isolatedPreload,fs.readFileSync(path.join(root,'electron/dist/preload.js'),'utf8').replaceAll('8085',String(fixturePort)));
-  ipcMain.handle('invoke-backend',(_event,{path:routePath,body})=>{requests.push(routePath);return {ok:true,status:200,data:route(routePath,body)};});
+  ipcMain.handle('invoke-backend',(_event,{path:routePath,body,method})=>{requests.push(routePath);return {ok:true,status:200,data:route(routePath,body,method)};});
   for(const [name,value]of Object.entries({'get-local-ip':profile.ipAddress,'get-hostname':profile.hostname,'get-all-adapters':[{name:'Test adapter',ip:profile.ipAddress}],'get-network-interfaces':{},'get-pending-chat':null,'ping-backend':{ok:true},'get-backend-status':{isProcessRunning:true},'get-process-metrics':null,'get-diagnostics':{scope:'test-host'}}))ipcMain.handle(name,()=>value);
-  win=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{preload:isolatedPreload,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+  win=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{preload:isolatedPreload,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,offscreen:true}});
   win.webContents.on('console-message',(_event,level,message)=>{if(level>=3)errors.push(message);});
   win.webContents.on('render-process-gone',(_event,details)=>errors.push('Renderer exited: '+details.reason));
   await win.loadFile(path.join(root,'frontend/dist/index.html'));
@@ -108,7 +111,7 @@ app.whenReady().then(async()=>{
   await win.webContents.insertText('Renderer smoke message');
   await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value==='Renderer smoke message'),'native text input updates React state');
   await evaluate(()=>document.querySelector('[aria-label="Send message"]').click());
-  await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value===''&&!!document.querySelector('main [title="Sending over TCP..."]')),'composer clears and SENDING remains pending');
+  await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value===''&&!!document.querySelector('main [title="Sending…"]')),'composer clears and SENDING remains pending');
   await win.webContents.insertText('Second pending message');
   await waitFor(()=>evaluate(()=>!document.querySelector('[aria-label="Send message"]').disabled),'composer stays sendable while an earlier message is pending');
   await evaluate(()=>document.querySelector('[aria-label="Send message"]').click());
@@ -128,11 +131,45 @@ app.whenReady().then(async()=>{
   await evaluate(()=>[...document.querySelectorAll('main button')].find(button=>button.textContent==='Retry')?.click());
   await waitFor(()=>messages.some(message=>message.id==='failed-fixture'&&message.status==='SENDING'),'retry preserves original message ID');
   await new Promise(resolve=>setTimeout(resolve,350));
-  fs.writeFileSync(path.join(output,'dark.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+  fs.writeFileSync(path.join(output,'dark.png'),(await capture()).toPNG());
   await evaluate(()=>document.querySelector('[aria-label="Switch to Light Mode"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Switch to Dark Mode"]')),'light theme renders');
   await new Promise(resolve=>setTimeout(resolve,350));
-  fs.writeFileSync(path.join(output,'light.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+  fs.writeFileSync(path.join(output,'light.png'),(await capture()).toPNG());
+  await evaluate(()=>document.querySelector('[title="Clear all messages in this conversation"]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[role="dialog"]')),'clear conversation modal opens');
+  await evaluate(()=>document.querySelector('input[value="everyone"]').click());
+  await new Promise(resolve=>setTimeout(resolve,100));
+  fs.writeFileSync(path.join(output,'clear.png'),(await capture()).toPNG());
+  await evaluate(()=>[...document.querySelectorAll('[role="dialog"] button')].find(button=>button.textContent==='Clear for both devices')?.click());
+  await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&!document.querySelector('main [title="Sending…"]')),'clear for both leaves no pending control bubble');
+  broadcast('/topic/messages',{...sent,id:'legacy-clear',type:'CLEAR_CHAT',body:'clear',status:'SENDING'});
+  await new Promise(resolve=>setTimeout(resolve,150));
+  if(await evaluate(()=>!!document.querySelector('main [title="Sending…"]')))throw new Error('Legacy clear control rendered as a pending chat');
+  checks.push('legacy CLEAR_CHAT events never render as messages');
+  await evaluate(()=>document.querySelector('[aria-label="Settings"]').click());
+  await waitFor(()=>evaluate(()=>document.querySelector('[role="dialog"]')?.textContent.includes('Display name')),'simplified settings open');
+  fs.writeFileSync(path.join(output,'settings.png'),(await capture()).toPNG());
+  await evaluate(()=>[...document.querySelectorAll('[role="tab"]')].find(button=>button.textContent==='Appearance')?.click());
+  await evaluate(()=>[...document.querySelectorAll('.ui-theme-option')].find(button=>button.textContent.includes('Dark'))?.click());
+  await waitFor(()=>evaluate(()=>document.documentElement.dataset.theme==='dark'&&document.documentElement.classList.contains('dark')),'appearance settings select the explicit dark theme');
+  await evaluate(()=>document.querySelector('[aria-label="Close dialog"]').click());
+  await new Promise(resolve=>setTimeout(resolve,200));
+  fs.writeFileSync(path.join(output,'dark-chat.png'),(await capture()).toPNG());
+  await evaluate(()=>document.querySelector('[aria-label="Your profile"]').click());
+  await waitFor(()=>evaluate(()=>document.querySelector('[role="dialog"]')?.textContent.includes('How you appear')),'profile dialog opens');
+  fs.writeFileSync(path.join(output,'profile.png'),(await capture()).toPNG());
+  await evaluate(()=>{const input=document.querySelector('[role="dialog"] input');input.focus();input.select();});
+  await win.webContents.insertText('Updated Test Name');
+  await evaluate(()=>[...document.querySelectorAll('[role="dialog"] button')].find(button=>button.textContent==='Save changes')?.click());
+  await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')),'profile saves successfully and closes');
+  if(profile.displayName!=='Updated Test Name')throw new Error('Profile update did not reach backend');
+  checks.push('profile saves the explicit display-name change');
+  await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');
+  if(await evaluate(()=>!!document.querySelector('.ui-advanced-content')))throw new Error('Advanced diagnostics expanded by default');
+  checks.push('technical diagnostics remain collapsed');
+  fs.writeFileSync(path.join(output,'network.png'),(await capture()).toPNG());
   win.setSize(960,640);await waitFor(()=>evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'resizing keeps the application within the window');
   if(connections!==1)throw new Error(`Expected one socket across UI changes; got ${connections}`);
   checks.push('UI changes preserve the single socket');

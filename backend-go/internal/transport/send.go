@@ -7,6 +7,7 @@ import (
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"github.com/yourname/messenger-backend/internal/protocol"
+	"strings"
 	"time"
 )
 
@@ -46,7 +47,7 @@ func (t *Service) SendOnPooledConn(pc *PooledConn, payloadBytes []byte, trace *d
 	if err := json.Unmarshal(payloadBytes, &sent); err != nil {
 		return false, err
 	}
-	if err := protocol.ValidateACK(ackBytes, sent.ID, "DELIVERED"); err != nil {
+	if err := protocol.ValidateACK(ackBytes, sent.ID, expectedACKStatus(&sent)); err != nil {
 		pc.IsAlive = false
 		_ = pc.Conn.Close()
 		return false, err
@@ -135,7 +136,7 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 		return fmt.Errorf("peer at %s did not ACK", targetAddr)
 	}
 
-	if err := protocol.ValidateACK(ackBytes, msg.ID, "DELIVERED"); err != nil {
+	if err := protocol.ValidateACK(ackBytes, msg.ID, expectedACKStatus(msg)); err != nil {
 		return err
 	}
 	trace.Mark("ack_received", "validated fresh retry ACK")
@@ -159,4 +160,11 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 	adopted = true
 
 	return nil
+}
+
+func expectedACKStatus(m *domain.MessagePayload) string {
+	if strings.EqualFold(m.Type, "CLEAR_CHAT") || strings.EqualFold(m.Type, "READ_RECEIPT") {
+		return "OK"
+	}
+	return "DELIVERED"
 }

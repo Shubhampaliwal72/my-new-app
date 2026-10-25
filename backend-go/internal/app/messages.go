@@ -14,11 +14,14 @@ func (s *Service) ReadReceipt(peer, id string) {
 		s.Connections.SendReadReceipt(peer, id)
 	}
 }
-func (s *Service) ClearMessages(peer, scope string) {
-	s.Store.ClearMessages(peer)
+func (s *Service) ClearMessages(peer, scope string) error {
 	if scope == "everyone" {
-		go func() { _, _ = s.Sender.SendMessage("", peer, "clear", "CLEAR_CHAT") }()
+		if _, err := s.Sender.SendMessage("", peer, "clear", "CLEAR_CHAT"); err != nil {
+			return err
+		}
 	}
+	s.Store.ClearMessages(peer)
+	return nil
 }
 func (s *Service) SetTyping(id, target string, typing bool, accepted time.Time, counters ...uint64) {
 	if target != "" && target != "self-station" {

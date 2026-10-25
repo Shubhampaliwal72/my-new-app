@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useState } from "react";
 import { CONFIG } from "../../config/env";
 import { electronBridge } from "../../integrations/electron/bridge";
 
 export function usePreferences() {
-  const [activeTab, setActiveTab] = useState<'chats' | 'diagnostics' | 'files'>('chats');
+  const [activeTab, setActiveTab] = useState<'chats' | 'diagnostics'>('chats');
 
   const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'favorites' | 'online'>('all');
 
@@ -20,13 +20,13 @@ export function usePreferences() {
     return [];
   });
 
-  const [themeMode, setThemeMode] = useState<'dark' | 'light'>(CONFIG.defaultTheme);
+  const [themeMode, setThemeMode] = useState<'dark' | 'light'>(() => { try { const saved=localStorage.getItem('lan_theme'); if(saved==='dark'||saved==='light')return saved; } catch {} return CONFIG.defaultTheme; });
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-  const [settingsTab, setSettingsTab] = useState<'all' | 'general' | 'network' | 'appearance'>('all');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'network' | 'appearance'>('general');
 
 
   const [isAddPeerOpen, setIsAddPeerOpen] = useState(false);
@@ -40,19 +40,6 @@ export function usePreferences() {
   const [manualPort, setManualPort] = useState(CONFIG.tcpMessagePort.toString());
 
   const [manualName, setManualName] = useState('');
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsSettingsOpen(false);
-        setIsProfileOpen(false);
-
-        setIsAddPeerOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -87,6 +74,11 @@ export function usePreferences() {
     }
   };
 
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme=themeMode;
+    document.documentElement.classList.toggle('dark',themeMode==='dark');
+    try { localStorage.setItem('lan_theme',themeMode); } catch {}
+  },[themeMode]);
   const isLight = themeMode === 'light';
   return {
     activeTab,

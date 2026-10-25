@@ -1,0 +1,28 @@
+{
+  "measurement": "MEASURED: current working-tree backend/frontend source hashes and packaged Electron modules verified",
+  "backend": {
+    "sourceHash": "5786c0accfaa351ec2d072d6f21ad593db0270918c9955384a1c47e91a00a074",
+    "binaryHash": "004077a2db1a6ec4d266482ec1433af8c983405b40545173cb593ff5c61424ad"
+  },
+  "frontend": {
+    "sourceHash": "b36e74542557b0045ca7c457d7b75272bf66e64aafbcc43084659681b24aec59"
+  },
+  "wsVersion": "8.22.0",
+  "files": [
+    {
+      "path": "electron/dist-installer/Lymora LAN-Setup-1.0.0.exe",
+      "bytes": 74925696,
+      "sha256": "1e484bd7aeb26ab807ef0e1f8ccd21e1213874b06955770461fdfa8ac99bd0d7"
+    },
+    {
+      "path": "electron/dist-installer/win-unpacked/resources/backend/messenger-backend.exe",
+      "bytes": 6478336,
+      "sha256": "004077a2db1a6ec4d266482ec1433af8c983405b40545173cb593ff5c61424ad"
+    },
+    {
+      "path": "electron/dist-installer/win-unpacked/resources/app.asar",
+      "bytes": 216609,
+      "sha256": "f260f8fc566c947709807e9db4de33a7abdc5dff34132e7459290f01332c9b2d"
+    }
+  ]
+}

@@ -17,6 +17,9 @@ func cloneMessage(m *domain.MessagePayload) *domain.MessagePayload {
 // InsertMemory atomically deduplicates by ID and inserts an owned value.
 // It performs no publishing or persistence work before the receiver's ACK.
 func (s *Store) InsertMemory(target string, msg *domain.MessagePayload) bool {
+	if !domain.IsConversationMessage(msg) {
+		return false
+	}
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
 	for _, list := range s.Messages {
@@ -53,7 +56,7 @@ func (s *Store) GetMessages(peerID string) []*domain.MessagePayload {
 	seen := make(map[string]bool)
 	for _, key := range keys {
 		for _, m := range s.Messages[key] {
-			if !seen[m.ID] {
+			if domain.IsConversationMessage(m) && !seen[m.ID] {
 				list = append(list, m)
 				seen[m.ID] = true
 			}
@@ -73,7 +76,9 @@ func (s *Store) GetMessages(peerID string) []*domain.MessagePayload {
 	}
 	result := make([]*domain.MessagePayload, 0, len(list))
 	for _, m := range list {
-		result = append(result, cloneMessage(m))
+		if domain.IsConversationMessage(m) {
+			result = append(result, cloneMessage(m))
+		}
 	}
 	return result
 }

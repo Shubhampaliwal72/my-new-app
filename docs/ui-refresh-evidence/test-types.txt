@@ -1,0 +1,3 @@
+> node frontend/node_modules/typescript/bin/tsc --project frontend/tsconfig.tests.json
+
+EXIT 0

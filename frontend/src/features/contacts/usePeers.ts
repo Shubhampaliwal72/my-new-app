@@ -120,9 +120,8 @@ export function usePeers() {
   const handleCopyIp = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const cleanIp = myProfile.ipAddress || '127.0.0.1';
-    const port = myProfile.tcpPort || CONFIG.tcpMessagePort;
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(`${cleanIp}:${port}`);
+      navigator.clipboard.writeText(cleanIp);
     }
     setCopiedIp(true);
     schedule(() => setCopiedIp(false), 2000);

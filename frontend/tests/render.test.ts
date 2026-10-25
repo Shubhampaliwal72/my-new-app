@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import test from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -8,11 +7,10 @@ import MessageBubble from '../src/features/messaging/MessageBubble';
 import MessageComposer from '../src/features/messaging/MessageComposer';
 import type {Message} from '../src/types/messenger';
 
-test('initial application markup preserves the measured baseline structure and classes',()=>{
-  // Tailwind 4's canonical gradient name and the legacy alias have identical styling.
-  const html=renderToStaticMarkup(React.createElement(MessengerPage)).replaceAll('bg-linear-to-tr','bg-gradient-to-tr');
-  assert.equal(html.length,16423);
-  assert.equal(createHash('sha256').update(html).digest('hex'),'3cbc695c6993c50221cabac6544b19752d581ce169471fc5e87c9918a1d73dc6');
+test('initial application shows simplified navigation without technical port labels',()=>{
+  const html=renderToStaticMarkup(React.createElement(MessengerPage));
+  assert.match(html,/Lymora LAN/);assert.match(html,/Chats/);assert.match(html,/Network/);
+  assert.doesNotMatch(html,/LAN Broadcast|Port 8889|Shared Files|Topology/);
 });
 
 test('composer Send control depends on input, independently of pending message bubbles',()=>{

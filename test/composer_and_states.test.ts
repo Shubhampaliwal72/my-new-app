@@ -221,24 +221,6 @@ async function runTests() {
     assert(overLimitState.disabled === true, 'Input over 20,000 characters disables send button');
   }
 
-  // Test 7: Theme Readability Check (Requirement 14)
-  console.log('\n--- TEST 7: Theme Readability (Light and Dark Theme) ---');
-  {
-    // Outgoing bubbles use .glass-bubble-outgoing with white text
-    // Light theme:
-    const lightThemeFailedClass = 'text-rose-600 hover:text-rose-900';
-    const darkThemeFailedClass = 'text-rose-400 hover:text-rose-100';
-    const clockIconClass = 'text-amber-200';
-    const tickIconClass = 'text-white/90';
-    const readTickIconClass = 'text-cyan-200';
-
-    assert(lightThemeFailedClass.includes('text-rose-600'), 'Light theme uses high-contrast text-rose-600 against light slate background');
-    assert(darkThemeFailedClass.includes('text-rose-400'), 'Dark theme uses luminous text-rose-400 against dark background');
-    assert(clockIconClass.includes('text-amber-200'), 'Clock icon uses vibrant text-amber-200 against emerald bubble in both themes');
-    assert(tickIconClass.includes('text-white/90'), 'Delivered ticks use crisp white/90 in both themes');
-    assert(readTickIconClass.includes('text-cyan-200'), 'Read ticks use glowing cyan-200 accent in both themes');
-  }
-
   console.log('\n🎉 ALL COMPOSER & MESSAGE STATES TESTS PASSED SUCCESSFULLY!\n');
 }
 

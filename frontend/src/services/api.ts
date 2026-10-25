@@ -126,6 +126,7 @@ export class MessengerApiClient {
    */
   async getDiagnostics(): Promise<BackendDiagnostics> { return this.http.request('/api/diagnostics'); }
 
+  async getAppearOffline(): Promise<boolean> { const result=await this.http.request<{appearOffline:boolean}>('/api/settings/appear-offline'); return result.appearOffline===true; }
   async setAppearOffline(appearOffline: boolean): Promise<void> {
     await this.http.request('/api/settings/appear-offline', {
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appearOffline}),

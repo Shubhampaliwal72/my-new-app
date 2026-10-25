@@ -1,4 +1,4 @@
-import { Paperclip, Star, Trash2 } from "lucide-react";
+import { Star, Trash2 } from "lucide-react";
 import type { usePreferences } from '../settings/usePreferences';
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
@@ -9,7 +9,7 @@ type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef'>
   & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen'>;
 
-export default function ConversationHeader({ isLight, selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, setActiveTab }: Props) {
+export default function ConversationHeader({ isLight, selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, }: Props) {
   if (!selectedPeer) return null;
   return (<header
     className={`h-15 border-b px-5 flex items-center justify-between shrink-0 transition-colors duration-200 backdrop-blur-2xl ${isLight
@@ -19,12 +19,12 @@ export default function ConversationHeader({ isLight, selectedPeer, typingPeers,
   >
     <div className="flex items-center gap-3">
       <div className="relative">
-        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-600 to-emerald-500 text-white flex items-center justify-center font-bold text-xs shadow-md shadow-emerald-500/20 border border-white/20">
+        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-orange-600 to-orange-500 text-white flex items-center justify-center font-bold text-xs shadow-md shadow-orange-500/20 border border-white/20">
           {selectedPeer.displayName.substring(0, 2).toUpperCase()}
         </div>
         <span
           className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${isLight ? 'ring-white' : 'ring-slate-950'
-            } ${selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-slate-400'}`}
+            } ${selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? 'bg-orange-400 shadow-none' : 'bg-slate-400'}`}
         />
       </div>
       <div>
@@ -32,19 +32,19 @@ export default function ConversationHeader({ isLight, selectedPeer, typingPeers,
           <span>{selectedPeer.id === 'self-station' ? `${selectedPeer.displayName} (You)` : selectedPeer.displayName}</span>
         </div>
         {selectedPeer && (typingPeers.has(selectedPeer.id) || typingPeers.has(selectedPeer.displayName) || typingPeers.has(selectedPeer.ipAddress) || (selectedPeer.id === 'self-station' && isLocallyTypingRef.current)) ? (
-          <div className="text-[11px] font-sans font-medium text-emerald-400 flex items-center gap-1.5 animate-pulse">
+          <div className="text-[11px] font-sans font-medium text-orange-400 flex items-center gap-1.5 animate-pulse">
             <span className="flex items-center gap-0.5">
-              <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
-              <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
-              <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-bounce" />
+              <span className="w-1.5 h-1.5 bg-orange-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
+              <span className="w-1.5 h-1.5 bg-orange-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
+              <span className="w-1.5 h-1.5 bg-orange-400 rounded-full animate-bounce" />
             </span>
             <span>typing...</span>
           </div>
         ) : (
           <div className="text-xs flex items-center gap-1.5">
             {selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? (
-              <span className="text-emerald-500 dark:text-emerald-400 font-sans font-medium flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+              <span className="text-orange-500 dark:text-orange-400 font-sans font-medium flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-orange-400 shadow-none" />
                 Online
               </span>
             ) : (
@@ -89,15 +89,7 @@ export default function ConversationHeader({ isLight, selectedPeer, typingPeers,
         />
       </button>
 
-      <button
-        type="button"
-        onClick={() => setActiveTab('files')}
-        title="Send File"
-        className={`p-2 rounded-xl transition-all duration-200 cursor-pointer backdrop-blur-md active:scale-95 ${isLight ? 'hover:bg-slate-200/60 text-slate-600' : 'hover:bg-white/10 text-slate-300'
-          }`}
-      >
-        <Paperclip className="w-4 h-4" />
-      </button>
+
     </div>
   </header>);
 }

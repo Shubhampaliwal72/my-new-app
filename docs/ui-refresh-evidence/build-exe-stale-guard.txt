@@ -1,0 +1,73 @@
+MEASURED: build-exe.bat from current working tree; source hashes recorded in build manifests; CI=1 npm_config_package_lock=false
+===================================================
+  Lymora LAN Messenger - Full Production EXE Builder
+===================================================
+
+[1/5] Cleaning old electron\dist-installer directory...
+Installer output cleared: D:\my-projects\my-new-app\electron\dist-installer
+[2/5] Building React + Tailwind frontend production bundle...
+
+up to date, audited 44 packages in 5s
+
+11 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> lan-messenger-frontend@1.0.0 lint
+> tsc --noEmit
+
+
+> lan-messenger-frontend@1.0.0 build
+> vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 1712 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.94 kB │ gzip:  0.43 kB
+dist/assets/index-BaAPXqTI.css   57.82 kB │ gzip: 10.40 kB
+dist/assets/index-DcSDkzA1.js   325.44 kB │ gzip: 99.14 kB
+
+✓ built in 1.62s
+[3/5] Compiling native Go backend for Windows (amd64)...
+MEASURED: Windows backend built from current sources; source/binary hashes recorded.
+Staged current Windows backend and build manifest.
+[5/5] Building Electron Windows Installer (electron-builder)...
+
+up to date, audited 408 packages in 32s
+
+65 packages are looking for funding
+  run `npm fund` for details
+
+14 vulnerabilities (13 high, 1 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+> lymoralan-desktop@1.0.0 dist:win
+> npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --win nsis --publish never
+
+
+> lymoralan-desktop@1.0.0 verify:packaging
+> node scripts/verify-packaging.cjs
+
+====================================================
+  Lymora LAN Desktop - Pre-Build Packaging Guard
+====================================================
+[FATAL ERROR] Frontend bundle is stale. Run npm run build from root.
+[PASS] Frontend bundle verified: D:\my-projects\my-new-app\frontend\dist\index.html (947 bytes)
+[PASS] Go backend executable verified: D:\my-projects\my-new-app\electron\resources\backend\messenger-backend.exe (6.18 MB)
+====================================================
+  PACKAGING ABORTED: Fix the above missing items!
+====================================================
+
+[FATAL ERROR] Electron packaging failed
+
+EXIT 1

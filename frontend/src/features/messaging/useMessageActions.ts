@@ -161,17 +161,9 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
     const targetId = selectedPeerId;
     stopTyping();
 
+    await messengerApi.clearConversation(targetId, scope);
     setMessages(previous => clearConversation(previous, targetId));
-
-    // 3. Close modal
     setIsClearChatModalOpen(false);
-
-    // 4. Call backend
-    try {
-      await messengerApi.clearConversation(targetId, scope);
-    } catch (e) {
-      console.warn('[ClearChat] Backend clear notice:', e);
-    }
   }, [selectedPeerId, setMessages, stopTyping]);
 
   const handleSendMessage = (event?: React.FormEvent) => {

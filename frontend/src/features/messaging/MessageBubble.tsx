@@ -9,24 +9,25 @@ type Props = Pick<ReturnType<typeof usePreferences>, 'isLight'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeerId'> & { msg: Message };
 
 export default function MessageBubble({ isLight, handleCancelMessage, selectedPeerId, handleRetryMessage, handleDeleteMessage, msg }: Props) {
+  if (msg.type && ['CLEAR_CHAT','TYPING','PING','PONG','READ_RECEIPT'].includes(msg.type.toUpperCase())) return null;
   return (<div
     key={msg.id}
     className={`flex flex-col ${msg.outgoing ? 'items-end' : 'items-start'}`}
   >
     <div
       className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-4 py-2.5 text-xs shadow-md break-words transition-all duration-200 ${msg.outgoing
-        ? 'glass-bubble-outgoing rounded-tr-xs text-white'
+        ? 'glass-bubble-outgoing rounded-tr-xs'
         : isLight
           ? 'glass-bubble-incoming-light rounded-tl-xs text-slate-800'
           : 'glass-bubble-incoming-dark rounded-tl-xs text-slate-100'
         }`}
     >
-      <p className="whitespace-pre-wrap leading-relaxed font-sans">{msg.body}</p>
+      <p className="ui-message-body whitespace-pre-wrap font-sans">{msg.body}</p>
 
       {/* Timestamp & Delivery Status */}
       <div
-        className={`flex items-center justify-end gap-1.5 mt-1.5 text-[10px] font-mono select-none ${msg.outgoing
-          ? 'text-emerald-100/80'
+        className={`ui-message-meta flex items-center justify-end gap-1.5 mt-1.5 text-[10px] font-mono select-none ${msg.outgoing
+          ? ''
           : isLight
             ? 'text-slate-400'
             : 'text-slate-400'
@@ -37,7 +38,7 @@ export default function MessageBubble({ isLight, handleCancelMessage, selectedPe
         </span>
         {msg.outgoing && (
           msg.status === 'SENDING' ? (
-            <span title="Sending over TCP..." className="inline-flex items-center gap-1">
+            <span title="Sending…" className="inline-flex items-center gap-1">
               <Clock className="w-3.5 h-3.5 text-amber-200 animate-pulse shrink-0" />
               <button
                 type="button"
@@ -58,7 +59,7 @@ export default function MessageBubble({ isLight, handleCancelMessage, selectedPe
             </span>
           ) : msg.status === 'READ' ? (
             <span title="Read" className="inline-flex items-center">
-              <CheckCheck className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+              <CheckCheck className="w-3.5 h-3.5 shrink-0" />
             </span>
           ) : msg.status === 'FAILED' ? (
             <span title={msg.errorMessage || 'Failed to deliver'} className="inline-flex items-center">

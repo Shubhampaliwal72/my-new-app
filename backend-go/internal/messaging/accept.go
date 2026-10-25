@@ -48,9 +48,20 @@ func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Tim
 	if strings.TrimSpace(id) == "" {
 		id = fmt.Sprintf("msg-%d-%s", time.Now().UnixNano(), t.Store.View().InstanceID)
 	}
+	sequence := uint64(0)
+	if !strings.EqualFold(kind, "CLEAR_CHAT") {
+		sequence = t.NextSequence(target)
+	}
 	self := t.Store.GetSelfPeer()
 	now := time.Now().UnixMilli()
-	m := &domain.MessagePayload{DiagnosticID: trace.EventID, ID: id, Seq: t.NextSequence(target), Type: kind, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort), To: target, TargetPeerID: target, Body: body, Timestamp: now, CreatedAt: now, NextRetryTime: now + config.BackoffFirst.Milliseconds(), AttemptCount: 1, Outgoing: true, Status: "SENDING"}
+	m := &domain.MessagePayload{DiagnosticID: trace.EventID, ID: id, Seq: sequence, Type: kind, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort), To: target, TargetPeerID: target, Body: body, Timestamp: now, CreatedAt: now, NextRetryTime: now + config.BackoffFirst.Milliseconds(), AttemptCount: 1, Outgoing: true, Status: "SENDING"}
+	if strings.EqualFold(kind, "CLEAR_CHAT") {
+		if !t.Network.EnqueueMessage(m, trace) {
+			return nil, fmt.Errorf("conversation command queue is busy")
+		}
+		trace.Mark("control_queued", "clear command is transient and never stored as a chat message")
+		return m, nil
+	}
 	t.Store.AddMessage(target, m)
 	response := *m // The accepted response cannot race the worker's status updates.
 	t.Network.EnqueueMessage(m, trace)
@@ -61,12 +72,20 @@ func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Tim
 // DeliverMessage is invoked only by the single sender for this peer. Retries
 // remain at the head of that lane; another peer has a different worker.
 func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Trace) (bool, time.Duration) {
+	if strings.EqualFold(m.Type, "CLEAR_CHAT") {
+		return t.deliverClear(m, trace)
+	}
+	found := false
 	for _, current := range t.Store.GetMessages(m.TargetPeerID) {
 		if current.ID == m.ID {
+			found = true
 			*m = *current
 			break
 		}
 	}
+	if !found {
+		return true, 0
+	} // A cleared/deleted pending message must not reappear.
 	if !domain.IsPending(m.Status) {
 		return true, 0
 	}
@@ -85,6 +104,16 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 	start := time.Now()
 	err := t.Network.AttemptDirectSendObserved(m, trace)
 	if err == nil {
+		stillStored := false
+		for _, current := range t.Store.GetMessages(m.TargetPeerID) {
+			if current.ID == m.ID {
+				stillStored = true
+				break
+			}
+		}
+		if !stillStored {
+			return true, 0
+		}
 		m.Status = "DELIVERED"
 		m.ErrorMessage = ""
 		t.Store.UpdateMessage(m)
@@ -100,4 +129,19 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 	t.Store.UpdateMessage(m)
 	trace.Failure(err)
 	return false, delay
+}
+
+func (t *Service) deliverClear(m *domain.MessagePayload, trace *diagnostics.Trace) (bool, time.Duration) {
+	if time.Now().UnixMilli()-m.CreatedAt > config.OutboxExpiryMS {
+		trace.Mark("control_expired", "clear command delivery window ended")
+		return true, 0
+	}
+	err := t.Network.AttemptDirectSendObserved(m, trace)
+	if err == nil {
+		trace.Mark("control_completed", "peer acknowledged clear; no chat/status event published")
+		return true, 0
+	}
+	trace.Failure(err)
+	m.AttemptCount++
+	return false, t.Policy.Delay(m.AttemptCount)
 }

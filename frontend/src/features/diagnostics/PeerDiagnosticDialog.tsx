@@ -32,7 +32,7 @@ export default function PeerDiagnosticDialog({
       {/* Modal Header */}
       <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-slate-200/80 bg-slate-50/50' : 'border-white/10 bg-slate-950/40'}`}>
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+          <div className="p-2 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-400">
             <Activity className="w-4 h-4 animate-pulse" />
           </div>
           <div>
@@ -40,7 +40,7 @@ export default function PeerDiagnosticDialog({
               Connection Diagnostics
             </h3>
             <p className="text-[11px] text-slate-400 font-sans">
-              Testing TCP &amp; UDP route to <span className="font-semibold text-emerald-400 font-mono">{diagnosePeerModal.displayName}</span>
+              Testing TCP &amp; UDP route to <span className="font-semibold text-orange-400 font-mono">{diagnosePeerModal.displayName}</span>
             </p>
           </div>
         </div>
@@ -59,7 +59,7 @@ export default function PeerDiagnosticDialog({
         <div className={`p-4 rounded-2xl border space-y-2.5 ${isLight ? 'bg-slate-50/80 border-slate-200/90' : 'bg-slate-950/60 border-white/10'}`}>
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-400 font-medium">Target Peer Endpoint</span>
-            <span className="font-mono font-bold text-emerald-500 dark:text-emerald-400 text-sm">
+            <span className="font-mono font-bold text-orange-500 dark:text-orange-400 text-sm">
               {diagnosePeerModal.ipAddress}:{diagnosePeerModal.tcpPort || CONFIG.tcpMessagePort}
             </span>
           </div>
@@ -72,8 +72,8 @@ export default function PeerDiagnosticDialog({
           <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/50 dark:border-white/5">
             <span className="text-slate-400 font-medium">Subnet Match Check</span>
             {probeResult?.subnetMatch ? (
-              <span className="text-emerald-500 dark:text-emerald-400 font-semibold flex items-center gap-1 text-[11px]">
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="text-orange-500 dark:text-orange-400 font-semibold flex items-center gap-1 text-[11px]">
+                <Check className="w-3.5 h-3.5 text-orange-400" />
                 Same Subnet ({myProfile.ipAddress?.split('.').slice(0, 3).join('.')}.x)
               </span>
             ) : (
@@ -88,7 +88,7 @@ export default function PeerDiagnosticDialog({
         {/* Live Probe Execution Result */}
         {isProbingPeer ? (
           <div className={`p-6 rounded-2xl border flex flex-col items-center justify-center gap-3 ${isLight ? 'bg-white border-slate-200' : 'bg-slate-950/40 border-white/10'}`}>
-            <Loader2 className="w-7 h-7 text-emerald-400 animate-spin" />
+            <Loader2 className="w-7 h-7 text-orange-400 animate-spin" />
             <p className="text-xs text-slate-400 font-mono">
               Sending TCP SYN probe to {diagnosePeerModal.ipAddress}:{diagnosePeerModal.tcpPort || CONFIG.tcpMessagePort}...
             </p>
@@ -98,12 +98,12 @@ export default function PeerDiagnosticDialog({
             {/* Status Banner */}
             <div
               className={`p-4 rounded-2xl border flex items-start gap-3 ${probeResult.success
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                ? 'bg-orange-500/15 border-orange-500/40 text-orange-200'
                 : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
                 }`}
             >
               {probeResult.success ? (
-                <CheckCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                <CheckCheck className="w-5 h-5 text-orange-400 shrink-0 mt-0.5" />
               ) : (
                 <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
               )}
@@ -147,7 +147,7 @@ export default function PeerDiagnosticDialog({
                     Even if Test-NetConnection previously passed, Windows Firewall on the remote PC may be dropping inbound connections for this specific network profile.
                     Run this command on the <b>OTHER PC ({diagnosePeerModal.displayName})</b> in Administrator PowerShell:
                   </p>
-                  <div className="p-2.5 rounded-lg bg-black/50 border border-white/10 font-mono text-[10px] text-emerald-300 break-all select-all flex items-center justify-between gap-2">
+                  <div className="p-2.5 rounded-lg bg-black/50 border border-white/10 font-mono text-[10px] text-orange-300 break-all select-all flex items-center justify-between gap-2">
                     <span>{`netsh advfirewall firewall add rule name="${CONFIG.appName} TCP 8889" dir=in action=allow protocol=TCP localport=8889 profile=any`}</span>
                     <button
                       type="button"
@@ -192,7 +192,7 @@ export default function PeerDiagnosticDialog({
                     setCopiedTestNetCommand(true);
                     schedule(() => setCopiedTestNetCommand(false), 2500);
                   }}
-                  className="text-[10px] text-emerald-400 hover:underline cursor-pointer font-medium"
+                  className="text-[10px] text-orange-400 hover:underline cursor-pointer font-medium"
                 >
                   {copiedTestNetCommand ? 'Copied Command!' : 'Copy Command'}
                 </button>
@@ -211,7 +211,7 @@ export default function PeerDiagnosticDialog({
           type="button"
           onClick={() => handleRunPeerDiagnostic(diagnosePeerModal)}
           disabled={isProbingPeer}
-          className="px-4 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold text-xs flex items-center gap-2 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+          className="px-4 py-2.5 rounded-xl border border-orange-500/30 bg-orange-500/10 hover:bg-slate-500/10 text-orange-400 font-semibold text-xs flex items-center gap-2 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isProbingPeer ? 'animate-spin' : ''}`} />
           <span>Re-Test Link Now</span>
@@ -220,7 +220,7 @@ export default function PeerDiagnosticDialog({
         <button
           type="button"
           onClick={() => setDiagnosePeerModal(null)}
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-semibold text-xs cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95 transition-all"
+          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-500 hover:from-orange-400 hover:to-orange-400 text-white font-semibold text-xs cursor-pointer shadow-md shadow-orange-500/20 active:scale-95 transition-all"
         >
           Done
         </button>

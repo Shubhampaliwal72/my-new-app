@@ -1,0 +1,178 @@
+> node --import ./test/register-typescript.mjs --test frontend/tests/clear.test.ts frontend/tests/httpClient.test.ts frontend/tests/messages.test.ts frontend/tests/peerIdentity.test.ts frontend/tests/render.test.ts frontend/tests/socket.test.ts frontend/tests/theme.test.ts frontend/tests/typing.test.ts
+TAP version 13
+# Subtest: clear controls are excluded at the message boundary while text saying clear is retained
+ok 1 - clear controls are excluded at the message boundary while text saying clear is retained
+  ---
+  duration_ms: 49.4275
+  ...
+# Subtest: clear dialog defaults to local-only scope and explains both-device delivery
+ok 2 - clear dialog defaults to local-only scope and explains both-device delivery
+  ---
+  duration_ms: 151.7643
+  ...
+# Subtest: browser requests honor configured addresses and preserve SENDING
+ok 3 - browser requests honor configured addresses and preserve SENDING
+  ---
+  duration_ms: 653.5471
+  ...
+# Subtest: HTTP failure retains typed backend details
+ok 4 - HTTP failure retains typed backend details
+  ---
+  duration_ms: 5.9388
+  ...
+# Subtest: deadline covers response body reading and caller aborts remain cancellation
+ok 5 - deadline covers response body reading and caller aborts remain cancellation
+  ---
+  duration_ms: 79.4112
+  ...
+# Subtest: IPC deadline and cancellation never fall back to a second HTTP attempt
+ok 6 - IPC deadline and cancellation never fall back to a second HTTP attempt
+  ---
+  duration_ms: 132.8209
+  ...
+# Subtest: an unavailable IPC bridge falls back with the original stable message ID
+ok 7 - an unavailable IPC bridge falls back with the original stable message ID
+  ---
+  duration_ms: 8.7323
+  ...
+# Subtest: HTTP, socket and history updates merge by stable ID without downgrading READ
+ok 8 - HTTP, socket and history updates merge by stable ID without downgrading READ
+  ---
+  duration_ms: 7.7567
+  ...
+# Subtest: different stable IDs preserve repeated equal text; history merges exact IDs
+ok 9 - different stable IDs preserve repeated equal text; history merges exact IDs
+  ---
+  duration_ms: 4.0454
+  ...
+# Subtest: history preserves sender sequence and inbound local arrival time
+ok 10 - history preserves sender sequence and inbound local arrival time
+  ---
+  duration_ms: 1.2486
+  ...
+# Subtest: reading and clearing one conversation preserve unrelated unread counts
+ok 11 - reading and clearing one conversation preserve unrelated unread counts
+  ---
+  duration_ms: 2.2405
+  ...
+# Subtest: peer identity resolves inbound and outbound aliases to canonical conversations
+ok 12 - peer identity resolves inbound and outbound aliases to canonical conversations
+  ---
+  duration_ms: 1.4022
+  ...
+# Subtest: untrusted messages, peers, profiles and stored history are validated
+ok 13 - untrusted messages, peers, profiles and stored history are validated
+  ---
+  duration_ms: 8.2339
+  ...
+# Subtest: real submit workflow resets and focuses composer before a hanging network dispatch
+ok 14 - real submit workflow resets and focuses composer before a hanging network dispatch
+  ---
+  duration_ms: 7.1082
+  ...
+# Subtest: self-station submit stays local; invalid or oversized input does nothing
+ok 15 - self-station submit stays local; invalid or oversized input does nothing
+  ---
+  duration_ms: 4.3454
+  ...
+# Subtest: one live device replaces its offline address in complete peer snapshots
+ok 16 - one live device replaces its offline address in complete peer snapshots
+  ---
+  duration_ms: 30.0537
+  ...
+# Subtest: TCP refresh with omitted hostname retains known identity without merging display names
+ok 17 - TCP refresh with omitted hostname retains known identity without merging display names
+  ---
+  duration_ms: 1.9354
+  ...
+# Subtest: an older HTTP snapshot cannot undo newer socket liveness
+ok 18 - an older HTTP snapshot cannot undo newer socket liveness
+  ---
+  duration_ms: 1.4041
+  ...
+# Subtest: typing belongs to the live canonical endpoint even when an offline alias shares its name
+ok 19 - typing belongs to the live canonical endpoint even when an offline alias shares its name
+  ---
+  duration_ms: 1.2891
+  ...
+# Subtest: address consolidation preserves and deduplicates history without duplicated unread counts
+ok 20 - address consolidation preserves and deduplicates history without duplicated unread counts
+  ---
+  duration_ms: 2.1077
+  ...
+# Subtest: initial application shows simplified navigation without technical port labels
+ok 21 - initial application shows simplified navigation without technical port labels
+  ---
+  duration_ms: 102.789
+  ...
+# Subtest: composer Send control depends on input, independently of pending message bubbles
+ok 22 - composer Send control depends on input, independently of pending message bubbles
+  ---
+  duration_ms: 8.6324
+  ...
+# Subtest: actual message bubble renders status and retry controls in dark theme
+ok 23 - actual message bubble renders status and retry controls in dark theme
+  ---
+  duration_ms: 224.1248
+  ...
+# Subtest: actual message bubble renders status and retry controls in light theme
+ok 24 - actual message bubble renders status and retry controls in light theme
+  ---
+  duration_ms: 10.223
+  ...
+# Subtest: actual STOMP client subscribes once, validates events, and cleans up across remount/reconnect
+ok 25 - actual STOMP client subscribes once, validates events, and cleans up across remount/reconnect
+  ---
+  duration_ms: 595.2582
+  ...
+# Subtest: message and peer events cross the typed validation boundary
+ok 26 - message and peer events cross the typed validation boundary
+  ---
+  duration_ms: 4.5604
+  ...
+# Subtest: light theme uses readable text, accent, and message colors
+ok 27 - light theme uses readable text, accent, and message colors
+  ---
+  duration_ms: 59.4453
+  ...
+# Subtest: dark theme uses readable text, accent, and message colors
+ok 28 - dark theme uses readable text, accent, and message colors
+  ---
+  duration_ms: 6.7862
+  ...
+# Subtest: typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
+ok 29 - typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
+  ---
+  duration_ms: 10.3699
+  ...
+# Subtest: clear, send and conversation switch stop the previous peer immediately
+ok 30 - clear, send and conversation switch stop the previous peer immediately
+  ---
+  duration_ms: 1.354
+  ...
+# Subtest: remote counter rejects stale start and stop; safety expires at five seconds
+ok 31 - remote counter rejects stale start and stop; safety expires at five seconds
+  ---
+  duration_ms: 1.3111
+  ...
+# Subtest: message or offline peer clears all indicator aliases and timers
+ok 32 - message or offline peer clears all indicator aliases and timers
+  ---
+  duration_ms: 1.0316
+  ...
+# Subtest: typing counter does not restart when the same device changes address
+ok 33 - typing counter does not restart when the same device changes address
+  ---
+  duration_ms: 1.2166
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 16187.8224
+
+EXIT 0

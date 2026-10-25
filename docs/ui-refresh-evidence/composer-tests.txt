@@ -1,0 +1,55 @@
+> node --experimental-strip-types test/composer_and_states.test.ts
+
+=== RUNNING COMPOSER & MESSAGE STATES TEST SUITE ===
+
+--- TEST 1: Monotonic State Transitions & Race Conditions ---
+✅ SENDING -> DELIVERED is allowed
+✅ DELIVERED cannot be downgraded to FAILED by late HTTP error
+✅ DELIVERED cannot be downgraded to SENT
+✅ DELIVERED cannot be downgraded to SENDING
+✅ DELIVERED -> READ is allowed
+✅ READ cannot be downgraded to DELIVERED
+✅ READ cannot be downgraded to FAILED
+✅ FAILED -> SENDING is allowed on retry
+✅ SENDING -> FAILED is allowed
+
+--- TEST 2: Send Handler Timing & Composer Freedom (< 50ms) ---
+✅ Composer freed immediately in 0.88ms (Target: < 50ms)
+✅ Input text cleared immediately on send
+✅ Message added to list immediately
+✅ Initial message status is SENDING
+✅ In-flight abort controller tracked per-message
+
+--- TEST 3: Delivered Event Arriving Before HTTP Response ---
+✅ Message updated to DELIVERED by fast WebSocket event
+✅ Message STILL DELIVERED after late HTTP failure; not overwritten
+✅ Message STILL DELIVERED after late HTTP SENT; not downgraded
+
+--- TEST 4: Failed Message Retry with Same ID & Deduplication ---
+✅ Message status is FAILED
+✅ Message transitioned to SENDING on Retry click
+✅ Error message cleared on Retry
+✅ Retry dispatched with EXACT SAME ID: failed-msg-to-retry-456 === failed-msg-to-retry-456
+✅ Clicking Delete cleanly removes message from list
+
+--- TEST 5: Cancel Allowed ONLY on SENDING Messages ---
+✅ Cancel button is visible/active for SENDING status
+✅ Cancel is NOT allowed for SENT message
+✅ Cancel is NOT allowed for DELIVERED message
+✅ Cancel is NOT allowed for READ message
+✅ Cancel is NOT shown for FAILED message (shows Delete instead)
+
+--- TEST 6: Composer Rules (No Cancel Button, Never Spins) ---
+✅ Empty input disables send button
+✅ Empty input never has spinner
+✅ No Cancel button in composer
+✅ Valid input enables send button
+✅ Send button never shows loading spinner
+✅ Input over 20,000 characters disables send button
+
+🎉 ALL COMPOSER & MESSAGE STATES TESTS PASSED SUCCESSFULLY!
+
+(node:4860) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+EXIT 0

@@ -1,0 +1,3 @@
+> node frontend/node_modules/typescript/bin/tsc --noEmit --project frontend/tsconfig.json
+
+EXIT 0

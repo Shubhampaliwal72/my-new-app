@@ -28,6 +28,7 @@ export function readMessage(value: unknown): MessagePayload | null {
     typeof value.body !== 'string' || typeof value.from !== 'string' ||
     typeof value.to !== 'string' || typeof value.outgoing !== 'boolean' ||
     typeof value.timestamp !== 'number' || !Number.isFinite(value.timestamp)) return null;
+  if (typeof value.type === 'string' && ['CLEAR_CHAT','TYPING','PING','PONG','PROBE','ACK','READ_RECEIPT'].includes(value.type.toUpperCase())) return null;
   return {
     id: value.id,
     body: value.body,

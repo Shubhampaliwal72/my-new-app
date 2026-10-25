@@ -167,7 +167,7 @@ export function useBackendDiagnostics({ myProfile, peers, activeTab }: Options) 
         }
       }
     };
-    fetchDiag();
+    if (activeTab === 'diagnostics') fetchDiag();
 
     // Only periodically poll diagnostics if the user is actively viewing the diagnostics tab
     let interval: ReturnType<typeof setInterval> | null = null;
@@ -185,6 +185,7 @@ export function useBackendDiagnostics({ myProfile, peers, activeTab }: Options) 
     };
   }, [activeTab]);
 
+  useEffect(() => { let mounted=true; void messengerApi.getAppearOffline().then(value=>{if(mounted)setIsAppearOffline(value)}).catch(()=>{});return()=>{mounted=false}; },[]);
   const toggleAppearOffline = async () => {
     const nextVal = !isAppearOffline;
     setIsAppearOffline(nextVal);

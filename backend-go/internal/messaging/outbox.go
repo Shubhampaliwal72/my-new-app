@@ -66,7 +66,7 @@ func (obs *OutboxService) ProcessOutbox() {
 	state.Mu.RLock()
 	for _, list := range state.Messages {
 		for _, m := range list {
-			if m != nil && m.Outgoing && domain.IsPending(m.Status) {
+			if domain.IsConversationMessage(m) && m.Outgoing && domain.IsPending(m.Status) {
 				copy := *m
 				pending = append(pending, &copy)
 			}

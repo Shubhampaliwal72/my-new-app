@@ -37,7 +37,7 @@ const tcpMessagePort = parseInt(readEnv('TCP_MESSAGE_PORT', '8889'), 10);
 const appName = readEnv('APP_NAME', appConfig.name);
 const defaultDisplayNameSource = readEnv('DEFAULT_DISPLAY_NAME_SOURCE', 'hostname');
 const defaultTheme = (readEnv('DEFAULT_THEME', 'dark') === 'light' ? 'light' : 'dark') as 'dark' | 'light';
-const defaultAccentColor = readEnv('DEFAULT_ACCENT_COLOR', '#4F46E5');
+const defaultAccentColor = readEnv('DEFAULT_ACCENT_COLOR', '#c2410c');
 
 function getComputedBackendUrl(port: string): string {
   const explicit = readEnv('BACKEND_URL', '');

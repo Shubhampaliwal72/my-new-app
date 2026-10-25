@@ -34,7 +34,7 @@ export default function AdapterDiagnostics({ isLight, detectedAdapters, myProfil
               }`}
           >
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-mono text-[10px] font-bold border border-emerald-500/20">
+              <div className="w-9 h-9 rounded-xl bg-orange-500/10 text-orange-400 flex items-center justify-center font-mono text-[10px] font-bold border border-orange-500/20">
                 NIC
               </div>
               <div>
@@ -49,12 +49,12 @@ export default function AdapterDiagnostics({ isLight, detectedAdapters, myProfil
 
             <div className="flex items-center gap-2">
               {adapter.hasGateway && (
-                <span className="text-[9px] font-sans font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md">
+                <span className="text-[9px] font-sans font-medium text-orange-400 bg-orange-500/10 border border-orange-500/20 px-2 py-0.5 rounded-md">
                   Gateway Route
                 </span>
               )}
               {myProfile.ipAddress === adapter.ip ? (
-                <span className="text-[9px] font-sans font-medium text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-md flex items-center gap-1">
+                <span className="text-[9px] font-sans font-medium text-orange-400 bg-orange-500/15 border border-orange-500/30 px-2 py-0.5 rounded-md flex items-center gap-1">
                   <Check className="w-3 h-3" />
                   <span>Active Bound</span>
                 </span>

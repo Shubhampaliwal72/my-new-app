@@ -1,4 +1,12 @@
-# Current state — peer and typing repair
+# Current state — clear chat and interface refresh
+
+The requested clear-chat/UI follow-up is implemented on `dev` in the working tree. See [UI_CLEAR_CHAT_REFRESH.md](UI_CLEAR_CHAT_REFRESH.md) for the control ACK/history fix, simplified Chats/Network screens, orange/neutral themes, profile/settings behavior, verification and installer. All Go checks, 33 frontend tests, TypeScript checks and hidden Electron regressions passed. The rebuilt installer and current source/binary hashes are recorded in [ui-refresh-evidence/artifacts.json](ui-refresh-evidence/artifacts.json). The running installed app was left untouched; install the new build on both PCs for physical-device confirmation. Step 3B/3C have not started.
+
+The prior checkpoints below are historical. The latest installer replaces the artifact at the same filename in older reports.
+
+---
+
+# Previous peer and typing repair
 
 MEASURED: the follow-up fixes for duplicate online/offline device entries and missing typing are implemented on dev. See [PEER_TYPING_FIX.md](PEER_TYPING_FIX.md) for the verified local installed-backend snapshot, failing/passing renderer tests and latest installer. Runtime fixes are in 5ae6326 and 6a136ea. Older address history is retained through aliases; typing cleanup and counters follow endpoint identity. The installer at the usual filename is rebuilt, so use the latest report/hash. The installed running app was left untouched.
 

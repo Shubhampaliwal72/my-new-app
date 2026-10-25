@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/yourname/messenger-backend/internal/domain"
+	"strings"
 	"time"
 )
 
@@ -17,7 +18,14 @@ func (s *Service) UpdateProfile(req ProfileUpdate) {
 		v.Profile.DisplayName = req.DisplayName
 	}
 	if req.ManualIPOverride != nil {
-		v.Profile.ManualIPOverride = *req.ManualIPOverride
+		value := strings.TrimSpace(*req.ManualIPOverride)
+		if value == "auto" || value == "clear" {
+			value = ""
+		}
+		v.Profile.ManualIPOverride = value
+		if value == "" {
+			v.Profile.IPAddress = v.Profile.AutoDetectedIP
+		}
 	}
 	v.ProfileMu.Unlock()
 	s.Store.SaveToDisk()

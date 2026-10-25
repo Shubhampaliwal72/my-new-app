@@ -102,15 +102,15 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 		}
 
 		if msgType == "CLEAR_CHAT" {
+			canonicalPeerID := t.Learner.LearnTCP(remoteIP, msg)
+			if canonicalPeerID == "" {
+				canonicalPeerID = remoteIP
+			}
+			if msg.ID == "" || !t.Receiver.MarkSeen("clear:"+msg.ID) {
+				t.Controls.ClearMessages(canonicalPeerID)
+			}
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
 			_, _ = conn.Write(protocol.ACK(msg.ID, "OK"))
-			go func() {
-				canonicalPeerID := t.Learner.LearnTCP(remoteIP, msg)
-				if canonicalPeerID == "" {
-					canonicalPeerID = remoteIP
-				}
-				t.Controls.ClearMessages(canonicalPeerID)
-			}()
 			continue
 		}
 

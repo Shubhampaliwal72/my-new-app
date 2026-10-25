@@ -28,6 +28,15 @@ func (s *Store) LoadFromDisk() {
 		}
 		if dump.Messages != nil {
 			s.Messages = dump.Messages
+			for peer, list := range s.Messages {
+				clean := make([]*domain.MessagePayload, 0, len(list))
+				for _, message := range list {
+					if domain.IsConversationMessage(message) {
+						clean = append(clean, message)
+					}
+				}
+				s.Messages[peer] = clean
+			}
 		}
 	}
 }

@@ -45,7 +45,10 @@ func (h *Router) messages(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodDelete {
 		scope := r.URL.Query().Get("scope")
-		h.Service.ClearMessages(path, scope)
+		if err := h.Service.ClearMessages(path, scope); err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
 		respond(w, map[string]interface{}{"success": true, "scope": scope, "peerId": path})
 		return
 	}

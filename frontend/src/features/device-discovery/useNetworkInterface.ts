@@ -308,7 +308,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const applyManualIp = useCallback(
     async (ipToUse: string) => {
       try {
-        await multiFetch('/api/profile', {
+        const response = await multiFetch('/api/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -316,6 +316,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
             manualIpOverride: ipToUse,
           }),
         });
+        if (!response?.ok) throw new Error('Could not save the network address.');
 
         const isAuto = ipToUse === 'auto' || ipToUse === 'clear';
         setIsManualOverride(!isAuto);
@@ -334,8 +335,10 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         schedule(() => {
           if (isMountedRef.current) setNetworkRefreshToast(null);
         }, 3500);
+        return true;
       } catch {
-        setNetworkRefreshToast('IP updated locally');
+        setNetworkRefreshToast('Could not save the network address. Please try again.');
+        return false;
       }
     },
     [myProfile.displayName, refreshNetwork, schedule]
@@ -347,17 +350,11 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const updateDisplayName = useCallback(
     async (newName: string) => {
       if (!newName.trim()) return;
-      try {
-        setMyProfile((prev) => ({ ...prev, displayName: newName }));
-        await multiFetch('/api/profile', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            displayName: newName.trim(),
-            manualIpOverride: myProfile.manualIpOverride,
-          }),
-        });
-      } catch { }
+      const response = await multiFetch('/api/profile', {
+        method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName:newName.trim(),manualIpOverride:myProfile.manualIpOverride}),
+      });
+      if (!response?.ok) throw new Error('Could not save your display name.');
+      setMyProfile(previous=>({...previous,displayName:newName.trim()}));
     },
     [myProfile.manualIpOverride]
   );

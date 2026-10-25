@@ -1,5 +1,7 @@
 # Duplicate device entries and missing typing
 
+Historical build evidence: the installer at the same filename has since been replaced by [the clear-chat/interface follow-up](UI_CLEAR_CHAT_REFRESH.md). Use its latest artifact hashes.
+
 MEASURED: the already-running installed local backend returned two rows for `DESKTOP-5NKG9H7`, both on TCP port 8889: `10.65.90.40:8889` ONLINE and `172.20.10.4:8889` OFFLINE. This matches the screenshot. The app was inspected read-only and kept running.
 
 The peer registry retained old addresses, and the renderer merged complete peer snapshots into its previous list forever. TCP liveness updates also erased the discovered hostname when their smaller payload omitted it. Together these left old/new address records for the same discovered device.

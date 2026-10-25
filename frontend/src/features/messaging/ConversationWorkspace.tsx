@@ -1,6 +1,5 @@
 import type { usePeers } from '../contacts/usePeers';
 import type { usePeerProbe } from '../diagnostics/usePeerProbe';
-import type { useProcessMetrics } from '../diagnostics/useProcessMetrics';
 import type { usePreferences } from '../settings/usePreferences';
 import ConversationHeader from './ConversationHeader';
 import MessageComposer from './MessageComposer';
@@ -15,7 +14,7 @@ type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef' | 'textareaRef' | 'inputText' | 'handleTextareaChange'>
   & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen' | 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage' | 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'>
   & Pick<ReturnType<typeof useMessageWindow>, 'chatScrollRef' | 'hasOlderMessages' | 'setVisibleMessageCount' | 'totalMessagesCount' | 'visibleMessageCount' | 'dayGroups'>
-  & Pick<ReturnType<typeof useProcessMetrics>, 'isWindowHidden'>
+  & { isWindowHidden: boolean }
   & Pick<ReturnType<typeof usePeers>, 'peers'>
   & Pick<ReturnType<typeof usePeerProbe>, 'handleRunPeerDiagnostic'>;
 
