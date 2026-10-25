@@ -1,0 +1,150 @@
+MEASURED: go test ./internal/integration -run TestContract|TestCharacterizationTyping -count=1 -timeout=45s
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54310
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54314
+2026/10/25 14:07:47 [HOP-TIMING][SENDER] msg=contract-outbound seq=1 total=1ms status=DELIVERED
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54317
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54320
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54323
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestContractOutboundTCP (0.05s)
+    --- FAIL: TestContractOutboundTCP/message (0.01s)
+        contracts_outbound_test.go:77: contract tcp-outbound-message changed
+            want: {"diagnosticId":"contract-outbound","id":"contract-outbound","seq":1,"type":"text","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","displayName":"Contract Station"}
+            
+             got: {"protocolVersion":2,"diagnosticId":"contract-outbound","id":"contract-outbound","seq":1,"type":"text","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","advertisedIp":"127.0.0.1","displayName":"Contract Station","tcpPort":0}
+    --- FAIL: TestContractOutboundTCP/typing (0.01s)
+        contracts_outbound_test.go:77: contract tcp-outbound-typing changed
+            want: {"diagnosticId":"contract-outbound","id":"contract-outbound","type":"TYPING","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","displayName":"Contract Station"}
+            
+             got: {"protocolVersion":2,"diagnosticId":"contract-outbound","id":"contract-outbound","type":"TYPING","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","advertisedIp":"127.0.0.1","displayName":"Contract Station","tcpPort":0}
+    --- FAIL: TestContractOutboundTCP/receipt (0.01s)
+        contracts_outbound_test.go:77: contract tcp-outbound-receipt changed
+            want: {"id":"contract-receipt","type":"READ_RECEIPT","from":"127.0.0.1:<port>","to":"127.0.0.1:<port>","body":"","timestamp":0,"outgoing":false,"status":""}
+            
+             got: {"protocolVersion":2,"id":"contract-receipt","type":"READ_RECEIPT","from":"127.0.0.1:<port>","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","body":"","timestamp":0,"outgoing":false,"status":"","tcpPort":0}
+    --- FAIL: TestContractOutboundTCP/heartbeat (0.01s)
+        contracts_outbound_test.go:77: contract tcp-outbound-heartbeat changed
+            want: {"id":"","type":"PING","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"","body":"","timestamp":0,"outgoing":false,"status":"","displayName":"Contract Station"}
+            
+             got: {"protocolVersion":2,"id":"","type":"PING","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"","body":"","timestamp":0,"outgoing":false,"status":"","displayName":"Contract Station","tcpPort":0}
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54326
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54327
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54328
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54329
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:47 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54330
+2026/10/25 14:07:47 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54331
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54332
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54333
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54334
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54336
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54337
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54338
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54339
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54341
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54342
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54343
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54344
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54345
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54346
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54347
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54348
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54349
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54350
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54351
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54352
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54353
+2026/10/25 14:07:48 [HOP-TIMING][SENDER] msg=contract-http-message seq=1 total=131ms status=DELIVERED
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54355
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54356
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54358
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54359
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54360
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54361
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54362
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54363
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54364
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54365
+2026/10/25 14:07:48 [DiscoveryService] Appear Offline enabled. Presence broadcasts paused.
+2026/10/25 14:07:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54366
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54367
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54368
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54369
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54370
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54371
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54372
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54373
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54374
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54375
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54376
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54377
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54378
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestContractUDP (0.01s)
+    contracts_test.go:186: contract udp-presence changed
+        want: {"id":"contract-instance","displayName":"Contract Station","tcpPort":32101,"status":"ONLINE","hostname":"Contract Host","advertisedIp":"127.0.0.1"}
+         got: {"protocolVersion":2,"id":"contract-instance","displayName":"Contract Station","tcpPort":32101,"status":"ONLINE","hostname":"Contract Host","advertisedIp":"127.0.0.1"}
+2026/10/25 14:07:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54379
+2026/10/25 14:07:49 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestContractTCP (0.01s)
+    contracts_test.go:208: contract tcp-send-PING changed
+        want: {"id":"contract-PING","type":"PING","from":"Contract Peer","to":"station","body":"true","timestamp":1,"outgoing":false,"status":""}
+        
+         got: {"protocolVersion":2,"id":"contract-PING","type":"PING","from":"Contract Peer","to":"station","body":"true","timestamp":1,"outgoing":false,"status":""}
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	3.664s
+FAIL
+
+EXIT 1

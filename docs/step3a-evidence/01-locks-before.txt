@@ -1,0 +1,19 @@
+MEASURED: go test ./internal/integration -run Test3A(Heartbeat|Prune|Retry) -count=1 -timeout=20s -v
+=== RUN   Test3AHeartbeatSecondFailureReleasesConnection
+    step3a_locks_test.go:33: a: second missed heartbeat retained the connection mutex (self-deadlock)
+--- FAIL: Test3AHeartbeatSecondFailureReleasesConnection (0.30s)
+=== RUN   Test3APruneReleasesStoreBeforeSocketCleanup
+    step3a_locks_test.go:65: b: blocked pool cleanup also blocked new peer registration
+--- FAIL: Test3APruneReleasesStoreBeforeSocketCleanup (0.30s)
+=== RUN   Test3ARetryAdoptionKeepsSocketOpen
+2026/10/25 01:10:18 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63339
+2026/10/25 01:10:18 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63342
+    step3a_locks_test.go:85: d: adopted connection was not reusable: fresh retries=2, want 1
+2026/10/25 01:10:18 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:10:18 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3ARetryAdoptionKeepsSocketOpen (0.02s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	2.460s
+FAIL
+
+EXIT 1

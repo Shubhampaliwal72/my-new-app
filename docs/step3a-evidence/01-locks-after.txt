@@ -1,0 +1,15 @@
+MEASURED: go test ./internal/integration -run Test3A(Heartbeat|Prune|Retry) -count=1 -timeout=20s -v
+=== RUN   Test3AHeartbeatSecondFailureReleasesConnection
+--- PASS: Test3AHeartbeatSecondFailureReleasesConnection (0.00s)
+=== RUN   Test3APruneReleasesStoreBeforeSocketCleanup
+--- PASS: Test3APruneReleasesStoreBeforeSocketCleanup (0.10s)
+=== RUN   Test3ARetryAdoptionKeepsSocketOpen
+2026/10/25 01:11:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63429
+2026/10/25 01:11:34 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63432
+2026/10/25 01:11:34 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:34 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3ARetryAdoptionKeepsSocketOpen (0.03s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	2.055s
+
+EXIT 0

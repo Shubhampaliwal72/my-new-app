@@ -1,0 +1,62 @@
+MEASURED: go test -tags step3_reproduce ./internal/integration -run Test3A(Acknowledgement|TypingReceiver|ReceiverStores|EqualContent|StoredState|HTTPAcceptance|InvalidSend|DirectLeaving|InboundTCP|UnknownUDP) -count=1 -timeout=45s -v
+=== RUN   Test3AAcknowledgementRejectsWrongTypeOrID
+=== RUN   Test3AAcknowledgementRejectsWrongTypeOrID/{"protocolVersion":2,"type":"ACK","id":"wrong","status":"DELIVERED"}_
+2026/10/25 01:21:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56625
+    step3a_delivery_test.go:27: c: unrelated or malformed line accepted as a delivery ACK
+2026/10/25 01:21:09 [P2P-Pool] Reset all pooled connections.
+=== RUN   Test3AAcknowledgementRejectsWrongTypeOrID/{"protocolVersion":2,"type":"PONG","id":"expected","status":"DELIVERED"}_
+2026/10/25 01:21:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56628
+    step3a_delivery_test.go:27: c: unrelated or malformed line accepted as a delivery ACK
+2026/10/25 01:21:09 [P2P-Pool] Reset all pooled connections.
+=== RUN   Test3AAcknowledgementRejectsWrongTypeOrID/not-json_
+2026/10/25 01:21:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56629
+    step3a_delivery_test.go:27: c: unrelated or malformed line accepted as a delivery ACK
+2026/10/25 01:21:09 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3AAcknowledgementRejectsWrongTypeOrID (0.03s)
+    --- FAIL: Test3AAcknowledgementRejectsWrongTypeOrID/{"protocolVersion":2,"type":"ACK","id":"wrong","status":"DELIVERED"}_ (0.01s)
+    --- FAIL: Test3AAcknowledgementRejectsWrongTypeOrID/{"protocolVersion":2,"type":"PONG","id":"expected","status":"DELIVERED"}_ (0.01s)
+    --- FAIL: Test3AAcknowledgementRejectsWrongTypeOrID/not-json_ (0.01s)
+=== RUN   Test3ATypingReceiverDoesNotSendACK
+2026/10/25 01:21:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56630
+    step3a_delivery_test.go:35: c: typing must have no ACK, got "{\"status\":\"OK\"}\n"
+2026/10/25 01:21:09 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3ATypingReceiverDoesNotSendACK (0.01s)
+=== RUN   Test3AReceiverStoresBeforeACK
+2026/10/25 01:21:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56632
+    step3a_delivery_test.go:49: f: delivery ACK arrived before memory insertion
+2026/10/25 01:21:09 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3AReceiverStoresBeforeACK (0.01s)
+=== RUN   Test3AEqualContentDifferentIDsAreStored
+    step3a_delivery_test.go:54: h: stored 1 identical-text messages with distinct IDs, want 2
+--- FAIL: Test3AEqualContentDifferentIDsAreStored (0.01s)
+=== RUN   Test3AStoredStateCannotBeDowngradedViaAliases
+    step3a_delivery_test.go:60: k: READ downgraded through an escaped pointer to SENDING
+--- FAIL: Test3AStoredStateCannotBeDowngradedViaAliases (0.01s)
+=== RUN   Test3AHTTPAcceptanceDoesNotWaitForACK
+2026/10/25 01:21:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56634
+    step3a_http_test.go:14: e: HTTP handler waited for peer ACK instead of returning within 50 ms
+2026/10/25 01:21:09 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:21:09 [Outbox] Direct send to 127.0.0.1:56635 failed (dial tcp 127.0.0.1:56635: connectex: No connection could be made because the target machine actively refused it.). Message http-no-ack queued for background retry.
+--- FAIL: Test3AHTTPAcceptanceDoesNotWaitForACK (0.06s)
+=== RUN   Test3AInvalidSendDoesNotDereferenceNil
+2026/10/25 01:21:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56638
+    step3a_http_test.go:18: e: invalid target panicked instead of returning validation error: runtime error: invalid memory address or nil pointer dereference
+2026/10/25 01:21:09 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3AInvalidSendDoesNotDereferenceNil (0.01s)
+=== RUN   Test3ADirectLeavingIsOffline
+    step3a_presence_test.go:7: i: direct LEAVING has status ONLINE
+--- FAIL: Test3ADirectLeavingIsOffline (0.00s)
+=== RUN   Test3AInboundTCPUsesAdvertisedListenPort
+2026/10/25 01:21:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:56639
+    step3a_presence_test.go:17: i: incoming TCP did not register the remote advertised listen port
+2026/10/25 01:21:10 [P2P-Pool] Reset all pooled connections.
+--- FAIL: Test3AInboundTCPUsesAdvertisedListenPort (0.28s)
+=== RUN   Test3AUnknownUDPReplyTriggersHelloBack
+2026/10/25 01:21:10 [DiscoveryService] Discovered online peer via REPLY: 'Remote' (127.0.0.1:12345)
+    step3a_presence_test.go:26: i: an unknown REPLY registered without HELLO back
+--- FAIL: Test3AUnknownUDPReplyTriggersHelloBack (0.49s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	2.503s
+FAIL
+
+EXIT 1

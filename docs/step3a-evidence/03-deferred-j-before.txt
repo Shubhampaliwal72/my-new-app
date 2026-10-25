@@ -1,0 +1,18 @@
+MEASURED: go test -tags step3_reproduce ./internal/integration -run ^Test3C -count=1 -timeout=10s -v
+=== RUN   Test3CFrame64BitLength
+    step3c_deferred_test.go:9: j: 64-bit length decoded 112 bytes, want 70000: <nil>
+--- FAIL: Test3CFrame64BitLength (0.00s)
+=== RUN   Test3CClosedSendChannel
+    step3c_deferred_test.go:25: j: closed-channel fanout crashed its isolated subprocess: panic: send on closed channel
+        
+        goroutine 21 [running]:
+        github.com/yourname/messenger-backend/internal/wshub.(*Hub).Run(0xc0000ea190, {0x7ff7ad963c78, 0x7ff7adc4bb80})
+        	D:/my-projects/my-new-app/backend-go/internal/wshub/hub.go:61 +0x525
+        created by github.com/yourname/messenger-backend/internal/integration.Test3CClosedSendChannel in goroutine 20
+        	D:/my-projects/my-new-app/backend-go/internal/integration/step3c_deferred_test.go:21 +0x58c
+--- FAIL: Test3CClosedSendChannel (0.81s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	2.901s
+FAIL
+
+EXIT 1

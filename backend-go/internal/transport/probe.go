@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
 	"strconv"
 	"time"
@@ -35,11 +36,11 @@ func ProbeTCP(ip string, port int, timeout time.Duration, self *domain.Peer, ins
 		TCPPort:      self.TCPPort,
 		Timestamp:    time.Now().UnixMilli(),
 	}
-	bytes, err := json.Marshal(payload)
+	bytes, err := protocol.EncodeFrame(payload)
 	if err != nil {
 		return false, ""
 	}
-	if _, err := conn.Write(append(bytes, '\n')); err != nil {
+	if _, err := conn.Write(bytes); err != nil {
 		return false, ""
 	}
 	ack, err := bufio.NewReader(conn).ReadBytes('\n')
@@ -48,7 +49,10 @@ func ProbeTCP(ip string, port int, timeout time.Duration, self *domain.Peer, ins
 	}
 	var reply domain.MessagePayload
 	name := ""
-	if json.Unmarshal(ack, &reply) == nil {
+	if json.Unmarshal(ack, &reply) != nil || reply.Type != "PONG" {
+		return false, ""
+	}
+	{
 		name = reply.DisplayName
 		if name == "" {
 			name = reply.From

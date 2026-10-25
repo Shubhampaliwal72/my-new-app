@@ -194,3 +194,11 @@ func (p *Pool) GetStats() []domain.ConnectionPoolStats {
 	}
 	return stats
 }
+
+// Lookup snapshots a connection pointer without taking its transaction lock.
+func (p *Pool) Lookup(key string) (*PooledConn, bool) {
+	p.Mu.RLock()
+	defer p.Mu.RUnlock()
+	pc, ok := p.Conns[key]
+	return pc, ok && pc != nil
+}

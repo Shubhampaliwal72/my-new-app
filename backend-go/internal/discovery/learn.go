@@ -4,43 +4,53 @@ import (
 	"context"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
-	"strings"
+	"net"
+	"strconv"
 	"time"
 )
 
-// KNOWN-DEFECT: inbound identity assumes the local TCP port, not the peer's advertised port (fix in Step 3).
-func (t *LearnFromTCP) RegisterTCPPeer(remoteIP, displayName string) string {
-	if remoteIP == "" || t.Store.IsSelfPeer(remoteIP, t.Cfg.TCPPort) {
+func (t *LearnFromTCP) RegisterTCPPeer(ip, name string) string {
+	return t.LearnTCP(ip, domain.MessagePayload{From: name, TCPPort: t.Cfg.TCPPort})
+}
+func (t *LearnFromTCP) LearnTCP(ip string, m domain.MessagePayload) string {
+	port := m.TCPPort
+	if port <= 0 {
+		_, p, err := net.SplitHostPort(m.SenderPeerID)
+		if err == nil {
+			port, _ = strconv.Atoi(p)
+		}
+	}
+	if port <= 0 || port > 65535 || ip == "" || t.Store.IsSelfPeer(ip, port) {
 		return ""
 	}
-	canonicalPeerID := fmt.Sprintf("%s:%d", remoteIP, t.Cfg.TCPPort)
-	if displayName == "" {
-		displayName = fmt.Sprintf("Peer (%s)", remoteIP)
+	id := net.JoinHostPort(ip, strconv.Itoa(port))
+	name := m.DisplayName
+	if name == "" {
+		name = m.From
 	}
-	t.Store.View().PeerMu.Lock()
-	if p, ok := t.Store.View().Peers[canonicalPeerID]; ok {
-		p.Status = "ONLINE"
-		p.LastSeenEpochMs = time.Now().UnixMilli()
-		if displayName != "" && !strings.HasPrefix(displayName, "Peer (") {
-			p.DisplayName = displayName
-		}
-	} else {
-		t.Store.View().Peers[canonicalPeerID] = &domain.Peer{
-			ID:              canonicalPeerID,
-			DisplayName:     displayName,
-			IPAddress:       remoteIP,
-			TCPPort:         t.Cfg.TCPPort,
-			Status:          "ONLINE",
-			LastSeenEpochMs: time.Now().UnixMilli(),
-		}
+	if name == "" {
+		name = fmt.Sprintf("Peer (%s)", ip)
 	}
-	t.Store.View().PeerMu.Unlock()
-	return canonicalPeerID
+	t.Store.View().PeerRegistry.Put(&domain.Peer{ID: id, IPAddress: ip, TCPPort: port, DisplayName: name, Status: "ONLINE", LastSeenEpochMs: time.Now().UnixMilli()})
+	return id
 }
-func (s *LearnFromTCP) Discover(ctx context.Context, request Request) *domain.Peer {
-	id := s.RegisterTCPPeer(request.RemoteIP, request.DisplayName)
+func (t *LearnFromTCP) Discover(ctx context.Context, r Request) *domain.Peer {
+	id := t.RegisterTCPPeer(r.RemoteIP, r.DisplayName)
 	if id == "" {
 		return nil
 	}
 	return &domain.Peer{ID: id}
+}
+func (u *Manager) LearnTCP(ip string, m domain.MessagePayload) string {
+	before, existed := u.Store.View().PeerRegistry.Lookup(net.JoinHostPort(ip, strconv.Itoa(m.TCPPort)))
+	learner := &LearnFromTCP{Cfg: u.Cfg, Store: u.Store}
+	id := learner.LearnTCP(ip, m)
+	if id == "" {
+		return ""
+	}
+	u.Publisher.BroadcastTopic("/topic/peers", u.Store.GetAllPeers())
+	if !existed || !domain.IsOnline(before.Status) {
+		u.SendDirectPresence(ip, "HELLO")
+	}
+	return id
 }

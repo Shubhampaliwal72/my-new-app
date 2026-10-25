@@ -1,10 +1,10 @@
 package transport
 
 import (
-	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/protocol"
 	"time"
 )
 
@@ -54,8 +54,9 @@ func (p *Pool) CheckHeartbeats() {
 			}
 
 			self := p.Tm.Store.GetSelfPeer()
-			pingPayload, _ := json.Marshal(domain.MessagePayload{
+			pingPayload, _ := protocol.EncodeFrame(domain.MessagePayload{
 				Type:         "PING",
+				TCPPort:      self.TCPPort,
 				From:         self.DisplayName,
 				DisplayName:  self.DisplayName,
 				SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort),
@@ -65,7 +66,7 @@ func (p *Pool) CheckHeartbeats() {
 			_ = conn.Conn.SetReadDeadline(time.Now().Add(config.HeartbeatDeadline))
 
 			tPing := time.Now()
-			_, err := conn.Conn.Write(append(pingPayload, '\n'))
+			_, err := conn.Conn.Write(pingPayload)
 			if err != nil {
 				conn.MissedPings++
 				if conn.MissedPings >= 2 {

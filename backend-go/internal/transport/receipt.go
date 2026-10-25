@@ -1,10 +1,10 @@
 package transport
 
 import (
-	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
 	"strconv"
 	"strings"
@@ -15,11 +15,13 @@ func (t *Service) SendReadReceipt(targetPeerID, messageID string) {
 	go func() {
 		self := t.Store.GetSelfPeer()
 		receipt := &domain.MessagePayload{
-			ID:        messageID,
-			Type:      "READ_RECEIPT",
-			From:      self.ID,
-			To:        targetPeerID,
-			Timestamp: time.Now().UnixMilli(),
+			ID:           messageID,
+			TCPPort:      self.TCPPort,
+			SenderPeerID: self.ID,
+			Type:         "READ_RECEIPT",
+			From:         self.ID,
+			To:           targetPeerID,
+			Timestamp:    time.Now().UnixMilli(),
 		}
 
 		t.Store.View().PeerMu.RLock()
@@ -52,9 +54,9 @@ func (t *Service) SendReadReceipt(targetPeerID, messageID string) {
 		defer conn.Close()
 		_ = conn.SetDeadline(time.Now().Add(config.ReceiptDeadline))
 
-		data, err := json.Marshal(receipt)
+		data, err := protocol.EncodeFrame(receipt)
 		if err == nil {
-			_, _ = conn.Write(append(data, '\n'))
+			_, _ = conn.Write(data)
 		}
 	}()
 }

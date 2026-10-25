@@ -1,0 +1,31 @@
+MEASURED checkpoint 3a-protocol-precommit
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+?   	github.com/yourname/messenger-backend	[no test files]
+?   	github.com/yourname/messenger-backend/cmd/messenger	[no test files]
+--- FAIL: TestFacadeKeepsBothTypingPathsAndLocalShape (0.00s)
+    service_test.go:84: delivery order: [TCP:192.0.2.20:8889]
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/app	1.533s
+ok  	github.com/yourname/messenger-backend/internal/architecture	1.072s
+ok  	github.com/yourname/messenger-backend/internal/config	(cached)
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	(cached)
+ok  	github.com/yourname/messenger-backend/internal/events	(cached)
+?   	github.com/yourname/messenger-backend/internal/httpapi	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/integration	20.009s
+?   	github.com/yourname/messenger-backend/internal/logging	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/messaging	(cached)
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+FAIL
+EXIT 1

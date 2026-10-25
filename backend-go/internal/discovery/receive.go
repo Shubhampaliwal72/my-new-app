@@ -13,7 +13,6 @@ import (
 )
 
 func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
-	readAt := time.Now()
 	now := time.Now().UnixMilli()
 	u.PacketsRecv.Add(1)
 	u.LastReceived.Store(now)
@@ -44,24 +43,6 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
 		peerPort = u.Cfg.TCPPort
 	}
 	peerID := fmt.Sprintf("%s:%d", peerIP, peerPort)
-
-	if normType == "TYPING" {
-		trace := u.Diagnostics.Begin(packet.DiagnosticID, "typing", "receiver", "UDP", senderIP)
-		trace.Mark("read_and_parsed", fmt.Sprintf("parse and presence checks %.3fms", float64(time.Since(readAt).Microseconds())/1000))
-		trace.Mark("ack_not_applicable", "UDP typing is fire-and-forget")
-		isTyping := packet.Body == "true" || packet.Body == "1"
-		u.Store.View().PeerMu.Lock()
-		if p, ok := u.Store.View().Peers[peerID]; ok {
-			p.Status = "ONLINE"
-			p.LastSeenEpochMs = now
-		}
-		u.Store.View().PeerMu.Unlock()
-		payload := domain.TypingEvent(peerID, packet.DisplayName, peerIP, packet.TargetPeerID, isTyping, now)
-		payload["diagnosticId"] = trace.EventID
-		payload["diagnosticTransport"] = "UDP"
-		u.Publisher.BroadcastTopic("/topic/typing", payload)
-		return
-	}
 
 	if normType == "BYE" {
 		u.Store.View().PeerMu.Lock()
@@ -94,6 +75,9 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
 	}
 
 	isNew := u.Store.UpsertPeer(peer)
+	if isNew && normType != "HELLO" && !u.AppearOffline.Load() {
+		u.SendDirectPresence(peerIP, "HELLO")
+	}
 	if isNew {
 		log.Printf("[DiscoveryService] Discovered online peer via %s: '%s' (%s:%d)", normType, peer.DisplayName, peer.IPAddress, peer.TCPPort)
 	}

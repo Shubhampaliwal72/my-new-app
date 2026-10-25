@@ -2,7 +2,8 @@ package integration
 
 import (
 	"bufio"
-	"fmt"
+	"encoding/json"
+	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
 	"regexp"
 	"testing"
@@ -11,7 +12,7 @@ import (
 
 func normalizedWire(data []byte) []byte {
 	text := regexp.MustCompile(`127\.0\.0\.1:\d+`).ReplaceAllString(string(data), "127.0.0.1:<port>")
-	for _, key := range []string{"timestamp", "createdAt", "nextRetryTime"} {
+	for _, key := range []string{"timestamp", "createdAt", "nextRetryTime", "tcpPort"} {
 		text = regexp.MustCompile(`"`+key+`":\d+`).ReplaceAllString(text, `"`+key+`":0`)
 	}
 	return []byte(text)
@@ -44,7 +45,9 @@ func TestContractOutboundTCP(t *testing.T) {
 				}
 				captured <- data
 				if kind != "receipt" {
-					fmt.Fprintln(conn, `{"status":"DELIVERED"}`)
+					var sent MessagePayload
+					json.Unmarshal(data, &sent)
+					conn.Write(protocol.ACK(sent.ID, "DELIVERED"))
 				}
 			}()
 			target := listener.Addr().String()

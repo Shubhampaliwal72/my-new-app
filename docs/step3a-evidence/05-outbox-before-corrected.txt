@@ -1,0 +1,17 @@
+MEASURED: go test -tags step3_reproduce ./internal/integration -run Test3A(OutboxScan|PeerLaneIsolation) -count=1 -timeout=15s -v
+=== RUN   Test3AOutboxScanNeverWaitsForNetwork
+    step3a_queue_test.go:42: g: outbox scan waited across a network attempt instead of queueing it
+2026/10/25 14:04:28 [Outbox] Message outbox-lock delivered to peer on attempt 1
+--- FAIL: Test3AOutboxScanNeverWaitsForNetwork (0.12s)
+=== RUN   Test3APeerLaneIsolation
+2026/10/25 14:04:28 [MessagingService] TCP ServerSocket bound on 0.0.0.0:57531
+2026/10/25 14:04:28 [MessagingService] TCP ServerSocket bound on 0.0.0.0:57534
+2026/10/25 14:04:28 [Outbox] Message 127.0.0.1:57534 delivered to 127.0.0.1:57534 on attempt 1
+2026/10/25 14:04:29 [P2P-Pool] Reset all pooled connections.
+2026/10/25 14:04:29 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3APeerLaneIsolation (0.13s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	1.842s
+FAIL
+
+EXIT 1

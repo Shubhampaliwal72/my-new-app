@@ -1,0 +1,16 @@
+MEASURED: go test -tags step3_reproduce ./internal/integration -run Test3A(OutboxScan|PeerLaneIsolation) -count=1 -timeout=15s -v
+=== RUN   Test3AOutboxScanNeverWaitsForNetwork
+panic: runtime error: invalid memory address or nil pointer dereference
+[signal 0xc0000005 code=0x0 addr=0x18 pc=0x7ff7a562c9fc]
+
+goroutine 10 [running]:
+github.com/yourname/messenger-backend/internal/messaging.(*OutboxService).ProcessOutbox(0xc000074120)
+	D:/my-projects/my-new-app/backend-go/internal/messaging/outbox.go:127 +0x57c
+github.com/yourname/messenger-backend/internal/integration.Test3AOutboxScanNeverWaitsForNetwork.func1()
+	D:/my-projects/my-new-app/backend-go/internal/integration/step3a_queue_test.go:37 +0x25
+created by github.com/yourname/messenger-backend/internal/integration.Test3AOutboxScanNeverWaitsForNetwork in goroutine 7
+	D:/my-projects/my-new-app/backend-go/internal/integration/step3a_queue_test.go:37 +0x3dc
+FAIL	github.com/yourname/messenger-backend/internal/integration	1.727s
+FAIL
+
+EXIT 1

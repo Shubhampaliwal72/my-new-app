@@ -85,7 +85,10 @@ func (t *Service) SendDirect(msgID, targetPeerID, body, msgType string, tRestRec
 	}
 
 	if msgType == "TYPING" {
-		payloadBytes, _ := protocol.EncodeFrame(msg)
+		wire := *msg
+		wire.TCPPort = self.TCPPort
+		wire.AdvertisedIP = self.IPAddress
+		payloadBytes, _ := protocol.EncodeFrame(wire)
 		return t.Network.SendTypingDirect(targetAddr, payloadBytes, msg)
 	}
 

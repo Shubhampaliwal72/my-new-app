@@ -63,3 +63,17 @@ func (r *memoryRepository) GetLastHop() *domain.HopTimings {
 	return &r.hops[len(r.hops)-1]
 }
 func (r *memoryRepository) GetRecentHops() []domain.HopTimings { return r.hops }
+
+func (r *memoryRepository) InsertMemory(peer string, m *domain.MessagePayload) bool {
+	for _, list := range r.Messages {
+		for _, old := range list {
+			if old.ID == m.ID {
+				return false
+			}
+		}
+	}
+	copy := *m
+	r.AddMessage(peer, &copy)
+	return true
+}
+func (r *memoryRepository) PublishStored(*domain.MessagePayload) {}

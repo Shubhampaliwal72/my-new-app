@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
 	"net/http/httptest"
 	"os"
@@ -184,11 +185,7 @@ func TestContractUDP(t *testing.T) {
 		}
 		capture("udp-" + name)
 	}
-	for _, typing := range []bool{true, false} {
-		trace := diagnosticForStore(store).Begin("contract-typing", "typing", "sender", "UDP", "peer")
-		udp.SendDirectTyping("127.0.0.1", typing, "peer", trace)
-		capture(fmt.Sprintf("udp-typing-%t", typing))
-	}
+
 }
 
 func TestContractTCP(t *testing.T) {
@@ -207,10 +204,13 @@ func TestContractTCP(t *testing.T) {
 	reader := bufio.NewReader(conn)
 	for _, kind := range []string{"PING", "PROBE", "TYPING", "READ_RECEIPT", "CLEAR_CHAT", "text"} {
 		message := MessagePayload{ID: "contract-" + kind, Type: kind, From: "Contract Peer", To: "station", Body: "true", Timestamp: 1}
-		data, _ := json.Marshal(message)
-		contractGolden(t, "tcp-send-"+kind, append(data, '\n'))
-		if _, err = conn.Write(append(data, '\n')); err != nil {
+		data, _ := protocol.EncodeFrame(message)
+		contractGolden(t, "tcp-send-"+kind, data)
+		if _, err = conn.Write(data); err != nil {
 			t.Fatal(err)
+		}
+		if kind == "TYPING" {
+			continue
 		}
 		reply, err := reader.ReadBytes('\n')
 		if err != nil {

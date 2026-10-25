@@ -7,7 +7,6 @@ import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
-	log "github.com/yourname/messenger-backend/internal/logging"
 	"github.com/yourname/messenger-backend/internal/netinfo"
 	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
@@ -63,7 +62,7 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 		msgType := strings.ToUpper(strings.TrimSpace(msg.Type))
 
 		if msgType == "PING" || msgType == "PROBE" {
-			pong, _ := json.Marshal(domain.MessagePayload{
+			pong, _ := protocol.EncodeFrame(domain.MessagePayload{
 				Type:         "PONG",
 				Status:       "OK",
 				From:         self.DisplayName,
@@ -73,34 +72,27 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 				TCPPort:      self.TCPPort,
 			})
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-			_, _ = conn.Write(append(pong, '\n'))
+			_, _ = conn.Write(pong)
 			go func() {
-				t.Learner.RegisterTCPPeer(remoteIP, msg.DisplayName)
+				t.Learner.LearnTCP(remoteIP, msg)
 			}()
 			continue
 		}
 
 		if msgType == "READ_RECEIPT" {
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-			_, _ = conn.Write([]byte(protocol.ACKOK))
+			_, _ = conn.Write(protocol.ACK(msg.ID, "OK"))
 			go func() {
-				t.Learner.RegisterTCPPeer(remoteIP, msg.From)
+				t.Learner.LearnTCP(remoteIP, msg)
 				t.Controls.MarkRead(msg.From)
 			}()
 			continue
 		}
 
 		if msgType == "TYPING" {
-			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-			_, ackErr := conn.Write([]byte(protocol.ACKOK))
-			trace.Failure(ackErr)
-			trace.Mark("ack_write_completed", "typing ACK preserves current behavior")
-			if ackErr == nil {
-				trace.Mark("ack_sent", "typing ACK")
-			}
 			trace.Mark("storage_not_applicable", "typing is never persisted")
 			go func() {
-				canonicalPeerID := t.Learner.RegisterTCPPeer(remoteIP, msg.From)
+				canonicalPeerID := t.Learner.LearnTCP(remoteIP, msg)
 				if canonicalPeerID == "" {
 					canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.Cfg.TCPPort)
 				}
@@ -111,9 +103,9 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 
 		if msgType == "CLEAR_CHAT" {
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-			_, _ = conn.Write([]byte(protocol.ACKOK))
+			_, _ = conn.Write(protocol.ACK(msg.ID, "OK"))
 			go func() {
-				canonicalPeerID := t.Learner.RegisterTCPPeer(remoteIP, msg.From)
+				canonicalPeerID := t.Learner.LearnTCP(remoteIP, msg)
 				if canonicalPeerID == "" {
 					canonicalPeerID = remoteIP
 				}
@@ -122,23 +114,21 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 			continue
 		}
 
-		// KNOWN-DEFECT: ACK precedes dedup, memory storage and persistence (fix in Step 3).
-		_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
-		_, ackErr := conn.Write([]byte(protocol.ACKDelivered))
-		trace.Failure(ackErr)
-		trace.Mark("ack_write_completed", "before dedup, memory storage, disk and WebSocket")
-		if ackErr == nil {
-			trace.Mark("ack_sent", "before dedup, memory storage, disk and WebSocket")
-		}
-
-		// Requirement 2c: Deduplication check: ignore duplicates (keep last N IDs per peer)
-		if t.Receiver.MarkSeen(msg.ID) {
-			trace.Mark("duplicate_dropped", "ACK was still sent")
-			log.Printf("[DEDUP] Duplicate message ignored: id=%s from=%s seq=%d", msg.ID, msg.From, msg.Seq)
+		if strings.TrimSpace(msg.ID) == "" {
 			continue
 		}
-
-		// Process message asynchronously
-		go t.Receiver.ReceiveMessage(msg, remoteIP, self, trace)
+		stored, inserted := t.Receiver.StoreIncoming(msg, remoteIP, self, trace)
+		_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
+		_, ackErr := conn.Write(protocol.ACK(msg.ID, "DELIVERED"))
+		trace.Failure(ackErr)
+		trace.Mark("ack_write_completed", "after memory insertion; disk and UI not implied")
+		if ackErr == nil {
+			trace.Mark("ack_sent", "receiver memory contains this ID")
+		}
+		if inserted {
+			t.Receiver.PublishIncoming(stored)
+		} else {
+			trace.Mark("duplicate_dropped", "ID already stored; re-ACK only")
+		}
 	}
 }

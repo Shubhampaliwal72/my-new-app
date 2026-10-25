@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
@@ -41,7 +42,16 @@ func (t *Service) SendOnPooledConn(pc *PooledConn, payloadBytes []byte, trace *d
 		return false, fmt.Errorf("read ACK failed: %w", err)
 	}
 
-	trace.Mark("ack_received", "current protocol accepts any non-empty ACK line")
+	var sent domain.MessagePayload
+	if err := json.Unmarshal(payloadBytes, &sent); err != nil {
+		return false, err
+	}
+	if err := protocol.ValidateACK(ackBytes, sent.ID, "DELIVERED"); err != nil {
+		pc.IsAlive = false
+		_ = pc.Conn.Close()
+		return false, err
+	}
+	trace.Mark("ack_received", "validated protocol version, ACK type, message ID and memory-delivery status")
 	pc.LastUsedAt = time.Now()
 	return true, nil
 }
@@ -67,7 +77,11 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 		return err
 	}
 
-	payloadBytes, err := protocol.EncodeFrame(msg)
+	wire := *msg
+	self := t.Store.GetSelfPeer()
+	wire.TCPPort = self.TCPPort
+	wire.AdvertisedIP = self.IPAddress
+	payloadBytes, err := protocol.EncodeFrame(wire)
 	if err != nil {
 		return err
 	}
@@ -121,7 +135,10 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 		return fmt.Errorf("peer at %s did not ACK", targetAddr)
 	}
 
-	trace.Mark("ack_received", "fresh retry; any non-empty line accepted")
+	if err := protocol.ValidateACK(ackBytes, msg.ID, "DELIVERED"); err != nil {
+		return err
+	}
+	trace.Mark("ack_received", "validated fresh retry ACK")
 	// Fresh retry succeeded! Adopt connection into pool
 	NewPeerConnectionPooled := &PooledConn{
 		PeerID:          targetPeerID,

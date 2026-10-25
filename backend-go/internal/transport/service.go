@@ -5,6 +5,7 @@ import (
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -18,8 +19,13 @@ type Sender interface {
 type Receiver interface {
 	MarkSeen(string) bool
 	ReceiveMessage(domain.MessagePayload, string, *domain.Peer, *diagnostics.Trace)
+	StoreIncoming(domain.MessagePayload, string, *domain.Peer, *diagnostics.Trace) (domain.MessagePayload, bool)
+	PublishIncoming(domain.MessagePayload)
 }
-type PeerLearner interface{ RegisterTCPPeer(string, string) string }
+type PeerLearner interface {
+	RegisterTCPPeer(string, string) string
+	LearnTCP(string, domain.MessagePayload) string
+}
 type ControlHandler interface {
 	MarkRead(string)
 	ClearMessages(string)
@@ -28,6 +34,7 @@ type ControlHandler interface {
 type Stopper interface{ Stop() }
 
 type Service struct {
+	TypingBusy     sync.Map
 	Cfg            config.Config
 	Store          PeerStore
 	Diagnostics    *diagnostics.Log

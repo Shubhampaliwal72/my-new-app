@@ -11,6 +11,8 @@ type Publisher interface{ BroadcastTopic(string, interface{}) }
 type StateStore interface{ View() *domain.State }
 type MessageRepository interface {
 	AddMessage(string, *domain.MessagePayload)
+	InsertMemory(string, *domain.MessagePayload) bool
+	PublishStored(*domain.MessagePayload)
 	UpdateMessage(*domain.MessagePayload)
 	RecordHopTiming(domain.HopTimings)
 }
@@ -43,7 +45,10 @@ type Network interface {
 	Delivery
 	Dispatcher
 }
-type PeerLearner interface{ RegisterTCPPeer(string, string) string }
+type PeerLearner interface {
+	RegisterTCPPeer(string, string) string
+	LearnTCP(string, domain.MessagePayload) string
+}
 type Service struct {
 	Cfg             config.Config
 	Store           MessageStore

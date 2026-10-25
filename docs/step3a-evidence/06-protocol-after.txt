@@ -1,0 +1,36 @@
+MEASURED: go test -tags step3_reproduce ./internal/integration -run Test3A(Acknowledgement|TypingReceiver|ReceiverStores|DirectLeaving|InboundTCP|UnknownUDP) -count=1 -timeout=30s -v
+=== RUN   Test3AAcknowledgementRejectsWrongTypeOrID
+=== RUN   Test3AAcknowledgementRejectsWrongTypeOrID/{"protocolVersion":2,"type":"ACK","id":"wrong","status":"DELIVERED"}_
+2026/10/25 14:07:00 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54293
+2026/10/25 14:07:00 [P2P-Pool] Reset all pooled connections.
+=== RUN   Test3AAcknowledgementRejectsWrongTypeOrID/{"protocolVersion":2,"type":"PONG","id":"expected","status":"DELIVERED"}_
+2026/10/25 14:07:00 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54296
+2026/10/25 14:07:00 [P2P-Pool] Reset all pooled connections.
+=== RUN   Test3AAcknowledgementRejectsWrongTypeOrID/not-json_
+2026/10/25 14:07:00 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54297
+2026/10/25 14:07:00 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3AAcknowledgementRejectsWrongTypeOrID (0.03s)
+    --- PASS: Test3AAcknowledgementRejectsWrongTypeOrID/{"protocolVersion":2,"type":"ACK","id":"wrong","status":"DELIVERED"}_ (0.01s)
+    --- PASS: Test3AAcknowledgementRejectsWrongTypeOrID/{"protocolVersion":2,"type":"PONG","id":"expected","status":"DELIVERED"}_ (0.01s)
+    --- PASS: Test3AAcknowledgementRejectsWrongTypeOrID/not-json_ (0.01s)
+=== RUN   Test3ATypingReceiverDoesNotSendACK
+2026/10/25 14:07:00 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54298
+2026/10/25 14:07:00 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3ATypingReceiverDoesNotSendACK (0.11s)
+=== RUN   Test3AReceiverStoresBeforeACK
+2026/10/25 14:07:00 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54300
+2026/10/25 14:07:00 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3AReceiverStoresBeforeACK (0.12s)
+=== RUN   Test3ADirectLeavingIsOffline
+--- PASS: Test3ADirectLeavingIsOffline (0.00s)
+=== RUN   Test3AInboundTCPUsesAdvertisedListenPort
+2026/10/25 14:07:00 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54302
+2026/10/25 14:07:00 [P2P-Pool] Reset all pooled connections.
+--- PASS: Test3AInboundTCPUsesAdvertisedListenPort (0.17s)
+=== RUN   Test3AUnknownUDPReplyTriggersHelloBack
+2026/10/25 14:07:01 [DiscoveryService] Discovered online peer via REPLY: 'Remote' (127.0.0.1:12345)
+--- PASS: Test3AUnknownUDPReplyTriggersHelloBack (0.35s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	2.641s
+
+EXIT 0

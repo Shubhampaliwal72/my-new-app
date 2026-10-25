@@ -1,0 +1,30 @@
+MEASURED: UPDATE_CONTRACT_GOLDENS=1 go test ./internal/integration -run ^TestContract(UDP|TCP|OutboundTCP)$ -count=1 -timeout=45s -v
+=== RUN   TestContractOutboundTCP
+=== RUN   TestContractOutboundTCP/message
+2026/10/25 14:08:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54390
+2026/10/25 14:08:09 [HOP-TIMING][SENDER] msg=contract-outbound seq=1 total=2ms status=DELIVERED
+2026/10/25 14:08:09 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractOutboundTCP/typing
+2026/10/25 14:08:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54395
+2026/10/25 14:08:09 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractOutboundTCP/receipt
+2026/10/25 14:08:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54398
+2026/10/25 14:08:09 [P2P-Pool] Reset all pooled connections.
+=== RUN   TestContractOutboundTCP/heartbeat
+2026/10/25 14:08:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54401
+2026/10/25 14:08:09 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestContractOutboundTCP (0.10s)
+    --- PASS: TestContractOutboundTCP/message (0.03s)
+    --- PASS: TestContractOutboundTCP/typing (0.03s)
+    --- PASS: TestContractOutboundTCP/receipt (0.02s)
+    --- PASS: TestContractOutboundTCP/heartbeat (0.02s)
+=== RUN   TestContractUDP
+--- PASS: TestContractUDP (0.10s)
+=== RUN   TestContractTCP
+2026/10/25 14:08:09 [MessagingService] TCP ServerSocket bound on 0.0.0.0:54404
+2026/10/25 14:08:09 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestContractTCP (0.15s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	1.967s
+
+EXIT 0

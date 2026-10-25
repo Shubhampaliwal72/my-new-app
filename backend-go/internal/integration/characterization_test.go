@@ -114,7 +114,7 @@ func TestCharacterizationDiscoveryMutualHelloReply(t *testing.T) {
 	}
 	t.Log("MEASURED: HELLO -> direct REPLY -> both stores know peer; no REPLY loop; self filtering and reply rate limit preserved (loopback)")
 }
-func TestCharacterizationTypingACKAndNoHistory(t *testing.T) {
+func TestCharacterizationTypingNoACKAndNoHistory(t *testing.T) {
 	store, tm, _, hub, port := setupTestInstance(t)
 	defer tm.Stop()
 	client := subscribeTestHub(t, hub, "/topic/typing")
@@ -124,15 +124,10 @@ func TestCharacterizationTypingACKAndNoHistory(t *testing.T) {
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(3 * time.Second))
-	reader := bufio.NewReader(conn)
 	for _, state := range []string{"true", "false"} {
 		msg := MessagePayload{ID: "typing-" + state, DiagnosticID: "trace-typing-" + state, Type: "TYPING", From: "typing peer", To: "receiver", Body: state}
 		if err = json.NewEncoder(conn).Encode(msg); err != nil {
 			t.Fatal(err)
-		}
-		ack, err := reader.ReadBytes('\n')
-		if err != nil || !strings.Contains(string(ack), "OK") {
-			t.Fatalf("typing ACK %q: %v", ack, err)
 		}
 		select {
 		case frame := <-client.SendCh:
@@ -146,7 +141,7 @@ func TestCharacterizationTypingACKAndNoHistory(t *testing.T) {
 	if len(receivedMessages(store)) != 0 {
 		t.Fatal("typing persisted as chat history")
 	}
-	t.Log("MEASURED: TCP typing start/stop ACK and STOMP forwarding; no chat history entries")
+	t.Log("MEASURED: TCP typing start/stop without ACK and STOMP forwarding; no chat history entries")
 }
 func TestCharacterizationHistoryPersistenceAndPaging(t *testing.T) {
 	store := newStore(t.TempDir(), newWSHub())

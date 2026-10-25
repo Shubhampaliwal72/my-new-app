@@ -1,0 +1,9 @@
+MEASURED: go test ./internal/integration -run Test3APeerRegistry -count=1 -timeout=10s -v
+=== RUN   Test3APeerRegistryIndependentOfMessageLock
+    step3a_registry_test.go:18: registry: message/history lock prevented registration
+--- FAIL: Test3APeerRegistryIndependentOfMessageLock (0.21s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	1.821s
+FAIL
+
+EXIT 1

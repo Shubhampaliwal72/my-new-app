@@ -1,0 +1,1720 @@
+MEASURED checkpoint 3a-locks-precommit
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+?   	github.com/yourname/messenger-backend	[no test files]
+?   	github.com/yourname/messenger-backend/cmd/messenger	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/app	(cached)
+ok  	github.com/yourname/messenger-backend/internal/architecture	1.191s
+ok  	github.com/yourname/messenger-backend/internal/config	(cached)
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	(cached)
+ok  	github.com/yourname/messenger-backend/internal/events	(cached)
+?   	github.com/yourname/messenger-backend/internal/httpapi	[no test files]
+2026/10/25 01:11:44 [DiscoveryService] Discovered online peer via HELLO: 'B' (127.0.0.1:32102)
+2026/10/25 01:11:45 [DiscoveryService] Discovered online peer via REPLY: 'Shubh' (127.0.0.1:32101)
+2026/10/25 01:11:45 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63436
+2026/10/25 01:11:46 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:46 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63440
+2026/10/25 01:11:46 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63441
+2026/10/25 01:11:46 [Outbox] Message outbox-online delivered to 127.0.0.1:63441 on attempt 1
+2026/10/25 01:11:46 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:46 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:46 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63443
+2026/10/25 01:11:46 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63444
+2026/10/25 01:11:48 [HOP-TIMING][SENDER] msg=blackhole-retry seq=1 total=2503ms status=DELIVERED
+2026/10/25 01:11:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63446
+2026/10/25 01:11:48 [HOP-TIMING][SENDER] msg=contract-outbound seq=1 total=1ms status=DELIVERED
+2026/10/25 01:11:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63449
+2026/10/25 01:11:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63452
+2026/10/25 01:11:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63455
+2026/10/25 01:11:48 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestContractOutboundTCP (0.09s)
+    --- FAIL: TestContractOutboundTCP/message (0.02s)
+        contracts_outbound_test.go:74: contract tcp-outbound-message changed
+            want: {"diagnosticId":"contract-outbound","id":"contract-outbound","seq":1,"type":"text","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","displayName":"Contract Station"}
+            
+             got: {"diagnosticId":"contract-outbound","id":"contract-outbound","seq":1,"type":"text","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","displayName":"Contract Station"}
+    --- FAIL: TestContractOutboundTCP/typing (0.02s)
+        contracts_outbound_test.go:74: contract tcp-outbound-typing changed
+            want: {"diagnosticId":"contract-outbound","id":"contract-outbound","type":"TYPING","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","displayName":"Contract Station"}
+            
+             got: {"diagnosticId":"contract-outbound","id":"contract-outbound","type":"TYPING","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","targetPeerId":"127.0.0.1:<port>","body":"contract body","timestamp":0,"createdAt":0,"nextRetryTime":0,"attemptCount":1,"outgoing":true,"status":"SENDING","displayName":"Contract Station"}
+    --- FAIL: TestContractOutboundTCP/receipt (0.02s)
+        contracts_outbound_test.go:74: contract tcp-outbound-receipt changed
+            want: {"id":"contract-receipt","type":"READ_RECEIPT","from":"127.0.0.1:<port>","to":"127.0.0.1:<port>","body":"","timestamp":0,"outgoing":false,"status":""}
+            
+             got: {"id":"contract-receipt","type":"READ_RECEIPT","from":"127.0.0.1:<port>","to":"127.0.0.1:<port>","body":"","timestamp":0,"outgoing":false,"status":""}
+    --- FAIL: TestContractOutboundTCP/heartbeat (0.02s)
+        contracts_outbound_test.go:74: contract tcp-outbound-heartbeat changed
+            want: {"id":"","type":"PING","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"","body":"","timestamp":0,"outgoing":false,"status":"","displayName":"Contract Station"}
+            
+             got: {"id":"","type":"PING","from":"Contract Station","senderPeerId":"127.0.0.1:<port>","to":"","body":"","timestamp":0,"outgoing":false,"status":"","displayName":"Contract Station"}
+2026/10/25 01:11:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63458
+2026/10/25 01:11:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:48 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63459
+2026/10/25 01:11:48 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63460
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63461
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63462
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63463
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63464
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63465
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63466
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63468
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63469
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63470
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63471
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63473
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63474
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63475
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63476
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63477
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63478
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63479
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63480
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63481
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63482
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63483
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63484
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63485
+2026/10/25 01:11:49 [HOP-TIMING][SENDER] msg=contract-http-message seq=1 total=0ms status=DELIVERED
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63487
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63488
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63490
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63491
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63492
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63493
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:49 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63494
+2026/10/25 01:11:49 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63495
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63496
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63497
+2026/10/25 01:11:50 [DiscoveryService] Appear Offline enabled. Presence broadcasts paused.
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63498
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63499
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63500
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63501
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63502
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63504
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63505
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63506
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63507
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63508
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63509
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63510
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63511
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestContractHTTP (1.57s)
+    --- FAIL: TestContractHTTP/health (0.02s)
+        contracts_test.go:147: contract http-health changed
+            want: {
+              "body": {
+                "appName": "string:Lymora LAN",
+                "port": "number",
+                "status": "string:UP",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "appName": "string:Lymora LAN",
+                "port": "number",
+                "status": "string:UP",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/health-post (0.01s)
+        contracts_test.go:147: contract http-health-post changed
+            want: {
+              "body": {
+                "appName": "string:Lymora LAN",
+                "port": "number",
+                "status": "string:UP",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "appName": "string:Lymora LAN",
+                "port": "number",
+                "status": "string:UP",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/memory (0.02s)
+        contracts_test.go:147: contract http-memory changed
+            want: {
+              "body": {
+                "allocMB": "number",
+                "goroutines": "number",
+                "numGC": "number",
+                "sysMB": "number",
+                "timestamp": "number",
+                "totalAllocMB": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "allocMB": "number",
+                "goroutines": "number",
+                "numGC": "number",
+                "sysMB": "number",
+                "timestamp": "number",
+                "totalAllocMB": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/peers (0.11s)
+        contracts_test.go:147: contract http-peers changed
+            want: {
+              "body": [
+                {
+                  "displayName": "string:Contract Peer",
+                  "id": "string:\u003cvolatile\u003e",
+                  "ipAddress": "string:\u003cvolatile\u003e",
+                  "lastSeenEpochMs": "number",
+                  "status": "string:ONLINE",
+                  "tcpPort": "number"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": [
+                {
+                  "displayName": "string:Contract Peer",
+                  "id": "string:\u003cvolatile\u003e",
+                  "ipAddress": "string:\u003cvolatile\u003e",
+                  "lastSeenEpochMs": "number",
+                  "status": "string:ONLINE",
+                  "tcpPort": "number"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/peers-all (0.10s)
+        contracts_test.go:147: contract http-peers-all changed
+            want: {
+              "body": [
+                {
+                  "displayName": "string:Contract Peer",
+                  "id": "string:\u003cvolatile\u003e",
+                  "ipAddress": "string:\u003cvolatile\u003e",
+                  "lastSeenEpochMs": "number",
+                  "status": "string:ONLINE",
+                  "tcpPort": "number"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": [
+                {
+                  "displayName": "string:Contract Peer",
+                  "id": "string:\u003cvolatile\u003e",
+                  "ipAddress": "string:\u003cvolatile\u003e",
+                  "lastSeenEpochMs": "number",
+                  "status": "string:ONLINE",
+                  "tcpPort": "number"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/peers-online (0.09s)
+        contracts_test.go:147: contract http-peers-online changed
+            want: {
+              "body": [
+                {
+                  "displayName": "string:Contract Peer",
+                  "id": "string:\u003cvolatile\u003e",
+                  "ipAddress": "string:\u003cvolatile\u003e",
+                  "lastSeenEpochMs": "number",
+                  "status": "string:ONLINE",
+                  "tcpPort": "number"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": [
+                {
+                  "displayName": "string:Contract Peer",
+                  "id": "string:\u003cvolatile\u003e",
+                  "ipAddress": "string:\u003cvolatile\u003e",
+                  "lastSeenEpochMs": "number",
+                  "status": "string:ONLINE",
+                  "tcpPort": "number"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/manual-method (0.02s)
+        contracts_test.go:147: contract http-manual-method changed
+            want: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+            
+             got: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+    --- FAIL: TestContractHTTP/manual-json (0.02s)
+        contracts_test.go:147: contract http-manual-json changed
+            want: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/manual (0.02s)
+        contracts_test.go:147: contract http-manual changed
+            want: {
+              "body": {
+                "displayName": "string:Contract Station",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "displayName": "string:Contract Station",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/ping-method (0.01s)
+        contracts_test.go:147: contract http-ping-method changed
+            want: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+            
+             got: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+    --- FAIL: TestContractHTTP/ping-json (0.01s)
+        contracts_test.go:147: contract http-ping-json changed
+            want: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/ping-missing (0.02s)
+        contracts_test.go:147: contract http-ping-missing changed
+            want: {
+              "body": "Missing ipAddress or peerId\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "Missing ipAddress or peerId\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/ping-failure (0.02s)
+        contracts_test.go:147: contract http-ping-failure changed
+            want: {
+              "body": {
+                "error": "string:tcp ping to 127.0.0.1:\u003cport\u003e failed",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "latencyMs": "number",
+                "reachable": false,
+                "status": "string:PING_SENT",
+                "success": false,
+                "tcpPort": "number",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "error": "string:tcp ping to 127.0.0.1:\u003cport\u003e failed",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "latencyMs": "number",
+                "reachable": false,
+                "status": "string:PING_SENT",
+                "success": false,
+                "tcpPort": "number",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/scan (0.02s)
+        contracts_test.go:147: contract http-scan changed
+            want: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/rescan (0.01s)
+        contracts_test.go:147: contract http-rescan changed
+            want: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/profile (0.01s)
+        contracts_test.go:147: contract http-profile changed
+            want: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/profile-update (0.02s)
+        contracts_test.go:147: contract http-profile-update changed
+            want: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Updated Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Updated Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/profile-invalid-json (0.01s)
+        contracts_test.go:147: contract http-profile-invalid-json changed
+            want: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/profile-refresh (0.01s)
+        contracts_test.go:147: contract http-profile-refresh changed
+            want: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastSeenEpochMs": "number",
+                "status": "string:ONLINE",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/network (0.04s)
+        contracts_test.go:147: contract http-network changed
+            want: {
+              "body": {
+                "adapters": [
+                  {
+                    "hasGateway": true,
+                    "ip": "string:\u003cvolatile\u003e",
+                    "isPreferred": true,
+                    "name": "string:\u003cvolatile\u003e"
+                  }
+                ],
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lanEngineActive": true,
+                "manualIpOverride": "string:",
+                "status": "string:ACTIVE",
+                "tcpPort": "number",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "adapters": [
+                  {
+                    "hasGateway": true,
+                    "ip": "string:\u003cvolatile\u003e",
+                    "isPreferred": true,
+                    "name": "string:\u003cvolatile\u003e"
+                  }
+                ],
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lanEngineActive": true,
+                "manualIpOverride": "string:",
+                "status": "string:ACTIVE",
+                "tcpPort": "number",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/adapters (0.04s)
+        contracts_test.go:147: contract http-adapters changed
+            want: {
+              "body": [
+                {
+                  "hasGateway": true,
+                  "ip": "string:\u003cvolatile\u003e",
+                  "isPreferred": true,
+                  "name": "string:\u003cvolatile\u003e"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": [
+                {
+                  "hasGateway": true,
+                  "ip": "string:\u003cvolatile\u003e",
+                  "isPreferred": true,
+                  "name": "string:\u003cvolatile\u003e"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/status (0.02s)
+        contracts_test.go:147: contract http-status changed
+            want: {
+              "body": {
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lanEngineActive": false,
+                "message": "string:Searching for Network",
+                "status": "string:SEARCHING",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "displayName": "string:Contract Station",
+                "hostname": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lanEngineActive": false,
+                "message": "string:Searching for Network",
+                "status": "string:SEARCHING",
+                "tcpPort": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/messages-method (0.01s)
+        contracts_test.go:147: contract http-messages-method changed
+            want: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+            
+             got: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+    --- FAIL: TestContractHTTP/messages-json (0.01s)
+        contracts_test.go:147: contract http-messages-json changed
+            want: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/send-message (0.03s)
+        contracts_test.go:147: contract http-send-message changed
+            want: {
+              "body": {
+                "attemptCount": "number",
+                "body": "string:HTTP contract",
+                "createdAt": "number",
+                "diagnosticId": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "from": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "nextRetryTime": "number",
+                "outgoing": true,
+                "senderPeerId": "string:\u003cvolatile\u003e",
+                "seq": "number",
+                "status": "string:DELIVERED",
+                "targetPeerId": "string:\u003cvolatile\u003e",
+                "timestamp": "number",
+                "to": "string:\u003cvolatile\u003e",
+                "type": "string:text"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "attemptCount": "number",
+                "body": "string:HTTP contract",
+                "createdAt": "number",
+                "diagnosticId": "string:\u003cvolatile\u003e",
+                "displayName": "string:Contract Station",
+                "from": "string:\u003cvolatile\u003e",
+                "id": "string:\u003cvolatile\u003e",
+                "nextRetryTime": "number",
+                "outgoing": true,
+                "senderPeerId": "string:\u003cvolatile\u003e",
+                "seq": "number",
+                "status": "string:DELIVERED",
+                "targetPeerId": "string:\u003cvolatile\u003e",
+                "timestamp": "number",
+                "to": "string:\u003cvolatile\u003e",
+                "type": "string:text"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/ping-success (0.15s)
+        contracts_test.go:147: contract http-ping-success changed
+            want: {
+              "body": {
+                "error": "string:",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "latencyMs": "number",
+                "reachable": true,
+                "status": "string:ONLINE",
+                "success": true,
+                "tcpPort": "number",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "error": "string:",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "latencyMs": "number",
+                "reachable": true,
+                "status": "string:ONLINE",
+                "success": true,
+                "tcpPort": "number",
+                "timestamp": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/history (0.02s)
+        contracts_test.go:147: contract http-history changed
+            want: {
+              "body": [
+                {
+                  "body": "string:contract history",
+                  "from": "string:\u003cvolatile\u003e",
+                  "id": "string:\u003cvolatile\u003e",
+                  "outgoing": false,
+                  "status": "string:DELIVERED",
+                  "timestamp": "number",
+                  "to": "string:\u003cvolatile\u003e",
+                  "type": "string:text"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": [
+                {
+                  "body": "string:contract history",
+                  "from": "string:\u003cvolatile\u003e",
+                  "id": "string:\u003cvolatile\u003e",
+                  "outgoing": false,
+                  "status": "string:DELIVERED",
+                  "timestamp": "number",
+                  "to": "string:\u003cvolatile\u003e",
+                  "type": "string:text"
+                }
+              ],
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/read (0.09s)
+        contracts_test.go:147: contract http-read changed
+            want: {
+              "body": {
+                "peerId": "string:\u003cvolatile\u003e",
+                "status": "string:marked_read"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "peerId": "string:\u003cvolatile\u003e",
+                "status": "string:marked_read"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/clear-me (0.02s)
+        contracts_test.go:147: contract http-clear-me changed
+            want: {
+              "body": {
+                "peerId": "string:\u003cvolatile\u003e",
+                "scope": "string:me",
+                "success": true
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "peerId": "string:\u003cvolatile\u003e",
+                "scope": "string:me",
+                "success": true
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/typing-method (0.01s)
+        contracts_test.go:147: contract http-typing-method changed
+            want: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+            
+             got: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+    --- FAIL: TestContractHTTP/typing-json (0.01s)
+        contracts_test.go:147: contract http-typing-json changed
+            want: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/typing (0.02s)
+        contracts_test.go:147: contract http-typing changed
+            want: {
+              "body": {
+                "success": true
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "success": true
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/offline-get (0.02s)
+        contracts_test.go:147: contract http-offline-get changed
+            want: {
+              "body": {
+                "appearOffline": false
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "appearOffline": false
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/offline-post (0.02s)
+        contracts_test.go:147: contract http-offline-post changed
+            want: {
+              "body": {
+                "appearOffline": true,
+                "success": true
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "appearOffline": true,
+                "success": true
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/offline-json (0.01s)
+        contracts_test.go:147: contract http-offline-json changed
+            want: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "unexpected EOF\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/prewarm-get (0.02s)
+        contracts_test.go:147: contract http-prewarm-get changed
+            want: {
+              "body": {
+                "ok": true,
+                "peerId": "string:\u003cvolatile\u003e"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "ok": true,
+                "peerId": "string:\u003cvolatile\u003e"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/prewarm-post (0.01s)
+        contracts_test.go:147: contract http-prewarm-post changed
+            want: {
+              "body": {
+                "ok": true,
+                "peerId": "string:\u003cvolatile\u003e"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "ok": true,
+                "peerId": "string:\u003cvolatile\u003e"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/reset (0.02s)
+        contracts_test.go:147: contract http-reset changed
+            want: {
+              "body": {
+                "ok": true,
+                "reset": true
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "ok": true,
+                "reset": true
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/diagnostics (0.27s)
+        contracts_test.go:147: contract http-diagnostics changed
+            want: {
+              "body": {
+                "activeIp": "string:\u003cvolatile\u003e",
+                "adapters": [
+                  {
+                    "hasGateway": true,
+                    "ip": "string:\u003cvolatile\u003e",
+                    "isPreferred": true,
+                    "name": "string:\u003cvolatile\u003e"
+                  }
+                ],
+                "allPeersCount": "number",
+                "appearOffline": false,
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "backendReachable": true,
+                "bindFailed": false,
+                "broadcastIP": "string:\u003cvolatile\u003e",
+                "broadcastInterface": "string:\u003cvolatile\u003e",
+                "clientObservations": [],
+                "discoveryPort": "number",
+                "distinctSourceIPsCount": "number",
+                "engine": "string:Go-P2P-Native",
+                "eventTimelines": [],
+                "hostname": "string:\u003cvolatile\u003e",
+                "httpPort": "number",
+                "interfaceName": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastDiscoveryPacketRecv": "string:Waiting...",
+                "lastDiscoveryPacketSent": "string:Never",
+                "lastEventReceivedTime": "string:Waiting...",
+                "lastHopTiming": null,
+                "lastMessageRoundTripMs": "number",
+                "lastRecvEpochMs": "number",
+                "lastRecvIP": "string:\u003cvolatile\u003e",
+                "lastRecvTime": "string:Waiting...",
+                "lastRecvType": "string:None",
+                "lastSentEpochMs": "number",
+                "lastSentTarget": "string:\u003cvolatile\u003e",
+                "lastSentTime": "string:Never",
+                "manualIpOverride": "string:",
+                "measurementNotes": [
+                  "string:Cross-process/PC one-way transit is NOT VERIFIED; correlate by eventId",
+                  "string:Durations use local monotonic clocks",
+                  "string:notification shown requires Electron show event; OS visual display NOT VERIFIED",
+                  "string:stored_in_memory is not disk durability"
+                ],
+                "onlinePeersCount": "number",
+                "osArch": "string:amd64",
+                "osName": "string:windows",
+                "osVersion": "string:1.0",
+                "packetsRecv": "number",
+                "packetsSent": "number",
+                "peersFound": "number",
+                "pooledConnections": [],
+                "pooledConnectionsCount": "number",
+                "recentHopTimings": [],
+                "resolvedViaNetworkUtils": "string:\u003cvolatile\u003e",
+                "retriesPerformed": "number",
+                "self": {
+                  "autoDetectedIp": "string:\u003cvolatile\u003e",
+                  "displayName": "string:Contract Station",
+                  "hostname": "string:\u003cvolatile\u003e",
+                  "id": "string:\u003cvolatile\u003e",
+                  "ipAddress": "string:\u003cvolatile\u003e",
+                  "lastSeenEpochMs": "number",
+                  "status": "string:ONLINE",
+                  "tcpPort": "number"
+                },
+                "status": "string:UP",
+                "tcpBound": true,
+                "tcpPort": "number",
+                "timestamp": "number",
+                "udpBound": false,
+                "uptimeSeconds": "number",
+                "wsConnected": false,
+                "wsConnectedClients": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "activeIp": "string:\u003cvolatile\u003e",
+                "adapters": [
+                  {
+                    "hasGateway": true,
+                    "ip": "string:\u003cvolatile\u003e",
+                    "isPreferred": true,
+                    "name": "string:\u003cvolatile\u003e"
+                  }
+                ],
+                "allPeersCount": "number",
+                "appearOffline": false,
+                "autoDetectedIp": "string:\u003cvolatile\u003e",
+                "backendReachable": true,
+                "bindFailed": false,
+                "broadcastIP": "string:\u003cvolatile\u003e",
+                "broadcastInterface": "string:\u003cvolatile\u003e",
+                "clientObservations": [],
+                "discoveryPort": "number",
+                "distinctSourceIPsCount": "number",
+                "engine": "string:Go-P2P-Native",
+                "eventTimelines": [],
+                "hostname": "string:\u003cvolatile\u003e",
+                "httpPort": "number",
+                "interfaceName": "string:\u003cvolatile\u003e",
+                "ipAddress": "string:\u003cvolatile\u003e",
+                "lastDiscoveryPacketRecv": "string:Waiting...",
+                "lastDiscoveryPacketSent": "string:Never",
+                "lastEventReceivedTime": "string:Waiting...",
+                "lastHopTiming": null,
+                "lastMessageRoundTripMs": "number",
+                "lastRecvEpochMs": "number",
+                "lastRecvIP": "string:\u003cvolatile\u003e",
+                "lastRecvTime": "string:Waiting...",
+                "lastRecvType": "string:None",
+                "lastSentEpochMs": "number",
+                "lastSentTarget": "string:\u003cvolatile\u003e",
+                "lastSentTime": "string:Never",
+                "manualIpOverride": "string:",
+                "measurementNotes": [
+                  "string:Cross-process/PC one-way transit is NOT VERIFIED; correlate by eventId",
+                  "string:Durations use local monotonic clocks",
+                  "string:notification shown requires Electron show event; OS visual display NOT VERIFIED",
+                  "string:stored_in_memory is not disk durability"
+                ],
+                "onlinePeersCount": "number",
+                "osArch": "string:amd64",
+                "osName": "string:windows",
+                "osVersion": "string:1.0",
+                "packetsRecv": "number",
+                "packetsSent": "number",
+                "peersFound": "number",
+                "pooledConnections": [],
+                "pooledConnectionsCount": "number",
+                "recentHopTimings": [],
+                "resolvedViaNetworkUtils": "string:\u003cvolatile\u003e",
+                "retriesPerformed": "number",
+                "self": {
+                  "autoDetectedIp": "string:\u003cvolatile\u003e",
+                  "displayName": "string:Contract Station",
+                  "hostname": "string:\u003cvolatile\u003e",
+                  "id": "string:\u003cvolatile\u003e",
+                  "ipAddress": "string:\u003cvolatile\u003e",
+                  "lastSeenEpochMs": "number",
+                  "status": "string:ONLINE",
+                  "tcpPort": "number"
+                },
+                "status": "string:UP",
+                "tcpBound": true,
+                "tcpPort": "number",
+                "timestamp": "number",
+                "udpBound": false,
+                "uptimeSeconds": "number",
+                "wsConnected": false,
+                "wsConnectedClients": "number"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/timings (0.02s)
+        contracts_test.go:147: contract http-timings changed
+            want: {
+              "body": {
+                "clientObservations": [],
+                "eventTimelines": [],
+                "note": "string:independent of store and connection-pool locks"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": {
+                "clientObservations": [],
+                "eventTimelines": [],
+                "note": "string:independent of store and connection-pool locks"
+              },
+              "contentType": "application/json",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/observation-method (0.01s)
+        contracts_test.go:147: contract http-observation-method changed
+            want: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+            
+             got: {
+              "body": "Method not allowed\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 405
+            }
+    --- FAIL: TestContractHTTP/observation-json (0.02s)
+        contracts_test.go:147: contract http-observation-json changed
+            want: {
+              "body": "Invalid diagnostic observation\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "Invalid diagnostic observation\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/observation (0.02s)
+        contracts_test.go:147: contract http-observation changed
+            want: {
+              "body": "",
+              "contentType": "",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 204
+            }
+            
+             got: {
+              "body": "",
+              "contentType": "",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 204
+            }
+    --- FAIL: TestContractHTTP/ws (0.02s)
+        contracts_test.go:147: contract http-ws changed
+            want: {
+              "body": "Not a websocket handshake\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "Not a websocket handshake\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/ws-messenger (0.01s)
+        contracts_test.go:147: contract http-ws-messenger changed
+            want: {
+              "body": "Not a websocket handshake\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+            
+             got: {
+              "body": "Not a websocket handshake\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 400
+            }
+    --- FAIL: TestContractHTTP/options (0.02s)
+        contracts_test.go:147: contract http-options changed
+            want: {
+              "body": "",
+              "contentType": "",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+            
+             got: {
+              "body": "",
+              "contentType": "",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 200
+            }
+    --- FAIL: TestContractHTTP/unknown (0.02s)
+        contracts_test.go:147: contract http-unknown changed
+            want: {
+              "body": "404 page not found\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 404
+            }
+            
+             got: {
+              "body": "404 page not found\n",
+              "contentType": "text/plain; charset=utf-8",
+              "credentials": "true",
+              "origin": "http://contract.invalid",
+              "status": 404
+            }
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63512
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestContractTCP (0.02s)
+    contracts_test.go:211: contract tcp-send-PING changed
+        want: {"id":"contract-PING","type":"PING","from":"Contract Peer","to":"station","body":"true","timestamp":1,"outgoing":false,"status":""}
+        
+         got: {"id":"contract-PING","type":"PING","from":"Contract Peer","to":"station","body":"true","timestamp":1,"outgoing":false,"status":""}
+--- FAIL: TestContractWebSocketFrames (0.02s)
+    contracts_test.go:240: contract websocket-connected changed
+        want: 812f434f4e4e45435445440a76657273696f6e3a312e320a68656172742d626561743a31303030302c31303030300a0a00
+        
+         got: 812f434f4e4e45435445440a76657273696f6e3a312e320a68656172742d626561743a31303030302c31303030300a0a00
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63514
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63515
+2026/10/25 01:11:50 [HOP-TIMING][SENDER] msg=warmup-conn-1 seq=1 total=1ms status=DELIVERED
+2026/10/25 01:11:50 [HOP-TIMING][SENDER] msg=after-stale-2 seq=2 total=1ms status=DELIVERED
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63518
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63519
+2026/10/25 01:11:50 [HOP-TIMING][SENDER] msg=unique-dedup-id-789 seq=1 total=2ms status=DELIVERED
+2026/10/25 01:11:50 [HOP-TIMING][SENDER] msg=unique-dedup-id-789 seq=2 total=0ms status=DELIVERED
+2026/10/25 01:11:50 [DEDUP] Duplicate message ignored: id=unique-dedup-id-789 from=Shubh seq=2
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63521
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63522
+2026/10/25 01:11:50 [HOP-TIMING][SENDER] msg=pre-restart-1 seq=1 total=1ms status=DELIVERED
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63522
+2026/10/25 01:11:50 [HOP-TIMING][SENDER] msg=post-restart-2 seq=2 total=0ms status=DELIVERED
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63524
+2026/10/25 01:11:50 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63525
+2026/10/25 01:11:50 [HOP-TIMING][SENDER] msg=size-bench-10 seq=1 total=1ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=size-bench-1024 seq=2 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=size-bench-10240 seq=3 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=size-bench-102400 seq=4 total=2ms status=DELIVERED
+2026/10/25 01:11:51 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:51 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:51 [Outbox] Message pending delivered to peer on attempt 2
+2026/10/25 01:11:51 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63527
+2026/10/25 01:11:51 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63528
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=warmup-1 seq=1 total=1ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-0 seq=2 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-1 seq=3 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-2 seq=4 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-3 seq=5 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-4 seq=6 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-5 seq=7 total=2ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-6 seq=8 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-7 seq=9 total=3ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-8 seq=10 total=1ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-9 seq=11 total=6ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-10 seq=12 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-11 seq=13 total=6ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-12 seq=14 total=5ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-13 seq=15 total=8ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-14 seq=16 total=4ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-15 seq=17 total=2ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-16 seq=18 total=18ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-17 seq=19 total=26ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-18 seq=20 total=7ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-19 seq=21 total=15ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-20 seq=22 total=37ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-21 seq=23 total=2ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-22 seq=24 total=8ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-23 seq=25 total=8ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-24 seq=26 total=4ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-25 seq=27 total=15ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-26 seq=28 total=16ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-27 seq=29 total=6ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-28 seq=30 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-29 seq=31 total=14ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-30 seq=32 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-31 seq=33 total=11ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-32 seq=34 total=20ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-33 seq=35 total=2ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-34 seq=36 total=12ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-35 seq=37 total=4ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-36 seq=38 total=29ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-37 seq=39 total=58ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-38 seq=40 total=8ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-39 seq=41 total=0ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-40 seq=42 total=9ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-41 seq=43 total=15ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-42 seq=44 total=9ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-43 seq=45 total=3ms status=DELIVERED
+2026/10/25 01:11:51 [HOP-TIMING][SENDER] msg=bench-msg-44 seq=46 total=9ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-45 seq=47 total=52ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-46 seq=48 total=10ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-47 seq=49 total=0ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-48 seq=50 total=222ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-49 seq=51 total=5ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-50 seq=52 total=8ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-51 seq=53 total=2ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-52 seq=54 total=0ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-53 seq=55 total=6ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-54 seq=56 total=29ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-55 seq=57 total=12ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-56 seq=58 total=8ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-57 seq=59 total=2ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-58 seq=60 total=1ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-59 seq=61 total=30ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-60 seq=62 total=129ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-61 seq=63 total=70ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-62 seq=64 total=1ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-63 seq=65 total=6ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-64 seq=66 total=2ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-65 seq=67 total=19ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-66 seq=68 total=2ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-67 seq=69 total=7ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-68 seq=70 total=7ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-69 seq=71 total=28ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-70 seq=72 total=24ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-71 seq=73 total=8ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-72 seq=74 total=11ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-73 seq=75 total=12ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-74 seq=76 total=12ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-75 seq=77 total=20ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-76 seq=78 total=25ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-77 seq=79 total=61ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-78 seq=80 total=11ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-79 seq=81 total=2ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-80 seq=82 total=21ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-81 seq=83 total=97ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-82 seq=84 total=17ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-83 seq=85 total=4ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-84 seq=86 total=1ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-85 seq=87 total=2ms status=DELIVERED
+2026/10/25 01:11:52 [HOP-TIMING][SENDER] msg=bench-msg-86 seq=88 total=2ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-87 seq=89 total=13ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-88 seq=90 total=25ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-89 seq=91 total=23ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-90 seq=92 total=2ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-91 seq=93 total=3ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-92 seq=94 total=7ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-93 seq=95 total=48ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-94 seq=96 total=12ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-95 seq=97 total=258ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-96 seq=98 total=182ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-97 seq=99 total=3ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-98 seq=100 total=30ms status=DELIVERED
+2026/10/25 01:11:53 [HOP-TIMING][SENDER] msg=bench-msg-99 seq=101 total=16ms status=DELIVERED
+2026/10/25 01:11:57 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:57 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:57 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63530
+2026/10/25 01:11:57 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63531
+2026/10/25 01:11:57 [HOP-TIMING][SENDER] msg=stalled-test-0 seq=1 total=46ms status=DELIVERED
+2026/10/25 01:11:57 [HOP-TIMING][SENDER] msg=stalled-test-1 seq=2 total=27ms status=DELIVERED
+2026/10/25 01:11:57 [HOP-TIMING][SENDER] msg=stalled-test-2 seq=3 total=4ms status=DELIVERED
+2026/10/25 01:11:58 [HOP-TIMING][SENDER] msg=stalled-test-3 seq=4 total=163ms status=DELIVERED
+2026/10/25 01:11:58 [HOP-TIMING][SENDER] msg=stalled-test-4 seq=5 total=2ms status=DELIVERED
+2026/10/25 01:11:58 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:58 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63534
+2026/10/25 01:11:58 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63535
+2026/10/25 01:11:58 [HOP-TIMING][SENDER] msg=sweep-test-0 seq=1 total=15ms status=DELIVERED
+2026/10/25 01:11:58 [HOP-TIMING][SENDER] msg=sweep-test-1 seq=2 total=0ms status=DELIVERED
+2026/10/25 01:11:58 [HOP-TIMING][SENDER] msg=sweep-test-2 seq=3 total=6ms status=DELIVERED
+2026/10/25 01:11:58 [HOP-TIMING][SENDER] msg=sweep-test-3 seq=4 total=23ms status=DELIVERED
+2026/10/25 01:11:58 [HOP-TIMING][SENDER] msg=sweep-test-4 seq=5 total=3ms status=DELIVERED
+2026/10/25 01:11:58 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:58 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:11:59 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63537
+2026/10/25 01:11:59 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63538
+2026/10/25 01:12:00 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:12:00 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:12:00 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63540
+2026/10/25 01:12:00 [MessagingService] TCP ServerSocket bound on 0.0.0.0:63541
+2026/10/25 01:12:00 [HOP-TIMING][SENDER] msg=stomp-e2e seq=1 total=115ms status=DELIVERED
+2026/10/25 01:12:00 [P2P-Pool] Reset all pooled connections.
+2026/10/25 01:12:00 [P2P-Pool] Reset all pooled connections.
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	17.608s
+?   	github.com/yourname/messenger-backend/internal/logging	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/messaging	(cached)
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+FAIL
+EXIT 1

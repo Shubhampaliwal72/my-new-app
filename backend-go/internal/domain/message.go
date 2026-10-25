@@ -2,6 +2,8 @@ package domain
 
 // MessagePayload represents a 1-to-1 message or receipt
 type MessagePayload struct {
+	ProtocolVersion       int    `json:"protocolVersion,omitempty"`
+	TypingCounter         uint64 `json:"typingCounter,omitempty"`
 	DiagnosticID          string `json:"diagnosticId,omitempty"`
 	ID                    string `json:"id"`
 	Seq                   uint64 `json:"seq,omitempty"`

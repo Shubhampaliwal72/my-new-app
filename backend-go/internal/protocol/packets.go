@@ -6,7 +6,7 @@ import (
 )
 
 func presence(self *domain.Peer, instanceID, kind string) PresencePacket {
-	return PresencePacket{ID: instanceID, DisplayName: self.DisplayName, TCPPort: self.TCPPort, Status: "ONLINE", Hostname: self.Hostname, AdvertisedIP: self.IPAddress, Type: kind}
+	return PresencePacket{ProtocolVersion: Version, ID: instanceID, DisplayName: self.DisplayName, TCPPort: self.TCPPort, Status: "ONLINE", Hostname: self.Hostname, AdvertisedIP: self.IPAddress, Type: kind}
 }
 func BroadcastPresence(self *domain.Peer, instanceID, kind string) PresencePacket {
 	packet := presence(self, instanceID, kind)
@@ -17,8 +17,8 @@ func BroadcastPresence(self *domain.Peer, instanceID, kind string) PresencePacke
 }
 func DirectPresence(self *domain.Peer, instanceID, kind string) PresencePacket {
 	packet := presence(self, instanceID, kind)
-	// KNOWN-DEFECT: direct LEAVING retains ONLINE while broadcast uses OFFLINE (fix in Step 3).
-	if kind == "BYE" {
+	// Departures use the same status for direct and broadcast packets.
+	if kind == "BYE" || kind == "LEAVING" {
 		packet.Status = "OFFLINE"
 	}
 	return packet

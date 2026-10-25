@@ -1,0 +1,9 @@
+MEASURED: go test -tags step3_reproduce ./internal/integration -run Test3A(EqualContent|StoredState) -count=1 -timeout=10s -v
+=== RUN   Test3AEqualContentDifferentIDsAreStored
+--- PASS: Test3AEqualContentDifferentIDsAreStored (0.01s)
+=== RUN   Test3AStoredStateCannotBeDowngradedViaAliases
+--- PASS: Test3AStoredStateCannotBeDowngradedViaAliases (0.01s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	1.859s
+
+EXIT 0

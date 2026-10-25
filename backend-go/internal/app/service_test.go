@@ -1,8 +1,6 @@
 package app
 
 import (
-	"context"
-	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"net/http"
@@ -73,25 +71,16 @@ func (d observationRecorder) RecordObservation(o domain.ClientObservation) bool 
 	return d.Log.RecordObservation(o)
 }
 
-func TestFacadeKeepsBothTypingPathsAndLocalShape(t *testing.T) {
-	repo := &memoryRepository{}
+func TestFacadeUsesOnlyRemoteTCPTyping(t *testing.T) {
 	delivery := &deliveryRecorder{}
-	log := diagnostics.New(diagnostics.Limits{Traces: 20, Phases: 120, Errors: 10})
-	s := &Service{Context: context.Background(), Config: config.New("test"), Store: repo, Discovery: delivery, Typing: delivery, Publisher: delivery, Log: observationRecorder{log}}
+	s := &Service{Typing: delivery}
 	s.SetTyping("test-id", "192.0.2.20:8889", true, time.Now())
-	want := []string{"/topic/typing", "UDP:192.0.2.20", "TCP:192.0.2.20:8889"}
-	if !reflect.DeepEqual(delivery.calls, want) {
-		t.Fatalf("delivery order: %v", delivery.calls)
-	}
-	if delivery.payload["isTyping"] != true || delivery.payload["targetPeerId"] != "192.0.2.20:8889" {
-		t.Fatal(delivery.payload)
-	}
-	if _, ok := delivery.payload["diagnosticId"]; ok {
-		t.Fatal("local event gained transport-only diagnostics")
+	if !reflect.DeepEqual(delivery.calls, []string{"TCP:192.0.2.20:8889"}) {
+		t.Fatal(delivery.calls)
 	}
 	delivery.calls = nil
 	s.SetTyping("stopped", "self-station", false, time.Now())
-	if !reflect.DeepEqual(delivery.calls, []string{"/topic/typing"}) {
+	if len(delivery.calls) != 0 {
 		t.Fatal(delivery.calls)
 	}
 }

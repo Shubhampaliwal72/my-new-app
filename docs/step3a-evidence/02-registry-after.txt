@@ -1,0 +1,9 @@
+MEASURED: go test ./internal/integration -run Test3A(PeerRegistry|Prune) -count=1 -timeout=10s -v
+=== RUN   Test3APruneReleasesStoreBeforeSocketCleanup
+--- PASS: Test3APruneReleasesStoreBeforeSocketCleanup (0.09s)
+=== RUN   Test3APeerRegistryIndependentOfMessageLock
+--- PASS: Test3APeerRegistryIndependentOfMessageLock (0.01s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	1.653s
+
+EXIT 0

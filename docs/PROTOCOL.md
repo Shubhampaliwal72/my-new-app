@@ -1,101 +1,49 @@
-# Protocol at the Step 2 checkpoint
+# Protocol — Step 3A, version 2
 
-**MEASURED — source and real loopback contract captures.** Ports, field names/order/omitempty rules, deadlines, topic names and response meanings are retained. Captures are in `backend-go/internal/integration/testdata/contracts`; the safety-net commit predates package movement. Examples below reproduce serialization fixtures; they are not two-PC telemetry or performance observations.
+MEASURED: source and real loopback captures. This is still newline-delimited JSON; the bidirectional length-prefixed protocol belongs to checkpoint 3B. Both PCs must install this build together. A v1 status-only reply is rejected as an invalid ACK; no compatibility or version-mismatch UI is claimed yet.
 
-Defaults: HTTP/WebSocket 8085, UDP discovery 8888, peer TCP 8889. HTTP_PORT takes precedence over BACKEND_PORT; a present invalid HTTP_PORT blocks that fallback. TCP_PORT, DISCOVERY_PORT and DATA_DIR retain their existing behavior. There is no automatic 8080 fallback. HTTP and TCP still bind `0.0.0.0`; UDP uses IPv4 wildcard. Loopback HTTP binding, restricted origins and per-launch tokens remain a separate Step 3 security change.
+Defaults: local HTTP/WebSocket 8085, LAN UDP discovery 8888, LAN TCP 8889. HTTP_PORT takes precedence over BACKEND_PORT, with no automatic 8080 fallback. Local HTTP binding is addressed in 3A; token/origin restrictions remain in FOLLOWUP_PLAN.md.
 
-UDP uses one JSON object per IPv4 datagram, with **no trailing newline**. Property order follows `protocol.PresencePacket`:
+## Version 2 changes and reasons
 
-| Field | Type | Omission |
-| --- | --- | --- |
-| diagnosticId | string | Empty omitted |
-| id, displayName | string | Always present |
-| tcpPort | integer | Always present |
-| status, hostname, advertisedIp | string | Always present |
-| type | string | Empty omitted |
-| message | MessagePayload object | Nil omitted |
-| body, targetPeerId | string | Empty omitted |
+- TCP messages and control payloads carry protocolVersion:2. Message acknowledgements are exactly {"protocolVersion":2,"type":"ACK","id":"the-message-id","status":"DELIVERED"} followed by LF. The sender validates all four fields on both pooled and fresh retry connections. READ_RECEIPT and CLEAR_CHAT return the same ACK envelope with status OK. PING/PROBE return a versioned PONG.
+- Receiver order: parse, atomic ID-only dedup and owned memory insertion, ACK, publish events, queue debounced persistence. Repeated IDs are re-ACKed without a second insert/event. DELIVERED means stored in receiver backend memory; it does not promise disk durability, a rendered bubble, or an OS notification. A missing/empty message ID is not acknowledged.
+- TCP identity carries the sender's advertised tcpPort and senderPeerId. The observed source address plus advertised listening port identifies the peer. The accepted socket's local/ephemeral port is never used as the remote listening port.
+- TYPING is one-shot best-effort TCP, with no ACK, retry, history or outbox. It never waits on the message transaction lock; it is dropped if that connection is busy or another typing write is outstanding. typingCounter is an optional monotonically increasing sender counter. Receiver typing topic events include counter when supplied. UDP typing and the local typing topic echo are removed.
+- UDP datagrams carry protocolVersion:2, use one JSON object without LF, and retain their existing discovery fields. Direct LEAVING now uses OFFLINE, matching BYE and broadcast departure. A newly learned/offline peer triggers HELLO back; HELLO replies remain rate-limited to avoid loops. Legacy UDP typing can provide a presence hint but never a typing indicator.
 
-A captured HELLO:
+All other message DTO fields retain their names, order and omission rules. Version is injected only into wire copies, not HTTP/history message objects. Existing HTTP and WebSocket golden captures are byte-identical in this commit. A later 3A acceptance commit changes only the POST /api/messages response status to SENDING; delivery arrives through the existing messages topic/history.
 
-```json
-{"id":"contract-instance","displayName":"Contract Station","tcpPort":32101,"status":"ONLINE","hostname":"Contract Host","advertisedIp":"127.0.0.1","type":"HELLO"}
-```
+The 256 KiB buffered TCP reader consumes complete LF frames. This checkpoint does not add the 3B 1 MiB length-prefixed framing or transport redesign. Existing dial, write/ACK, heartbeat and retry deadlines otherwise remain unchanged. RFC6455 framing and STOMP topics are unchanged; the two reproduced hub/framing defects are explicitly deferred to 3C.
 
-HELLO/ONLINE announce; REPLY responds only to a HELLO-like packet, with the existing strictly-greater-than-2500 ms per-IP reply threshold. REPLY/PONG/ACK normalize to REPLY. BYE/LEAVING or status OFFLINE normalize to BYE. TYPING is recognized before the status check. Unknown/empty types default to HELLO. Self filtering compares instance identity and local addresses, not hostname alone. Placeholder advertised addresses fall back to the datagram source.
+## Golden changes in this version commit
 
-Broadcast BYE/LEAVING have status OFFLINE. Direct BYE has OFFLINE, but direct LEAVING still has ONLINE. The 2 s broadcast, initial 500 ms sweep delay, 6 s/30 s sweep periods and /24 sweep behavior remain unchanged. Appear-offline suppresses ONLINE/HELLO broadcasts and sweeps, not every direct packet.
+MEASURED: regenerated through real loopback contract tests, not hand-edited expected output. Three removed captures describe traffic that is no longer sent: tcp-reply-TYPING and both udp-typing captures. The others add version, validated ACK identity, advertised listening identity, or correct LEAVING status.
 
-UDP typing adds diagnosticId, type TYPING, body `"true"` or `"false"` (a string, not a JSON boolean), and optional targetPeerId. It carries no nested chat message and expects no ACK. Receiver event is transient; no typing history/outbox is created.
+- tcp-outbound-heartbeat.golden
+- tcp-outbound-message.golden
+- tcp-outbound-receipt.golden
+- tcp-outbound-typing.golden
+- tcp-reply-CLEAR_CHAT.golden
+- tcp-reply-PING.golden
+- tcp-reply-PROBE.golden
+- tcp-reply-READ_RECEIPT.golden
+- tcp-reply-TYPING.golden
+- tcp-reply-text.golden
+- tcp-send-CLEAR_CHAT.golden
+- tcp-send-PING.golden
+- tcp-send-PROBE.golden
+- tcp-send-READ_RECEIPT.golden
+- tcp-send-TYPING.golden
+- tcp-send-text.golden
+- udp-BYE.golden
+- udp-HELLO.golden
+- udp-LEAVING.golden
+- udp-ONLINE.golden
+- udp-PING.golden
+- udp-REPLY.golden
+- udp-presence.golden
+- udp-typing-false.golden
+- udp-typing-true.golden
 
-TCP uses UTF-8 JSON followed by exactly one LF byte (`0x0a`), on persistent connections where applicable. The buffered reader consumes a complete newline-delimited object, including long bodies. Buffer size 256 KiB is not a wire-message size limit. MessagePayload field order is:
-
-```text
-diagnosticId?, id, seq?, localReceiveTimestamp?, type, from,
-senderPeerId?, to, targetPeerId?, body, timestamp, createdAt?,
-nextRetryTime?, attemptCount?, outgoing, status, errorMessage?,
-transport?, advertisedIp?, displayName?, tcpPort?
-```
-
-`?` means Go omitempty. id/type/from/to/body/status are strings; seq is uint64; times are integer epoch milliseconds; attemptCount/tcpPort are integers; outgoing is boolean. Required zero fields remain serialized. Control frames use the same DTO, so empty id/to/body/status and zero timestamp/outgoing may still be present.
-
-A captured inbound text frame, followed by LF:
-
-```json
-{"id":"contract-text","type":"text","from":"Contract Peer","to":"station","body":"true","timestamp":1,"outgoing":false,"status":""}
-```
-
-| Input type after trim/uppercase | Reply / processing |
-| --- | --- |
-| PING or PROBE | MessagePayload with type PONG, status OK and self display/IP/port; then asynchronous peer learning |
-| READ_RECEIPT | `{"status":"OK"}\n`; asynchronously learn peer and mark messages from the provided from identity as read |
-| TYPING | `{"status":"OK"}\n`; asynchronously publish typing; body true or 1 means typing |
-| CLEAR_CHAT | `{"status":"OK"}\n`; learn sender then clear matching history |
-| Other types, including text | `{"status":"DELIVERED"}\n` before dedup and asynchronous memory storage |
-
-The table's `\n` is one actual LF, not two backslash characters. Duplicate ordinary message IDs still receive the same ACK. The sender accepts **any nonempty reply line** as success; it does not validate ACK type or message ID. Typing's pooled write still does not consume its ACK. These defects are not repaired here.
-
-The normal outbound message fills sender identity, sequence, stable ID, timestamps, target, SENDING and retry metadata. After ACK it updates local memory to DELIVERED. Initial persistence is debounced one second, so neither send return nor ACK means the receiver or sender has flushed to disk. Failed immediate attempts remain SENDING and trigger the existing outbox.
-
-Pool dial timeout is 2 s. Pooled message write/read share one 2.5 s absolute deadline after acquiring the connection mutex. Fresh retry dials for 1.5 s then sets read/write deadlines using separate 2.5 s clock samples. It is still adopted and then closed by the retained defer. Heartbeat ticks every 10 s, skips connections used within 8 s, and uses 2 s read/write deadlines. These timers are configured constants, not measured LAN delays.
-
-Typing starts are coalesced to 3 s; stopped sends immediately. TCP write deadline is 500 ms, fallback dial 800 ms. Receipt uses its own asynchronous connection with 2 s dial/I/O deadline; its type is READ_RECEIPT, id is the message ID, from is self's peer ID and to is the requested target. The receiver's receipt ACK is not consumed by that one-shot sender.
-
-WebSocket endpoints are both `/ws` and `/ws-messenger` on the same HTTP listener. They use the existing RFC6455 upgrade and handwritten text-frame reader/writer. Server text frames are unmasked with FIN/text opcode. Client mask handling is retained. Close frames end the read loop. Large 64-bit-length frame decoding retains its low-byte defect.
-
-The application protocol is the existing STOMP subset, **not raw JSON over WebSocket**:
-
-```text
-CONNECT
-accept-version:1.2
-
-<NUL>
-```
-
-Server response is exactly `CONNECTED\nversion:1.2\nheart-beat:10000,10000\n\n<NUL>`. SUBSCRIBE records destination; SEND republishes its JSON body (or its string body if JSON parsing fails) to the selected topic on the same backend. That local SEND is not a LAN typing transport. UNSUBSCRIBE and DISCONNECT commands have no implementation and are ignored; socket close ends the connection. A compatibility raw-JSON input branch also republishes objects to `/topic/<event-or-type>` or `/topic/events`. STOMP headers/heartbeats keep their existing minimal parsing rather than gaining full STOMP conformance.
-
-A message event is encoded as:
-
-```text
-MESSAGE
-destination:/topic/messages
-
-{"contract":true}<NUL>
-```
-
-`<NUL>` denotes one zero byte. The backend emits an LF heartbeat every 10 s. Socket writes have a 5 s deadline. The hub subscription has capacity 512; each client has capacity 256.
-
-| Topic | Payload |
-| --- | --- |
-| /topic/messages | MessagePayload / status event |
-| /topic/peers | Peer array |
-| /topic/typing | peerId/from/senderIp/targetPeerId/isTyping/event/timestamp, with transport diagnosticId/diagnosticTransport on received LAN paths |
-| /topic/profile | Self profile/peer |
-| /topic/messages/cleared | peerId object |
-
-The local typing topic omits transport diagnostic fields. Receiver UDP and TCP typing keep both delivery paths and may publish duplicates. Electron main consumes /topic/messages independently of the renderer; its pre-existing ws dependency remains unchanged in Step 2.
-
-HTTP routes retain their original methods, response field names/types and quirks. Health accepts other methods; malformed profile PUT still returns the unchanged profile; read routes are not method-restricted; missing clear scope remains empty; JSON decode failures retain their error bodies. CORS still reflects arbitrary supplied origins and permits credentials, while empty/null origin uses *. No launch token is enforced.
-
-**NOT VERIFIED:** two-PC delivery order/latency, UDP per-datagram source interface, actual installed Electron notification delivery, visible Windows toasts, router/firewall behavior, and clock synchronization. Contract normalization removes volatile numeric values/identities and normalizes collection order/duplicates; it freezes types/fields and selected exact bytes, not every possible timing, ordering, error or concurrency behavior.
-
+Evidence: [wire capture regeneration](step3a-evidence/06-wire-goldens.txt), [failing baseline](step3a-evidence/03-delivery-before.txt), [passing regressions](step3a-evidence/06-protocol-after.txt). These prove behavior on local test sockets, not two-PC performance or a diagnosis of the user's LAN.
