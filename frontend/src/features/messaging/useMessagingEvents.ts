@@ -8,7 +8,7 @@ import { messengerSocket } from '../../services/stomp';
 import type { usePeers } from '../contacts/usePeers';
 import { clearConversation, mergeMessage, messageConversation, resolveConversation, sameConversation } from './messages';
 import type { useConversations } from './useConversations';
-type Options = Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile' | 'peers' | 'setPeers'> & Pick<ReturnType<typeof useConversations>, 'selectedPeerId' | 'setMessages'>;
+type Options = Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile' | 'peers' | 'setPeers'> & Pick<ReturnType<typeof useConversations>, 'selectedPeerId' | 'setMessages'> & {activeTab:'chats'|'diagnostics'};
 /** Owns the screen's one socket subscription lifecycle and ephemeral typing state. */
 export function useMessagingEvents(options: Options) {
     const { selectedPeerId, setMessages, setPeers } = options;
@@ -34,10 +34,10 @@ export function useMessagingEvents(options: Options) {
             const target = messageConversation(data, peers);
             if (!target)
                 return;
-            const viewed = !data.outgoing && !!selectedPeerId && sameConversation(target, selectedPeerId);
+            const viewed = !data.outgoing && latest.current.activeTab==='chats' && document.visibilityState==='visible' && document.hasFocus() && !!selectedPeerId && sameConversation(target, selectedPeerId);
             // Keep side effects outside React's state updater, which StrictMode may replay.
             if (viewed)
-                void messengerApi.markAsRead(selectedPeerId).catch(() => { });
+                void messengerApi.markAsRead(selectedPeerId,data.id).catch(() => { });
             setMessages(previous => {
                 const key = resolveConversation(previous, target);
                 const incoming = { ...data, status: viewed ? 'READ' as const : data.status || (data.outgoing ? 'SENDING' as const : 'DELIVERED' as const) };
@@ -75,13 +75,13 @@ export function useMessagingEvents(options: Options) {
         });
     const stopTyping = useCallback(() => { localTyping.current!.stop(); isLocallyTypingRef.current = false; }, []);
     useEffect(() => () => stopTyping(), [selectedPeerId, stopTyping]);
-    const handleTextareaChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
-        const value = event.target.value;
+    const changeInputText = (value:string) => {
         setInputText(value);
         if (selectedPeerId) {
             localTyping.current!.input(selectedPeerId, value);
             isLocallyTypingRef.current = localTyping.current!.active;
         }
     };
-    return { inputText, setInputText, typingPeers, isLocallyTypingRef, textareaRef, handleTextareaChange, stopTyping };
+    const handleTextareaChange=(event:ChangeEvent<HTMLTextAreaElement>)=>changeInputText(event.target.value);
+    return { inputText, setInputText, typingPeers, isLocallyTypingRef, textareaRef, handleTextareaChange, changeInputText, stopTyping };
 }

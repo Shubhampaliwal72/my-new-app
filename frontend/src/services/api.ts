@@ -231,6 +231,11 @@ export class MessengerApiClient {
     });
   }
 
+  async resendFile(fileId:string,target:string,id:string):Promise<MessagePayload>{
+    const response=await this.http.request<unknown>(`/api/files/${encodeURIComponent(fileId)}/send?target=${encodeURIComponent(target)}&id=${encodeURIComponent(id)}`,{method:'POST'});
+    const message=readMessage(response);if(!message)throw new Error('Invalid file send response');return message;
+  }
+
 
   /**
    * Broadcasts or relays typing status to a target peer.

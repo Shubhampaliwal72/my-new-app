@@ -68,6 +68,7 @@ export interface ElectronAPI {
   onOpenChat(callback: (data: { peerId: string }) => void): () => void;
   onMaximizedChange(callback: (isMaximized: boolean) => void): () => void;
   showNotification(payload: NotificationPayload): void;
+  setActiveConversation(peerIds: string[] | null): void;
   setBadgeCount(count: number): void;
   minimizeToTray(): void;
   setCloseAction(action: 'minimize' | 'quit'): void;

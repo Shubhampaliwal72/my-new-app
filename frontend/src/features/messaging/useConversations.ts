@@ -6,9 +6,9 @@ import type { usePeers } from '../contacts/usePeers';
 import { MESSAGE_STORAGE_KEY, markConversationRead, mergeHistory, readPersistedMessages, resolveConversation, unreadCounts, reconcilePeerConversations } from './messages';
 import { peerForKey } from '../contacts/peerIdentity';
 
-type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'>;
+type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'> & {activeTab:'chats'|'diagnostics'};
 
-export function useConversations({ selfPeer, peers }: Options) {
+export function useConversations({ selfPeer, peers,activeTab }: Options) {
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ConversationMessages>(() => {
     try { return readPersistedMessages(JSON.parse(localStorage.getItem(MESSAGE_STORAGE_KEY) || '{}')); }
@@ -27,13 +27,20 @@ export function useConversations({ selfPeer, peers }: Options) {
   }, [messages]);
 
   const markLocalConversationAsRead = useCallback((peerId: string) => {
+    if(activeTab!=='chats'||document.visibilityState!=='visible'||!document.hasFocus())return;
     setMessages(previous => markConversationRead(previous, peerId));
     messengerApi.markAsRead(peerId).catch(() => console.warn('[Messages] Read receipt could not be sent.'));
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     if (selectedPeerId && selectedPeerId !== 'self-station') markLocalConversationAsRead(selectedPeerId);
   }, [selectedPeerId, markLocalConversationAsRead]);
+
+  useEffect(()=>{
+    const readVisible=()=>{if(selectedPeerId&&selectedPeerId!=='self-station')markLocalConversationAsRead(selectedPeerId)};
+    window.addEventListener('focus',readVisible);document.addEventListener('visibilitychange',readVisible);
+    return()=>{window.removeEventListener('focus',readVisible);document.removeEventListener('visibilitychange',readVisible)};
+  },[selectedPeerId,markLocalConversationAsRead]);
 
   useEffect(() => {
     if (!selectedPeerId || selectedPeerId === 'self-station') return;
@@ -48,6 +55,7 @@ export function useConversations({ selfPeer, peers }: Options) {
           const key = resolveConversation(previous, selectedPeerId);
           return { ...previous, [key]: mergeHistory(previous[key] || [], history) };
         });
+        if(!cancelled&&history.some(message=>!message.outgoing&&message.status!=='READ'))markLocalConversationAsRead(selectedPeerId);
       } catch { /* Preserve the conversation during a disconnection; the next sync retries. */ }
       finally { inFlight = false; }
     };
@@ -61,7 +69,7 @@ export function useConversations({ selfPeer, peers }: Options) {
       window.removeEventListener('lan_socket_reconnected', sync);
       window.removeEventListener('focus', sync);
     };
-  }, [selectedPeerId]);
+  }, [selectedPeerId,markLocalConversationAsRead]);
 
   useEffect(() => electronBridge.onOpenChat?.(({ peerId }) => setSelectedPeerId(peerId)), []);
 

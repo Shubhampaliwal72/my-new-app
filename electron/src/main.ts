@@ -7,6 +7,7 @@ import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import WebSocket from 'ws';
+import {NotificationFrames,NotificationGate,type IncomingNotification} from './notifications';
 import {createBackendHttpAgent,backendJSON} from './backendHttp';
 import {runCommand} from './commands';
 
@@ -789,6 +790,7 @@ if (!gotTheLock) {
       }
     });
 
+    mainWindow.webContents.on('did-start-loading',()=>activeConversation.clear());
     mainWindow.webContents.on('did-finish-load', () => {
       if (pendingOpenChatPeerId && mainWindow && !mainWindow.isDestroyed()) {
         const peerIdToSend = pendingOpenChatPeerId;
@@ -1109,6 +1111,12 @@ if (!gotTheLock) {
       return true;
     });
 
+    ipcMain.on('set-active-conversation',(event,peerIds:unknown)=>{
+      if(event.sender!==mainWindow?.webContents)return;
+      activeConversation.clear();
+      if(Array.isArray(peerIds))for(const id of peerIds.slice(0,32))if(typeof id==='string'&&id.length<256)activeConversation.add(id);
+    });
+
     ipcMain.on('minimize-to-tray', () => {
       mainWindow?.hide();
       scheduleWindowDestroyOnHide();
@@ -1263,6 +1271,9 @@ if (!gotTheLock) {
     } catch {}
   }
 
+  const activeConversation = new Set<string>();
+  const notificationGate = new NotificationGate();
+  const activeNotifications = new Map<string,Notification>();
   let unreadMessageCount = 0;
   let mainWs: WebSocket | null = null;
   let mainWsReconnect: ReturnType<typeof setTimeout> | null = null;
@@ -1296,6 +1307,11 @@ if (!gotTheLock) {
     notificationDiagnostics.webSocket.state="connecting";
     try {
       const ws = new WebSocket(wsUrl, {perMessageDeflate:false});
+      const frames = new NotificationFrames();
+      let lastFrame = Date.now();
+      const heartbeat = setInterval(()=>{if(mainWs!==ws||ws.readyState!==WebSocket.OPEN)return;if(Date.now()-lastFrame>35000){ws.terminate();return;}ws.send('\n');},10000);
+      heartbeat.unref();
+      ws.on('close',()=>clearInterval(heartbeat));
       mainWs = ws;
 
       ws.onopen = () => {
@@ -1309,20 +1325,16 @@ if (!gotTheLock) {
         if (mainWs !== ws) return;
         const receivedAt=performance.now();
         const raw = typeof event.data === 'string' ? event.data : event.data?.toString() || '';
-        if(raw.startsWith('CONNECTED')) {
+        lastFrame=Date.now();
+        const messages=frames.push(raw);
+        if(frames.connected&&notificationDiagnostics.webSocket.state!=='stomp-connected') {
           notificationDiagnostics.webSocket.state='stomp-connected';
           ws.send("SUBSCRIBE\nid:sub-main-messages\ndestination:/topic/messages\n\n\0");
         }
-        if (!raw.includes('destination:/topic/messages')) return;
-        const bodyIdx = raw.indexOf('\n\n');
-        if (bodyIdx === -1) return;
-        const jsonStr = raw.substring(bodyIdx + 2).replace(/\0.*$/, '').trim();
-        try {
-          const msg = JSON.parse(jsonStr);
-          if (msg && !msg.outgoing && msg.type !== 'READ_RECEIPT') {
-            handleMainProcessIncomingMessage(msg,receivedAt);
-          }
-        } catch {}
+        for(const message of messages){
+          try{handleMainProcessIncomingMessage(message,receivedAt)}
+          catch(error){reportMainObservation(message.diagnosticId||message.id,'notification_failed',receivedAt,error instanceof Error?error.message:String(error))}
+        }
       };
 
       ws.onerror = (event) => {
@@ -1341,13 +1353,17 @@ if (!gotTheLock) {
     }
   }
 
-  function handleMainProcessIncomingMessage(msg: any, receivedAt=performance.now()) {
+  function handleMainProcessIncomingMessage(msg: IncomingNotification, receivedAt=performance.now()) {
     const eventId=msg.diagnosticId || msg.id;
     reportMainObservation(eventId,'main_ui_received',receivedAt,'local WebSocket callback -> parsed');
     const isUnfocused = !mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused() || !mainWindow.isVisible() || mainWindow.isMinimized();
 
-    if(!isUnfocused)reportMainObservation(eventId,'notification_suppressed',receivedAt,'window focused: existing policy');
-    if (isUnfocused) {
+    const decision=notificationGate.decide(msg,!isUnfocused,activeConversation);
+    if(decision!=='notify'){
+      reportMainObservation(eventId,'notification_suppressed',receivedAt,decision==='viewed'?'this conversation is visible and focused':'duplicate message event');
+      return;
+    }
+    if (decision==='notify') {
       unreadMessageCount++;
       if (app.setBadgeCount) {
         app.setBadgeCount(unreadMessageCount);
@@ -1359,7 +1375,7 @@ if (!gotTheLock) {
       if (Notification.isSupported()) {
         reportMainObservation(eventId,'notification_created',receivedAt);
         const senderName = msg.displayName || msg.from || 'LAN Peer';
-        const bodyText = msg.body && typeof msg.body === 'string'
+        const bodyText = msg.fileAttachment ? `File: ${msg.fileAttachment.name}` : msg.body && typeof msg.body === 'string'
           ? (msg.body.length > 80 ? msg.body.substring(0, 77) + '...' : msg.body)
           : 'New message received';
 
@@ -1370,6 +1386,10 @@ if (!gotTheLock) {
           silent: false,
         });
 
+        activeNotifications.set(msg.id,notification);
+        const release=()=>{activeNotifications.delete(msg.id);clearTimeout(retention);};
+        const retention=setTimeout(release,120000);retention.unref();
+        notification.on('close',release);notification.on('failed',release);
         notification.on('show',()=>reportMainObservation(eventId,'notification_shown',receivedAt,'Electron show event; OS visibility NOT VERIFIED'));
         notification.on('failed',(_event,error)=>reportMainObservation(eventId,'notification_failed',receivedAt,String(error)));
         notification.on('click', () => {

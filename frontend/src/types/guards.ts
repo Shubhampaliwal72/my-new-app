@@ -45,9 +45,9 @@ export function readMessage(value: unknown): MessagePayload | null {
     diagnosticId: optionalString(value.diagnosticId),
     errorMessage: optionalString(value.errorMessage),
     transport: optionalString(value.transport),
-    fileAttachment: isRecord(value.fileAttachment) && typeof value.fileAttachment.name === 'string' &&
-      typeof value.fileAttachment.size === 'string' && typeof value.fileAttachment.type === 'string'
-      ? { name: value.fileAttachment.name, size: value.fileAttachment.size, type: value.fileAttachment.type } : undefined
+    fileAttachment: isRecord(value.fileAttachment) && typeof value.fileAttachment.id==='string' && /^[a-f0-9]{32}$/.test(value.fileAttachment.id) && typeof value.fileAttachment.name === 'string' &&
+      typeof value.fileAttachment.size === 'number' && Number.isSafeInteger(value.fileAttachment.size) && value.fileAttachment.size>=0 && value.fileAttachment.size<=25*1024*1024 && typeof value.fileAttachment.type === 'string' && typeof value.fileAttachment.sha256==='string'&&/^[a-f0-9]{64}$/.test(value.fileAttachment.sha256)
+      ? { id:value.fileAttachment.id,name: value.fileAttachment.name, size: value.fileAttachment.size, type: value.fileAttachment.type,sha256:value.fileAttachment.sha256 } : undefined
   };
 }
 

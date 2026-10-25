@@ -35,6 +35,7 @@ type ControlHandler interface {
 type Stopper interface{ Stop() }
 
 type Service struct {
+	Files          domain.AttachmentRepository
 	TypingBusy     sync.Map
 	Cfg            config.Config
 	Store          PeerStore
@@ -51,5 +52,6 @@ type Service struct {
 }
 
 func New(cfg config.Config, store PeerStore, log *diagnostics.Log) *Service {
-	return &Service{Cfg: cfg, Store: store, Diagnostics: log, StopChan: make(chan struct{})}
+	files, _ := store.(domain.AttachmentRepository)
+	return &Service{Cfg: cfg, Store: store, Diagnostics: log, StopChan: make(chan struct{}), Files: files}
 }

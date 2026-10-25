@@ -24,8 +24,10 @@
 
 .glass-bubble-outgoing .ui-message-meta {
   color: var(--outgoing-fg);
-  opacity: .78;
 }
+
+.ui-message-meta time { opacity: .65; }
+.ui-delivery-delivered { color: var(--delivery-delivered); opacity: .6; }
 
 .ui-message-meta button, .ui-message-meta svg {
   color: inherit;
@@ -33,8 +35,32 @@
 
 .ui-delivery-read {
   color: var(--delivery-read);
+  opacity: 1;
 }
 
 .ui-delivery-pending {
   color: var(--delivery-pending);
 }
+
+.message-composer-wrap { position: relative; max-width: 1024px; margin: 0 auto; }
+.message-composer-bar { display: flex; align-items: center; gap: var(--space-2); padding: 7px; background: var(--composer-bg); border: 1px solid var(--border); border-radius: 30px; }
+.message-composer-bar:focus-within { border-color: transparent; outline: 2px solid var(--focus); outline-offset: 1px; }
+.composer-textarea, .composer-textarea:focus, .composer-textarea:focus-visible { display: block; flex: 1; min-width: 0; min-height: 30px; max-height: 128px; padding: 5px 0; margin: 0; border: 0; outline: 0; box-shadow: none; resize: none; background: transparent; color: var(--fg); font-family: var(--font-ui); font-size: var(--font-size-message); line-height: 1.5; }
+.composer-textarea::placeholder { color: var(--muted); }
+.composer-tool { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--radius-circle); background: transparent; color: var(--muted); }
+.composer-tool:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg); }
+.composer-send { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 1px solid transparent; border-radius: var(--radius-circle); background: var(--accent); color: var(--on-accent); }
+.composer-send:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border); color: var(--accent-text); }
+.composer-counter { font-size: var(--font-size-caption); padding: var(--space-2) var(--space-4) 0; }
+.composer-file-error, .composer-file-status { font-size: var(--font-size-small); margin-bottom: var(--space-2); padding: 0 var(--space-3); }
+.composer-file-error { color: var(--error); }
+.composer-file-status { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
+.composer-emoji-anchor { position: relative; flex: none; }
+.composer-emoji-popup { position: absolute; bottom: calc(100% + 18px); left: -38px; width: min(340px, calc(100vw - 130px)); z-index: 40; border-radius: var(--radius-large); box-shadow: var(--shadow); background: var(--surface-elevated); --epr-bg-color: var(--surface); --epr-text-color: var(--fg); --epr-hover-bg-color: var(--surface-hover); --epr-search-input-bg-color: var(--inset); --epr-search-input-text-color: var(--fg); }
+.composer-emoji-loading { padding: var(--space-6); color: var(--muted); }
+.attachment-card { display: flex; align-items: center; gap: var(--space-3); min-width: 180px; max-width: 330px; }
+.attachment-card > svg { flex: none; opacity: .7; }
+.attachment-card > div { min-width: 0; flex: 1; }
+.attachment-card strong { display: block; overflow-wrap: anywhere; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.attachment-card small { display: block; margin-top: var(--space-1); opacity: .7; }
+.attachment-card p { font-size: var(--font-size-caption); color: var(--error); margin-top: var(--space-1); }

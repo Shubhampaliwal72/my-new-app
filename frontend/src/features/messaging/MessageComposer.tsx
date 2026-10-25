@@ -1,4 +1,6 @@
-import { Activity, AlertTriangle, Send, X } from "lucide-react";
+import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import type {useFileSharing} from './useFileSharing';
+import { Activity, AlertTriangle, Send, X, Plus, Smile, Loader2 } from "lucide-react";
 import { electronBridge } from "../../integrations/electron/bridge";
 import type { usePeers } from '../contacts/usePeers';
 import type { usePeerProbe } from '../diagnostics/usePeerProbe';
@@ -7,12 +9,14 @@ import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
 import type { useMessagingEvents } from './useMessagingEvents';
 
+const EmojiPickerPanel=lazy(()=>import('./EmojiPickerPanel'));
+
 type Props = Pick<ReturnType<typeof usePreferences>, 'isLight'>
   & Pick<ReturnType<typeof useMessageActions>, 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer'>
   & Pick<ReturnType<typeof usePeers>, 'peers'>
   & Pick<ReturnType<typeof usePeerProbe>, 'handleRunPeerDiagnostic'>
-  & Pick<ReturnType<typeof useMessagingEvents>, 'textareaRef' | 'inputText' | 'handleTextareaChange'>;
+  & Pick<ReturnType<typeof useMessagingEvents>, 'textareaRef' | 'inputText' | 'handleTextareaChange'|'changeInputText'> & Pick<ReturnType<typeof useFileSharing>,'handleSendFile'|'fileUploadName'|'fileError'>;
 
 export default function MessageComposer({
   isLight,
@@ -24,8 +28,24 @@ export default function MessageComposer({
   handleSendMessage,
   textareaRef,
   inputText,
-  handleTextareaChange
+  handleTextareaChange,changeInputText,handleSendFile,fileUploadName,fileError
 }: Props) {
+  const [emojiOpen,setEmojiOpen]=useState(false);
+  const picker=useRef<HTMLDivElement>(null),fileInput=useRef<HTMLInputElement>(null);
+  useEffect(()=>{setEmojiOpen(false)},[selectedPeer?.id]);
+  useEffect(()=>{
+    if(!emojiOpen)return;
+    const close=(event:PointerEvent)=>{if(event.target instanceof Node&&!picker.current?.contains(event.target))setEmojiOpen(false)};
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){setEmojiOpen(false);textareaRef.current?.focus()}};
+    document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);
+    return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape)};
+  },[emojiOpen,textareaRef]);
+  useLayoutEffect(()=>{const field=textareaRef.current;if(field){field.style.height='auto';field.style.height=Math.min(field.scrollHeight,128)+'px'}},[inputText,textareaRef]);
+  const insertEmoji=(emoji:string)=>{
+    const start=textareaRef.current?.selectionStart??inputText.length,end=textareaRef.current?.selectionEnd??start;
+    changeInputText(inputText.slice(0,start)+emoji+inputText.slice(end));setEmojiOpen(false);
+    requestAnimationFrame(()=>{textareaRef.current?.focus();textareaRef.current?.setSelectionRange(start+emoji.length,start+emoji.length)});
+  };
   if (!selectedPeer) return null;
   return (<footer
     className={`p-3.5 sm:p-4 border-t transition-colors duration-[var(--duration-normal)] backdrop-blur-2xl ${isLight
@@ -88,54 +108,20 @@ export default function MessageComposer({
       </div>
     )}
 
-    <form onSubmit={handleSendMessage} className="flex items-center gap-2.5 max-w-5xl mx-auto">
-
-
-      <div
-        className={`flex-1 border rounded-2xl px-4 py-2 transition-all duration-[var(--duration-normal)] backdrop-blur-xl ${isLight
-          ? 'bg-white border-slate-200 text-fg focus-within:border-accent'
-          : 'bg-slate-900 border-white/10 text-fg focus-within:border-accent'
-          }`}
-      >
-        <textarea
-
-          ref={textareaRef}
-          rows={1}
-          value={inputText}
-          onChange={handleTextareaChange}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              handleSendMessage(e);
-            }
-          }}
-          placeholder={`Message ${selectedPeer.displayName}... (Enter to send)`}
-          className={`w-full bg-transparent text-sm resize-none focus:outline-none max-h-32 leading-relaxed ${'text-fg placeholder:text-muted'
-            }`}
-
-        />
-        {inputText.length > 18000 && (
-          <div className="flex items-center justify-between mt-1 text-[10px] font-mono select-none">
-            <span className={inputText.length > 20000 ? 'text-error font-bold' : 'text-warning'}>
-              {inputText.length > 20000
-                ? 'Message exceeds the 20,000 character limit'
-                : `${inputText.length.toLocaleString()} / 20,000`}
-            </span>
-          </div>
-        )}
-      </div>
-      <button
-
-        type="submit"
-        disabled={!inputText.trim() || inputText.length > 20000}
-        aria-label="Send message"
-        title="Send message (Enter)"
-        className="ui-button ui-primary w-11 h-11 shrink-0"
-
-      >
-        <Send className="w-4 h-4 ml-0.5" />
-      </button>
-
-    </form>
+    <div className="message-composer-wrap">
+      {fileError&&<p className="composer-file-error" role="alert">{fileError}</p>}
+      {fileUploadName&&<p className="composer-file-status" role="status"><Loader2 size={14} className="animate-spin"/>Uploading {fileUploadName}…</p>}
+      <form onSubmit={handleSendMessage} className="message-composer-bar">
+        <input ref={fileInput} type="file" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void handleSendFile(file)}}/>
+        <button type="button" className="composer-tool" aria-label="Attach a file" title="Send a file (up to 25 MB)" disabled={!!fileUploadName||selectedPeer.id==='self-station'} onClick={()=>fileInput.current?.click()}><Plus size={23}/></button>
+        <div ref={picker} className="composer-emoji-anchor">
+          <button type="button" className="composer-tool" aria-label="Choose emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(!emojiOpen)}><Smile size={23}/></button>
+          {emojiOpen&&<div className="composer-emoji-popup" role="dialog" aria-label="Emoji picker"><Suspense fallback={<div className="composer-emoji-loading">Loading emoji…</div>}><EmojiPickerPanel isLight={isLight} onPick={insertEmoji}/></Suspense></div>}
+        </div>
+        <textarea ref={textareaRef} rows={1} value={inputText} onChange={handleTextareaChange} aria-label="Message" placeholder="Type a message" className="composer-textarea" onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();handleSendMessage(event)}}}/>
+        <button type="submit" disabled={!inputText.trim()||inputText.length>20000} aria-label="Send message" title="Send message (Enter)" className="composer-send"><Send size={21}/></button>
+      </form>
+      {inputText.length>18000&&<p className={'composer-counter '+(inputText.length>20000?'text-error':'text-muted')}>{inputText.length>20000?'Message exceeds the 20,000 character limit':inputText.length.toLocaleString()+' / 20,000'}</p>}
+    </div>
   </footer>);
 }

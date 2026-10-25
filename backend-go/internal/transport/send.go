@@ -87,6 +87,9 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 		return err
 	}
 
+	if msg.FileAttachment != nil {
+		return t.sendAttachment(targetAddr, wire, trace)
+	}
 	trace.Attempt(targetAddr, false)
 	trace.Mark("dial_or_reuse_started", "pool dial timeout 2000ms")
 	dialStarted := time.Now()

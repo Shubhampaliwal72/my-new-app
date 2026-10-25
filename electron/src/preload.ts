@@ -29,6 +29,7 @@ const electronAPI: ElectronAPI = {
   showNotification: (payload: NotificationPayload) => {
     ipcRenderer.send('show-notification', payload);
   },
+  setActiveConversation: (peerIds) => ipcRenderer.send('set-active-conversation',peerIds),
   setBadgeCount: (count: number) => {
     ipcRenderer.send('set-badge-count', count);
   },

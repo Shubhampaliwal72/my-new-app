@@ -15,6 +15,7 @@ import ClearChatDialog from '../features/messaging/ClearChatDialog';
 import ConversationWorkspace from '../features/messaging/ConversationWorkspace';
 import { useConversations } from '../features/messaging/useConversations';
 import { useMessageActions } from '../features/messaging/useMessageActions';
+import {useFileSharing} from '../features/messaging/useFileSharing';
 import { useMessageWindow } from '../features/messaging/useMessageWindow';
 import { useMessagingEvents } from '../features/messaging/useMessagingEvents';
 import ProfileDialog from '../features/settings/ProfileDialog';
@@ -25,16 +26,17 @@ import { useDocumentHidden } from '../utils/useDocumentHidden';
 export default function MessengerPage() {
   const preferences = usePreferences();
   const contacts = usePeers();
-  const conversations = useConversations(contacts);
-  const events = useMessagingEvents({ ...contacts, ...conversations });
+  const conversations = useConversations({...contacts,activeTab:preferences.activeTab});
+  const events = useMessagingEvents({ ...contacts, ...conversations,activeTab:preferences.activeTab });
   const filters = useContactFilter({ ...preferences, ...contacts, ...conversations });
   const diagnostics = useBackendDiagnostics({ ...contacts, activeTab: preferences.activeTab });
   const probe = usePeerProbe(contacts);
   const actions = useMessageActions({ ...contacts, ...conversations, ...events });
+  const files=useFileSharing(conversations);
   const manual = useManualPeer({ ...preferences, ...contacts, ...conversations });
   const windowState = useMessageWindow(conversations);
   const isWindowHidden = useDocumentHidden();
-  useDesktopLifecycle({ ...conversations, trayMemoryReclaimDelay: preferences.trayMemoryReclaimDelay });
+  useDesktopLifecycle({ ...conversations, activeTab:preferences.activeTab,trayMemoryReclaimDelay: preferences.trayMemoryReclaimDelay });
 
   return (
     <div className="ui-app">
@@ -52,6 +54,7 @@ export default function MessengerPage() {
                 {...events}
                 {...windowState}
                 {...actions}
+                {...files}
                 {...probe}
                 isWindowHidden={isWindowHidden}
               />

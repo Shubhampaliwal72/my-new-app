@@ -1,0 +1,118 @@
+package storage
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/yourname/messenger-backend/internal/domain"
+)
+
+// Only opaque generated IDs become paths; the display name never does.
+func (s *Store) attachmentPath(id string) (string, error) {
+	if !domain.ValidAttachmentID(id) {
+		return "", fmt.Errorf("invalid attachment ID")
+	}
+	return filepath.Join(filepath.Dir(s.DataFile), "attachments", id), nil
+}
+func (s *Store) OpenAttachment(id string) (domain.FileAttachment, io.ReadCloser, error) {
+	var meta domain.FileAttachment
+	name, err := s.attachmentPath(id)
+	if err != nil {
+		return meta, nil, err
+	}
+	data, err := os.ReadFile(name + ".json")
+	if err != nil {
+		return meta, nil, err
+	}
+	if err = json.Unmarshal(data, &meta); err != nil {
+		return meta, nil, err
+	}
+	if err = meta.Validate(); err != nil || meta.ID != id {
+		return meta, nil, fmt.Errorf("invalid attachment metadata")
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		return meta, nil, err
+	}
+	stat, err := file.Stat()
+	if err != nil || stat.Size() != meta.Size {
+		file.Close()
+		return meta, nil, fmt.Errorf("attachment is incomplete")
+	}
+	return meta, file, nil
+}
+func (s *Store) SaveAttachment(meta domain.FileAttachment, source io.Reader) (domain.FileAttachment, error) {
+	if err := meta.Validate(); err != nil {
+		return meta, err
+	}
+	meta.Name = filepath.Base(strings.ReplaceAll(meta.Name, "\\", "/"))
+	if meta.Name == "." || meta.Name == "/" {
+		return meta, fmt.Errorf("invalid filename")
+	}
+	if meta.Type == "" {
+		meta.Type = "application/octet-stream"
+	}
+	name, _ := s.attachmentPath(meta.ID)
+	if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+		return meta, err
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(name), ".incoming-*")
+	if err != nil {
+		return meta, err
+	}
+	defer func() { temporary.Close(); os.Remove(temporary.Name()) }()
+	hash := sha256.New()
+	if _, err = io.CopyN(io.MultiWriter(temporary, hash), source, meta.Size); err != nil {
+		return meta, fmt.Errorf("incomplete file: %w", err)
+	}
+	checksum := hex.EncodeToString(hash.Sum(nil))
+	if meta.SHA256 != "" && meta.SHA256 != checksum {
+		return meta, fmt.Errorf("file checksum mismatch")
+	}
+	meta.SHA256 = checksum
+	if err = temporary.Sync(); err != nil {
+		return meta, err
+	}
+	if err = temporary.Close(); err != nil {
+		return meta, err
+	}
+	if existing, file, openErr := s.OpenAttachment(meta.ID); openErr == nil {
+		file.Close()
+		if existing.SHA256 == meta.SHA256 && existing.Size == meta.Size {
+			return existing, nil
+		}
+		return meta, fmt.Errorf("attachment ID already exists")
+	}
+	if err = os.Rename(temporary.Name(), name); err != nil {
+		return meta, err
+	}
+	encoded, err := json.Marshal(meta)
+	if err != nil {
+		return meta, err
+	}
+	sidecar, err := os.CreateTemp(filepath.Dir(name), ".metadata-*")
+	if err != nil {
+		return meta, err
+	}
+	defer os.Remove(sidecar.Name())
+	if _, err = sidecar.Write(encoded); err == nil {
+		err = sidecar.Sync()
+	}
+	closeErr := sidecar.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return meta, err
+	}
+	if err = os.Rename(sidecar.Name(), name+".json"); err != nil {
+		return meta, err
+	}
+	return meta, nil
+}

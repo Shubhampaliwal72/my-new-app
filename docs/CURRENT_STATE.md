@@ -1,4 +1,12 @@
-# Current state — frontend cleanup and theme architecture
+# Current state — composer, files, notifications and read receipts
+
+The latest follow-up is implemented in the working tree on `dev`. See [COMPOSER_FILES_NOTIFICATIONS.md](COMPOSER_FILES_NOTIFICATIONS.md) for chat-aware notification handling, the single-bar composer, native emoji picker, streamed file sharing (25 MiB), matching read receipts, compatibility and verification. Final Go checks, 35 frontend tests, five Electron tests and 39 hidden desktop renderer checks pass. The rebuilt installer and verified source/binary hashes are recorded in [composer-files-evidence/artifacts.json](composer-files-evidence/artifacts.json). Install that same build on both PCs after quitting the old app from the tray. Physical-PC OS toast visibility remains unverified; source changes are not yet committed.
+
+Earlier sections and installer hashes below are historical.
+
+---
+
+# Previous frontend cleanup and theme architecture
 
 The frontend-only cleanup is implemented in the working tree on `dev`. See [FRONTEND_CLEANUP.md](FRONTEND_CLEANUP.md) for the audit, final file inventory, central theme/style guide, retained functionality, root cleanup recommendations and focused verification. Frontend/test TypeScript, all 33 frontend tests, the production build and 31 hidden Electron renderer checks passed. The source manifest matches the new stylesheet graph. Backend, Electron main/preload, shared IPC contracts and root items were not modified. No new installer, commit or push was produced for this cleanup; the prior desktop installer below remains historical build output.
 

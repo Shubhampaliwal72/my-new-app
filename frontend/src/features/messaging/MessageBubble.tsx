@@ -2,6 +2,7 @@ import { AlertCircle, Check, CheckCheck, Clock, X } from "lucide-react";
 import type { Message } from "../../types/messenger";
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
+import AttachmentCard from './AttachmentCard';
 
 type Props = Pick<ReturnType<typeof useMessageActions>, 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeerId'> & { msg: Message };
@@ -18,15 +19,15 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
         : 'glass-bubble-incoming rounded-tl-xs'
         }`}
     >
-      <p className="ui-message-body whitespace-pre-wrap font-sans">{msg.body}</p>
+      {msg.fileAttachment?<AttachmentCard file={msg.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap font-sans">{msg.body}</p>}
 
       {/* Timestamp & Delivery Status */}
       <div
         className="ui-message-meta flex items-center justify-end gap-1.5 mt-1.5 font-mono select-none"
       >
-        <span>
+        <time>
           {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </span>
+        </time>
         {msg.outgoing && (
           msg.status === 'SENDING' ? (
             <span title="Sending…" className="ui-delivery-pending inline-flex items-center gap-1">
@@ -45,11 +46,11 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
               <Check className="w-3.5 h-3.5 text-white/90 shrink-0" />
             </span>
           ) : msg.status === 'DELIVERED' ? (
-            <span title="Delivered" className="inline-flex items-center">
+            <span title="Delivered" aria-label="Delivered" className="ui-delivery-delivered inline-flex items-center">
               <CheckCheck className="w-3.5 h-3.5 text-white/90 shrink-0" />
             </span>
           ) : msg.status === 'READ' ? (
-            <span title="Read" className="ui-delivery-read inline-flex items-center">
+            <span title="Read" aria-label="Read" className="ui-delivery-read inline-flex items-center">
               <CheckCheck className="w-3.5 h-3.5 shrink-0" />
             </span>
           ) : msg.status === 'FAILED' ? (

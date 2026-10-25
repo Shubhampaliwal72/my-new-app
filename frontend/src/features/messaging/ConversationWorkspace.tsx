@@ -8,10 +8,12 @@ import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
 import type { useMessageWindow } from './useMessageWindow';
 import type { useMessagingEvents } from './useMessagingEvents';
+import type {useFileSharing} from './useFileSharing';
 
 type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer' | 'selectedPeerId'>
-  & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef' | 'textareaRef' | 'inputText' | 'handleTextareaChange'>
+  & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef' | 'textareaRef' | 'inputText' | 'handleTextareaChange'|'changeInputText'>
+  & Pick<ReturnType<typeof useFileSharing>,'handleSendFile'|'fileUploadName'|'fileError'>
   & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen' | 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage' | 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'>
   & Pick<ReturnType<typeof useMessageWindow>, 'chatScrollRef' | 'hasOlderMessages' | 'setVisibleMessageCount' | 'totalMessagesCount' | 'visibleMessageCount' | 'dayGroups'>
   & { isWindowHidden: boolean }
@@ -44,7 +46,8 @@ export default function ConversationWorkspace({
   handleSendMessage,
   textareaRef,
   inputText,
-  handleTextareaChange
+  handleTextareaChange,
+  changeInputText,handleSendFile,fileUploadName,fileError
 }: Props) {
   return (<main className="flex-1 h-full flex flex-col overflow-hidden relative">
     {/* Glass Chat Peer Header */}
@@ -86,6 +89,10 @@ export default function ConversationWorkspace({
       textareaRef={textareaRef}
       inputText={inputText}
       handleTextareaChange={handleTextareaChange}
+      changeInputText={changeInputText}
+      handleSendFile={handleSendFile}
+      fileUploadName={fileUploadName}
+      fileError={fileError}
     />
   </main>);
 }

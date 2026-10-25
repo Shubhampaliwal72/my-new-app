@@ -47,7 +47,7 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 		if strings.EqualFold(msg.Type, "TYPING") {
 			kind = "typing"
 		}
-		if kind == "typing" || (msg.Type != "PING" && msg.Type != "PROBE" && msg.Type != "READ_RECEIPT" && msg.Type != "CLEAR_CHAT") {
+		if kind == "typing" || msg.FileAttachment != nil || (msg.Type != "PING" && msg.Type != "PROBE" && msg.Type != "READ_RECEIPT" && msg.Type != "CLEAR_CHAT") {
 			id := msg.DiagnosticID
 			if id == "" {
 				id = msg.ID
@@ -61,6 +61,13 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 		self := t.Store.GetSelfPeer()
 		msgType := strings.ToUpper(strings.TrimSpace(msg.Type))
 
+		if msgType == "PROBE" && msg.Body == domain.FileOffer && msg.FileAttachment != nil {
+			if err := t.receiveAttachment(conn, reader, msg, remoteIP, self, trace); err != nil {
+				trace.Failure(err)
+				return
+			}
+			continue
+		}
 		if msgType == "PING" || msgType == "PROBE" {
 			pong, _ := protocol.EncodeFrame(domain.MessagePayload{
 				Type:         "PONG",
@@ -83,8 +90,14 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
 			_, _ = conn.Write(protocol.ACK(msg.ID, "OK"))
 			go func() {
-				t.Learner.LearnTCP(remoteIP, msg)
-				t.Controls.MarkRead(msg.From)
+				identity := msg
+				if known, ok := t.Store.View().PeerRegistry.Lookup(fmt.Sprintf("%s:%d", remoteIP, msg.TCPPort)); ok && identity.DisplayName == "" {
+					identity.DisplayName = known.DisplayName
+				}
+				peer := t.Learner.LearnTCP(remoteIP, identity)
+				if handler, ok := t.Controls.(interface{ ApplyReadReceipt(string, string) }); ok {
+					handler.ApplyReadReceipt(peer, msg.ID)
+				}
 			}()
 			continue
 		}

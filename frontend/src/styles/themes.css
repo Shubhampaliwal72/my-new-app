@@ -27,7 +27,9 @@
   --conversation-bg: #fafafa66;
   --bubble-incoming-bg: var(--surface);
   --bubble-incoming-fg: var(--fg);
-  --delivery-read: var(--accent-text);
+  --delivery-read: #c2410c;
+  --delivery-delivered: var(--muted);
+  --composer-bg: var(--surface);
   --delivery-pending: var(--outgoing-fg);
 }
 
@@ -60,6 +62,8 @@
   --conversation-bg: #1213154d;
   --bubble-incoming-bg: var(--surface);
   --bubble-incoming-fg: var(--fg);
-  --delivery-read: var(--accent-text);
+  --delivery-read: #fb923c;
+  --delivery-delivered: var(--muted);
+  --composer-bg: #242628;
   --delivery-pending: var(--outgoing-fg);
 }

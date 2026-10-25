@@ -3,10 +3,15 @@ import type { useConversations } from '../../features/messaging/useConversations
 import type { usePreferences } from '../../features/settings/usePreferences';
 import { electronBridge } from "./bridge";
 
-type Options = Pick<ReturnType<typeof useConversations>, 'setSelectedPeerId'>
-  & Pick<ReturnType<typeof usePreferences>, 'trayMemoryReclaimDelay'>;
+type Options = Pick<ReturnType<typeof useConversations>, 'setSelectedPeerId'|'selectedPeer'>
+  & Pick<ReturnType<typeof usePreferences>, 'trayMemoryReclaimDelay'|'activeTab'>;
 
-export function useDesktopLifecycle({ setSelectedPeerId, trayMemoryReclaimDelay }: Options) {
+export function useDesktopLifecycle({ setSelectedPeerId, trayMemoryReclaimDelay,selectedPeer,activeTab }: Options) {
+  useEffect(()=>{
+    const keys=selectedPeer&&activeTab==='chats'?[selectedPeer.id,...(selectedPeer.aliases||[])]:null;
+    electronBridge.setActiveConversation?.(keys);
+    return()=>electronBridge.setActiveConversation?.(null);
+  },[selectedPeer,activeTab]);
   useEffect(() => {
     let cancelled = false;
     if (typeof window !== 'undefined' && electronBridge?.getPendingChat) {

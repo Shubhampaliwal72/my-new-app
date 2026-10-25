@@ -9,6 +9,7 @@ app.commandLine.appendSwitch('disable-gpu');
 const peers=[2,3].map(n=>({id:`192.0.2.${n}:8889`,displayName:`Renderer Peer ${n}`,hostname:`TEST-${n}`,ipAddress:`192.0.2.${n}`,tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()}));
 if(process.env.LYMORA_PEER_REGRESSION)peers.push({...peers[0],id:'172.20.10.4:8889',ipAddress:'172.20.10.4',status:'OFFLINE',lastSeenEpochMs:Date.now()-60000});
 const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LOCAL',ipAddress:'192.0.2.1',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()};
+const files=new Map();
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
 let win,connections=0,fixturePort=0;
 function route(url,body={},method="GET"){
@@ -29,6 +30,18 @@ function route(url,body={},method="GET"){
 }
 const server=http.createServer((request,response)=>{
   let body='';request.on('data',data=>body+=data);request.on('end',()=>{
+    const address=new URL(request.url,'http://localhost');
+    if(address.pathname==='/api/files'&&request.method==='POST'){
+      const filename=/filename="([^"]+)"/.exec(body)?.[1]||'shared.txt';
+      const meta={id:crypto.randomBytes(16).toString('hex'),name:filename,size:20,type:'text/plain',sha256:'b'.repeat(64)};
+      const message={id:address.searchParams.get('id'),to:address.searchParams.get('target'),from:'me',body:filename,type:'FILE',outgoing:true,status:'SENDING',timestamp:Date.now(),fileAttachment:meta};
+      files.set(meta.id,Buffer.from('Shared file contents'));messages.push(message);
+      response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});response.end(JSON.stringify(message));
+      setTimeout(()=>{message.status='DELIVERED';broadcast('/topic/messages',message)},100);return;
+    }
+    if(address.pathname.startsWith('/api/files/')&&request.method==='GET'){
+      response.writeHead(200,{'Content-Type':'application/octet-stream','Access-Control-Allow-Origin':'*'});response.end(files.get(address.pathname.split('/').at(-1))||Buffer.alloc(0));return;
+    }
     response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});
     response.end(JSON.stringify(route(request.url,body?JSON.parse(body):{},request.method)));
   });
@@ -138,7 +151,7 @@ app.whenReady().then(async()=>{
   checks.push('light theme preference and runtime CSS tokens agree');
   const themeMutation=await evaluate(()=>{
     const root=document.documentElement;root.style.setProperty('--accent','#4c1d95');
-    const brand=document.querySelector('.ui-brand-icon'),primary=document.querySelector('.ui-button.ui-primary');
+    const brand=document.querySelector('.ui-brand-icon'),primary=document.querySelector('.ui-button.ui-primary, .composer-send');
     const colors=[brand,primary].map(element=>element?getComputedStyle(element).backgroundColor:null);
     root.style.removeProperty('--accent');return colors;
   });
@@ -146,6 +159,28 @@ app.whenReady().then(async()=>{
   checks.push('one runtime accent token updates shared primary controls');
   await new Promise(resolve=>setTimeout(resolve,350));
   fs.writeFileSync(path.join(output,'light.png'),(await capture()).toPNG());
+  const border=await evaluate(()=>{const field=document.querySelector('textarea');field.focus();const style=getComputedStyle(field);return {outline:style.outlineWidth,border:style.borderTopWidth,shadow:style.boxShadow};});
+  if(border.outline!=='0px'||border.border!=='0px'||border.shadow!=='none')throw new Error('Textarea still has a second border: '+JSON.stringify(border));
+  checks.push('composer has one outer focus indicator and no textarea border');
+  await evaluate(()=>document.querySelector('[aria-label="Choose emoji"]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Emoji picker"] button[data-unified]')),'emoji library loads locally');
+  await evaluate(()=>document.querySelector('[aria-label="Emoji picker"] button[data-unified]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('textarea').value),'emoji selection inserts at the composer caret');
+  await evaluate(()=>{const input=document.querySelector('input[type=file]');const transfer=new DataTransfer();transfer.items.add(new File(['Shared file contents'],'shared.txt',{type:'text/plain'}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));});
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')),'file upload creates an attachment card');
+  const savedFile=path.join(output,'download-shared.txt');
+  const downloadDone=new Promise((resolve,reject)=>win.webContents.session.once('will-download',(_event,item)=>{item.setSavePath(savedFile);item.once('done',(_event,state)=>state==='completed'?resolve():reject(new Error('Download '+state)));}));
+  await evaluate(()=>document.querySelector('[aria-label="Download shared.txt"]').click());
+  await Promise.race([downloadDone,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Download deadline exceeded')),5000))]);
+  if(fs.readFileSync(savedFile,'utf8')!=='Shared file contents')throw new Error('Downloaded file bytes changed');
+  checks.push('attachment download saves the expected bytes');
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')?.closest('.glass-bubble-outgoing')?.querySelector('[title="Delivered"]')),'file delivery receives a delivered acknowledgement');
+  sent.status='READ';broadcast('/topic/messages',sent);
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[title="Read"]')),'remote read receipt advances the bubble');
+  const ticks=await evaluate(()=>{const read=document.querySelector('[title="Read"]'),delivered=document.querySelector('[title="Delivered"]');return {read:getComputedStyle(read).color,delivered:delivered?getComputedStyle(delivered).color:null,opacity:delivered?getComputedStyle(delivered).opacity:null};});
+  if(ticks.read===ticks.delivered||Number(ticks.opacity)>=1)throw new Error('Read and delivered ticks are visually indistinguishable');
+  checks.push('delivered double ticks are faded and read double ticks have a distinct color');
+  fs.writeFileSync(path.join(output,'composer.png'),(await capture()).toPNG());
   await evaluate(()=>document.querySelector('[title="Clear all messages in this conversation"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[role="dialog"]')),'clear conversation modal opens');
   await evaluate(()=>document.querySelector('input[value="everyone"]').click());

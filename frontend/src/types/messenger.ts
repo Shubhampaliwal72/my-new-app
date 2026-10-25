@@ -58,6 +58,8 @@ export function canTransitionStatus(
 }
 
 
+export interface FileAttachment {id:string;name:string;size:number;type:string;sha256:string}
+
 export interface Message {
   id: string;
   seq?: number;
@@ -74,7 +76,7 @@ export interface Message {
   senderPeerId?: string;
   targetPeerId?: string;
   diagnosticId?: string;
-  fileAttachment?: { name: string; size: string; type: string };
+  fileAttachment?: FileAttachment;
 }
 
 export interface MessagePayload extends Message { type: string; }

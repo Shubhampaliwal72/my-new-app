@@ -1,0 +1,135 @@
+MEASURED: build-exe.bat from current dev working tree; source/binary manifests bind this build; CI=1 npm_config_package_lock=false
+===================================================
+  Lymora LAN Messenger - Full Production EXE Builder
+===================================================
+
+[1/5] Cleaning old electron\dist-installer directory...
+Installer output cleared: D:\my-projects\my-new-app\electron\dist-installer
+[2/5] Building React + Tailwind frontend production bundle...
+
+up to date, audited 46 packages in 1m
+
+11 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> lan-messenger-frontend@1.0.0 lint
+> tsc --noEmit
+
+
+> lan-messenger-frontend@1.0.0 build
+> vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 1720 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                             0.94 kB │ gzip:   0.43 kB
+dist/assets/index-B-p5-X3d.css             62.05 kB │ gzip:  11.09 kB
+dist/assets/index-DQ9XkDcn.js             332.60 kB │ gzip: 101.65 kB
+dist/assets/EmojiPickerPanel-Dq3lzmQp.js  363.71 kB │ gzip:  88.60 kB
+
+✓ built in 703ms
+[3/5] Compiling native Go backend for Windows (amd64)...
+MEASURED: Windows backend built from current sources; source/binary hashes recorded.
+Staged current Windows backend and build manifest.
+[5/5] Building Electron Windows Installer (electron-builder)...
+
+added 1 package, changed 4 packages, and audited 408 packages in 52s
+
+65 packages are looking for funding
+  run `npm fund` for details
+
+14 vulnerabilities (13 high, 1 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+> lymoralan-desktop@1.0.0 dist:win
+> npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --win nsis --publish never
+
+
+> lymoralan-desktop@1.0.0 verify:packaging
+> node scripts/verify-packaging.cjs
+
+====================================================
+  Lymora LAN Desktop - Pre-Build Packaging Guard   
+====================================================
+[PASS] Frontend and backend source/binary hashes match current source inputs.
+[PASS] Frontend bundle verified: D:\my-projects\my-new-app\frontend\dist\index.html (947 bytes)
+[PASS] Go backend executable verified: D:\my-projects\my-new-app\electron\resources\backend\messenger-backend.exe (6.28 MB)
+====================================================
+  All packaging pre-requisites PASSED! Proceeding.  
+====================================================
+
+
+> lymoralan-desktop@1.0.0 build
+> tsc
+
+  • electron-builder  version=25.1.8 os=10.0.26300
+  • loaded configuration  file=D:\my-projects\my-new-app\electron\electron-builder.cjs
+  • executing @electron/rebuild  electronVersion=32.3.3 arch=x64 buildFromSource=false appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=win32 arch=x64 electron=32.3.3 appOutDir=dist-installer\win-unpacked
+  • map async       taskCount=2
+  • map async       taskCount=1
+  • map async       taskCount=73
+  • updating asar integrity executable resource  executablePath=dist-installer\win-unpacked\Lymora LAN.exe
+  • signing with signtool.exe  path=dist-installer\win-unpacked\resources\backend\messenger-backend.exe
+  • no signing info identified, signing is skipped  signHook=false cscInfo=null
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\build\resources\icon.png
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\resources\icon.png
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\build\icon.ico
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\icon.ico
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\build\icons
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\icons
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\build\icon.png
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\icon.png
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\build\icon.icns
+  • path doesn't exist  path=D:\my-projects\my-new-app\electron\icon.icns
+  • no icons found, using provided fallback sources  
+  • default Electron icon is used  reason=application icon is not set
+  • found existing  path=C:\Users\shubh\AppData\Local\electron-builder\Cache\winCodeSign\winCodeSign-2.6.0
+  • execute command  command='C:\Users\shubh\AppData\Local\electron-builder\Cache\winCodeSign\winCodeSign-2.6.0\rcedit-x64.exe' 'D:\my-projects\my-new-app\electron\dist-installer\win-unpacked\Lymora LAN.exe' --set-version-string FileDescription 'Secure, serverless peer-to-peer desktop LAN messenger by lymora.in' --set-version-string ProductName 'Lymora LAN' --set-version-string LegalCopyright 'Copyright © 2026 Lymora LAN Team' --set-file-version 1.0.0 --set-product-version 1.0.0.0 --set-version-string InternalName 'Lymora LAN' --set-version-string OriginalFilename '' --set-version-string CompanyName 'Lymora LAN Team'
+                     workingDirectory=
+  • command executed  executable=C:\Users\shubh\AppData\Local\electron-builder\Cache\winCodeSign\winCodeSign-2.6.0\rcedit-x64.exe
+  • signing with signtool.exe  path=dist-installer\win-unpacked\Lymora LAN.exe
+  • no signing info identified, signing is skipped  signHook=false cscInfo=null
+  • building        target=nsis file=dist-installer\Lymora LAN-Setup-1.0.0.exe archs=x64 oneClick=false perMachine=false
+  • found existing  path=C:\Users\shubh\AppData\Local\electron-builder\Cache\nsis\nsis-3.0.4.1
+  • signing with signtool.exe  path=dist-installer\win-unpacked\resources\elevate.exe
+  • no signing info identified, signing is skipped  signHook=false cscInfo=null
+  • found existing  path=C:\Users\shubh\AppData\Local\electron-builder\Cache\nsis\nsis-resources-3.4.1
+  • signing with signtool.exe  path=dist-installer\__uninstaller-nsis-lymoralan-desktop.exe
+  • no signing info identified, signing is skipped  signHook=false cscInfo=null
+  • signing with signtool.exe  path=dist-installer\Lymora LAN-Setup-1.0.0.exe
+  • no signing info identified, signing is skipped  signHook=false cscInfo=null
+  • building block map  blockMapFile=dist-installer\Lymora LAN-Setup-1.0.0.exe.blockmap
+
+===================================================
+  BUILD SUCCESSFUL
+===================================================
+
+1. NSIS Setup Wizard Installer (Recommended):
+   D:\my-projects\my-new-app\electron\dist-installer\Lymora LAN-Setup-1.0.0.exe
+
+2. Unpacked Folder (Run directly without installing):
+   D:\my-projects\my-new-app\electron\dist-installer\win-unpacked\
+   (Note: keep all .dll files and resources together in this folder)
+
+3. Firewall Helper:
+   D:\my-projects\my-new-app\electron\dist-installer\fix-firewall.bat
+   (If messages time out, right-click and "Run as administrator" on both PCs)
+
+Distribute Lymora LAN-Setup-1.0.0.exe to your second PC on the same LAN network.
+===================================================
+
+EXIT 0

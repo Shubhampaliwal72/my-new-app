@@ -1,0 +1,22 @@
+> npm.cmd run build
+
+> lan-messenger@1.0.0 build
+> npm --prefix frontend run build
+
+
+> lan-messenger-frontend@1.0.0 build
+> vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 1720 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                             0.94 kB │ gzip:   0.43 kB
+dist/assets/index-B-p5-X3d.css             62.05 kB │ gzip:  11.09 kB
+dist/assets/index-DQ9XkDcn.js             332.60 kB │ gzip: 101.65 kB
+dist/assets/EmojiPickerPanel-Dq3lzmQp.js  363.71 kB │ gzip:  88.60 kB
+
+✓ built in 815ms
+
+EXIT 0

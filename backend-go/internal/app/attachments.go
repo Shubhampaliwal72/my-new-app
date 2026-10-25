@@ -1,0 +1,49 @@
+package app
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
+	"io"
+)
+
+func (s *Service) Attachment(id string) (domain.FileAttachment, io.ReadCloser, error) {
+	repository, ok := s.Store.(domain.AttachmentRepository)
+	if !ok {
+		return domain.FileAttachment{}, nil, fmt.Errorf("file storage unavailable")
+	}
+	return repository.OpenAttachment(id)
+}
+func (s *Service) QueueAttachment(id, target, fileID string) (*domain.MessagePayload, error) {
+	meta, file, err := s.Attachment(fileID)
+	if err != nil {
+		return nil, err
+	}
+	file.Close()
+	sender, ok := s.Sender.(interface {
+		SendAttachment(string, string, domain.FileAttachment) (*domain.MessagePayload, error)
+	})
+	if !ok {
+		return nil, fmt.Errorf("file sending unavailable")
+	}
+	return sender.SendAttachment(id, target, meta)
+}
+func (s *Service) UploadAttachment(id, target, name, kind string, size int64, body io.Reader) (*domain.MessagePayload, error) {
+	if target == "" {
+		return nil, fmt.Errorf("select a device first")
+	}
+	repository, ok := s.Store.(domain.AttachmentRepository)
+	if !ok {
+		return nil, fmt.Errorf("file storage unavailable")
+	}
+	random := make([]byte, 16)
+	if _, err := rand.Read(random); err != nil {
+		return nil, err
+	}
+	meta, err := repository.SaveAttachment(domain.FileAttachment{ID: hex.EncodeToString(random), Name: name, Type: kind, Size: size}, body)
+	if err != nil {
+		return nil, err
+	}
+	return s.QueueAttachment(id, target, meta.ID)
+}

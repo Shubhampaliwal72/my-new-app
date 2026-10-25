@@ -152,9 +152,13 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
     });
 
     startUIEvent(msg.id, 'message', peerId);
+    if(msg.fileAttachment){
+      void messengerApi.resendFile(msg.fileAttachment.id,peerId,msg.id).then(response=>updateMessageStatus(peerId,msg.id,response.status||'SENDING')).catch(error=>updateMessageStatus(peerId,msg.id,'FAILED',describeError(error)));
+      return;
+    }
     // Dispatch sending again with same message ID
     dispatchSendMessage(peerId, msg.id, msg.body);
-  }, [dispatchSendMessage, setMessages]);
+  }, [dispatchSendMessage, setMessages,updateMessageStatus]);
 
   const handleConfirmClearChat = useCallback(async (scope: 'me' | 'everyone') => {
     if (!selectedPeerId) return;

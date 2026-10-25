@@ -1,0 +1,7 @@
+> npm.cmd --prefix electron run build
+
+> lymoralan-desktop@1.0.0 build
+> tsc
+
+
+EXIT 0

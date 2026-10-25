@@ -17,7 +17,7 @@ test('composer Send control depends on input, independently of pending message b
   const props:Parameters<typeof MessageComposer>[0]={isLight:false,sendErrorNotice:null,
     selectedPeer:{id:'peer',displayName:'Peer',ipAddress:'192.0.2.2',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:0},
     peers:[],handleRunPeerDiagnostic:async()=>{},setSendErrorNotice:()=>{},handleSendMessage:()=>{},
-    textareaRef:{current:null},inputText:'Another message',handleTextareaChange:()=>{},
+    textareaRef:{current:null},inputText:'Another message',handleTextareaChange:()=>{},changeInputText:()=>{},handleSendFile:async()=>{},fileUploadName:'',fileError:'',
   };
   const html=renderToStaticMarkup(React.createElement(MessageComposer,props));
   assert.match(html,/aria-label="Send message"/);

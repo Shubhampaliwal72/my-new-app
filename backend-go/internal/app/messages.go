@@ -9,6 +9,20 @@ func (s *Service) SendMessage(req domain.SendMessageRequest, accepted time.Time)
 	return s.Sender.SendMessageObserved(req.ID, req.TargetPeerID, req.Body, req.Type, req.DiagnosticID, accepted)
 }
 func (s *Service) MarkRead(peer string) { s.Store.MarkRead(peer) }
+func (s *Service) ReadConversation(peer, requestedID string) {
+	var ids []string
+	for _, m := range s.Store.GetMessages(peer) {
+		if !m.Outgoing && (m.Status != "READ" || m.ID == requestedID) {
+			ids = append(ids, m.ID)
+		}
+	}
+	s.Store.MarkRead(peer)
+	if s.Connections != nil {
+		for _, id := range ids {
+			s.Connections.SendReadReceipt(peer, id)
+		}
+	}
+}
 func (s *Service) ReadReceipt(peer, id string) {
 	if id != "" {
 		s.Connections.SendReadReceipt(peer, id)

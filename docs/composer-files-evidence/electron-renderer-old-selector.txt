@@ -1,0 +1,32 @@
+> node scripts/run-electron-smoke.cjs
+
+{
+  "passed": false,
+  "checks": [
+    "preload, IPC and peer list render",
+    "one STOMP subscription per topic",
+    "conversation opens",
+    "native text input updates React state",
+    "composer clears and SENDING remains pending",
+    "composer stays sendable while an earlier message is pending",
+    "a second message sends before the first completes",
+    "WebSocket delivery advances the existing bubble",
+    "duplicate inbound event renders once",
+    "typing start renders",
+    "typing stop clears",
+    "failed-message controls render",
+    "retry preserves original message ID",
+    "light theme renders",
+    "light theme preference and runtime CSS tokens agree"
+  ],
+  "errors": [
+    "Error: Shared primary controls did not follow the central accent token: rgb(76, 29, 149),\n    at D:\\my-projects\\my-new-app\\frontend\\tests\\electron-smoke.cjs:158:66"
+  ],
+  "connections": 1,
+  "electron": "32.3.3",
+  "node": "20.18.1",
+  "mainWebSocketConstructor": "undefined",
+  "scope": "Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested."
+}
+
+EXIT 1

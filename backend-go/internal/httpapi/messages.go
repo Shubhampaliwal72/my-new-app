@@ -55,14 +55,11 @@ func (h *Router) messages(w http.ResponseWriter, r *http.Request) {
 	respond(w, h.Service.History(path))
 }
 func (h *Router) read(w http.ResponseWriter, r *http.Request, peer string) {
-	h.Service.MarkRead(peer)
 	var body map[string]string
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 	}
-	if id, ok := body["messageId"]; ok && id != "" {
-		h.Service.ReadReceipt(peer, id)
-	}
+	h.Service.ReadConversation(peer, body["messageId"])
 	respond(w, map[string]string{"status": "marked_read", "peerId": peer})
 }
 func (h *Router) typing(w http.ResponseWriter, r *http.Request, accepted time.Time) {

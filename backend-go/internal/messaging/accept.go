@@ -1,6 +1,7 @@
 package messaging
 
 import (
+	"errors"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
@@ -10,7 +11,7 @@ import (
 )
 
 // AcceptMessage performs only validation and memory work before nonblocking enqueue.
-func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Time, trace *diagnostics.Trace) (*domain.MessagePayload, error) {
+func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Time, trace *diagnostics.Trace, attachments ...*domain.FileAttachment) (*domain.MessagePayload, error) {
 	if strings.TrimSpace(body) == "" || strings.TrimSpace(target) == "" {
 		return nil, fmt.Errorf("target and body are required")
 	}
@@ -55,6 +56,10 @@ func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Tim
 	self := t.Store.GetSelfPeer()
 	now := time.Now().UnixMilli()
 	m := &domain.MessagePayload{DiagnosticID: trace.EventID, ID: id, Seq: sequence, Type: kind, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort), To: target, TargetPeerID: target, Body: body, Timestamp: now, CreatedAt: now, NextRetryTime: now + config.BackoffFirst.Milliseconds(), AttemptCount: 1, Outgoing: true, Status: "SENDING"}
+	if len(attachments) > 0 && attachments[0] != nil {
+		copy := *attachments[0]
+		m.FileAttachment = &copy
+	}
 	if strings.EqualFold(kind, "CLEAR_CHAT") {
 		if !t.Network.EnqueueMessage(m, trace) {
 			return nil, fmt.Errorf("conversation command queue is busy")
@@ -119,6 +124,14 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 		t.Store.UpdateMessage(m)
 		t.Publisher.BroadcastTopic("/topic/messages", m)
 		t.Store.RecordHopTiming(domain.HopTimings{MessageID: m.ID, SenderTotalMs: time.Since(start).Milliseconds(), RoundTripMs: time.Since(start).Milliseconds(), Timestamp: now})
+		return true, 0
+	}
+	var unsupported domain.FileUnsupportedError
+	if errors.As(err, &unsupported) {
+		m.Status = "FAILED"
+		m.ErrorMessage = err.Error()
+		t.Store.UpdateMessage(m)
+		t.Publisher.BroadcastTopic("/topic/messages", m)
 		return true, 0
 	}
 	m.AttemptCount++

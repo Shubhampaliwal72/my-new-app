@@ -1,0 +1,55 @@
+export interface IncomingNotification {
+  id: string;
+  body: string;
+  from: string;
+  senderPeerId?: string;
+  displayName?: string;
+  diagnosticId?: string;
+  fileAttachment?: { name: string };
+}
+
+function readIncoming(value: unknown): IncomingNotification | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  if (row.outgoing !== false || typeof row.id !== 'string' || !row.id || typeof row.from !== 'string' || row.status === 'READ') return null;
+  if (typeof row.type === 'string' && !['text', 'file', ''].includes(row.type.toLowerCase())) return null;
+  if (typeof row.body !== 'string') return null;
+  const attachment = row.fileAttachment && typeof row.fileAttachment === 'object' ? row.fileAttachment as Record<string, unknown> : null;
+  return {id:row.id,from:row.from,body:row.body,
+    senderPeerId:typeof row.senderPeerId==='string'?row.senderPeerId:undefined,
+    displayName:typeof row.displayName==='string'?row.displayName:undefined,
+    diagnosticId:typeof row.diagnosticId==='string'?row.diagnosticId:undefined,
+    fileAttachment:attachment&&typeof attachment.name==='string'?{name:attachment.name}:undefined};
+}
+
+/** STOMP frames can span or share WebSocket messages; heartbeats are not frames. */
+export class NotificationFrames {
+  private buffer = '';
+  connected = false;
+  push(chunk: string): IncomingNotification[] {
+    this.buffer += chunk;
+    if (this.buffer.length > 1024 * 1024) { this.buffer = ''; return []; }
+    const messages: IncomingNotification[] = [];
+    let end: number;
+    while ((end = this.buffer.indexOf('\0')) >= 0) {
+      const frame = this.buffer.slice(0, end).replace(/\r/g, '').replace(/^\n+/, '');
+      this.buffer = this.buffer.slice(end + 1);
+      if(frame.startsWith('CONNECTED\n')){this.connected=true;continue;}
+      const split = frame.indexOf('\n\n');
+      if (!frame.startsWith('MESSAGE\n') || split < 0 || !frame.slice(0, split).split('\n').includes('destination:/topic/messages')) continue;
+      try { const message = readIncoming(JSON.parse(frame.slice(split + 2))); if (message) messages.push(message); } catch { /* Ignore malformed events. */ }
+    }
+    return messages;
+  }
+}
+
+export class NotificationGate {
+  private seen = new Set<string>();
+  decide(message: IncomingNotification, focused: boolean, activePeers: ReadonlySet<string>): 'notify' | 'duplicate' | 'viewed' {
+    if (this.seen.has(message.id)) return 'duplicate';
+    this.seen.add(message.id);
+    if (this.seen.size > 500) this.seen.delete(this.seen.values().next().value!);
+    const peer = message.senderPeerId || message.from;
+    return focused && activePeers.has(peer) ? 'viewed' : 'notify';
+  }
+}
