@@ -90,11 +90,16 @@ func (s *Store) RetryMessage(peerID, messageID string) (*domain.MessagePayload, 
 		return nil, fmt.Errorf("message %s not found", messageID)
 	}
 
+	if !domain.CanTransition(targetMsg.Status, "SENDING") {
+		s.Mu.Unlock()
+		return nil, fmt.Errorf("message %s cannot be retried from %s", messageID, targetMsg.Status)
+	}
 	targetMsg.Status = "SENDING"
 	targetMsg.ErrorMessage = ""
 	targetMsg.CreatedAt = time.Now().UnixMilli()
 	targetMsg.NextRetryTime = time.Now().UnixMilli()
 	targetMsg.AttemptCount = 0
+	targetMsg = cloneMessage(targetMsg)
 	s.Mu.Unlock()
 
 	s.NotifySave()
@@ -129,7 +134,7 @@ func (s *Store) MarkRead(peerID string) {
 		kClean := strings.Split(k, ":")[0]
 		if targetKeys[k] || targetKeys[kClean] {
 			for _, m := range list {
-				if !m.Outgoing && !domain.IsRead(m.Status) {
+				if !m.Outgoing && !domain.IsRead(m.Status) && domain.CanTransition(m.Status, "READ") {
 					m.Status = "READ"
 					changed = true
 				}

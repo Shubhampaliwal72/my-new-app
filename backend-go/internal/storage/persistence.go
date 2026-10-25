@@ -62,7 +62,7 @@ func (w *DBPersistenceWriter) Loop() {
 	}
 }
 
-// KNOWN-DEFECT: the snapshot copies message pointers, not message values (fix in Step 3).
+// Snapshot values while locked; marshaling and disk I/O happen after unlock.
 func (w *DBPersistenceWriter) FlushAtomic() {
 	w.Store.ProfileMu.RLock()
 	profileCopy := w.Store.Profile
@@ -72,7 +72,9 @@ func (w *DBPersistenceWriter) FlushAtomic() {
 	messagesCopy := make(map[string][]*domain.MessagePayload, len(w.Store.Messages))
 	for k, list := range w.Store.Messages {
 		listCopy := make([]*domain.MessagePayload, len(list))
-		copy(listCopy, list)
+		for i, message := range list {
+			listCopy[i] = cloneMessage(message)
+		}
 		messagesCopy[k] = listCopy
 	}
 	w.Store.Mu.RUnlock()

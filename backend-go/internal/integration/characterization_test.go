@@ -180,6 +180,8 @@ func TestCharacterizationOutboxOfflineDeferralAndExpiry(t *testing.T) {
 	store.AddMessage("offline", expired)
 	obs := &OutboxService{Store: store, Publisher: store.WSHub}
 	obs.ProcessOutbox()
+	pending = store.GetMessages("offline")[0]
+	expired = store.GetMessages("offline")[1]
 	if pending.Status != "SENDING" || pending.NextRetryTime < now+3900 {
 		t.Fatalf("offline deferral changed: %+v", pending)
 	}
@@ -205,7 +207,7 @@ func TestCharacterizationOutboxOnlineDelivery(t *testing.T) {
 	store.AddMessage(peer, msg)
 	tm.Outbox.ProcessOutbox()
 	store.Mu.RLock()
-	status := msg.Status
+	status := store.Messages[peer][0].Status
 	store.Mu.RUnlock()
 	if status != "DELIVERED" {
 		t.Fatalf("outbox status %s", status)
