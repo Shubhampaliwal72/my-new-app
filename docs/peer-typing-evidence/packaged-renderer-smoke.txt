@@ -1,0 +1,33 @@
+MEASURED: node .codex-backup/step3/packaged-smoke.cjs
+
+{
+  "passed": true,
+  "checks": [
+    "preload, IPC and peer list render",
+    "one STOMP subscription per topic",
+    "conversation opens",
+    "native text input updates React state",
+    "composer clears and SENDING remains pending",
+    "composer stays sendable while an earlier message is pending",
+    "a second message sends before the first completes",
+    "WebSocket delivery advances the existing bubble",
+    "duplicate inbound event renders once",
+    "typing start renders",
+    "typing stop clears",
+    "failed-message controls render",
+    "retry preserves original message ID",
+    "light theme renders",
+    "resizing keeps the application within the window",
+    "UI changes preserve the single socket",
+    "ws package opens a connection inside Electron main without a native constructor",
+    "ws loads from the distributed app.asar and opens a real connection"
+  ],
+  "errors": [],
+  "connections": 1,
+  "electron": "32.3.3",
+  "node": "20.18.1",
+  "mainWebSocketConstructor": "undefined",
+  "scope": "Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested."
+}
+
+EXIT 0

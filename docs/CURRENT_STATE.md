@@ -1,3 +1,11 @@
+# Current state — peer and typing repair
+
+MEASURED: the follow-up fixes for duplicate online/offline device entries and missing typing are implemented on dev. See [PEER_TYPING_FIX.md](PEER_TYPING_FIX.md) for the verified local installed-backend snapshot, failing/passing renderer tests and latest installer. Runtime fixes are in 5ae6326 and 6a136ea. Older address history is retained through aliases; typing cleanup and counters follow endpoint identity. The installer at the usual filename is rebuilt, so use the latest report/hash. The installed running app was left untouched.
+
+The earlier Step 3A checkpoint below is historical. Its statements about unavailable diagnostics refer to that work; this follow-up read the local installed peer list and reproduced the two reported UI defects. Physical-PC confirmation after updating both installations remains pending. 3B/3C have not started.
+
+---
+
 # Current state — Step 3A checkpoint
 
 MEASURED: Step 3A is implemented on dev, starting from tag step2-done (66c3223). The user authorized Step 3 without two-PC diagnostics. [STEP3A_REPORT.md](STEP3A_REPORT.md) contains the defect table, actual red/green output, build artifact and acceptance checklist. [KNOWN_DEFECTS.md](KNOWN_DEFECTS.md) records remaining work; [PROTOCOL.md](PROTOCOL.md) documents version 2. Source construction and package dependency boundaries from Step 2 are retained.

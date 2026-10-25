@@ -51,3 +51,7 @@ Evidence: [wire capture regeneration](step3a-evidence/06-wire-goldens.txt), [fai
 ## Immediate HTTP acceptance (Step 3A)
 
 POST /api/messages validates the target/body, assigns an ID and per-peer sequence, stores SENDING, enqueues without waiting for sockets, and returns an owned SENDING snapshot. A full lane retains the pending message for the scanner. One per-peer worker handles initial attempts and persisted retries; the scanner does no network I/O. The legacy synchronous dispatcher capability has bounded admission/result waits. The only changed HTTP golden is http-send-message.golden: DELIVERED becomes SENDING; all other bytes/fields remain identical. WebSocket goldens remain unchanged. DELIVERED is published only after the matching receiver-memory ACK.
+
+## Peer/typing repair after the 3A checkpoint
+
+The local HTTP/WS peer DTO optionally includes aliases (an array of retired endpoint IDs). Peers with a discovered hostname/listening-port match and at most one live endpoint are presented through a preferred address; raw records remain available for persistence/history. Partial TCP updates preserve hostname. This does not alter TCP/UDP frame bytes or protocol version 2, and all existing golden files remain unchanged. The renderer uses a single increasing counter stream, so each peer receives an increasing subsequence even when its address changes.

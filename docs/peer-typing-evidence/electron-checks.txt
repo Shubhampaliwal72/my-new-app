@@ -1,0 +1,33 @@
+MEASURED: node --test electron/tests/step3a.test.cjs electron/tests/packaged-dependencies.test.cjs
+TAP version 13
+# Subtest: the distributed archive contains the ws runtime dependency and its implementation
+ok 1 - the distributed archive contains the ws runtime dependency and its implementation
+  ---
+  duration_ms: 11.469
+  ...
+# Subtest: a seventh local backend request does not wait behind six stalled requests
+ok 2 - a seventh local backend request does not wait behind six stalled requests
+  ---
+  duration_ms: 197.2
+  ...
+# Subtest: main has no synchronous child-process calls
+ok 3 - main has no synchronous child-process calls
+  ---
+  duration_ms: 1061.4699
+  ...
+# Subtest: maintenance commands let the event loop process timers while the child runs
+ok 4 - maintenance commands let the event loop process timers while the child runs
+  ---
+  duration_ms: 492.1616
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2097.2643
+
+EXIT 0

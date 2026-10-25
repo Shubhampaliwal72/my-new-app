@@ -1,3 +1,5 @@
+> Historical Step 3A evidence. The installer at the same filename has since been rebuilt with the [peer/typing repair](PEER_TYPING_FIX.md). Use that report for the current installer hash. The measurements and hashes below describe the original checkpoint.
+
 # Step 3A checkpoint
 
 **MEASURED: Step 3A implemented on dev. STOP before 3B/3C.** The baseline is tag step2-done at 66c3223e609d9f5467e41065682c6d360f768d04. Runtime source is committed through 119ead2; later documentation/test-only commits do not change the packaged runtime. The main branch was not changed and nothing was pushed. The user explicitly authorized Step 3 without two-PC diagnostics.

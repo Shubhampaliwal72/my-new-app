@@ -120,3 +120,7 @@ go run ./cmd/messenger
 
 [STEP2_MAP.md](STEP2_MAP.md) maps every old responsibility. [KNOWN_DEFECTS.md](KNOWN_DEFECTS.md) lists preserved problems. [STEP2_TREE.md](STEP2_TREE.md) contains measured file/function counts. [STEP2_REPORT.md](STEP2_REPORT.md) records actual checks and packaging results.
 
+
+## Peer/typing follow-up
+
+PeerRegistry.Visible computes preferred endpoints/aliases from cloned raw records, outside the registry lock. Lookup resolves exact historical aliases to the preferred route. Storage merges historical address conversations without deleting raw records and applies read/clear to exact aliases. The renderer reconciles complete snapshots through peerIdentity, migrates local conversation keys, and resolves typing through endpoint identity. A single increasing renderer counter stream survives address changes. These targeted fixes retain all Step 2 dependency boundaries and the v2 transport. See [PEER_TYPING_FIX.md](PEER_TYPING_FIX.md).

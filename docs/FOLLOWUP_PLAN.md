@@ -8,7 +8,7 @@ Implement the approved bidirectional persistent peer connection with 4-byte big-
 
 ## Step 3C — hardening/evidence, after the next checkpoint
 
-Use the approved named lifecycle/context/recovery/logging group, final BYE/flush/close/join within three seconds; fix both reproduced j defects. Add the five-second stall detector with key-lock checks and goroutine dumps after >3 s stalled progress. Extend Diagnostics/Copy with per-peer connection/retry/unacked state and 20-round latency test. Implement the fault harness (stall/drop/delay/half-open and UDP drops), both start orders, aged instance/new peer, reconnect/restart/resume, 1,000 messages each direction with typing and 100 KB payload, compressed ten-minute soak and latency percentiles. Synchronize legacy pool statistics, audit the remaining history-prefix/lifecycle issues, run the race detector when a supported C compiler is installed, update docs/build hashes, and stop before Step 4.
+Use the approved named lifecycle/context/recovery/logging group, final BYE/flush/close/join within three seconds; fix both reproduced j defects. Add the five-second stall detector with key-lock checks and goroutine dumps after >3 s stalled progress. Extend Diagnostics/Copy with per-peer connection/retry/unacked state and 20-round latency test. Implement the fault harness (stall/drop/delay/half-open and UDP drops), both start orders, aged instance/new peer, reconnect/restart/resume, 1,000 messages each direction with typing and 100 KB payload, compressed ten-minute soak and latency percentiles. Synchronize legacy pool statistics, audit the remaining lifecycle/statistics issues, run the race detector when a supported C compiler is installed, update docs/build hashes, and stop before Step 4.
 
 ## Separate local API security step
 
@@ -20,3 +20,5 @@ Use the approved named lifecycle/context/recovery/logging group, final BYE/flush
 6. Test authorized/missing/invalid-token HTTP/WS, rejected origins, preflights, relaunch/reconnect and packaged preload, keeping secrets out of Copy diagnostics.
 
 Token/origin enforcement is **NOT IMPLEMENTED** in 3A. Existing CORS behavior is deliberately preserved; loopback binding is not presented as authentication.
+
+The peer/typing follow-up is complete: duplicate retired addresses and typing identity/counter defects are described in [PEER_TYPING_FIX.md](PEER_TYPING_FIX.md). Exact alias clearing also removes the old history-prefix clear defect. This does not advance the 3B/3C checkpoint.

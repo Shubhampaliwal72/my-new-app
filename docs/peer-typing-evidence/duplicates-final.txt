@@ -1,0 +1,19 @@
+MEASURED: production renderer/preload, duplicate-address fixture; duplicates final
+
+{
+  "passed": true,
+  "checks": [
+    "preload, IPC and peer list render",
+    "one STOMP subscription per topic",
+    "conversation opens",
+    "one live device entry despite stale offline address"
+  ],
+  "errors": [],
+  "connections": 1,
+  "electron": "32.3.3",
+  "node": "20.18.1",
+  "mainWebSocketConstructor": "undefined",
+  "scope": "Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested."
+}
+
+EXIT 0
