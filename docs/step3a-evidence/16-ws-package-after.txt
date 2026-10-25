@@ -1,0 +1,18 @@
+MEASURED: node --test electron/tests/packaged-dependencies.test.cjs
+TAP version 13
+# Subtest: the distributed archive contains the ws runtime dependency and its implementation
+ok 1 - the distributed archive contains the ws runtime dependency and its implementation
+  ---
+  duration_ms: 5.3637
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 197.6464
+
+EXIT 0

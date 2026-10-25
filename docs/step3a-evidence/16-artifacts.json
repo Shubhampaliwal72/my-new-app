@@ -1,0 +1,38 @@
+{
+  "measurement": "MEASURED: built by build-exe.bat; packaged files and current source manifests verified",
+  "runtimeCommit": "119ead2",
+  "backendManifest": {
+    "sourceHash": "75bc37da81123d09af6ede4dc3eeee9301fd8a98d2e4da51ea5995523ebae0fa",
+    "binaryHash": "8e2ff737fcd1c49227b0f7f8a46bdd02258fac07fc8e880262fae710683be94f"
+  },
+  "frontendManifest": {
+    "sourceHash": "f0971dd2ca203e2b42ae28704e222d73ae8baa2f350f42a311343acd965aa7c2"
+  },
+  "verifiedArchiveFiles": [
+    "dist/main.js",
+    "dist/preload.js",
+    "dist/backendHttp.js",
+    "dist/commands.js"
+  ],
+  "wsPackaged": true,
+  "files": [
+    {
+      "path": "D:\\my-projects\\my-new-app\\electron\\dist-installer\\Lymora LAN-Setup-1.0.0.exe",
+      "bytes": 74922598,
+      "sha256": "920c5d958dd3238b16a1bf80b99b8dd3357a24e69090a4c3aaf9b30a3ec5ccec",
+      "sha512": "92ae2e31c54872e4be54765391109b25bad7d043cbee117636d3eacd6621c35a48e7bd693d899716508c1642b49955b43c403a56d52740194fd50e5d9242e9ed"
+    },
+    {
+      "path": "D:\\my-projects\\my-new-app\\electron\\dist-installer\\win-unpacked\\resources\\backend\\messenger-backend.exe",
+      "bytes": 6447616,
+      "sha256": "8e2ff737fcd1c49227b0f7f8a46bdd02258fac07fc8e880262fae710683be94f",
+      "sha512": "03d921a99286ec994bb4de63ddcb405d8085946977395bfb1ce1d9727cd676e471d99c60f66499c72a518516ff9248e0d0089fd26ee0bf8483a7f3a4a047e696"
+    },
+    {
+      "path": "D:\\my-projects\\my-new-app\\electron\\dist-installer\\win-unpacked\\resources\\app.asar",
+      "bytes": 216554,
+      "sha256": "0b2f1fa4ede47ee6a8671eb56847445a27e36da27ddbfe69a51d0c8f2cf4260c",
+      "sha512": "45a20234b0cb862fa25539d07c85158fe4f9c3969bc5c592ceefe6d022c5db14abf32258dc998e82ec1e6445c1674529654944bb7d7b8daf96291b48377bc699"
+    }
+  ]
+}

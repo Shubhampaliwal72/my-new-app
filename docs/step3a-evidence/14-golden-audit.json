@@ -1,0 +1,36 @@
+{
+  "measurement": "MEASURED byte comparison with tag step2-done",
+  "baselineCount": 80,
+  "changed": [
+    "http-send-message.golden",
+    "tcp-outbound-heartbeat.golden",
+    "tcp-outbound-message.golden",
+    "tcp-outbound-receipt.golden",
+    "tcp-outbound-typing.golden",
+    "tcp-reply-CLEAR_CHAT.golden",
+    "tcp-reply-PING.golden",
+    "tcp-reply-PROBE.golden",
+    "tcp-reply-READ_RECEIPT.golden",
+    "tcp-reply-text.golden",
+    "tcp-send-CLEAR_CHAT.golden",
+    "tcp-send-PING.golden",
+    "tcp-send-PROBE.golden",
+    "tcp-send-READ_RECEIPT.golden",
+    "tcp-send-TYPING.golden",
+    "tcp-send-text.golden",
+    "udp-BYE.golden",
+    "udp-HELLO.golden",
+    "udp-LEAVING.golden",
+    "udp-ONLINE.golden",
+    "udp-PING.golden",
+    "udp-REPLY.golden",
+    "udp-presence.golden"
+  ],
+  "removed": [
+    "tcp-reply-TYPING.golden",
+    "udp-typing-false.golden",
+    "udp-typing-true.golden"
+  ],
+  "httpException": "http-send-message.golden: only DELIVERED -> SENDING",
+  "webSocketAndStomp": "byte-identical"
+}

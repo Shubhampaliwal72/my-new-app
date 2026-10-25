@@ -1,0 +1,14 @@
+MEASURED compiler/race prerequisites
+> go env CGO_ENABLED CC
+0
+gcc
+EXIT 0
+> where.exe gcc
+INFO: Could not find files for the given pattern(s).
+EXIT 1
+> where.exe clang
+INFO: Could not find files for the given pattern(s).
+EXIT 1
+> where.exe cl
+INFO: Could not find files for the given pattern(s).
+EXIT 1

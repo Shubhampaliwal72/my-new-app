@@ -1,47 +1,27 @@
-# Preserved defects — Step 2 checkpoint
+# Step 3A defect status
 
-**MEASURED — source inspection, not a diagnosis of either physical PC.** Each current Go defect is marked KNOWN-DEFECT at the relevant source. **Every fix below is Step 3**, gated on the requested two-PC evidence/approval. No Step 3 fix is included in this refactor.
+MEASURED: source inspection and bounded regression tests. Step 3A was authorized without two-PC captures; no cause on either physical PC is established. A passing test proves only its stated local behavior. The Step 2 state remains available at tag step2-done (66c3223).
 
-Paths are relative to backend-go/. A source-level lock cycle, ownership mistake or mismatch can be established without proving that it caused a particular observed delay.
+| Defect | Reproduced | Regression / evidence | Fix commit / status |
+| --- | --- | --- | --- |
+| a: heartbeat second miss re-enters connection lock | Y | Test3AHeartbeatSecondFailureReleasesConnection; [red](step3a-evidence/01-locks-before.txt), [green](step3a-evidence/01-locks-after.txt) | 503833e; removal happens after unlock |
+| b: message Store.Mu spans eviction | Y | Test3APruneReleasesStoreBeforeSocketCleanup; same red/green; Test3APeerRegistryIndependentOfMessageLock [red](step3a-evidence/02-registry-before.txt), [green](step3a-evidence/02-registry-after.txt) | 503833e / 275e731; independent registry/profile locks, detach/close outside registry and pool locks |
+| c: unread typing ACK / arbitrary line accepted as delivery | Y | Test3AAcknowledgementRejectsWrongTypeOrID, Test3ATypingReceiverDoesNotSendACK; [red](step3a-evidence/03-delivery-before.txt), [green](step3a-evidence/06-protocol-after.txt); busy-lock [red](step3a-evidence/12-bounds-before.txt), [green](step3a-evidence/12-bounds-after.txt) | a64db9c; v2 ACK type/ID/version/status validation; TCP-only typing, no ACK or message lock wait |
+| d: adopted retry socket closed by defer | Y | Test3ARetryAdoptionKeepsSocketOpen; [red](step3a-evidence/01-locks-before.txt), [green](step3a-evidence/01-locks-after.txt) | 503833e; close ownership transfers on adoption |
+| e: blocking HTTP, unbounded result, nil response dereference | Y | Test3AHTTPAcceptanceDoesNotWaitForACK, Test3AInvalidSendDoesNotDereferenceNil; [red](step3a-evidence/07-queue-before.txt), [green](step3a-evidence/07-queue-after.txt); Test3ADispatcherResultHasDeadline [red](step3a-evidence/12-bounds-before.txt), [green](step3a-evidence/12-bounds-after.txt) | e751001; immediate SENDING acceptance, owned response, validation errors, four-second legacy result timeout |
+| f: ACK precedes memory insertion | Y | Test3AReceiverStoresBeforeACK; [red](step3a-evidence/03-delivery-before.txt), [green](step3a-evidence/06-protocol-after.txt); [101-message check](step3a-evidence/12-burst.txt) | a64db9c; ID dedup/memory before ACK; events/persistence after ACK |
+| g: outbox network scan lock / dispatcher bypass / peer interference | Y | Test3AOutboxScanNeverWaitsForNetwork, Test3APeerLaneIsolation; [red](step3a-evidence/07-queue-before.txt), [green](step3a-evidence/07-queue-after.txt) | e751001; scanner only enqueues; initial/retry work shares one FIFO sender per peer |
+| h: equal text collapses different IDs | Y | Test3AEqualContentDifferentIDsAreStored; [red](step3a-evidence/03-delivery-before.txt), [green](step3a-evidence/04-storage-after.txt) | 5c875d7; ID-only dedup |
+| i: direct LEAVING ONLINE / wrong inbound listening identity / absent HELLO back | Y | Test3ADirectLeavingIsOffline, Test3AInboundTCPUsesAdvertisedListenPort, Test3AUnknownUDPReplyTriggersHelloBack; [red](step3a-evidence/03-delivery-before.txt), [green](step3a-evidence/06-protocol-after.txt) | a64db9c; departure OFFLINE, observed IP + advertised port, immediate presence push/HELLO back |
+| j: closed-channel fanout panic and 64-bit frame low-byte length | Y | Test3CClosedSendChannel, Test3CFrame64BitLength; [actual subprocess panic and frame failure](step3a-evidence/03-deferred-j-before.txt) | **Deferred to 3C as requested.** Reproducers use the step3_reproduce build tag; not silently disabled normal regressions |
+| k: stored status downgrades through pointer aliases / unchecked updates | Y | Test3AStoredStateCannotBeDowngradedViaAliases; [red](step3a-evidence/03-delivery-before.txt), [green](step3a-evidence/04-storage-after.txt) | 5c875d7; repository owns values and checks domain.CanTransition; read/retry helpers checked; disk snapshot copies values |
+| Silent pooled death when a new peer appears | Y | Test3ASilentPoolDeathDoesNotBlockNewPeer: real backends + stall proxy; [step2-done replay](step3a-evidence/08-stall-before.txt), [green](step3a-evidence/12-delivery-measurements-final.txt) | 503833e / 275e731; registration independent of blocked transport |
+| Renderer prematurely promotes SENDING; main assumes global WebSocket | Historical local evidence | [Electron smoke](step3a-evidence/13-electron-renderer-smoke-unrestricted.txt), [frontend tests](step3a-evidence/10-frontend-suite-final.txt) | Already fixed before Step 2 (03f3c2f / c3f712a); preserved, not reintroduced. Physical-PC notifications NOT VERIFIED |
 
-| File / function | What remains wrong | Fix |
-| --- | --- | --- |
-| internal/transport/heartbeat.go — CheckHeartbeats | On second failed heartbeat it holds connection.Mu and calls Pool.Remove, which waits on that same non-reentrant mutex. Inverse pool/connection lock orders also exist. | Step 3 |
-| internal/transport/send.go — AttemptDirectSendObserved | Deferred Close closes a fresh retry socket even after successful adoption by the pool. | Step 3 |
-| internal/transport/typing.go — SendTypingDirect | Pooled typing writes leave their ACK unread; a later transaction may consume it. | Step 3 |
-| internal/storage/peers.go — PruneStalePeers | Store.Mu remains held while pool removal waits for pool/connection locks and closes sockets. | Step 3 |
-| internal/transport/send.go — SendOnPooledConn | Connection mutex spans network I/O; acquiring it has no timeout. Any nonempty ACK line counts as success without validating type/ID. | Step 3 |
-| internal/transport/admission.go — DispatchMessage | Four-second admission timeout does not bound the admitted result wait. | Step 3 |
-| internal/httpapi/messages.go — send | HTTP request waits for transport processing without an overall result timeout; response is not immediate outbox acceptance. | Step 3 |
-| internal/httpapi/messages.go — send error branch | Error response dereferences msg.ID even when resolution/admission can return a nil message. | Step 3 |
-| internal/transport/receive.go — HandleIncomingConnection | Delivery ACK precedes dedup, memory insertion, persistence and WebSocket/UI delivery. Successful ACK is not receiver durability. | Step 3 |
-| internal/messaging/outbox.go — ProcessOutbox | Scan mutex spans network attempts; peers are retried serially. Its direct-send path bypasses the dispatcher and can compete/duplicate in-flight sends. | Step 3 |
-| internal/storage/messages.go — AddMessage | Six-second body/from/direction dedup can collapse distinct IDs with equal content. | Step 3 |
-| internal/storage/messages.go — UpdateMessage; internal/messaging/send.go — SendDirect | Legacy assignments bypass the forward-only status policy and can overwrite later state. Enforcing the helper would change behavior. | Step 3 |
-| internal/storage/persistence.go — FlushAtomic | Snapshot copies slices/pointers rather than message values; mutation can race JSON encoding. Initial save remains debounced, not synchronously durable. | Step 3 |
-| internal/storage/history.go — ClearMessages | Prefix matching can clear a different IP whose textual prefix matches. | Step 3 |
-| internal/transport/pool.go — GetStats | Reads mutable connection state without consistently holding connection.Mu. | Step 3 |
-| internal/discovery/manual.go — ManualStrategy.Discover | Async probe mutates the returned peer pointer while HTTP can encode it. | Step 3 |
-| internal/discovery/learn.go — LearnFromTCP.RegisterTCPPeer | Inbound identity uses the local TCP port rather than negotiated remote port information. | Step 3 |
-| internal/protocol/packets.go — DirectPresence | Direct LEAVING remains ONLINE while broadcast LEAVING is OFFLINE. | Step 3 |
-| internal/transport/dispatcher.go — Worker | Stop never closes per-peer worker channels, so workers can survive indefinitely. | Step 3 |
-| internal/transport/listener.go — Stop | Accepted connection handlers are not tracked/closed/joined; async receive/control jobs are not joined. | Step 3 |
-| internal/storage/persistence.go — Loop / production shutdown | Production does not signal/await the writer's final flush. Adding shutdown durability is deferred. | Step 3 |
-| internal/discovery/manager.go — Manager lifecycle | Detached probe/sweep jobs and initial sleep do not honor cancellation or get joined. Old stop channels remain. | Step 3 |
-| internal/wshub/client.go — Close | Send-channel close can race fanout while unregister remains queued or is dropped. Hijacked client pumps are not joined on app cancellation. | Step 3 |
-| internal/wshub/frames.go — ReadFrame | Extended 64-bit lengths decode only their low byte; unsupported fragmentation/control handling remains minimal. | Step 3 |
-| cmd/messenger/lifecycle.go — startHTTP; internal/httpapi/cors.go — CORS | HTTP/WS listens on 0.0.0.0 and accepts arbitrary origins; no random per-launch capability token. | Step 3 security change |
+Additional MEASURED changes: three-second local typing refresh/idle stop, monotonic counters and five-second receive expiry (76ef480); loopback-only HTTP/WS (e751001); no synchronous Electron child-process calls, independent HTTP controls, async network snapshots, request deadlines and version logging (119ead2).
 
-The [architecture ownership table](ARCHITECTURE.md) also records every legacy cancellation/join gap, including heartbeat, prewarm, receipts, typing fallbacks and facade jobs. Not every blocked goroutine can be stopped by context while preserving these defects.
+Still pending: the pooled request/response connection lock and its existing 2.5-second transaction deadline (3B), connection-state statistics races (3C), graceful Go BYE/final-flush/join and detached jobs (3C), both j defects (3C), and real LAN/idle/resume/soak validation. ClearMessages' legacy textual IP-prefix match remains an additional known defect outside the specified 3A fix list. Fragmentation/control-frame handling remains minimal. Synchronous launch-log/filesystem operations were not profiled as part of the child-process audit.
 
-The earlier request named two other issues that were **already fixed before step1-baseline**, so they are not reintroduced or changed here:
+The old ManualStrategy returned-pointer race is removed incidentally by registry value ownership: UpsertPeer now copies the supplied peer. HTTP still receives its independent local value. No independent race-detector claim is made: [race run](step3a-evidence/14-race.txt) could not run without cgo/compiler support.
 
-| Earlier defect | Current evidence / status |
-| --- | --- |
-| Renderer treated SENDING as DELIVERED | Accepted frontend commit 03f3c2f preserves backend status and uses the forward transition helper. Frontend source is unchanged by Step 2. Physical-PC outcome NOT VERIFIED. |
-| Electron main used globalThis.WebSocket | Commit c3f712a replaced it with the ws runtime dependency after the local Electron 32.3.3 smoke host reported an undefined constructor. Electron source/dependencies are unchanged by Step 2. Installed versions, subscription state, focus suppression and visible OS notifications on the two PCs remain NOT VERIFIED. |
-
-Known event/UI mismatches remain outside this Go-only step: the cleared topic lacks the renderer's corresponding translation/subscription, and duplicate typing handlers/transports can produce duplicate local observations. These are documented source risks, not proof of message or typing delay on the PCs.
-
-The required two-PC JSONs, launch.log files and time/direction/window-state notes are not attached to this Step 2 brief in the workspace. No root-cause quote, exact cross-PC duration, notification visibility claim or LAN performance improvement can be supplied from these source findings.
-
+Protocol v2 ACK means receiver backend memory, never disk or UI. A message may still wait behind an earlier message for the same peer; another peer has its own sender. Retries expire after two minutes. The 3A tests do not prove the final LAN latency/recovery targets; the shorter reconnect/failover design is 3B.

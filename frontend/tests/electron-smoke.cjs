@@ -64,7 +64,7 @@ async function waitFor(fn,label){
 }
 async function finish(error){
   if(error)errors.push(error.stack||String(error));
-  const result={passed:!errors.length,checks,errors,connections,electron:process.versions.electron,mainWebSocketConstructor:typeof globalThis.WebSocket,
+  const result={passed:!errors.length,checks,errors,connections,electron:process.versions.electron,node:process.versions.node,mainWebSocketConstructor:typeof globalThis.WebSocket,
     scope:'Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested.'};
   fs.writeFileSync(path.join(output,'result.json'),JSON.stringify(result,null,2));
   console.log(JSON.stringify(result,null,2));
@@ -115,10 +115,11 @@ app.whenReady().then(async()=>{
   win.setSize(960,640);await waitFor(()=>evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'resizing keeps the application within the window');
   if(connections!==1)throw new Error(`Expected one socket across UI changes; got ${connections}`);
   checks.push('UI changes preserve the single socket');
-  const NodeWebSocket=require(path.join(root,'electron/node_modules/ws'));
+  const NodeWebSocket=require(process.env.LYMORA_SMOKE_WS_PACKAGE||path.join(root,'electron/node_modules/ws'));
   const client=new NodeWebSocket('ws://127.0.0.1:8085/ws');
   await new Promise((resolve,reject)=>{client.on('open',resolve);client.on('error',reject);});
   checks.push('ws package opens a connection inside Electron main without a native constructor');
+  if(process.env.LYMORA_SMOKE_WS_PACKAGE)checks.push('ws loads from the distributed app.asar and opens a real connection');
   client.close();
   await finish();
 }).catch(finish);

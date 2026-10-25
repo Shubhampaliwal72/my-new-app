@@ -1,3 +1,20 @@
+# Current architecture — Step 3A
+
+MEASURED: Step 2 package boundaries and cmd/messenger-only production construction are retained. The earlier inventory below is historical; this section lists behavioral/ownership updates. The architecture test passes after every implementation commit.
+
+- domain.PeerRegistry owns cloned peer values under PeerMu, independent of message State.Mu. ProfileMu protects profile identity. Registry locks never span network/disk I/O. Pruning marks/snapshots stale IDs under PeerMu, then evicts sockets after release.
+- storage owns message values. Reads, inserts and persistence snapshots copy values; updates enforce CanTransition. InsertMemory atomically deduplicates IDs without events or disk work. PublishStored publishes and schedules persistence separately.
+- messaging accepts HTTP sends after validation/ID/sequence/memory insertion and calls the transport queue capability. One transport worker per canonical peer invokes messaging.DeliverMessage; retry policy remains injected. Outbox scans snapshots and enqueues into that same lane, without a scan mutex or direct network path. Other peers have independent workers. No messaging/transport sibling import was added.
+- transport retains newline request/response pooling for 3A. Eviction detaches pool aliases before closing; heartbeat unlocks before removal; adopted retries retain close ownership. A validated v2 ACK follows receiver-memory insertion. Typing uses a bounded one-shot best-effort write, never message-lock acquisition or ACK consumption.
+- discovery learns observed source + advertised TCP listening port and announces new/offline peers back. UDP typing is inert; remote typing is TCP only. Events remain on the existing bus/hub topics. Both HTTP/WS routes share the 127.0.0.1 listener; LAN UDP/TCP listeners remain available to peers.
+- The renderer hook delegates typing timers/counters to tested LocalTyping/RemoteTyping controllers. Electron network IPC awaits Go snapshots; its HTTP agent does not gate controls behind six messages. Child commands are asynchronous and runtime versions are logged.
+
+Full goroutine ownership/join, context-based connection replacement, reader/writer lane redesign, pool statistics synchronization and hub race/framing repairs remain 3B/3C. See [STEP3A_REPORT.md](STEP3A_REPORT.md), [KNOWN_DEFECTS.md](KNOWN_DEFECTS.md), [FOLLOWUP_PLAN.md](FOLLOWUP_PLAN.md).
+
+---
+
+## Historical Step 2 inventory
+
 # Step 2 architecture
 
 **MEASURED — source inspection at the Step 2 checkpoint.** The user's later brief waives the Step 1 evidence gate for this structural step only. Step 3 has not started. Real two-PC latency, installed-app behavior and OS notification display remain **NOT VERIFIED**.

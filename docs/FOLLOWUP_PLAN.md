@@ -1,33 +1,22 @@
-# Backend and security follow-up
+# Follow-up after Step 3A
 
-Step 2 is now the behavior-preserving Go package split described in [ARCHITECTURE.md](ARCHITECTURE.md). The user's later Step 2 brief explicitly supersedes the earlier ownership-repair proposal: **all Go bug fixes below belong to Step 3**. The two-PC diagnostics JSON, launch logs and timing/window-state notes are still unavailable in this workspace, so message-delay, typing-delay and physical-PC notification root causes remain **NOT VERIFIED**. No JSON evidence from those PCs can be quoted without those files.
+MEASURED: Step 3A is implemented and its local evidence is in [STEP3A_REPORT.md](STEP3A_REPORT.md). It does not establish physical-PC root causes. The next action is the two-PC acceptance checklist, followed by the user's report before 3B. Step 4 is not authorized.
 
-The frontend smoke host measured `{ "electron": "32.3.3", "mainWebSocketConstructor": "undefined" }`. The replacement `ws` dependency successfully opened a local connection in that same Electron runtime. This demonstrates a constructor defect for that runtime; it does not prove notification subscription, focus policy, Windows toast visibility or the installed versions on the other PCs.
+## Step 3B — permanent transport, after the user's results
 
-## Defects independent of physical-PC measurements
+Implement the approved bidirectional persistent peer connection with 4-byte big-endian length, 1-byte type, JSON body, 1 MiB maximum, HELLO/MSG/ACK/READ/TYPING/PING/PONG/BYE. Exactly one reader and one writer per connection; control priority, ordered messages and latest-only typing; no request/response network mutex. Correlate ACKs by ID. HELLO carries instance/version/listening/interface identity, TCP is authoritative and UDP is only a dialing hint. Both sides dial; deterministic instance-ID tie-breaking keeps one connection. Probe observed/advertised addresses in parallel with 1.5 s limits. Keepalive 10 s, PING after 5 s silence, dead at 10 s, reconnect 0.2–2 s, resend unacked IDs in order and race a fresh connection after 2 s without ACK. Presence follows live frames/connection plus the approved 10 s grace. Version the protocol and goldens together, add a clear mismatch state, build and stop again.
 
-| Defect | Checkpoint / fix |
-| --- | --- |
-| Heartbeat calls `pool.Remove` while holding the same connection mutex | Step 3 transport ownership repair; preserved and marked during Step 2. |
-| Deferred `Close` closes an adopted successful retry connection | Step 3 transfer of close responsibility on adoption; preserved in Step 2. |
-| Typing writes leave their TCP ACK unread | Step 3 reader ownership repair; preserved in Step 2. |
-| `Store.mu` remains held while `pool.Remove` waits/closes | Step 3 lock-order repair; preserved in Step 2. |
-| HTTP send waits for dispatcher processing without a backend result timeout | Step 3 backend request/acceptance contract repair. This frontend change bounds renderer waiting, but cannot cancel the Go worker or claim acceptance/durability. |
-| Renderer promotes `SENDING` to `DELIVERED` | Fixed in this frontend checkpoint. HTTP status and WS status now use the backend value and the shared monotonic transition helper. |
-| Receiver ACK precedes memory insertion/durable storage | Step 3 delivery-contract decision and protocol tests. Step 2 must document current ACK meaning rather than silently changing guarantees. |
-| Electron main assumes `globalThis.WebSocket` exists | Fixed now under the user's earlier explicit condition, using the measured local runtime evidence. `ws` is a production dependency, with a typed constructor and guarded reconnect/shutdown. OS notification visibility remains unverified. |
+## Step 3C — hardening/evidence, after the next checkpoint
 
-Step 2 preserves the existing API/wire behavior and known locking/ownership defects. Dedicated regression tests and fixes for these defects require the Step 3 checkpoint. Length-prefixed framing, priority writers, acceptance semantics and the security changes below also remain unimplemented.
+Use the approved named lifecycle/context/recovery/logging group, final BYE/flush/close/join within three seconds; fix both reproduced j defects. Add the five-second stall detector with key-lock checks and goroutine dumps after >3 s stalled progress. Extend Diagnostics/Copy with per-peer connection/retry/unacked state and 20-round latency test. Implement the fault harness (stall/drop/delay/half-open and UDP drops), both start orders, aged instance/new peer, reconnect/restart/resume, 1,000 messages each direction with typing and 100 KB payload, compressed ten-minute soak and latency percentiles. Synchronize legacy pool statistics, audit the remaining history-prefix/lifecycle issues, run the race detector when a supported C compiler is installed, update docs/build hashes, and stop before Step 4.
 
-## Added security work
+## Separate local API security step
 
-Implement the requested HTTP/WebSocket boundary as a separately tested behavior/security change:
+1. **Implemented in 3A:** HTTP and both WebSocket routes bind 127.0.0.1 only. Actual local-interface refusal and loopback health tests pass; renderer/preload loopback smoke passes. LAN peer TCP and UDP remain separate listeners.
+2. Electron generates a cryptographically random token per owned backend launch, passes it to Go through the child environment and exposes the renderer capability through preload. Never persist it in localStorage or include it in diagnostics/logs.
+3. HTTP attaches X-Lymora-Launch-Token. Browser WS offers lymora-v1 and an auth.<base64url-token> subprotocol; validate before upgrade/client registration, select only lymora-v1 and never echo/log auth. CORS alone is insufficient.
+4. Require an explicit origin allowlist. Development permits the configured local Vite origin. Packaged file/null origin still authenticates the token. Authorize preflight separately from actions.
+5. Coordinate backend startup/reuse: do not silently reuse an old/independent backend with mismatched or missing authentication. Preserve clear startup failure.
+6. Test authorized/missing/invalid-token HTTP/WS, rejected origins, preflights, relaunch/reconnect and packaged preload, keeping secrets out of Copy diagnostics.
 
-1. Bind the Go HTTP server to `127.0.0.1:<port>`; both WS routes share that listener. UDP discovery and peer TCP listeners retain their LAN addresses.
-2. Electron generates a cryptographically random token for each owned backend launch, passes it to Go through the child environment, and exposes the renderer capability through preload. Do not persist it in localStorage or write it to diagnostics/launch logs.
-3. Central HTTP transport attaches `X-Lymora-Launch-Token`. For browser WebSocket, offer `lymora-v1` and an `auth.<base64url-token>` subprotocol; Go validates the token before upgrade and selects only `lymora-v1`. Do not echo or log the auth subprotocol. Validate before registering a client or dispatching STOMP frames. CORS alone is insufficient.
-4. Require an explicit origin allowlist. Development permits the configured local Vite origin. A packaged file renderer can have a `null` origin and must still authenticate the launch token. Do not accept arbitrary origins merely because a token header is absent; authorize preflights without authorizing the underlying action.
-5. Coordinate startup/reuse: an independently launched or older backend must not be silently reused with a different token or an unauthenticated API. Preserve a clear startup failure when the authenticated backend cannot be reached.
-6. Test loopback binding, authorized HTTP and WS, invalid/missing tokens, rejected origins, preflights, relaunch/reconnect, and the packaged preload path. Keep tokens out of all Copy diagnostics payloads.
-
-This is a plan addition, **not an implemented security claim**. Go still binds the existing address and the old origin policy until that change is implemented.
+Token/origin enforcement is **NOT IMPLEMENTED** in 3A. Existing CORS behavior is deliberately preserved; loopback binding is not presented as authentication.

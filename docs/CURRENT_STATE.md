@@ -1,8 +1,10 @@
-# Current state — Step 2 structural checkpoint
+# Current state — Step 3A checkpoint
 
-**MEASURED:** Step 2's Go package split is implemented on dev. See [STEP2_REPORT.md](STEP2_REPORT.md), [ARCHITECTURE.md](ARCHITECTURE.md), [STEP2_MAP.md](STEP2_MAP.md), and [KNOWN_DEFECTS.md](KNOWN_DEFECTS.md). The later Step 2 brief waived the historical gate below for behavior-preserving restructuring only. Step 3 has NOT started. No physical-PC root cause or latency improvement is claimed. Root backend-go/main.go is replaced by cmd/messenger; root appconfig.go embeds the unchanged JSON.
+MEASURED: Step 3A is implemented on dev, starting from tag step2-done (66c3223). The user authorized Step 3 without two-PC diagnostics. [STEP3A_REPORT.md](STEP3A_REPORT.md) contains the defect table, actual red/green output, build artifact and acceptance checklist. [KNOWN_DEFECTS.md](KNOWN_DEFECTS.md) records remaining work; [PROTOCOL.md](PROTOCOL.md) documents version 2. Source construction and package dependency boundaries from Step 2 are retained.
 
-The following Step 1 checkpoint is retained as historical evidence and the baseline line-range map. Its Step 1-only status/STOP text is superseded solely for authorized Step 2 restructuring; measurement boundaries still apply. The frontend checkpoint remains in [FRONTEND_REPORT.md](FRONTEND_REPORT.md); current follow-up work is in [FOLLOWUP_PLAN.md](FOLLOWUP_PLAN.md).
+Only checkpoint 3A is authorized for this run. STOP before 3B and 3C until the user tests the same installer on both PCs and reports results. Message/typing delays, one-way discovery and notification failure on those physical PCs have no verified root cause. No diagnostic JSON/log evidence from those machines was available to quote. All measurements here are local tests or source inspection.
+
+The historical text below describes Step 1 and its old gates, not current behavior. Its old source ranges, 90/101 observation, ACK semantics, duplicate typing paths and public HTTP bind are historical. Current behavior is the Step 3A report/protocol above.
 
 # Historical Step 1 checkpoint
 
