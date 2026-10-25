@@ -33,7 +33,7 @@ func (s *Store) peerList(onlineOnly bool) []*domain.Peer {
 	profile := s.Profile
 	s.ProfileMu.RUnlock()
 	result := make([]*domain.Peer, 0)
-	for _, p := range s.PeerRegistry.Snapshot() {
+	for _, p := range s.PeerRegistry.Visible() {
 		if (!onlineOnly || domain.IsOnline(p.Status)) && !s.Options.SelfCheck(profile, p.IPAddress, p.TCPPort, locals) {
 			result = append(result, p)
 		}

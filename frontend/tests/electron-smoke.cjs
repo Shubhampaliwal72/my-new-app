@@ -7,9 +7,10 @@ fs.mkdirSync(output,{recursive:true});
 app.setPath('userData',path.join(output,'user-data-'+Date.now()));
 app.commandLine.appendSwitch('disable-gpu');
 const peers=[2,3].map(n=>({id:`192.0.2.${n}:8889`,displayName:`Renderer Peer ${n}`,hostname:`TEST-${n}`,ipAddress:`192.0.2.${n}`,tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()}));
+if(process.env.LYMORA_PEER_REGRESSION)peers.push({...peers[0],id:'172.20.10.4:8889',ipAddress:'172.20.10.4',status:'OFFLINE',lastSeenEpochMs:Date.now()-60000});
 const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LOCAL',ipAddress:'192.0.2.1',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()};
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
-let win,connections=0;
+let win,connections=0,fixturePort=0;
 function route(url,body={}){
   const pathname=new URL(url,'http://localhost').pathname;
   if(pathname==='/api/profile'||pathname==='/api/network/refresh')return {...profile,adapters:[{name:'Test adapter',ip:profile.ipAddress}],lanEngineActive:true};
@@ -72,10 +73,13 @@ async function finish(error){
 }
 setTimeout(()=>finish(new Error('Electron renderer smoke deadline exceeded')),45000).unref();
 app.whenReady().then(async()=>{
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(8085,'127.0.0.1',resolve);});
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  fixturePort=server.address().port;
+  const isolatedPreload=path.join(output,'preload-'+fixturePort+'.cjs');
+  fs.writeFileSync(isolatedPreload,fs.readFileSync(path.join(root,'electron/dist/preload.js'),'utf8').replaceAll('8085',String(fixturePort)));
   ipcMain.handle('invoke-backend',(_event,{path:routePath,body})=>{requests.push(routePath);return {ok:true,status:200,data:route(routePath,body)};});
   for(const [name,value]of Object.entries({'get-local-ip':profile.ipAddress,'get-hostname':profile.hostname,'get-all-adapters':[{name:'Test adapter',ip:profile.ipAddress}],'get-network-interfaces':{},'get-pending-chat':null,'ping-backend':{ok:true},'get-backend-status':{isProcessRunning:true},'get-process-metrics':null,'get-diagnostics':{scope:'test-host'}}))ipcMain.handle(name,()=>value);
-  win=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{preload:path.join(root,'electron/dist/preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+  win=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{preload:isolatedPreload,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
   win.webContents.on('console-message',(_event,level,message)=>{if(level>=3)errors.push(message);});
   win.webContents.on('render-process-gone',(_event,details)=>errors.push('Renderer exited: '+details.reason));
   await win.loadFile(path.join(root,'frontend/dist/index.html'));
@@ -83,6 +87,23 @@ app.whenReady().then(async()=>{
   await waitFor(()=>[...sockets].some(socket=>socket.topics.size===4),'one STOMP subscription per topic');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
+  if(process.env.LYMORA_PEER_REGRESSION==='duplicates'){
+    const count=await evaluate(()=>document.querySelectorAll('[role="button"][aria-label="Renderer Peer 2"]').length);
+    if(count!==1)throw new Error(`Same device appears ${count} times with online/offline rows; expected one live entry`);
+    checks.push('one live device entry despite stale offline address');
+    await finish();return;
+  }
+  if(process.env.LYMORA_PEER_REGRESSION==='typing'){
+    broadcast('/topic/typing',{peerId:peers[0].id,from:peers[0].displayName,senderIp:peers[0].ipAddress,isTyping:true,counter:10});
+    await waitFor(()=>evaluate(()=>document.querySelector('main header')?.textContent.includes('typing')),'remote typing initially renders');
+    broadcast('/topic/peers',peers);
+    await new Promise(resolve=>setTimeout(resolve,200));
+    if(!await evaluate(()=>document.querySelector('main header')?.textContent.includes('typing')))throw new Error('An offline alias in the peers snapshot erased the live device typing indicator');
+    checks.push('offline alias refresh preserves live device typing');
+    broadcast('/topic/typing',{peerId:peers[0].id,from:peers[0].displayName,isTyping:false,counter:11});
+    await waitFor(()=>evaluate(()=>!document.querySelector('main header')?.textContent.includes('typing')),'remote stopped typing clears');
+    await finish();return;
+  }
   await evaluate(()=>document.querySelector('textarea').focus());
   await win.webContents.insertText('Renderer smoke message');
   await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value==='Renderer smoke message'),'native text input updates React state');
@@ -116,7 +137,7 @@ app.whenReady().then(async()=>{
   if(connections!==1)throw new Error(`Expected one socket across UI changes; got ${connections}`);
   checks.push('UI changes preserve the single socket');
   const NodeWebSocket=require(process.env.LYMORA_SMOKE_WS_PACKAGE||path.join(root,'electron/node_modules/ws'));
-  const client=new NodeWebSocket('ws://127.0.0.1:8085/ws');
+  const client=new NodeWebSocket(`ws://127.0.0.1:${fixturePort}/ws`);
   await new Promise((resolve,reject)=>{client.on('open',resolve);client.on('error',reject);});
   checks.push('ws package opens a connection inside Electron main without a native constructor');
   if(process.env.LYMORA_SMOKE_WS_PACKAGE)checks.push('ws loads from the distributed app.asar and opens a real connection');

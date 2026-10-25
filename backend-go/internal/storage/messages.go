@@ -2,6 +2,7 @@ package storage
 
 import (
 	"github.com/yourname/messenger-backend/internal/domain"
+	"sort"
 	"strings"
 )
 
@@ -42,9 +43,25 @@ func (s *Store) AddMessage(target string, msg *domain.MessagePayload) {
 }
 
 func (s *Store) GetMessages(peerID string) []*domain.MessagePayload {
+	keys := []string{peerID}
+	if peer, ok := s.PeerRegistry.Lookup(peerID); ok {
+		keys = append([]string{peer.ID}, peer.Aliases...)
+	}
 	s.Mu.RLock()
 	defer s.Mu.RUnlock()
-	list := s.Messages[peerID]
+	var list []*domain.MessagePayload
+	seen := make(map[string]bool)
+	for _, key := range keys {
+		for _, m := range s.Messages[key] {
+			if !seen[m.ID] {
+				list = append(list, m)
+				seen[m.ID] = true
+			}
+		}
+	}
+	if len(keys) > 1 {
+		sort.SliceStable(list, func(i, j int) bool { return list[i].Timestamp < list[j].Timestamp })
+	}
 	if len(list) == 0 {
 		clean := strings.Split(peerID, ":")[0]
 		for key, messages := range s.Messages {

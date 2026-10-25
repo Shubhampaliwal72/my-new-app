@@ -112,9 +112,16 @@ func (s *Store) RetryMessage(peerID, messageID string) (*domain.MessagePayload, 
 
 func (s *Store) MarkRead(peerID string) {
 	peers := s.PeerRegistry.Snapshot()
+	resolved, _ := s.PeerRegistry.Lookup(peerID)
 	s.Mu.Lock()
 	cleanPeerIP := strings.Split(peerID, ":")[0]
 	targetKeys := map[string]bool{peerID: true, cleanPeerIP: true}
+	if resolved != nil {
+		targetKeys[resolved.ID] = true
+		for _, alias := range resolved.Aliases {
+			targetKeys[alias] = true
+		}
+	}
 	if p, ok := peers[peerID]; ok {
 		targetKeys[p.ID] = true
 		targetKeys[p.IPAddress] = true
@@ -148,13 +155,18 @@ func (s *Store) MarkRead(peerID string) {
 	}
 }
 
-// KNOWN-DEFECT: prefix matching can clear another IP with the same prefix (fix in Step 3).
 func (s *Store) ClearMessages(targetPeerID string) {
+	targets := map[string]bool{targetPeerID: true}
+	if peer, ok := s.PeerRegistry.Lookup(targetPeerID); ok {
+		targets[peer.ID] = true
+		for _, alias := range peer.Aliases {
+			targets[alias] = true
+		}
+	}
 	s.Mu.Lock()
-	cleanPeerIP := strings.Split(targetPeerID, ":")[0]
 	for k := range s.Messages {
 		kClean := strings.Split(k, ":")[0]
-		if k == targetPeerID || kClean == cleanPeerIP || (cleanPeerIP != "" && strings.HasPrefix(k, cleanPeerIP)) {
+		if targets[k] || targets[kClean] {
 			delete(s.Messages, k)
 		}
 	}

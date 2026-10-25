@@ -3,6 +3,7 @@ import { CONFIG } from "../../config/env";
 import { messengerApi } from "../../services/api";
 import type { Peer } from "../../types/messenger";
 import { useTimeouts } from '../../utils/useTimeouts';
+import { reconcilePeers } from './peerIdentity';
 import { useNetworkInterface } from "../device-discovery/useNetworkInterface";
 
 export function usePeers() {
@@ -67,12 +68,7 @@ export function usePeers() {
       try {
         const remotePeers = await messengerApi.getAllPeers();
         if (isSubscribed && Array.isArray(remotePeers)) {
-          setPeers((prev) => {
-            const map = new Map<string, Peer>();
-            prev.forEach((p) => map.set(p.id, p));
-            remotePeers.forEach((p) => map.set(p.id, p));
-            return Array.from(map.values());
-          });
+          setPeers(previous => reconcilePeers(previous, remotePeers));
         }
       } catch { } finally {
         inFlight = false;

@@ -79,6 +79,7 @@ export function readPeer(value: unknown): Peer | null {
   return {
     id: value.id,
     displayName: value.displayName,
+	...(Array.isArray(value.aliases) ? { aliases: value.aliases.filter((alias): alias is string => typeof alias === 'string') } : {}),
     ipAddress: value.ipAddress,
     tcpPort: value.tcpPort,
     status: value.status,

@@ -1,0 +1,19 @@
+MEASURED: go test ./internal/integration -run Test(PeerAddress|TCPRefresh|ReplacedAddress|EqualNames|LegacyTCP|AddressAliases) -count=1 -timeout=20s -v
+=== RUN   TestPeerAddressReplacementHasOneLiveEntry
+--- PASS: TestPeerAddressReplacementHasOneLiveEntry (0.24s)
+=== RUN   TestTCPRefreshPreservesDiscoveryHostname
+--- PASS: TestTCPRefreshPreservesDiscoveryHostname (0.01s)
+=== RUN   TestReplacedAddressKeepsConversationHistoryAndResolvesLiveRoute
+2026/10/25 16:25:33 [MessagingService] TCP ServerSocket bound on 0.0.0.0:62998
+2026/10/25 16:25:33 [P2P-Pool] Reset all pooled connections.
+--- PASS: TestReplacedAddressKeepsConversationHistoryAndResolvesLiveRoute (0.03s)
+=== RUN   TestEqualNamesDoNotCollapseDistinctLiveDevices
+--- PASS: TestEqualNamesDoNotCollapseDistinctLiveDevices (0.26s)
+=== RUN   TestLegacyTCPAddressWithoutHostnameIsLinkedToDiscoveredDevice
+--- PASS: TestLegacyTCPAddressWithoutHostnameIsLinkedToDiscoveredDevice (0.28s)
+=== RUN   TestAddressAliasesReadAndClearWithoutTouchingAnotherDevice
+--- PASS: TestAddressAliasesReadAndClearWithoutTouchingAnotherDevice (0.27s)
+PASS
+ok  	github.com/yourname/messenger-backend/internal/integration	6.058s
+
+EXIT 0

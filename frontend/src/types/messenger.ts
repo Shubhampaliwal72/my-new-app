@@ -1,4 +1,5 @@
 export interface Peer {
+	aliases?: string[];
   id: string;
   displayName: string;
   ipAddress: string;

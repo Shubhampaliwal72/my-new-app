@@ -17,6 +17,15 @@ func (r *PeerRegistry) Put(peer *Peer) bool {
 	previous, exists := r.Peers[peer.ID]
 	changed := !exists || previous == nil || !IsOnline(previous.Status)
 	copy := *peer
+	copy.Aliases = append([]string(nil), peer.Aliases...)
+	if previous != nil {
+		if copy.Hostname == "" {
+			copy.Hostname = previous.Hostname
+		}
+		if copy.DisplayName == "" {
+			copy.DisplayName = previous.DisplayName
+		}
+	}
 	r.Peers[peer.ID] = &copy
 	return changed
 }
@@ -27,26 +36,23 @@ func (r *PeerRegistry) Snapshot() map[string]*Peer {
 	for id, p := range r.Peers {
 		if p != nil {
 			copy := *p
+			copy.Aliases = append([]string(nil), p.Aliases...)
 			result[id] = &copy
 		}
 	}
 	return result
 }
 func (r *PeerRegistry) Lookup(target string) (*Peer, bool) {
-	r.PeerMu.RLock()
-	defer r.PeerMu.RUnlock()
-	p, ok := r.Peers[target]
-	if !ok {
-		for _, candidate := range r.Peers {
-			if candidate != nil && (candidate.ID == target || candidate.IPAddress == target || candidate.DisplayName == target) {
-				p, ok = candidate, true
-				break
-			}
+	peers := r.Visible()
+	for _, p := range peers {
+		if p.ID == target || containsAlias(p.Aliases, target) {
+			return p, true
 		}
 	}
-	if !ok || p == nil {
-		return nil, false
+	for _, p := range peers {
+		if p.IPAddress == target || p.DisplayName == target {
+			return p, true
+		}
 	}
-	copy := *p
-	return &copy, true
+	return nil, false
 }

@@ -1,0 +1,33 @@
+{
+  "measurement": "MEASURED read-only snapshot of the already-running installed local backend; no message contents collected",
+  "profile": {
+    "id": "10.65.90.228:8889",
+    "displayName": "Shubh",
+    "ipAddress": "10.65.90.228",
+    "tcpPort": 8889,
+    "status": "ONLINE",
+    "lastSeenEpochMs": 1792925596176,
+    "hostname": "Shubh",
+    "autoDetectedIp": "10.65.90.228"
+  },
+  "peers": [
+    {
+      "id": "10.65.90.40:8889",
+      "displayName": "DESKTOP-5NKG9H7",
+      "ipAddress": "10.65.90.40",
+      "tcpPort": 8889,
+      "status": "ONLINE",
+      "lastSeenEpochMs": 1792925595206,
+      "hostname": "DESKTOP-5NKG9H7"
+    },
+    {
+      "id": "172.20.10.4:8889",
+      "displayName": "DESKTOP-5NKG9H7",
+      "ipAddress": "172.20.10.4",
+      "tcpPort": 8889,
+      "status": "OFFLINE",
+      "lastSeenEpochMs": 1792235214234,
+      "hostname": "DESKTOP-5NKG9H7"
+    }
+  ]
+}

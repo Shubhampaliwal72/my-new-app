@@ -95,7 +95,11 @@ func (t *Service) EnqueueMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 	if trace == nil {
 		trace = t.Diagnostics.Begin(m.ID, "message", "sender", "TCP", m.TargetPeerID)
 	}
-	ch := t.PeerDispatcher.GetOrCreatePeerChan(m.TargetPeerID)
+	lane := m.TargetPeerID
+	if peer, _, err := t.ResolveTargetPeer(lane); err == nil {
+		lane = peer.ID
+	}
+	ch := t.PeerDispatcher.GetOrCreatePeerChan(lane)
 	pd := t.PeerDispatcher
 	pd.Mu.Lock()
 	defer pd.Mu.Unlock()

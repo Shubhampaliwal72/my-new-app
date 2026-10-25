@@ -3,7 +3,8 @@ import { electronBridge } from '../../integrations/electron/bridge';
 import { messengerApi } from '../../services/api';
 import type { ConversationMessages } from '../../types/messenger';
 import type { usePeers } from '../contacts/usePeers';
-import { MESSAGE_STORAGE_KEY, markConversationRead, mergeHistory, readPersistedMessages, resolveConversation, unreadCounts } from './messages';
+import { MESSAGE_STORAGE_KEY, markConversationRead, mergeHistory, readPersistedMessages, resolveConversation, unreadCounts, reconcilePeerConversations } from './messages';
+import { peerForKey } from '../contacts/peerIdentity';
 
 type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'>;
 
@@ -13,6 +14,12 @@ export function useConversations({ selfPeer, peers }: Options) {
     try { return readPersistedMessages(JSON.parse(localStorage.getItem(MESSAGE_STORAGE_KEY) || '{}')); }
     catch { return {}; }
   });
+
+  useEffect(() => {
+    setMessages(previous => reconcilePeerConversations(previous,peers));
+    const current = peerForKey(peers,selectedPeerId || undefined);
+    if (current && current.id !== selectedPeerId) setSelectedPeerId(current.id);
+  }, [peers,selectedPeerId]);
 
   useEffect(() => {
     try { localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(messages)); }
@@ -58,7 +65,7 @@ export function useConversations({ selfPeer, peers }: Options) {
 
   useEffect(() => electronBridge.onOpenChat?.(({ peerId }) => setSelectedPeerId(peerId)), []);
 
-  const selectedPeer = selectedPeerId === 'self-station' ? selfPeer : peers.find(peer => peer.id === selectedPeerId) || null;
+  const selectedPeer = selectedPeerId === 'self-station' ? selfPeer : peerForKey(peers,selectedPeerId || undefined) || null;
   const peerUnreadCounts = useMemo(() => unreadCounts(messages), [messages]);
   const totalUnreadCount = Object.values(peerUnreadCounts).reduce((sum, count) => sum + count, 0);
   return { selectedPeerId, setSelectedPeerId, messages, setMessages, markLocalConversationAsRead, selectedPeer, peerUnreadCounts, totalUnreadCount };

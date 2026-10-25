@@ -1,5 +1,7 @@
 import type { ChangeEvent } from 'react';
 import { LocalTyping, RemoteTyping } from './typing';
+import { typingIdentity } from './typingIdentity';
+import { reconcilePeers } from '../contacts/peerIdentity';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { messengerApi } from '../../services/api';
 import { messengerSocket } from '../../services/stomp';
@@ -22,17 +24,8 @@ export function useMessagingEvents(options: Options) {
     useEffect(() => {
         const clearTyping = (keys: string[]) => remoteTyping.current!.hide(keys);
         const unsubscribeTyping = messengerSocket.on('typing', data => {
-            const { myDisplayName, myProfile } = latest.current;
-            const sender = data.peerId || data.from;
-            if (!sender)
-                return;
-            if ((sender === (myDisplayName || myProfile.hostname || myProfile.displayName) || sender === myProfile.ipAddress)
-                && data.targetPeerId !== 'self-station')
-                return;
-            const keys = [data.peerId, data.from, data.senderIp].filter((key): key is string => !!key);
-            if (latest.current.peers.some(peer => keys.includes(peer.id) && peer.status === 'OFFLINE'))
-                return;
-            remoteTyping.current!.receive(sender, keys, data.isTyping, data.counter);
+            const keys = typingIdentity(latest.current.peers, latest.current.myProfile, data);
+            if (keys.length) remoteTyping.current!.receive(keys[0], keys, data.isTyping, data.counter);
         });
         const unsubscribeMessages = messengerSocket.on('message', data => {
             if (!data.body || data.type === 'TYPING' || data.type === 'PING')
@@ -57,12 +50,7 @@ export function useMessagingEvents(options: Options) {
             setMessages(previous => clearConversation(previous, peerId));
         });
         const unsubscribePeers = messengerSocket.on('peers', incoming => {
-            incoming.filter(peer => peer.status === 'OFFLINE').forEach(peer => clearTyping([peer.id, peer.displayName, peer.ipAddress]));
-            setPeers(previous => {
-                const merged = new Map(previous.map(peer => [peer.id, peer]));
-                incoming.forEach(peer => merged.set(peer.id, peer));
-                return [...merged.values()];
-            });
+            setPeers(previous => reconcilePeers(previous, incoming));
         });
         messengerSocket.connect();
         return () => {
@@ -75,7 +63,7 @@ export function useMessagingEvents(options: Options) {
         };
     }, [setMessages, setPeers]);
     useEffect(() => {
-        options.peers.filter(peer => peer.status === 'OFFLINE').forEach(peer => remoteTyping.current!.hide([peer.id, peer.displayName, peer.ipAddress]));
+        options.peers.filter(peer => peer.status === 'OFFLINE').forEach(peer => remoteTyping.current!.hide([peer.id, ...(peer.aliases || [])]));
     }, [options.peers]);
     const localTyping = useRef<LocalTyping | null>(null);
     if (!localTyping.current)

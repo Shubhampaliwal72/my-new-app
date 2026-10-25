@@ -1,0 +1,21 @@
+MEASURED: production renderer/preload, duplicate-address fixture; typing before
+
+{
+  "passed": false,
+  "checks": [
+    "preload, IPC and peer list render",
+    "one STOMP subscription per topic",
+    "conversation opens",
+    "remote typing initially renders"
+  ],
+  "errors": [
+    "Error: An offline alias in the peers snapshot erased the live device typing indicator\n    at D:\\my-projects\\my-new-app\\frontend\\tests\\electron-smoke.cjs:101:105"
+  ],
+  "connections": 1,
+  "electron": "32.3.3",
+  "node": "20.18.1",
+  "mainWebSocketConstructor": "undefined",
+  "scope": "Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested."
+}
+
+EXIT 1

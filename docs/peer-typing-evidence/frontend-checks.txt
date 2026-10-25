@@ -1,0 +1,238 @@
+MEASURED: peer identity / typing frontend verification
+> npm.cmd --prefix frontend run lint
+
+> lan-messenger-frontend@1.0.0 lint
+> tsc --noEmit
+
+
+EXIT 0
+> npm.cmd run typecheck:frontend-tests
+
+> lan-messenger@1.0.0 typecheck:frontend-tests
+> node frontend/node_modules/typescript/bin/tsc --project frontend/tsconfig.tests.json
+
+
+EXIT 0
+> npm.cmd run test:frontend
+
+> lan-messenger@1.0.0 test:frontend
+> node --import ./test/register-typescript.mjs --test frontend/tests/*.test.ts
+
+TAP version 13
+# Subtest: browser requests honor configured addresses and preserve SENDING
+ok 1 - browser requests honor configured addresses and preserve SENDING
+  ---
+  duration_ms: 389.7387
+  ...
+# Subtest: HTTP failure retains typed backend details
+ok 2 - HTTP failure retains typed backend details
+  ---
+  duration_ms: 21.6719
+  ...
+# Subtest: deadline covers response body reading and caller aborts remain cancellation
+ok 3 - deadline covers response body reading and caller aborts remain cancellation
+  ---
+  duration_ms: 38.9344
+  ...
+# Subtest: IPC deadline and cancellation never fall back to a second HTTP attempt
+ok 4 - IPC deadline and cancellation never fall back to a second HTTP attempt
+  ---
+  duration_ms: 52.1505
+  ...
+# Subtest: an unavailable IPC bridge falls back with the original stable message ID
+ok 5 - an unavailable IPC bridge falls back with the original stable message ID
+  ---
+  duration_ms: 9.3686
+  ...
+# Subtest: HTTP, socket and history updates merge by stable ID without downgrading READ
+ok 6 - HTTP, socket and history updates merge by stable ID without downgrading READ
+  ---
+  duration_ms: 9.2149
+  ...
+# Subtest: different stable IDs preserve repeated equal text; history merges exact IDs
+ok 7 - different stable IDs preserve repeated equal text; history merges exact IDs
+  ---
+  duration_ms: 4.081
+  ...
+# Subtest: history preserves sender sequence and inbound local arrival time
+ok 8 - history preserves sender sequence and inbound local arrival time
+  ---
+  duration_ms: 1.0767
+  ...
+# Subtest: reading and clearing one conversation preserve unrelated unread counts
+ok 9 - reading and clearing one conversation preserve unrelated unread counts
+  ---
+  duration_ms: 3.0119
+  ...
+# Subtest: peer identity resolves inbound and outbound aliases to canonical conversations
+ok 10 - peer identity resolves inbound and outbound aliases to canonical conversations
+  ---
+  duration_ms: 1.9529
+  ...
+# Subtest: untrusted messages, peers, profiles and stored history are validated
+ok 11 - untrusted messages, peers, profiles and stored history are validated
+  ---
+  duration_ms: 3.0746
+  ...
+# Subtest: real submit workflow resets and focuses composer before a hanging network dispatch
+ok 12 - real submit workflow resets and focuses composer before a hanging network dispatch
+  ---
+  duration_ms: 13.3628
+  ...
+# Subtest: self-station submit stays local; invalid or oversized input does nothing
+ok 13 - self-station submit stays local; invalid or oversized input does nothing
+  ---
+  duration_ms: 1.2386
+  ...
+# Subtest: one live device replaces its offline address in complete peer snapshots
+ok 14 - one live device replaces its offline address in complete peer snapshots
+  ---
+  duration_ms: 10.7213
+  ...
+# Subtest: TCP refresh with omitted hostname retains known identity without merging display names
+ok 15 - TCP refresh with omitted hostname retains known identity without merging display names
+  ---
+  duration_ms: 2.1614
+  ...
+# Subtest: an older HTTP snapshot cannot undo newer socket liveness
+ok 16 - an older HTTP snapshot cannot undo newer socket liveness
+  ---
+  duration_ms: 1.5196
+  ...
+# Subtest: typing belongs to the live canonical endpoint even when an offline alias shares its name
+ok 17 - typing belongs to the live canonical endpoint even when an offline alias shares its name
+  ---
+  duration_ms: 1.5017
+  ...
+# Subtest: address consolidation preserves and deduplicates history without duplicated unread counts
+ok 18 - address consolidation preserves and deduplicates history without duplicated unread counts
+  ---
+  duration_ms: 2.4821
+  ...
+# Subtest: initial application markup preserves the measured baseline structure and classes
+ok 19 - initial application markup preserves the measured baseline structure and classes
+  ---
+  duration_ms: 103.6114
+  ...
+# Subtest: composer Send control depends on input, independently of pending message bubbles
+ok 20 - composer Send control depends on input, independently of pending message bubbles
+  ---
+  duration_ms: 5.9956
+  ...
+# Subtest: actual message bubble renders status and retry controls in dark theme
+ok 21 - actual message bubble renders status and retry controls in dark theme
+  ---
+  duration_ms: 248.8058
+  ...
+# Subtest: actual message bubble renders status and retry controls in light theme
+ok 22 - actual message bubble renders status and retry controls in light theme
+  ---
+  duration_ms: 20.9972
+  ...
+# Subtest: actual STOMP client subscribes once, validates events, and cleans up across remount/reconnect
+ok 23 - actual STOMP client subscribes once, validates events, and cleans up across remount/reconnect
+  ---
+  duration_ms: 438.7593
+  ...
+# Subtest: message and peer events cross the typed validation boundary
+ok 24 - message and peer events cross the typed validation boundary
+  ---
+  duration_ms: 5.5816
+  ...
+# Subtest: typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
+ok 25 - typing sends first, refreshes every 3 seconds, and stops after 3 seconds idle
+  ---
+  duration_ms: 35.533
+  ...
+# Subtest: clear, send and conversation switch stop the previous peer immediately
+ok 26 - clear, send and conversation switch stop the previous peer immediately
+  ---
+  duration_ms: 1.5494
+  ...
+# Subtest: remote counter rejects stale start and stop; safety expires at five seconds
+ok 27 - remote counter rejects stale start and stop; safety expires at five seconds
+  ---
+  duration_ms: 2.286
+  ...
+# Subtest: message or offline peer clears all indicator aliases and timers
+ok 28 - message or offline peer clears all indicator aliases and timers
+  ---
+  duration_ms: 1.5621
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7908.9954
+
+EXIT 0
+> npm.cmd run test:composer
+
+> lan-messenger@1.0.0 test:composer
+> node --experimental-strip-types test/composer_and_states.test.ts
+
+
+=== RUNNING COMPOSER & MESSAGE STATES TEST SUITE ===
+
+--- TEST 1: Monotonic State Transitions & Race Conditions ---
+✅ SENDING -> DELIVERED is allowed
+✅ DELIVERED cannot be downgraded to FAILED by late HTTP error
+✅ DELIVERED cannot be downgraded to SENT
+✅ DELIVERED cannot be downgraded to SENDING
+✅ DELIVERED -> READ is allowed
+✅ READ cannot be downgraded to DELIVERED
+✅ READ cannot be downgraded to FAILED
+✅ FAILED -> SENDING is allowed on retry
+✅ SENDING -> FAILED is allowed
+
+--- TEST 2: Send Handler Timing & Composer Freedom (< 50ms) ---
+✅ Composer freed immediately in 1.04ms (Target: < 50ms)
+✅ Input text cleared immediately on send
+✅ Message added to list immediately
+✅ Initial message status is SENDING
+✅ In-flight abort controller tracked per-message
+
+--- TEST 3: Delivered Event Arriving Before HTTP Response ---
+✅ Message updated to DELIVERED by fast WebSocket event
+✅ Message STILL DELIVERED after late HTTP failure; not overwritten
+✅ Message STILL DELIVERED after late HTTP SENT; not downgraded
+
+--- TEST 4: Failed Message Retry with Same ID & Deduplication ---
+✅ Message status is FAILED
+✅ Message transitioned to SENDING on Retry click
+✅ Error message cleared on Retry
+✅ Retry dispatched with EXACT SAME ID: failed-msg-to-retry-456 === failed-msg-to-retry-456
+✅ Clicking Delete cleanly removes message from list
+
+--- TEST 5: Cancel Allowed ONLY on SENDING Messages ---
+✅ Cancel button is visible/active for SENDING status
+✅ Cancel is NOT allowed for SENT message
+✅ Cancel is NOT allowed for DELIVERED message
+✅ Cancel is NOT allowed for READ message
+✅ Cancel is NOT shown for FAILED message (shows Delete instead)
+
+--- TEST 6: Composer Rules (No Cancel Button, Never Spins) ---
+✅ Empty input disables send button
+✅ Empty input never has spinner
+✅ No Cancel button in composer
+✅ Valid input enables send button
+✅ Send button never shows loading spinner
+✅ Input over 20,000 characters disables send button
+
+--- TEST 7: Theme Readability (Light and Dark Theme) ---
+✅ Light theme uses high-contrast text-rose-600 against light slate background
+✅ Dark theme uses luminous text-rose-400 against dark background
+✅ Clock icon uses vibrant text-amber-200 against emerald bubble in both themes
+✅ Delivered ticks use crisp white/90 in both themes
+✅ Read ticks use glowing cyan-200 accent in both themes
+
+🎉 ALL COMPOSER & MESSAGE STATES TESTS PASSED SUCCESSFULLY!
+
+(node:13556) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+EXIT 0

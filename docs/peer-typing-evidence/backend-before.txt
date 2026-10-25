@@ -1,0 +1,19 @@
+MEASURED: go test ./internal/integration -run Test(PeerAddress|TCPRefresh|ReplacedAddress|EqualNames) -count=1 -timeout=15s -v
+=== RUN   TestPeerAddressReplacementHasOneLiveEntry
+    peer_identity_test.go:16: one device has conflicting rows: [0xc000110100 0xc000110180]
+--- FAIL: TestPeerAddressReplacementHasOneLiveEntry (0.23s)
+=== RUN   TestTCPRefreshPreservesDiscoveryHostname
+    peer_identity_test.go:30: TCP liveness erased discovery hostname: ""
+--- FAIL: TestTCPRefreshPreservesDiscoveryHostname (0.01s)
+=== RUN   TestReplacedAddressKeepsConversationHistoryAndResolvesLiveRoute
+2026/10/25 16:12:25 [MessagingService] TCP ServerSocket bound on 0.0.0.0:53186
+    peer_identity_test.go:43: moved device history split across addresses: got 1 messages
+2026/10/25 16:12:25 [P2P-Pool] Reset all pooled connections.
+--- FAIL: TestReplacedAddressKeepsConversationHistoryAndResolvesLiveRoute (0.03s)
+=== RUN   TestEqualNamesDoNotCollapseDistinctLiveDevices
+--- PASS: TestEqualNamesDoNotCollapseDistinctLiveDevices (0.19s)
+FAIL
+FAIL	github.com/yourname/messenger-backend/internal/integration	4.020s
+FAIL
+
+EXIT 1

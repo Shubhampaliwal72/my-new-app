@@ -1,6 +1,7 @@
 import { isRecord, readMessage } from '../../types/guards';
 import type { ConversationMessages, Message, Peer } from '../../types/messenger';
 import { canTransitionStatus } from '../../types/messenger';
+import { peerForKey } from '../contacts/peerIdentity';
 
 export const MESSAGE_STORAGE_KEY = 'lan_messenger_persisted_messages';
 
@@ -19,9 +20,26 @@ export function resolveConversation(messages: ConversationMessages, peerId: stri
 
 export function messageConversation(message: Message, peers: Peer[]): string {
   const key = message.outgoing ? message.targetPeerId || message.to : message.senderPeerId || message.from;
-  return peers.find(peer => peer.id === key)?.id ??
+  return peerForKey(peers,key)?.id ??
     peers.find(peer => peer.displayName === key || sameConversation(peer.ipAddress, key) &&
       (!key.includes(':') || key === `${peer.ipAddress}:${peer.tcpPort}`))?.id ?? key;
+}
+
+/** Retain messages when a discovered device moves to its current address. */
+export function reconcilePeerConversations(messages: ConversationMessages, peers: Peer[]): ConversationMessages {
+  let result = messages;
+  for (const peer of peers) {
+    const aliases = (peer.aliases || []).filter(id => id !== peer.id && Object.hasOwn(result,id));
+    if (!aliases.length) continue;
+    if (result === messages) result = { ...messages };
+    let combined = result[peer.id] || [];
+    for (const alias of aliases) {
+      combined = (result[alias] || []).reduce(mergeMessage,combined);
+      delete result[alias];
+    }
+    result[peer.id] = [...combined].sort(compareMessages);
+  }
+  return result;
 }
 
 export function mergeMessage(list: Message[], incoming: Message): Message[] {
