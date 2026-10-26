@@ -78,6 +78,9 @@ func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Tim
 // DeliverMessage is invoked only by the single sender for this peer. Retries
 // remain at the head of that lane; another peer has a different worker.
 func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Trace) (bool, time.Duration) {
+	if m.GroupEnvelope != nil {
+		return t.deliverGroup(m, trace)
+	}
 	if strings.EqualFold(m.Type, "CLEAR_CHAT") {
 		return t.deliverClear(m, trace)
 	}

@@ -60,6 +60,19 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 		remoteIP := netinfo.RemoteIPv4(conn)
 		self := t.Store.GetSelfPeer()
 		msgType := strings.ToUpper(strings.TrimSpace(msg.Type))
+		if msgType == "PROBE" && msg.Body == domain.GroupOffer && msg.GroupEnvelope != nil {
+			status := "DELIVERED"
+			localIP, _, _ := net.SplitHostPort(conn.LocalAddr().String())
+			handler, ok := t.Controls.(domain.GroupReceiver)
+			if !ok {
+				status = "REJECTED"
+			} else if err := handler.ReceiveGroupEnvelope(msg, remoteIP, localIP); err != nil {
+				status = "REJECTED"
+			}
+			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
+			_, _ = conn.Write(protocol.ACK(msg.ID, status))
+			continue
+		}
 
 		if msgType == "PROBE" && msg.Body == domain.FileOffer && msg.FileAttachment != nil {
 			if err := t.receiveAttachment(conn, reader, msg, remoteIP, self, trace); err != nil {

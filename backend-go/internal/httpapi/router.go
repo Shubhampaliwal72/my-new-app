@@ -31,6 +31,8 @@ func (h *Router) registerQueries(mux *http.ServeMux) {
 	mux.HandleFunc("/api/diagnostics/timings", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Timings()) })
 }
 func (h *Router) registerCommands(mux *http.ServeMux) {
+	mux.HandleFunc("/api/groups", h.groups)
+	mux.HandleFunc("/api/groups/", h.group)
 	mux.HandleFunc("/api/files", h.uploadAttachment)
 	mux.HandleFunc("/api/files/", h.attachment)
 	mux.HandleFunc("/api/peers/manual", h.manual)

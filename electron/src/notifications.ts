@@ -1,4 +1,6 @@
 export interface IncomingNotification {
+  groupId?: string;
+  groupName?: string;
   id: string;
   body: string;
   from: string;
@@ -16,6 +18,8 @@ function readIncoming(value: unknown): IncomingNotification | null {
   if (typeof row.body !== 'string') return null;
   const attachment = row.fileAttachment && typeof row.fileAttachment === 'object' ? row.fileAttachment as Record<string, unknown> : null;
   return {id:row.id,from:row.from,body:row.body,
+    groupId:typeof row.groupId==='string'&&/^[a-f0-9]{32}$/.test(row.groupId)?row.groupId:undefined,
+    groupName:typeof row.groupName==='string'?row.groupName:undefined,
     senderPeerId:typeof row.senderPeerId==='string'?row.senderPeerId:undefined,
     displayName:typeof row.displayName==='string'?row.displayName:undefined,
     diagnosticId:typeof row.diagnosticId==='string'?row.diagnosticId:undefined,
@@ -49,7 +53,7 @@ export class NotificationGate {
     if (this.seen.has(message.id)) return 'duplicate';
     this.seen.add(message.id);
     if (this.seen.size > 500) this.seen.delete(this.seen.values().next().value!);
-    const peer = message.senderPeerId || message.from;
+    const peer = message.groupId ? 'group:'+message.groupId : message.senderPeerId || message.from;
     return focused && activePeers.has(peer) ? 'viewed' : 'notify';
   }
 }

@@ -16,7 +16,7 @@
 .ui-peer-row[data-selected=true] {
   background: var(--selected);
   border-color: color-mix(in srgb, var(--accent) 25%, var(--border));
-  box-shadow: inset 3px 0 var(--accent);
+  box-shadow: var(--shadow-soft);
 }
 
 .ui-peer-copy {

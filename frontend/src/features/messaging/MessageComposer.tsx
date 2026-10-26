@@ -8,6 +8,7 @@ import type { usePreferences } from '../settings/usePreferences';
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
 import type { useMessagingEvents } from './useMessagingEvents';
+import { composerKeyboard } from './composerKeyboard';
 
 const EmojiPickerPanel=lazy(()=>import('./EmojiPickerPanel'));
 
@@ -45,21 +46,6 @@ export default function MessageComposer({
     const start=textareaRef.current?.selectionStart??inputText.length,end=textareaRef.current?.selectionEnd??start;
     changeInputText(inputText.slice(0,start)+emoji+inputText.slice(end));setEmojiOpen(false);
     requestAnimationFrame(()=>{textareaRef.current?.focus();textareaRef.current?.setSelectionRange(start+emoji.length,start+emoji.length)});
-  };
-  const composerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey) return;
-    if (event.shiftKey) {
-      // Windows does not consistently insert a line for Ctrl+Shift+Enter.
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        const field = event.currentTarget, start = field.selectionStart, end = field.selectionEnd;
-        changeInputText(inputText.slice(0, start) + '\n' + inputText.slice(end));
-        requestAnimationFrame(() => { field.setSelectionRange(start + 1, start + 1); });
-      }
-      return;
-    }
-    event.preventDefault();
-    if (!event.repeat) handleSendMessage(event);
   };
   if (!selectedPeer) return null;
   return (<footer
@@ -130,7 +116,7 @@ export default function MessageComposer({
           <button type="button" className="composer-tool" aria-label="Choose emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(!emojiOpen)}><Smile size={23}/></button>
           {emojiOpen&&<div className="composer-emoji-popup" role="dialog" aria-label="Emoji picker"><Suspense fallback={<div className="composer-emoji-loading">Loading emoji…</div>}><EmojiPickerPanel isLight={isLight} onPick={insertEmoji}/></Suspense></div>}
         </div>
-        <textarea ref={textareaRef} rows={1} value={inputText} onChange={handleTextareaChange} aria-label="Message" placeholder="Type a message" className="composer-textarea" aria-describedby="composer-shortcuts" onKeyDown={composerKeyDown}/>
+        <textarea ref={textareaRef} rows={1} value={inputText} onChange={handleTextareaChange} aria-label="Message" placeholder="Type a message" className="composer-textarea" aria-describedby="composer-shortcuts" onKeyDown={event=>composerKeyboard(event,inputText,changeInputText,handleSendMessage)}/>
         <button type="submit" disabled={!inputText.trim()||inputText.length>20000} aria-label="Send message" data-tooltip="Send message (Enter or Ctrl+Enter)" className="composer-send"><Send size={21}/></button>
       </form>
       <p id="composer-shortcuts" className="composer-shortcuts">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line<span className="sr-only">. Ctrl+Enter also sends. Ctrl+Shift+Enter also inserts a new line.</span></p>

@@ -1374,7 +1374,7 @@ if (!gotTheLock) {
 
       if (Notification.isSupported()) {
         reportMainObservation(eventId,'notification_created',receivedAt);
-        const senderName = msg.displayName || msg.from || 'LAN Peer';
+        const senderName = msg.groupId ? `${msg.groupName || 'Group'} · ${msg.displayName || msg.from}` : msg.displayName || msg.from || 'LAN Peer';
         const bodyText = msg.fileAttachment ? `File: ${msg.fileAttachment.name}` : msg.body && typeof msg.body === 'string'
           ? (msg.body.length > 80 ? msg.body.substring(0, 77) + '...' : msg.body)
           : 'New message received';
@@ -1393,7 +1393,7 @@ if (!gotTheLock) {
         notification.on('show',()=>reportMainObservation(eventId,'notification_shown',receivedAt,'Electron show event; OS visibility NOT VERIFIED'));
         notification.on('failed',(_event,error)=>reportMainObservation(eventId,'notification_failed',receivedAt,String(error)));
         notification.on('click', () => {
-          const peerId = msg.senderPeerId || msg.from;
+          const peerId = msg.groupId ? 'group:'+msg.groupId : msg.senderPeerId || msg.from;
           restoreAndFocusWindow(peerId);
         });
 

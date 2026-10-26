@@ -1,4 +1,19 @@
-# Current state — fluid UI and shorter text-message recovery
+# Current state — shared groups and rounded navigation
+
+Shared LAN text groups, creation and member-list dialogs, per-recipient
+delivery/retry, persisted group state, unread counts, and group notification
+routing are implemented in the working tree on `dev`. Tooltips prefer the right
+and adapt to available space; active selection no longer has a left stripe.
+See [GROUPS.md](GROUPS.md) for the implementation, scope, and verification.
+All Go checks, frontend/test TypeScript, 38 frontend tests, six Electron tests,
+production frontend/Electron compilation, and 71 hidden renderer checks passed.
+Three-instance loopback group delivery/reply and persistence tests passed.
+Every participating PC needs the updated build. No installer, commit or push
+has been produced for this follow-up; commit awaits the user's confirmation.
+
+---
+
+# Previous fluid UI and shorter text-message recovery
 
 The latest changes are in the working tree on `dev`. Text recovery now uses a
 30-second window; file transfers retain their longer recovery window. The UI has

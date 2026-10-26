@@ -1,0 +1,27 @@
+MEASURED checkpoint groups
+> gofmt -l .
+EXIT 0
+> go vet ./...
+EXIT 0
+> go build ./...
+EXIT 0
+> go test ./...
+?   	github.com/yourname/messenger-backend	[no test files]
+ok  	github.com/yourname/messenger-backend/cmd/messenger	4.391s
+ok  	github.com/yourname/messenger-backend/internal/app	1.614s
+ok  	github.com/yourname/messenger-backend/internal/architecture	0.819s
+ok  	github.com/yourname/messenger-backend/internal/config	(cached)
+?   	github.com/yourname/messenger-backend/internal/diagnostics	[no test files]
+?   	github.com/yourname/messenger-backend/internal/discovery	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/domain	1.222s
+ok  	github.com/yourname/messenger-backend/internal/events	1.170s
+?   	github.com/yourname/messenger-backend/internal/httpapi	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/integration	18.097s
+?   	github.com/yourname/messenger-backend/internal/logging	[no test files]
+ok  	github.com/yourname/messenger-backend/internal/messaging	0.545s
+?   	github.com/yourname/messenger-backend/internal/netinfo	[no test files]
+?   	github.com/yourname/messenger-backend/internal/protocol	[no test files]
+?   	github.com/yourname/messenger-backend/internal/storage	[no test files]
+?   	github.com/yourname/messenger-backend/internal/transport	[no test files]
+?   	github.com/yourname/messenger-backend/internal/wshub	[no test files]
+EXIT 0

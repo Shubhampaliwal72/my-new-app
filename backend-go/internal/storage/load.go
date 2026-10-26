@@ -15,8 +15,15 @@ func (s *Store) LoadFromDisk() {
 		Profile  domain.Profile                      `json:"profile"`
 		Peers    map[string]*domain.Peer             `json:"peers"`
 		Messages map[string][]*domain.MessagePayload `json:"messages"`
+		Groups   []domain.GroupRecord                `json:"groups"`
 	}
 	if err := json.Unmarshal(data, &dump); err == nil {
+		s.Groups = make(map[string]domain.GroupRecord)
+		for _, group := range dump.Groups {
+			if group.Group.ID != "" {
+				s.Groups[group.Group.ID] = domain.CopyGroupRecord(group)
+			}
+		}
 		if dump.Profile.DisplayName != "" {
 			s.Profile.DisplayName = dump.Profile.DisplayName
 		}

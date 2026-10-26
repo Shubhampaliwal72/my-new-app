@@ -1,0 +1,42 @@
+module.exports = async function verifyGroups({ win, evaluate, waitFor, checks, groupFixture, capture, output }) {
+  const fs = require('node:fs'), path = require('node:path');
+  await evaluate(() => document.querySelector('[aria-label="Groups"]').click());
+  await waitFor(() => evaluate(() => !!document.querySelector('aside[aria-label="Groups"]')), 'Groups navigation opens its own list');
+  await evaluate(() => document.querySelector('aside [aria-label="Create group"]').click());
+  await waitFor(() => evaluate(() => document.querySelector('[role="dialog"]')?.textContent.includes('Create a group')), 'group creation dialog opens');
+  await evaluate(() => document.querySelector('#create-group input:not([type=checkbox])').focus());
+  await win.webContents.insertText('Studio team');
+  await evaluate(() => { for (const checkbox of document.querySelectorAll('#create-group input[type=checkbox]')) checkbox.click(); });
+  await evaluate(() => document.querySelector('button[form="create-group"]').click());
+  await waitFor(() => evaluate(() => document.querySelector('main.conversation-workspace')?.textContent.includes('Studio team') && !document.querySelector('[role="dialog"]')), 'new shared group opens after creation');
+  if (groupFixture.groups.length !== 1 || groupFixture.groups[0].members.length !== 3) throw new Error('Selected group membership was not sent to backend');
+  checks.push('creator and both selected members are included once');
+  await evaluate(() => document.querySelector('[aria-label="Group message"]').focus());
+  await win.webContents.insertText('Hello to the whole group');
+  await evaluate(() => document.querySelector('[aria-label="Group message"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  await waitFor(() => evaluate(() => document.querySelector('[aria-label="Group message"]').value === '' && document.querySelector('.group-message-list')?.textContent.includes('Hello to the whole group')), 'group Enter send clears the composer and creates a bubble');
+  await waitFor(() => evaluate(() => document.querySelector('.group-message-list')?.textContent.includes('2/2 delivered')), 'group delivery shows per-member acknowledgements');
+  groupFixture.incoming(groupFixture.groups[0].id, 'A member replied to the group');
+  await waitFor(() => evaluate(() => document.querySelector('.group-message-list')?.textContent.includes('A member replied to the group')), 'incoming group event refreshes the selected conversation');
+  if (!await evaluate(() => document.querySelector('.group-sender')?.textContent === 'Renderer Peer 2')) throw new Error('Group message did not identify its sender');
+  checks.push('incoming group message identifies the sender');
+  for (const mode of ['dark', 'light']) {
+    if (await evaluate(() => document.documentElement.dataset.theme) !== mode) await evaluate(() => document.querySelector('.ui-app-header .ui-icon-button').click());
+    await new Promise(resolve => setTimeout(resolve, 300));
+    fs.writeFileSync(path.join(output, 'group-' + mode + '.png'), (await capture()).toPNG());
+  }
+  await evaluate(() => document.querySelector('[aria-label="View group members"]').click());
+  await waitFor(() => evaluate(() => document.querySelector('[role="dialog"]')?.textContent.includes('3 members')), 'clicking group members opens the member list');
+  if (!await evaluate(() => document.querySelector('[role="dialog"]')?.textContent.includes('Creator') && document.querySelectorAll('.group-member-row').length === 3)) throw new Error('Group member list is incomplete');
+  checks.push('member list shows all members and identifies the creator');
+  fs.writeFileSync(path.join(output, 'group-members.png'), (await capture()).toPNG());
+  await evaluate(() => document.querySelector('[aria-label="Close dialog"]').click());
+  const rounded = await evaluate(() => { const active = document.querySelector('.ui-nav-button[data-active=true]'), style = getComputedStyle(active); return { radius: style.borderTopLeftRadius, other: style.borderBottomRightRadius, shadow: style.boxShadow }; });
+  if (parseFloat(rounded.radius) < 16 || rounded.radius !== rounded.other || rounded.shadow.includes('3px 0px')) throw new Error('Active navigation retains an uneven corner or left stripe: ' + JSON.stringify(rounded));
+  checks.push('active navigation has matching rounded corners and no left stripe');
+  await evaluate(() => document.querySelector('[aria-label="Chats"]').click());
+  await waitFor(() => evaluate(() => !!document.querySelector('[aria-label="Send message"]')), 'returning to Chats restores the direct conversation');
+  if (await evaluate(() => [...document.querySelectorAll('main p')].some(element => element.textContent === 'A member replied to the group'))) throw new Error('Group message leaked into the direct conversation');
+  checks.push('group messages never appear in a direct conversation');
+  if (await evaluate(() => document.documentElement.dataset.theme) !== 'dark') await evaluate(() => document.querySelector('.ui-app-header .ui-icon-button').click());
+};

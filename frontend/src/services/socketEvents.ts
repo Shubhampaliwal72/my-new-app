@@ -17,11 +17,13 @@ export interface SocketEvents {
   typing: TypingEventPayload;
   peers: Peer[];
   messages_cleared: { peerId: string };
+  groups: { groupId: string };
 }
 
 export const TOPICS = {
   message: '/topic/messages', peers: '/topic/peers',
   typing: '/topic/typing', messages_cleared: '/topic/messages/cleared',
+  groups: '/topic/groups',
 } satisfies Record<keyof SocketEvents, string>;
 export type SocketEventName = keyof SocketEvents;
 
@@ -32,6 +34,7 @@ export function readSocketEvent(name: SocketEventName, value: unknown): SocketEv
     return value.map(readPeer).filter((peer): peer is Peer => peer !== null);
   }
   if (!isRecord(value)) return null;
+  if (name === 'groups') return typeof value.groupId === 'string' && /^[a-f0-9]{32}$/.test(value.groupId) ? {groupId:value.groupId} : null;
   if (name === 'messages_cleared') return typeof value.peerId === 'string' ? { peerId: value.peerId } : null;
   const peerId = typeof value.peerId === 'string' ? value.peerId : typeof value.from === 'string' ? value.from : '';
   if (!peerId || typeof value.isTyping !== 'boolean') return null;

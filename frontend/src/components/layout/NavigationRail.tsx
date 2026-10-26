@@ -1,10 +1,10 @@
-import { MessageSquare, Settings, Wifi } from 'lucide-react';
+import { MessageSquare, Settings, Wifi, UsersRound } from 'lucide-react';
 import { getInitials } from '../IdentityCard';
 import type { usePeers } from '../../features/contacts/usePeers';
 import type { useConversations } from '../../features/messaging/useConversations';
 import type { usePreferences } from '../../features/settings/usePreferences';
-type Props = Pick<ReturnType<typeof usePreferences>, 'setActiveTab' | 'activeTab' | 'setIsSettingsOpen' | 'isSettingsOpen' | 'setIsProfileOpen' | 'isProfileOpen'> & Pick<ReturnType<typeof useConversations>, 'totalUnreadCount'> & Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile'>;
-export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCount, setIsSettingsOpen, isSettingsOpen, setIsProfileOpen, myDisplayName, myProfile, isProfileOpen }: Props) {
+type Props = Pick<ReturnType<typeof usePreferences>, 'setActiveTab' | 'activeTab' | 'setIsSettingsOpen' | 'isSettingsOpen' | 'setIsProfileOpen' | 'isProfileOpen'> & Pick<ReturnType<typeof useConversations>, 'totalUnreadCount'> & Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile'> & { groupUnread?: number };
+export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCount, setIsSettingsOpen, isSettingsOpen, setIsProfileOpen, myDisplayName, myProfile, isProfileOpen, groupUnread = 0 }: Props) {
   return (
     <nav className="ui-rail" aria-label="Main navigation">
       <div className="ui-rail-group">
@@ -19,6 +19,7 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           <MessageSquare size={21} />
           {totalUnreadCount > 0 && <span className="ui-count">{totalUnreadCount}</span>}
         </button>
+        <button className="ui-nav-button" data-active={activeTab === 'groups'} onClick={() => setActiveTab('groups')} aria-label="Groups" aria-current={activeTab === 'groups' ? 'page' : undefined} data-tooltip="Group conversations"><UsersRound size={21} />{groupUnread > 0 && <span className="ui-count">{groupUnread}</span>}</button>
         <button
           className="ui-nav-button"
           data-active={activeTab === 'diagnostics'}

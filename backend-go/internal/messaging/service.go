@@ -53,6 +53,7 @@ type PeerLearner interface {
 	LearnTCP(string, domain.MessagePayload) string
 }
 type Service struct {
+	Groups          domain.GroupRepository
 	AcceptMu        sync.Mutex
 	Policy          BackoffPolicy
 	Cfg             config.Config
@@ -71,5 +72,6 @@ func New(cfg config.Config, store MessageStore, publisher Publisher, log *diagno
 	if len(policies) > 0 {
 		policy = policies[0]
 	}
-	return &Service{Policy: policy, Cfg: cfg, Store: store, Publisher: publisher, Diagnostics: log, Network: network}
+	groups, _ := store.(domain.GroupRepository)
+	return &Service{Groups: groups, Policy: policy, Cfg: cfg, Store: store, Publisher: publisher, Diagnostics: log, Network: network}
 }

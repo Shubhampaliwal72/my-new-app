@@ -1,5 +1,7 @@
 import { MessageSquare } from 'lucide-react';
 import Tooltips from '../components/ui/Tooltips';
+import GroupsPanel from '../features/groups/GroupsPanel';
+import { useGroups } from '../features/groups/useGroups';
 import AppHeader from '../components/layout/AppHeader';
 import NavigationRail from '../components/layout/NavigationRail';
 import { CONFIG } from '../config/env';
@@ -37,14 +39,16 @@ export default function MessengerPage() {
   const manual = useManualPeer({ ...preferences, ...contacts, ...conversations });
   const windowState = useMessageWindow(conversations);
   const isWindowHidden = useDocumentHidden();
-  useDesktopLifecycle({ ...conversations, activeTab:preferences.activeTab,trayMemoryReclaimDelay: preferences.trayMemoryReclaimDelay });
+  const groups = useGroups(preferences.activeTab, preferences.setActiveTab);
+  useDesktopLifecycle({ ...conversations, activeTab:preferences.activeTab, setActiveTab:preferences.setActiveTab, selectedGroupId:groups.selectedId, routeGroup:groups.routeGroup, trayMemoryReclaimDelay: preferences.trayMemoryReclaimDelay });
 
   return (
     <div className="ui-app">
       <Tooltips />
       <AppHeader {...preferences} {...contacts} />
       <div className="ui-workspace">
-        <NavigationRail {...preferences} {...contacts} {...conversations} />
+        <NavigationRail {...preferences} {...contacts} {...conversations} groupUnread={groups.unread} />
+        {preferences.activeTab === 'groups' && <GroupsPanel model={groups} peers={contacts.peers} />}
         {preferences.activeTab === 'chats' && (
           <>
             <ConversationSidebar {...preferences} {...contacts} {...conversations} {...filters} {...events} />

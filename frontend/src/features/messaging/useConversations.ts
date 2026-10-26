@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { electronBridge } from '../../integrations/electron/bridge';
 import { messengerApi } from '../../services/api';
 import type { ConversationMessages } from '../../types/messenger';
 import type { usePeers } from '../contacts/usePeers';
 import { MESSAGE_STORAGE_KEY, markConversationRead, mergeHistory, readPersistedMessages, resolveConversation, unreadCounts, reconcilePeerConversations } from './messages';
 import { peerForKey } from '../contacts/peerIdentity';
 
-type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'> & {activeTab:'chats'|'diagnostics'};
+type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'> & {activeTab:'chats'|'diagnostics'|'groups'};
 
 export function useConversations({ selfPeer, peers,activeTab }: Options) {
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
@@ -71,7 +70,6 @@ export function useConversations({ selfPeer, peers,activeTab }: Options) {
     };
   }, [selectedPeerId,markLocalConversationAsRead]);
 
-  useEffect(() => electronBridge.onOpenChat?.(({ peerId }) => setSelectedPeerId(peerId)), []);
 
   const selectedPeer = selectedPeerId === 'self-station' ? selfPeer : peerForKey(peers,selectedPeerId || undefined) || null;
   const peerUnreadCounts = useMemo(() => unreadCounts(messages), [messages]);

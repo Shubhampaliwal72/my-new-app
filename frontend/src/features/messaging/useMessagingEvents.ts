@@ -8,7 +8,7 @@ import { messengerSocket } from '../../services/stomp';
 import type { usePeers } from '../contacts/usePeers';
 import { clearConversation, mergeMessage, messageConversation, resolveConversation, sameConversation } from './messages';
 import type { useConversations } from './useConversations';
-type Options = Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile' | 'peers' | 'setPeers'> & Pick<ReturnType<typeof useConversations>, 'selectedPeerId' | 'setMessages'> & {activeTab:'chats'|'diagnostics'};
+type Options = Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile' | 'peers' | 'setPeers'> & Pick<ReturnType<typeof useConversations>, 'selectedPeerId' | 'setMessages'> & {activeTab:'chats'|'diagnostics'|'groups'};
 /** Owns the screen's one socket subscription lifecycle and ephemeral typing state. */
 export function useMessagingEvents(options: Options) {
     const { selectedPeerId, setMessages, setPeers } = options;
@@ -28,6 +28,7 @@ export function useMessagingEvents(options: Options) {
             if (keys.length) remoteTyping.current!.receive(keys[0], keys, data.isTyping, data.counter);
         });
         const unsubscribeMessages = messengerSocket.on('message', data => {
+            if (data.groupId) return;
             if (!data.body || data.type === 'TYPING' || data.type === 'PING')
                 return;
             const { peers, selectedPeerId } = latest.current;

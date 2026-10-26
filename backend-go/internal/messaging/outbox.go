@@ -61,6 +61,18 @@ func (obs *OutboxService) Loop() {
 // Scans only memory and enqueues: no scan lock and no direct network path.
 func (obs *OutboxService) ProcessOutbox() {
 	now := time.Now().UnixMilli()
+	if groups, ok := obs.Store.(domain.GroupRepository); ok {
+		for _, envelope := range groups.PendingGroupEnvelopes() {
+			if now-envelope.CreatedAt >= config.OutboxExpiryMS {
+				envelope.Status = "FAILED"
+				envelope.ErrorMessage = "Device did not receive this group event within 30 seconds. Retry when it is online."
+				groups.UpdateGroupDelivery(envelope)
+				obs.Publisher.BroadcastTopic("/topic/groups", map[string]string{"groupId": envelope.GroupEnvelope.GroupID})
+			} else if envelope.NextRetryTime <= now {
+				obs.TcpService.EnqueueMessage(envelope, nil)
+			}
+		}
+	}
 	var pending []*domain.MessagePayload
 	state := obs.Store.View()
 	state.Mu.RLock()

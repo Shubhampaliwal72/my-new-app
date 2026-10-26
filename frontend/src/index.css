@@ -11,4 +11,5 @@
 @import "./features/settings/styles.css";
 @import "./features/diagnostics/styles.css";
 @import "./features/messaging/styles.css";
+@import "./features/groups/styles.css";
 @import "./styles/motion.css";

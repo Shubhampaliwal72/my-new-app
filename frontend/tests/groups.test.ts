@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readGroup, readGroupMessage, mergeGroupMessage } from '../src/features/groups/types';
+import { tooltipPosition } from '../src/components/ui/tooltipPosition';
+import { readSocketEvent } from '../src/services/socketEvents';
+
+const group = { id: 'a'.repeat(32), name: 'Team', selfId: 'me', ownerId: 'me', createdAt: 1, members: [{ id: 'me', displayName: 'Me' }, { id: 'peer', displayName: 'Peer' }], unread: 1, invitations: { peer: 'DELIVERED' } };
+test('groups validate membership and keep group events separate from direct messages', () => {
+  assert.equal(readGroup(group)?.members.length, 2);
+  assert.equal(readGroup({ ...group, selfId: 'outsider' }), null);
+  assert.equal(readGroup({ ...group, members: [group.members[0], group.members[0]] }), null);
+  assert.equal(readGroup({ ...group, members: 'invalid' }), null);
+  assert.deepEqual(readSocketEvent('groups', { groupId: group.id }), { groupId: group.id });
+  assert.equal(readSocketEvent('groups', { groupId: 'invalid' }), null);
+});
+test('group message merges retain independent delivery acknowledgements and stable IDs', () => {
+  const message = readGroupMessage({ id: 'message', groupId: group.id, senderId: 'me', senderName: 'Me', body: 'Hello', timestamp: 1, outgoing: true, read: true, status: 'DELIVERED', deliveries: { peer: 'DELIVERED' } })!;
+  const merged = mergeGroupMessage([message], { ...message, status: 'SENDING', deliveries: { peer: 'SENDING' } });
+  assert.equal(merged.length, 1); assert.equal(merged[0].status, 'DELIVERED'); assert.equal(merged[0].deliveries.peer, 'DELIVERED');
+  assert.equal(readGroupMessage({ ...message, outgoing: 'yes' }), null);
+});
+test('tooltips prefer the right, flip left at the right edge, and use vertical space when needed', () => {
+  const box = { width: 120, height: 30 }, viewport = { width: 600, height: 400 };
+  const anchor = { left: 10, right: 50, top: 100, bottom: 140, width: 40, height: 40 };
+  assert.equal(tooltipPosition(anchor, box, viewport).side, 'right');
+  assert.equal(tooltipPosition({ ...anchor, left: 550, right: 590 }, box, viewport).side, 'left');
+  assert.equal(tooltipPosition({ ...anchor, top: 0, bottom: 40 }, box, viewport).side, 'right');
+  assert.equal(tooltipPosition({ left: 30, right: 570, top: 100, bottom: 140, width: 540, height: 40 }, box, viewport).side, 'bottom');
+  for (const position of [tooltipPosition(anchor, box, viewport), tooltipPosition({ ...anchor, left: 550, right: 590 }, box, viewport)]) { assert.ok(position.left >= 8 && position.left + box.width <= viewport.width - 8); assert.ok(position.top >= 8 && position.top + box.height <= viewport.height - 8); }
+});

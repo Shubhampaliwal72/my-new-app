@@ -5,7 +5,7 @@ import { electronBridge } from "../../integrations/electron/bridge";
 import { useTheme } from './useTheme';
 
 export function usePreferences() {
-  const [activeTab, setActiveTab] = useState<'chats' | 'diagnostics'>('chats');
+  const [activeTab, setActiveTab] = useState<'chats' | 'diagnostics' | 'groups'>('chats');
 
   const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'favorites' | 'online'>('all');
 

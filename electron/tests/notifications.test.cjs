@@ -20,3 +20,11 @@ test('fragmented and combined STOMP messages preserve emoji; control, read and o
  for(const override of [{outgoing:true},{type:'TYPING'},{type:'CLEAR_CHAT'},{status:'READ'}])assert.equal(parser.push(frame({...incoming('ignored','peer'),...override})).length,0);
  const file=parser.push(frame({...incoming('file','peer'),type:'FILE',fileAttachment:{name:'Report.pdf'}}))[0];assert.equal(file.fileAttachment.name,'Report.pdf');
 });
+
+test('group notifications use the group conversation rather than a direct-message identity',()=>{
+ const parser=new NotificationFrames(),gate=new NotificationGate();
+ const groupId='a'.repeat(32),message=parser.push(frame({...incoming('group-message','peer'),groupId,groupName:'Team'}))[0];
+ assert.equal(message.groupId,groupId);assert.equal(message.groupName,'Team');
+ assert.equal(gate.decide(message,true,new Set(['group:'+groupId])),'viewed');
+ assert.equal(gate.decide({...message,id:'another-message'},true,new Set(['peer'])),'notify');
+});

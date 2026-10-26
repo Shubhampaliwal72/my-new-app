@@ -1,0 +1,34 @@
+import { isRecord, isMessageStatus } from '../../types/guards';
+import type { MessageStatus } from '../../types/messenger';
+
+export interface GroupMember { id: string; displayName: string; hostname?: string }
+export interface Group { id: string; name: string; ownerId: string; createdAt: number; selfId: string; members: GroupMember[]; unread: number; invitations: Record<string, MessageStatus> }
+export interface GroupMessage { id: string; groupId: string; senderId: string; senderName: string; body: string; timestamp: number; outgoing: boolean; read: boolean; status: MessageStatus; deliveries: Record<string, MessageStatus>; errorMessage?: string }
+function statuses(value: unknown): Record<string, MessageStatus> {
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, MessageStatus] => isMessageStatus(entry[1]))) : {};
+}
+export function readGroup(value: unknown): Group | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || !/^[a-f0-9]{32}$/.test(value.id) || typeof value.name !== 'string' || !value.name.trim() || value.name.length > 160 || typeof value.ownerId !== 'string' || typeof value.selfId !== 'string' || typeof value.createdAt !== 'number' || !Number.isFinite(value.createdAt) || !Array.isArray(value.members) || value.members.length < 2 || value.members.length > 32) return null;
+  const members: GroupMember[] = [];
+  for (const member of value.members) {
+    if (!isRecord(member) || typeof member.id !== 'string' || typeof member.displayName !== 'string') return null;
+    members.push({ id: member.id, displayName: member.displayName, hostname: typeof member.hostname === 'string' ? member.hostname : undefined });
+  }
+  if (new Set(members.map(member => member.id)).size !== members.length || !members.some(member => member.id === value.selfId) || !members.some(member => member.id === value.ownerId)) return null;
+  return { id: value.id, name: value.name, ownerId: value.ownerId, selfId: value.selfId, members, createdAt: value.createdAt, unread: typeof value.unread === 'number' && Number.isSafeInteger(value.unread) && value.unread > 0 ? value.unread : 0, invitations: statuses(value.invitations) };
+}
+export function readGroupMessage(value: unknown): GroupMessage | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.groupId !== 'string' || typeof value.senderId !== 'string' || typeof value.senderName !== 'string' || typeof value.body !== 'string' || typeof value.timestamp !== 'number' || !Number.isFinite(value.timestamp) || typeof value.outgoing !== 'boolean' || !isMessageStatus(value.status)) return null;
+  return { id: value.id, groupId: value.groupId, senderId: value.senderId, senderName: value.senderName, body: value.body, timestamp: value.timestamp, outgoing: value.outgoing, read: value.read === true, status: value.status, deliveries: statuses(value.deliveries) };
+}
+
+export function mergeGroupMessage(list: GroupMessage[], message: GroupMessage) {
+  const old = list.find(row => row.id === message.id);
+  if (old) {
+    const deliveries = { ...message.deliveries };
+    for (const [id, status] of Object.entries(old.deliveries)) if (status === 'DELIVERED' || status === 'READ') deliveries[id] = status;
+    const status = old.status === 'DELIVERED' || old.status === 'READ' ? old.status : message.status;
+    message = { ...message, deliveries, status, read: old.read || message.read };
+  }
+  return [...list.filter(row => row.id !== message.id), message].sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
+}

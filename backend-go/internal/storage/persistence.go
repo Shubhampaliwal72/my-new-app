@@ -68,6 +68,7 @@ func (w *DBPersistenceWriter) FlushAtomic() {
 	profileCopy := w.Store.Profile
 	w.Store.ProfileMu.RUnlock()
 	peersCopy := w.Store.PeerRegistry.Snapshot()
+	groupsCopy := w.Store.ListGroupRecords()
 	w.Store.Mu.RLock()
 	messagesCopy := make(map[string][]*domain.MessagePayload, len(w.Store.Messages))
 	for k, list := range w.Store.Messages {
@@ -83,10 +84,12 @@ func (w *DBPersistenceWriter) FlushAtomic() {
 		Profile  domain.Profile                      `json:"profile"`
 		Peers    map[string]*domain.Peer             `json:"peers"`
 		Messages map[string][]*domain.MessagePayload `json:"messages"`
+		Groups   []domain.GroupRecord                `json:"groups,omitempty"`
 	}{
 		Profile:  profileCopy,
 		Peers:    peersCopy,
 		Messages: messagesCopy,
+		Groups:   groupsCopy,
 	}
 
 	data, err := json.MarshalIndent(dump, "", "  ")

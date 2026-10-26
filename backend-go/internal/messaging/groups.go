@@ -1,0 +1,176 @@
+package messaging
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+func randomGroupID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+func validGroupText(text string, limit int) bool {
+	return strings.TrimSpace(text) != "" && utf8.ValidString(text) && utf8.RuneCountInString(text) <= limit
+}
+func validGroupMessageID(id string) bool {
+	if len(id) < 1 || len(id) > 80 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+func (t *Service) groupChanged(id string) {
+	t.Publisher.BroadcastTopic("/topic/groups", map[string]string{"groupId": id})
+}
+func (t *Service) groupEnvelope(g domain.GroupRecord, member domain.GroupMember, kind string, message *domain.GroupMessage) *domain.MessagePayload {
+	now := time.Now().UnixMilli()
+	e := &domain.GroupEnvelope{GroupID: g.Group.ID, ActorID: g.SelfID, RecipientID: member.ID, Kind: kind, Message: message}
+	id := g.Group.ID + ":invite:" + member.ID
+	if kind == "invite" {
+		definition := domain.CopyGroup(g.Group)
+		e.Definition = &definition
+	} else {
+		id = g.Group.ID + ":" + message.ID + ":" + member.ID
+	}
+	self := t.Store.GetSelfPeer()
+	return &domain.MessagePayload{ID: id, Type: "PROBE", Body: domain.GroupOffer, GroupEnvelope: e, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: self.ID, TargetPeerID: member.ID, To: member.ID, Outgoing: true, CreatedAt: now, Timestamp: now, Status: "SENDING", NextRetryTime: now}
+}
+func (t *Service) enqueueGroup(envelopes []*domain.MessagePayload) {
+	for _, envelope := range envelopes {
+		t.Network.EnqueueMessage(envelope, nil)
+	}
+}
+func (t *Service) CreateGroup(req domain.CreateGroupRequest) (domain.GroupView, error) {
+	if t.Groups == nil {
+		return domain.GroupView{}, fmt.Errorf("groups unavailable")
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if !validGroupText(req.Name, 80) || len(req.Members) < 1 || len(req.Members) >= domain.MaxGroupMembers {
+		return domain.GroupView{}, fmt.Errorf("use a name up to 80 characters and choose 1–31 other devices")
+	}
+	t.AcceptMu.Lock()
+	defer t.AcceptMu.Unlock()
+	self := t.Store.GetSelfPeer()
+	members := []domain.GroupMember{{ID: self.ID, DisplayName: self.DisplayName, Hostname: self.Hostname}}
+	seen := map[string]bool{self.ID: true}
+	for _, id := range req.Members {
+		peer, ok := t.Store.View().PeerRegistry.Lookup(id)
+		if !ok || peer.ID == self.ID || seen[peer.ID] {
+			return domain.GroupView{}, fmt.Errorf("choose distinct known devices")
+		}
+		seen[peer.ID] = true
+		members = append(members, domain.GroupMember{ID: peer.ID, DisplayName: peer.DisplayName, Hostname: peer.Hostname})
+	}
+	id, err := randomGroupID()
+	if err != nil {
+		return domain.GroupView{}, err
+	}
+	g := domain.GroupRecord{Group: domain.Group{ID: id, Name: req.Name, OwnerID: self.ID, CreatedAt: time.Now().UnixMilli(), Members: members}, SelfID: self.ID, Messages: []domain.GroupMessage{}, Outbox: make(map[string]*domain.MessagePayload)}
+	if err := validateGroupDefinition(g.Group); err != nil {
+		return domain.GroupView{}, err
+	}
+	if !t.Groups.PutGroupRecord(g) {
+		return domain.GroupView{}, fmt.Errorf("could not create group")
+	}
+	var envelopes []*domain.MessagePayload
+	for _, member := range members[1:] {
+		envelopes = append(envelopes, t.groupEnvelope(g, member, "invite", nil))
+	}
+	t.Groups.QueueGroupEnvelopes(id, envelopes)
+	t.enqueueGroup(envelopes)
+	t.groupChanged(id)
+	stored, _ := t.Groups.GetGroupRecord(id)
+	return domain.GroupSummary(stored), nil
+}
+func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (domain.GroupMessage, error) {
+	if t.Groups == nil {
+		return domain.GroupMessage{}, fmt.Errorf("groups unavailable")
+	}
+	if !validGroupMessageID(req.ID) || !validGroupText(req.Body, 20000) {
+		return domain.GroupMessage{}, fmt.Errorf("use a valid message ID and 1–20,000 characters")
+	}
+	t.AcceptMu.Lock()
+	defer t.AcceptMu.Unlock()
+	g, ok := t.Groups.GetGroupRecord(id)
+	if !ok {
+		return domain.GroupMessage{}, fmt.Errorf("group not found")
+	}
+	for _, old := range g.Messages {
+		if old.ID == req.ID {
+			if !old.Outgoing || old.Body != req.Body {
+				return domain.GroupMessage{}, fmt.Errorf("message ID already exists")
+			}
+			var retry []*domain.MessagePayload
+			for _, envelope := range g.Outbox {
+				if envelope.GroupEnvelope.Kind == "message" && envelope.GroupEnvelope.Message.ID == req.ID && envelope.Status == "FAILED" {
+					envelope.Status = "SENDING"
+					envelope.ErrorMessage = ""
+					envelope.CreatedAt = time.Now().UnixMilli()
+					envelope.NextRetryTime = envelope.CreatedAt
+					envelope.AttemptCount = 0
+					t.Groups.UpdateGroupDelivery(envelope)
+					retry = append(retry, envelope)
+				}
+			}
+			t.enqueueGroup(retry)
+			t.groupChanged(id)
+			updated, _ := t.Groups.GetGroupRecord(id)
+			for _, m := range updated.Messages {
+				if m.ID == req.ID {
+					return m, nil
+				}
+			}
+			return old, nil
+		}
+	}
+	message := domain.GroupMessage{ID: req.ID, GroupID: id, SenderID: g.SelfID, SenderName: t.Store.GetSelfPeer().DisplayName, Body: req.Body, Timestamp: time.Now().UnixMilli(), Outgoing: true, Read: true, Status: "SENDING", Deliveries: make(map[string]string)}
+	var envelopes []*domain.MessagePayload
+	for _, member := range g.Group.Members {
+		if member.ID != g.SelfID {
+			message.Deliveries[member.ID] = "SENDING"
+			envelopes = append(envelopes, t.groupEnvelope(g, member, "message", &message))
+		}
+	}
+	t.Groups.InsertGroupMessage(id, message, envelopes)
+	t.enqueueGroup(envelopes)
+	t.groupChanged(id)
+	return message, nil
+}
+func (t *Service) RetryGroupInvitations(id string) error {
+	if t.Groups == nil {
+		return fmt.Errorf("groups unavailable")
+	}
+	t.AcceptMu.Lock()
+	defer t.AcceptMu.Unlock()
+	g, ok := t.Groups.GetGroupRecord(id)
+	if !ok || g.SelfID != g.Group.OwnerID {
+		return fmt.Errorf("only the group creator can resend invitations")
+	}
+	var envelopes []*domain.MessagePayload
+	for _, member := range g.Group.Members {
+		if member.ID == g.SelfID {
+			continue
+		}
+		id := g.Group.ID + ":invite:" + member.ID
+		if old, exists := g.Outbox[id]; exists && old.Status != "FAILED" {
+			continue
+		}
+		envelopes = append(envelopes, t.groupEnvelope(g, member, "invite", nil))
+	}
+	t.Groups.QueueGroupEnvelopes(id, envelopes)
+	t.enqueueGroup(envelopes)
+	t.groupChanged(id)
+	return nil
+}

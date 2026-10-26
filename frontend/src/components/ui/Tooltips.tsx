@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { tooltipPosition } from './tooltipPosition';
 
 /** One delegated tooltip layer keeps long conversation lists lightweight. */
 export default function Tooltips() {
   const id = useId();
   const [hint, setHint] = useState<{ target: HTMLElement; text: string } | null>(null);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const [position, setPosition] = useState({ left: 0, top: 0, side: 'right' });
   const popup = useRef<HTMLDivElement>(null);
   const current = useRef<HTMLElement | null>(null);
 
@@ -73,12 +74,7 @@ export default function Tooltips() {
     if (!hint || !popup.current) return;
     const anchor = hint.target.getBoundingClientRect();
     const box = popup.current.getBoundingClientRect();
-    const gap = 10, edge = 8;
-    const above = anchor.top - box.height - gap;
-    setPosition({
-      left: Math.max(edge, Math.min(anchor.left + (anchor.width - box.width) / 2, window.innerWidth - box.width - edge)),
-      top: Math.max(edge, Math.min(above >= edge ? above : anchor.bottom + gap, window.innerHeight - box.height - edge)),
-    });
+    setPosition(tooltipPosition(anchor, box, { width: window.innerWidth, height: window.innerHeight }));
     const previous = hint.target.getAttribute('aria-describedby');
     hint.target.setAttribute('aria-describedby', [previous, id].filter(Boolean).join(' '));
     return () => {
@@ -88,6 +84,6 @@ export default function Tooltips() {
   }, [hint, id]);
 
   return hint && typeof document !== 'undefined' ? createPortal(
-    <div ref={popup} id={id} role="tooltip" className="ui-tooltip" style={position}>{hint.text}</div>, document.body,
+    <div ref={popup} id={id} role="tooltip" className="ui-tooltip" data-side={position.side} style={{left:position.left,top:position.top}}>{hint.text}</div>, document.body,
   ) : null;
 }

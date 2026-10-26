@@ -1,0 +1,7 @@
+> npm.cmd --prefix frontend run lint
+
+> lan-messenger-frontend@1.0.0 lint
+> tsc --noEmit
+
+
+EXIT 0

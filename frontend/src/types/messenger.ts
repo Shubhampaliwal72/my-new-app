@@ -61,6 +61,8 @@ export function canTransitionStatus(
 export interface FileAttachment {id:string;name:string;size:number;type:string;sha256:string}
 
 export interface Message {
+  groupId?: string;
+  groupName?: string;
   id: string;
   seq?: number;
   localReceiveTimestamp?: number;
@@ -81,7 +83,7 @@ export interface Message {
 
 export interface MessagePayload extends Message { type: string; }
 export type ConversationMessages = Record<string, Message[]>;
-export type ActiveTab = 'chats' | 'diagnostics' | 'files';
+export type ActiveTab = 'chats' | 'diagnostics' | 'groups';
 export type ChatFilter = 'all' | 'unread' | 'favorites' | 'online';
 export interface SharedFile {
   id: string; name: string; size: string; sender: string; senderIp: string; timestamp: number;

@@ -11,9 +11,11 @@ if(process.env.LYMORA_PEER_REGRESSION)peers.push({...peers[0],id:'172.20.10.4:88
 const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LOCAL',ipAddress:'192.0.2.1',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()};
 const files=new Map();
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
+const groupFixture=require('./groups-fixture.cjs')({peers,profile,broadcast});
 let win,connections=0,fixturePort=0;
 function route(url,body={},method="GET"){
   const pathname=new URL(url,'http://localhost').pathname;
+  const groupResponse=groupFixture.route(pathname,body,method);if(groupResponse!==undefined)return groupResponse;
   if(pathname==='/api/profile'&&method==='PUT')Object.assign(profile,body);
   if(pathname==='/api/profile'||pathname==='/api/network/refresh')return {...profile,adapters:[{name:'Test adapter',ip:profile.ipAddress}],lanEngineActive:true};
   if(pathname==='/api/network/adapters')return [{name:'Test adapter',ip:profile.ipAddress}];
@@ -100,7 +102,7 @@ app.whenReady().then(async()=>{
   win.webContents.on('render-process-gone',(_event,details)=>errors.push('Renderer exited: '+details.reason));
   await win.loadFile(path.join(root,'frontend/dist/index.html'));
   await waitFor(()=>evaluate(()=>!!document.querySelector('[role="button"][aria-label="Renderer Peer 2"]')),'preload, IPC and peer list render');
-  await waitFor(()=>[...sockets].some(socket=>socket.topics.size===4),'one STOMP subscription per topic');
+  await waitFor(()=>[...sockets].some(socket=>socket.topics.size===5),'one STOMP subscription per topic');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
   if(process.env.LYMORA_PEER_REGRESSION==='duplicates'){
@@ -216,6 +218,7 @@ app.whenReady().then(async()=>{
   await waitFor(()=>evaluate(()=>!!document.activeElement?.closest('[role="dialog"]')),'shared dialog receives keyboard focus');
   await evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
   await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&document.activeElement?.getAttribute('aria-label')==='Your profile'),'Escape closes the moved dialog and restores focus');
+  await require('./groups-smoke.cjs')({win,evaluate,waitFor,checks,groupFixture,capture,output});
   await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');
   if(await evaluate(()=>!!document.querySelector('.ui-advanced-content')))throw new Error('Advanced diagnostics expanded by default');

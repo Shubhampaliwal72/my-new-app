@@ -12,6 +12,7 @@ type State struct {
 	PeerRegistry
 	ProfileMu  sync.RWMutex                 `json:"-"`
 	Messages   map[string][]*MessagePayload `json:"-"`
+	Groups     map[string]GroupRecord       `json:"-"`
 	Profile    Profile                      `json:"-"`
 	InstanceID string                       `json:"-"`
 	SeqMu      sync.Mutex                   `json:"-"`
