@@ -1,0 +1,25 @@
+> node scripts/run-electron-smoke.cjs
+
+{
+  "passed": false,
+  "checks": [
+    "preload, IPC and peer list render",
+    "one STOMP subscription per topic",
+    "conversation opens",
+    "native text input updates React state",
+    "composer clears and SENDING remains pending",
+    "composer stays sendable while an earlier message is pending",
+    "a second message sends before the first completes",
+    "multiline draft receives native text"
+  ],
+  "errors": [
+    "Error: Shift+Enter result: \"First lineSecond line\"\n    at verifyFluidUI (D:\\my-projects\\my-new-app\\frontend\\tests\\fluid-ui-smoke.cjs:16:55)\n    at async D:\\my-projects\\my-new-app\\frontend\\tests\\electron-smoke.cjs:132:3"
+  ],
+  "connections": 1,
+  "electron": "32.3.3",
+  "node": "20.18.1",
+  "mainWebSocketConstructor": "undefined",
+  "scope": "Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested."
+}
+
+EXIT 1

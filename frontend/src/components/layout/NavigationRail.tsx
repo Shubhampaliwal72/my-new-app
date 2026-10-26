@@ -14,7 +14,7 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           onClick={() => setActiveTab('chats')}
           aria-label="Chats"
           aria-current={activeTab === 'chats' ? 'page' : undefined}
-          title="Chats"
+          data-tooltip="Chats"
         >
           <MessageSquare size={21} />
           {totalUnreadCount > 0 && <span className="ui-count">{totalUnreadCount}</span>}
@@ -25,7 +25,7 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           onClick={() => setActiveTab('diagnostics')}
           aria-label="Network"
           aria-current={activeTab === 'diagnostics' ? 'page' : undefined}
-          title="Network"
+          data-tooltip="Network and connection help"
         >
           <Wifi size={21} />
         </button>
@@ -36,7 +36,7 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           data-active={isSettingsOpen}
           onClick={() => setIsSettingsOpen(true)}
           aria-label="Settings"
-          title="Settings"
+          data-tooltip="Settings"
         >
           <Settings size={21} />
         </button>
@@ -45,7 +45,7 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           data-active={isProfileOpen}
           onClick={() => setIsProfileOpen(true)}
           aria-label="Your profile"
-          title="Your profile"
+          data-tooltip="Your profile"
         >
           {getInitials(myDisplayName || myProfile.hostname || 'Me')}
         </button>

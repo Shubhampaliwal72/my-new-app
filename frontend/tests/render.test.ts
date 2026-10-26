@@ -39,5 +39,5 @@ for(const isLight of [false,true])test(`actual message bubble renders status and
   const sending=renderToStaticMarkup(React.createElement(MessageBubble,{...props,msg:{...message,status:'SENDING'}}));
   assert.match(sending,/Cancel message/);assert.doesNotMatch(sending,/Not delivered/);
   const read=renderToStaticMarkup(React.createElement(MessageBubble,{...props,msg:{...message,status:'READ'}}));
-  assert.match(read,/title="Read"/);assert.doesNotMatch(read,/Cancel message/);
+  assert.match(read,/aria-label="Read"/);assert.doesNotMatch(read,/Cancel message/);
 });

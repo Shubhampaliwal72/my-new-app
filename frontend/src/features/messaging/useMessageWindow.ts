@@ -3,6 +3,7 @@ import type { Message } from "../../types/messenger";
 import type { useConversations } from './useConversations';
 
 type Options = Pick<ReturnType<typeof useConversations>, 'selectedPeerId' | 'selectedPeer' | 'messages'>;
+const EMPTY_MESSAGES: Message[] = [];
 
 export function useMessageWindow({ selectedPeerId, selectedPeer, messages }: Options) {
   const getDayLabel = (epoch: number) => {
@@ -21,7 +22,7 @@ export function useMessageWindow({ selectedPeerId, selectedPeer, messages }: Opt
     setVisibleMessageCount(60);
   }, [selectedPeerId]);
 
-  const rawMessages = selectedPeer ? messages[selectedPeer.id] || [] : [];
+  const rawMessages = selectedPeer ? messages[selectedPeer.id] || EMPTY_MESSAGES : EMPTY_MESSAGES;
 
   const totalMessagesCount = rawMessages.length;
 
@@ -31,17 +32,20 @@ export function useMessageWindow({ selectedPeerId, selectedPeer, messages }: Opt
     return hasOlderMessages ? rawMessages.slice(totalMessagesCount - visibleMessageCount) : rawMessages;
   }, [rawMessages, hasOlderMessages, totalMessagesCount, visibleMessageCount]);
 
-  const dayGroups: { label: string; msgs: Message[] }[] = [];
+  const dayGroups = useMemo(() => {
+    const groups: { label: string; msgs: Message[] }[] = [];
 
   displayedMessages.forEach((m) => {
     const label = getDayLabel(m.timestamp);
-    const last = dayGroups[dayGroups.length - 1];
+    const last = groups[groups.length - 1];
     if (last && last.label === label) {
       last.msgs.push(m);
     } else {
-      dayGroups.push({ label, msgs: [m] });
+      groups.push({ label, msgs: [m] });
     }
   });
+    return groups;
+  }, [displayedMessages]);
 
   const chatScrollRef = useRef<HTMLDivElement>(null);
 

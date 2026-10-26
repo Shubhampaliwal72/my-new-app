@@ -1,4 +1,18 @@
-# Current state — composer, files, notifications and read receipts
+# Current state — fluid UI and shorter text-message recovery
+
+The latest changes are in the working tree on `dev`. Text recovery now uses a
+30-second window; file transfers retain their longer recovery window. The UI has
+theme-aware rounded tooltips, consistent profile/presence indicators, documented
+composer shortcuts, shared motion tokens, reduced-motion support, and refined
+orange/neutral surfaces. See [FLUID_UI_REFINEMENT.md](FLUID_UI_REFINEMENT.md) for
+the changes and evidence. Frontend/test TypeScript, 35 frontend tests, five
+Electron tests, both production builds, Go formatting/vet/build/tests and 58
+hidden renderer checks passed. The existing installer predates this update; no
+new installer, commit or push was produced for this follow-up.
+
+---
+
+# Previous composer, files, notifications and read receipts
 
 The latest follow-up is implemented in the working tree on `dev`. See [COMPOSER_FILES_NOTIFICATIONS.md](COMPOSER_FILES_NOTIFICATIONS.md) for chat-aware notification handling, the single-bar composer, native emoji picker, streamed file sharing (25 MiB), matching read receipts, compatibility and verification. Final Go checks, 35 frontend tests, five Electron tests and 39 hidden desktop renderer checks pass. The rebuilt installer and verified source/binary hashes are recorded in [composer-files-evidence/artifacts.json](composer-files-evidence/artifacts.json). Install that same build on both PCs after quitting the old app from the tray. Physical-PC OS toast visibility remains unverified; source changes are not yet committed.
 

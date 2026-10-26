@@ -87,7 +87,7 @@ async function finish(error){
   console.log(JSON.stringify(result,null,2));
   for(const socket of sockets)socket.destroy();server.close();app.exit(result.passed?0:1);
 }
-setTimeout(()=>finish(new Error('Electron renderer smoke deadline exceeded')),45000).unref();
+setTimeout(()=>finish(new Error('Electron renderer smoke deadline exceeded')),60000).unref();
 app.whenReady().then(async()=>{
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
   fixturePort=server.address().port;
@@ -124,13 +124,14 @@ app.whenReady().then(async()=>{
   await win.webContents.insertText('Renderer smoke message');
   await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value==='Renderer smoke message'),'native text input updates React state');
   await evaluate(()=>document.querySelector('[aria-label="Send message"]').click());
-  await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value===''&&!!document.querySelector('main [title="Sending…"]')),'composer clears and SENDING remains pending');
+  await waitFor(()=>evaluate(()=>document.querySelector('textarea')?.value===''&&!!document.querySelector('main [aria-label="Sending"]')),'composer clears and SENDING remains pending');
   await win.webContents.insertText('Second pending message');
   await waitFor(()=>evaluate(()=>!document.querySelector('[aria-label="Send message"]').disabled),'composer stays sendable while an earlier message is pending');
   await evaluate(()=>document.querySelector('[aria-label="Send message"]').click());
   await waitFor(()=>messages.length===2,'a second message sends before the first completes');
+  await require('./fluid-ui-smoke.cjs')({win,evaluate,waitFor,messages,checks,output,capture});
   const sent=messages[0];if(!sent)throw new Error('No send request captured');sent.status='DELIVERED';broadcast('/topic/messages',sent);
-  await waitFor(()=>evaluate(()=>!!document.querySelector('main [title="Delivered"]')),'WebSocket delivery advances the existing bubble');
+  await waitFor(()=>evaluate(()=>!!document.querySelector('main [aria-label="Delivered"]')),'WebSocket delivery advances the existing bubble');
   const incoming={id:'incoming-fixture',from:peers[0].displayName,senderPeerId:peers[0].id,to:profile.id,body:'Incoming smoke message',timestamp:Date.now(),outgoing:false,type:'text',status:'DELIVERED'};
   broadcast('/topic/messages',incoming);broadcast('/topic/messages',incoming);
   await waitFor(()=>evaluate(()=>[...document.querySelectorAll('main p')].filter(element=>element.textContent==='Incoming smoke message').length===1),'duplicate inbound event renders once');
@@ -149,9 +150,10 @@ app.whenReady().then(async()=>{
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Switch to Dark Mode"]')),'light theme renders');
   if(!await evaluate(()=>document.documentElement.dataset.theme==='light'&&getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()==='#f4f5f6'))throw new Error('Light CSS tokens did not follow the theme preference');
   checks.push('light theme preference and runtime CSS tokens agree');
-  const themeMutation=await evaluate(()=>{
+  const themeMutation=await evaluate(async()=>{
     const root=document.documentElement;root.style.setProperty('--accent','#4c1d95');
     const brand=document.querySelector('.ui-brand-icon'),primary=document.querySelector('.ui-button.ui-primary, .composer-send');
+    await new Promise(resolve=>setTimeout(resolve,300));
     const colors=[brand,primary].map(element=>element?getComputedStyle(element).backgroundColor:null);
     root.style.removeProperty('--accent');return colors;
   });
@@ -174,23 +176,23 @@ app.whenReady().then(async()=>{
   await Promise.race([downloadDone,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Download deadline exceeded')),5000))]);
   if(fs.readFileSync(savedFile,'utf8')!=='Shared file contents')throw new Error('Downloaded file bytes changed');
   checks.push('attachment download saves the expected bytes');
-  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')?.closest('.glass-bubble-outgoing')?.querySelector('[title="Delivered"]')),'file delivery receives a delivered acknowledgement');
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')?.closest('.glass-bubble-outgoing')?.querySelector('[aria-label="Delivered"]')),'file delivery receives a delivered acknowledgement');
   sent.status='READ';broadcast('/topic/messages',sent);
-  await waitFor(()=>evaluate(()=>!!document.querySelector('[title="Read"]')),'remote read receipt advances the bubble');
-  const ticks=await evaluate(()=>{const read=document.querySelector('[title="Read"]'),delivered=document.querySelector('[title="Delivered"]');return {read:getComputedStyle(read).color,delivered:delivered?getComputedStyle(delivered).color:null,opacity:delivered?getComputedStyle(delivered).opacity:null};});
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Read"]')),'remote read receipt advances the bubble');
+  const ticks=await evaluate(()=>{const read=document.querySelector('[aria-label="Read"]'),delivered=document.querySelector('[aria-label="Delivered"]');return {read:getComputedStyle(read).color,delivered:delivered?getComputedStyle(delivered).color:null,opacity:delivered?getComputedStyle(delivered).opacity:null};});
   if(ticks.read===ticks.delivered||Number(ticks.opacity)>=1)throw new Error('Read and delivered ticks are visually indistinguishable');
   checks.push('delivered double ticks are faded and read double ticks have a distinct color');
   fs.writeFileSync(path.join(output,'composer.png'),(await capture()).toPNG());
-  await evaluate(()=>document.querySelector('[title="Clear all messages in this conversation"]').click());
+  await evaluate(()=>document.querySelector('[aria-label="Clear conversation"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[role="dialog"]')),'clear conversation modal opens');
   await evaluate(()=>document.querySelector('input[value="everyone"]').click());
   await new Promise(resolve=>setTimeout(resolve,100));
   fs.writeFileSync(path.join(output,'clear.png'),(await capture()).toPNG());
   await evaluate(()=>[...document.querySelectorAll('[role="dialog"] button')].find(button=>button.textContent==='Clear for both devices')?.click());
-  await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&!document.querySelector('main [title="Sending…"]')),'clear for both leaves no pending control bubble');
+  await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&!document.querySelector('main [aria-label="Sending"]')),'clear for both leaves no pending control bubble');
   broadcast('/topic/messages',{...sent,id:'legacy-clear',type:'CLEAR_CHAT',body:'clear',status:'SENDING'});
   await new Promise(resolve=>setTimeout(resolve,150));
-  if(await evaluate(()=>!!document.querySelector('main [title="Sending…"]')))throw new Error('Legacy clear control rendered as a pending chat');
+  if(await evaluate(()=>!!document.querySelector('main [aria-label="Sending"]')))throw new Error('Legacy clear control rendered as a pending chat');
   checks.push('legacy CLEAR_CHAT events never render as messages');
   await evaluate(()=>document.querySelector('[aria-label="Settings"]').click());
   await waitFor(()=>evaluate(()=>document.querySelector('[role="dialog"]')?.textContent.includes('Display name')),'simplified settings open');

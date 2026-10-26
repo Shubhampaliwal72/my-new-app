@@ -46,12 +46,24 @@ export default function MessageComposer({
     changeInputText(inputText.slice(0,start)+emoji+inputText.slice(end));setEmojiOpen(false);
     requestAnimationFrame(()=>{textareaRef.current?.focus();textareaRef.current?.setSelectionRange(start+emoji.length,start+emoji.length)});
   };
+  const composerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey) return;
+    if (event.shiftKey) {
+      // Windows does not consistently insert a line for Ctrl+Shift+Enter.
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        const field = event.currentTarget, start = field.selectionStart, end = field.selectionEnd;
+        changeInputText(inputText.slice(0, start) + '\n' + inputText.slice(end));
+        requestAnimationFrame(() => { field.setSelectionRange(start + 1, start + 1); });
+      }
+      return;
+    }
+    event.preventDefault();
+    if (!event.repeat) handleSendMessage(event);
+  };
   if (!selectedPeer) return null;
   return (<footer
-    className={`p-3.5 sm:p-4 border-t transition-colors duration-[var(--duration-normal)] backdrop-blur-2xl ${isLight
-      ? 'bg-white/70 border-slate-200/80'
-      : 'bg-slate-950/60 border-white/10'
-      }`}
+    className="conversation-composer p-3.5 sm:p-4"
   >
     {/* Non-blocking error notification banner */}
     {sendErrorNotice && sendErrorNotice.peerId === selectedPeer.id && (
@@ -100,7 +112,7 @@ export default function MessageComposer({
             type="button"
             onClick={() => setSendErrorNotice(null)}
             className="p-1 hover:bg-amber-500/20 rounded-md text-warning cursor-pointer shrink-0"
-            title="Dismiss notification"
+            aria-label="Dismiss delivery notice"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -113,14 +125,15 @@ export default function MessageComposer({
       {fileUploadName&&<p className="composer-file-status" role="status"><Loader2 size={14} className="animate-spin"/>Uploading {fileUploadName}…</p>}
       <form onSubmit={handleSendMessage} className="message-composer-bar">
         <input ref={fileInput} type="file" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void handleSendFile(file)}}/>
-        <button type="button" className="composer-tool" aria-label="Attach a file" title="Send a file (up to 25 MB)" disabled={!!fileUploadName||selectedPeer.id==='self-station'} onClick={()=>fileInput.current?.click()}><Plus size={23}/></button>
+        <button type="button" className="composer-tool" aria-label="Attach a file" data-tooltip={selectedPeer.id==='self-station'?'Files can be sent to another device':fileUploadName?'A file is uploading':'Send a file (up to 25 MB)'} disabled={!!fileUploadName||selectedPeer.id==='self-station'} onClick={()=>fileInput.current?.click()}><Plus size={23}/></button>
         <div ref={picker} className="composer-emoji-anchor">
           <button type="button" className="composer-tool" aria-label="Choose emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(!emojiOpen)}><Smile size={23}/></button>
           {emojiOpen&&<div className="composer-emoji-popup" role="dialog" aria-label="Emoji picker"><Suspense fallback={<div className="composer-emoji-loading">Loading emoji…</div>}><EmojiPickerPanel isLight={isLight} onPick={insertEmoji}/></Suspense></div>}
         </div>
-        <textarea ref={textareaRef} rows={1} value={inputText} onChange={handleTextareaChange} aria-label="Message" placeholder="Type a message" className="composer-textarea" onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();handleSendMessage(event)}}}/>
-        <button type="submit" disabled={!inputText.trim()||inputText.length>20000} aria-label="Send message" title="Send message (Enter)" className="composer-send"><Send size={21}/></button>
+        <textarea ref={textareaRef} rows={1} value={inputText} onChange={handleTextareaChange} aria-label="Message" placeholder="Type a message" className="composer-textarea" aria-describedby="composer-shortcuts" onKeyDown={composerKeyDown}/>
+        <button type="submit" disabled={!inputText.trim()||inputText.length>20000} aria-label="Send message" data-tooltip="Send message (Enter or Ctrl+Enter)" className="composer-send"><Send size={21}/></button>
       </form>
+      <p id="composer-shortcuts" className="composer-shortcuts">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line<span className="sr-only">. Ctrl+Enter also sends. Ctrl+Shift+Enter also inserts a new line.</span></p>
       {inputText.length>18000&&<p className={'composer-counter '+(inputText.length>20000?'text-error':'text-muted')}>{inputText.length>20000?'Message exceeds the 20,000 character limit':inputText.length.toLocaleString()+' / 20,000'}</p>}
     </div>
   </footer>);

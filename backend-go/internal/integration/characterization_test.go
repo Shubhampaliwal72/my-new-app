@@ -170,7 +170,7 @@ func TestCharacterizationOutboxOfflineDeferralAndExpiry(t *testing.T) {
 	stopTestPersistence(store.PersistenceWriter)
 	now := time.Now().UnixMilli()
 	pending := &MessagePayload{ID: "pending", To: "offline", TargetPeerID: "offline", From: "me", Body: "pending", Outgoing: true, Status: "SENDING", CreatedAt: now}
-	expired := &MessagePayload{ID: "expired", To: "offline", TargetPeerID: "offline", From: "me", Body: "expired", Outgoing: true, Status: "SENDING", CreatedAt: now - 121000}
+	expired := &MessagePayload{ID: "expired", To: "offline", TargetPeerID: "offline", From: "me", Body: "expired", Outgoing: true, Status: "SENDING", CreatedAt: now - 31000}
 	store.AddMessage("offline", pending)
 	store.AddMessage("offline", expired)
 	obs := &OutboxService{Store: store, Publisher: store.WSHub}
@@ -181,7 +181,7 @@ func TestCharacterizationOutboxOfflineDeferralAndExpiry(t *testing.T) {
 		t.Fatalf("offline deferral changed: %+v", pending)
 	}
 	if expired.Status != "FAILED" {
-		t.Fatalf("two-minute expiry changed: %s", expired.Status)
+		t.Fatalf("30-second text expiry failed: %s", expired.Status)
 	}
 	store.PersistenceWriter.FlushAtomic()
 	loaded := &Store{DataFile: store.DataFile}
@@ -189,7 +189,7 @@ func TestCharacterizationOutboxOfflineDeferralAndExpiry(t *testing.T) {
 	if len(loaded.Messages["offline"]) != 2 || loaded.Messages["offline"][0].Status != "SENDING" {
 		t.Fatal("outbox not persisted with history")
 	}
-	t.Log("MEASURED: offline deferral ~4s, expiry after two minutes, pending survives disk reload")
+	t.Log("MEASURED: offline deferral ~4s, text expiry after 30 seconds, pending survives disk reload")
 }
 func TestCharacterizationOutboxOnlineDelivery(t *testing.T) {
 	store, tm, _, _, _ := setupTestInstance(t)

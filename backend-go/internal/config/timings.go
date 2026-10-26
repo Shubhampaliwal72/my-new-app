@@ -32,7 +32,8 @@ const (
 	TypingWriteDeadline      = 500 * time.Millisecond
 	TypingFallbackDial       = 800 * time.Millisecond
 	OutboxPeriod             = 400 * time.Millisecond
-	OutboxExpiryMS           = 120000
+	OutboxExpiryMS           = 30000
+	FileOutboxExpiryMS       = 120000
 	OfflineRetryMS           = 4000
 	InboundIdle              = 60 * time.Second
 	AcceptRetryPause         = 50 * time.Millisecond

@@ -74,9 +74,9 @@ func (obs *OutboxService) ProcessOutbox() {
 	}
 	state.Mu.RUnlock()
 	for _, m := range pending {
-		if m.CreatedAt > 0 && now-m.CreatedAt > config.OutboxExpiryMS {
+		if m.CreatedAt > 0 && now-m.CreatedAt >= retryWindowMS(m) {
 			m.Status = "FAILED"
-			m.ErrorMessage = "Couldn't reach peer after 2 minutes of retries."
+			m.ErrorMessage = retryFailure(m)
 			obs.Store.UpdateMessage(m)
 			obs.Publisher.BroadcastTopic("/topic/messages", m)
 			continue

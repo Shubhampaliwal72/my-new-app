@@ -1,5 +1,6 @@
 import { Star } from 'lucide-react';
 import type React from 'react';
+import Presence from './ui/Presence';
 export interface IdentityCardProps {
   displayName?: string | null;
   hostname?: string | null;
@@ -40,14 +41,14 @@ export default function IdentityCard({ displayName, hostname, isSelf = false, is
     >
       <div className="ui-avatar">
         {getInitials(name)}
-        <span className={'ui-status-dot ' + (online ? 'is-online' : '')} />
       </div>
       <div className="ui-peer-copy">
         <div className="ui-peer-title">
           <strong>{name}{isSelf ? ' (You)' : ''}</strong>
           {unreadCount > 0 && <span className="ui-count">{unreadCount}</span>}
         </div>
-        <p>{subtitle || (online ? 'Available to chat' : 'Offline')}</p>
+        <Presence online={online} self={isSelf} />
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {onToggleFavorite && (
         <button className="ui-favorite" onClick={onToggleFavorite} aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}>

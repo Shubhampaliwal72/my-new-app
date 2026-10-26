@@ -31,6 +31,9 @@
   --radius-circle: 50%;
   --duration-fast: 150ms;
   --duration-normal: 200ms;
+  --duration-slow: 240ms;
+  --duration-tooltip: 120ms;
+  --ease-fluid: cubic-bezier(.2, .8, .2, 1);
   --overlay: #08090bb3;
   --on-accent: #fff;
   --shadow-switch: 0 1px 3px #0004;

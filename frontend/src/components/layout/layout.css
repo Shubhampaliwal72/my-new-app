@@ -12,7 +12,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 22px;
-  background: var(--surface);
+  background: var(--glass-surface);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
   border-bottom: 1px solid var(--border);
 }
 
@@ -40,6 +41,7 @@
   color: var(--on-accent);
   display: grid;
   place-items: center;
+  box-shadow: inset 0 1px 0 #ffffff40, 0 3px 10px var(--accent-glow);
 }
 
 .ui-rail {
@@ -80,6 +82,7 @@
 .ui-nav-button[data-active=true] {
   background: var(--selected);
   color: var(--accent-text);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 3px 0 0 var(--accent);
 }
 
 .ui-profile-button {

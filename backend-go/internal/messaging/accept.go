@@ -40,6 +40,7 @@ func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Tim
 				copy.ErrorMessage = ""
 				copy.CreatedAt = time.Now().UnixMilli()
 				copy.AttemptCount = 1
+				copy.NextRetryTime = time.Now().UnixMilli()
 				t.Store.UpdateMessage(&copy)
 				t.Network.EnqueueMessage(&copy, trace)
 			}
@@ -95,9 +96,9 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 		return true, 0
 	}
 	now := time.Now().UnixMilli()
-	if m.CreatedAt > 0 && now-m.CreatedAt > config.OutboxExpiryMS {
+	if m.CreatedAt > 0 && now-m.CreatedAt >= retryWindowMS(m) {
 		m.Status = "FAILED"
-		m.ErrorMessage = "Couldn't reach peer after 2 minutes of retries."
+		m.ErrorMessage = retryFailure(m)
 		t.Store.UpdateMessage(m)
 		t.Publisher.BroadcastTopic("/topic/messages", m)
 		return true, 0

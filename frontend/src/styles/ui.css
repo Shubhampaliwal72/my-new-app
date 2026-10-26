@@ -11,13 +11,14 @@
   gap: var(--space-2);
   min-height: 36px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-medium);
   background: var(--action-secondary);
   color: var(--fg);
   padding: var(--space-2) 13px;
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
+  box-shadow: var(--shadow-soft);
 }
 
 .ui-icon-button {
@@ -25,6 +26,7 @@
   padding: 7px;
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
 }
 
 .ui-button:hover:not(:disabled), .ui-icon-button:hover:not(:disabled) {
@@ -38,9 +40,8 @@
 }
 
 .ui-button.ui-primary:hover:not(:disabled) {
-  background: var(--surface-hover);
-  border-color: var(--border);
-  color: var(--fg);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .ui-count {
@@ -114,7 +115,8 @@
 }
 
 .ui-dialog {
-  background: var(--surface-elevated);
+  background: var(--glass-surface);
+  backdrop-filter: blur(10px);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: var(--radius-large);
@@ -124,6 +126,40 @@
   flex-direction: column;
   box-shadow: var(--shadow);
   outline: none;
+}
+
+.ui-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--tooltip-bg);
+  color: var(--fg);
+  box-shadow: var(--shadow-soft), 0 6px 24px #0000001a;
+  backdrop-filter: blur(8px);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ui-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: var(--font-size-caption);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.ui-presence.is-online { color: var(--success); }
+.ui-presence svg { flex: none; }
+
+@supports not (backdrop-filter: blur(1px)) {
+  .ui-dialog, .ui-tooltip { background: var(--surface-elevated); }
 }
 
 .ui-dialog-header {

@@ -49,7 +49,7 @@ export default function ConversationWorkspace({
   handleTextareaChange,
   changeInputText,handleSendFile,fileUploadName,fileError
 }: Props) {
-  return (<main className="flex-1 h-full flex flex-col overflow-hidden relative">
+  return (<main className="conversation-workspace flex-1 h-full flex flex-col overflow-hidden relative">
     {/* Glass Chat Peer Header */}
     <ConversationHeader
       isLight={isLight}

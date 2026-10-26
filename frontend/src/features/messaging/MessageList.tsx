@@ -1,4 +1,5 @@
 import type { usePreferences } from '../settings/usePreferences';
+import { useLayoutEffect, useRef } from 'react';
 import MessageBubble from './MessageBubble';
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
@@ -24,6 +25,14 @@ export default function MessageList({
   handleRetryMessage,
   handleDeleteMessage
 }: Props) {
+  const previous = useRef<{ peer: string | null; ids: Set<string> } | null>(null);
+  // Only new events in the currently open conversation animate. Opening a
+  // conversation and paging through history never replay bubble entrances.
+  const previousView = previous.current;
+  const visibleIds = new Set(dayGroups.flatMap(group => group.msgs.map(msg => msg.id)));
+  useLayoutEffect(() => {
+    previous.current = { peer: selectedPeerId, ids: visibleIds };
+  });
   return (<div
     ref={chatScrollRef}
     onScroll={(e) => {
@@ -38,7 +47,7 @@ export default function MessageList({
         });
       }
     }}
-    className={`flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 bg-conversation ${isWindowHidden ? 'backdrop-blur-none' : 'backdrop-blur-xs'}`}
+    className="message-list flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 bg-conversation"
 
   >
     {dayGroups.length === 0 && <div className="ui-empty"><strong>No messages yet</strong><p>Say hello to start this conversation.</p></div>}
@@ -80,6 +89,7 @@ export default function MessageList({
                 handleRetryMessage={handleRetryMessage}
                 handleDeleteMessage={handleDeleteMessage}
                 msg={msg}
+                animate={!isWindowHidden && previousView?.peer === selectedPeerId && !hasOlderMessages && !previousView.ids.has(msg.id) && msg.timestamp > Date.now() - 5000}
               />
             );
           })}

@@ -1,4 +1,5 @@
 import { MessageSquare } from 'lucide-react';
+import Tooltips from '../components/ui/Tooltips';
 import AppHeader from '../components/layout/AppHeader';
 import NavigationRail from '../components/layout/NavigationRail';
 import { CONFIG } from '../config/env';
@@ -40,6 +41,7 @@ export default function MessengerPage() {
 
   return (
     <div className="ui-app">
+      <Tooltips />
       <AppHeader {...preferences} {...contacts} />
       <div className="ui-workspace">
         <NavigationRail {...preferences} {...contacts} {...conversations} />

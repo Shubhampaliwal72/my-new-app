@@ -1,0 +1,37 @@
+> node scripts/run-electron-smoke.cjs
+
+{
+  "passed": false,
+  "checks": [
+    "preload, IPC and peer list render",
+    "one STOMP subscription per topic",
+    "conversation opens",
+    "native text input updates React state",
+    "composer clears and SENDING remains pending",
+    "composer stays sendable while an earlier message is pending",
+    "a second message sends before the first completes",
+    "multiline draft receives native text",
+    "Shift+Enter inserts a real newline",
+    "Ctrl+Shift+Enter inserts a newline",
+    "Ctrl+Enter sends the multiline draft once",
+    "shortcut send clears the composer",
+    "Enter sends once",
+    "IME composition Enter never submits",
+    "pointer hover opens the shared tooltip",
+    "pointer leave clears the tooltip",
+    "dark theme selected",
+    "dark keyboard tooltip opens",
+    "dark tooltip dismisses with Escape",
+    "light theme selected"
+  ],
+  "errors": [
+    "Error: Timed out: light keyboard tooltip opens\n    at waitFor (D:\\my-projects\\my-new-app\\frontend\\tests\\electron-smoke.cjs:80:9)\n    at async verifyFluidUI (D:\\my-projects\\my-new-app\\frontend\\tests\\fluid-ui-smoke.cjs:49:5)\n    at async D:\\my-projects\\my-new-app\\frontend\\tests\\electron-smoke.cjs:132:3"
+  ],
+  "connections": 1,
+  "electron": "32.3.3",
+  "node": "20.18.1",
+  "mainWebSocketConstructor": "undefined",
+  "scope": "Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested."
+}
+
+EXIT 1

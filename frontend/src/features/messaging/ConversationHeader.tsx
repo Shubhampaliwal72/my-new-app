@@ -1,4 +1,6 @@
 import { Star, Trash2 } from "lucide-react";
+import Presence from '../../components/ui/Presence';
+import { getInitials } from '../../components/IdentityCard';
 import type { usePreferences } from '../settings/usePreferences';
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
@@ -9,51 +11,30 @@ type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef'>
   & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen'>;
 
-export default function ConversationHeader({ isLight, selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, }: Props) {
+export default function ConversationHeader({ selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, }: Props) {
   if (!selectedPeer) return null;
   return (<header
-    className={`h-15 border-b px-5 flex items-center justify-between shrink-0 transition-colors duration-[var(--duration-normal)] backdrop-blur-2xl ${isLight
-      ? 'bg-white/70 border-slate-200/80 shadow-xs'
-      : 'bg-slate-950/60 border-white/10 shadow-lg shadow-black/20'
-      }`}
+    className="conversation-header"
   >
-    <div className="flex items-center gap-3">
-      <div className="relative">
-        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-orange-600 to-accent text-white flex items-center justify-center font-bold text-xs shadow-md shadow-accent/20 border border-white/20">
-          {selectedPeer.displayName.substring(0, 2).toUpperCase()}
+    <div key={selectedPeer.id} className="conversation-identity flex items-center gap-3">
+      <div>
+        <div className="ui-avatar conversation-avatar" aria-hidden="true">
+          {getInitials(selectedPeer.displayName)}
         </div>
-        <span
-          className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ${isLight ? 'ring-white' : 'ring-slate-950'
-            } ${selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? 'bg-orange-400 shadow-none' : 'bg-slate-400'}`}
-        />
       </div>
       <div>
         <div className={`text-sm font-bold font-sans tracking-tight flex items-center gap-1.5 ${'text-fg'}`}>
           <span>{selectedPeer.id === 'self-station' ? `${selectedPeer.displayName} (You)` : selectedPeer.displayName}</span>
         </div>
         {selectedPeer && (typingPeers.has(selectedPeer.id) || typingPeers.has(selectedPeer.displayName) || typingPeers.has(selectedPeer.ipAddress) || (selectedPeer.id === 'self-station' && isLocallyTypingRef.current)) ? (
-          <div className="text-[11px] font-sans font-medium text-highlight flex items-center gap-1.5 animate-pulse">
-            <span className="flex items-center gap-0.5">
-              <span className="w-1.5 h-1.5 bg-orange-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
-              <span className="w-1.5 h-1.5 bg-orange-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
-              <span className="w-1.5 h-1.5 bg-orange-400 rounded-full animate-bounce" />
+          <div className="conversation-typing">
+            <span className="typing-dots" aria-hidden="true">
+              <i /><i /><i />
             </span>
             <span>typing...</span>
           </div>
         ) : (
-          <div className="text-xs flex items-center gap-1.5">
-            {selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station' ? (
-              <span className="text-highlight font-sans font-medium flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-orange-400 shadow-none" />
-                Online
-              </span>
-            ) : (
-              <span className="text-muted font-sans font-medium flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                Offline
-              </span>
-            )}
-          </div>
+          <Presence online={selectedPeer.status === 'ONLINE' || selectedPeer.id === 'self-station'} self={selectedPeer.id === 'self-station'} />
         )}
       </div>
     </div>
@@ -62,11 +43,9 @@ export default function ConversationHeader({ isLight, selectedPeer, typingPeers,
       <button
         type="button"
         onClick={() => setIsClearChatModalOpen(true)}
-        title="Clear all messages in this conversation"
-        className={`px-3 py-1.5 rounded-xl transition-all duration-[var(--duration-normal)] cursor-pointer flex items-center gap-1.5 text-xs font-semibold backdrop-blur-md active:scale-95 border ${isLight
-          ? 'bg-rose-50/80 hover:bg-rose-100 text-error border-rose-200/80 shadow-xs'
-          : 'bg-rose-500/10 hover:bg-rose-500/20 text-error border-rose-500/30'
-          }`}
+        aria-label="Clear conversation"
+        data-tooltip="Clear all messages in this conversation"
+        className="ui-button conversation-clear"
       >
         <Trash2 className="w-3.5 h-3.5 text-error" />
         <span className="hidden sm:inline">Clear Chat</span>
@@ -75,11 +54,9 @@ export default function ConversationHeader({ isLight, selectedPeer, typingPeers,
       <button
         type="button"
         onClick={() => toggleFavorite(selectedPeer.id)}
-        title={favoritePeerIds.includes(selectedPeer.id) ? 'Remove Favorite' : 'Add to Favorites'}
-        className={`p-2 rounded-xl transition-all duration-[var(--duration-normal)] cursor-pointer backdrop-blur-md active:scale-95 ${isLight
-          ? 'hover:bg-slate-200/60 text-slate-600'
-          : 'hover:bg-white/10 text-secondary'
-          }`}
+        aria-label={favoritePeerIds.includes(selectedPeer.id) ? 'Remove favorite' : 'Add favorite'}
+        aria-pressed={favoritePeerIds.includes(selectedPeer.id)}
+        className="ui-icon-button"
       >
         <Star
           className={`w-4 h-4 ${favoritePeerIds.includes(selectedPeer.id)

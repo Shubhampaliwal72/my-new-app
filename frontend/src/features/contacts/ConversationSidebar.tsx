@@ -14,7 +14,7 @@ export default function ConversationSidebar(props: Props) {
         <h1>Chats</h1>
         <p>{onlineRemotePeersCount} {onlineRemotePeersCount === 1 ? 'device' : 'devices'} online</p>
       </div>
-      <button className="ui-icon-button" aria-label="Add device" title="Add device" onClick={() => setIsAddPeerOpen(true)}>
+      <button className="ui-icon-button" aria-label="Add device" onClick={() => setIsAddPeerOpen(true)}>
         <Plus size={20} />
       </button>
     </div>
@@ -34,7 +34,7 @@ export default function ConversationSidebar(props: Props) {
     </div>}{filteredPeers.map(peer => {
       const list = messages[peer.id] || [];
       const last = list.at(-1);
-      return <IdentityCard key={peer.id} displayName={peer.id === 'self-station' ? (props.myDisplayName || props.myProfile.hostname) : peer.displayName} hostname={peer.hostname} status={peer.status} isSelf={peer.id === 'self-station'} isSelected={selectedPeerId === peer.id} isFavorite={favoritePeerIds.includes(peer.id)} unreadCount={peerUnreadCounts[peer.id] || 0} onToggleFavorite={event => toggleFavorite(peer.id, event)} subtitle={typingPeers.has(peer.id) ? 'typing…' : last ? (last.outgoing ? 'You: ' : '') + last.body : undefined} rightAction={peer.status === 'OFFLINE' ? <button className="ui-icon-button" title="Reconnect device" aria-label={'Reconnect ' + peer.displayName} onClick={event => { event.stopPropagation(); void reconnectPeer(peer); }}>
+      return <IdentityCard key={peer.id} displayName={peer.id === 'self-station' ? (props.myDisplayName || props.myProfile.hostname) : peer.displayName} hostname={peer.hostname} status={peer.status} isSelf={peer.id === 'self-station'} isSelected={selectedPeerId === peer.id} isFavorite={favoritePeerIds.includes(peer.id)} unreadCount={peerUnreadCounts[peer.id] || 0} onToggleFavorite={event => toggleFavorite(peer.id, event)} subtitle={typingPeers.has(peer.id) ? 'typing…' : last ? (last.outgoing ? 'You: ' : '') + last.body : undefined} rightAction={peer.status === 'OFFLINE' ? <button className="ui-icon-button" data-tooltip="Try reconnecting to this device" aria-label={'Reconnect ' + peer.displayName} onClick={event => { event.stopPropagation(); void reconnectPeer(peer); }}>
         <RefreshCw size={14} />
       </button> : undefined} onClick={() => { setSelectedPeerId(peer.id); setActiveTab('chats'); markLocalConversationAsRead(peer.id); }} />;
     })}

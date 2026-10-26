@@ -1,0 +1,38 @@
+> node --test electron/tests/step3a.test.cjs electron/tests/notifications.test.cjs
+TAP version 13
+# Subtest: both directions notify when unfocused, including a focused window showing another conversation
+ok 1 - both directions notify when unfocused, including a focused window showing another conversation
+  ---
+  duration_ms: 3.111
+  ...
+# Subtest: fragmented and combined STOMP messages preserve emoji; control, read and outgoing events never notify
+ok 2 - fragmented and combined STOMP messages preserve emoji; control, read and outgoing events never notify
+  ---
+  duration_ms: 2.1748
+  ...
+# Subtest: a seventh local backend request does not wait behind six stalled requests
+ok 3 - a seventh local backend request does not wait behind six stalled requests
+  ---
+  duration_ms: 86.975
+  ...
+# Subtest: main has no synchronous child-process calls
+ok 4 - main has no synchronous child-process calls
+  ---
+  duration_ms: 918.8274
+  ...
+# Subtest: maintenance commands let the event loop process timers while the child runs
+ok 5 - maintenance commands let the event loop process timers while the child runs
+  ---
+  duration_ms: 312.4677
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1525.2145
+
+EXIT 0
