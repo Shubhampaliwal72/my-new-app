@@ -11,12 +11,12 @@
     "verify:packaging": "node scripts/verify-packaging.cjs",
     "dev": "tsc && electron .",
     "start": "electron .",
-    "dist": "npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --win nsis",
-    "dist:dir": "npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --dir",
-    "dist:win": "npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --win nsis",
-    "dist:portable": "npm run verify:packaging && npm run build && npx electron-builder --config electron-builder.cjs --win portable",
-    "dist:mac": "npm run build && electron-builder --config electron-builder.cjs --mac",
-    "dist:linux": "npm run build && electron-builder --config electron-builder.cjs --linux"
+    "dist": "node ../scripts/build-desktop.cjs",
+    "dist:dir": "node ../scripts/build-desktop.cjs --target dir",
+    "dist:win": "node ../scripts/build-desktop.cjs",
+    "dist:portable": "node ../scripts/build-desktop.cjs --target portable",
+    "dist:mac": "node ../scripts/build-desktop.cjs --platform mac",
+    "dist:linux": "node ../scripts/build-desktop.cjs --platform linux"
   },
   "build": {
     "appId": "in.lymora.lan",

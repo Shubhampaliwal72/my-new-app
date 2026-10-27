@@ -13,14 +13,19 @@
     "build:backend": "node scripts/build-backend.cjs",
     "stage:backend": "node scripts/stage-backend.cjs",
     "build:electron": "cd electron && npm install && npm run build",
-    "dist:win": "npm run build && npm run build:backend && npm run stage:backend && cd electron && npm install && npm run dist:win",
+    "dist:win": "node scripts/build-desktop.cjs",
     "electron": "cd electron && npm run dev",
     "package:backend": "bash scripts/package-backend.sh",
-    "package:dist": "cd electron && npm run dist",
+    "package:dist": "node scripts/build-desktop.cjs",
     "test:composer": "node --experimental-strip-types test/composer_and_states.test.ts",
     "test:frontend": "node --import ./test/register-typescript.mjs --test frontend/tests/*.test.ts",
     "test:electron-renderer": "node scripts/run-electron-smoke.cjs",
-    "typecheck:frontend-tests": "node frontend/node_modules/typescript/bin/tsc --project frontend/tsconfig.tests.json"
+    "typecheck:frontend-tests": "node frontend/node_modules/typescript/bin/tsc --project frontend/tsconfig.tests.json",
+    "build:desktop": "node scripts/build-desktop.cjs",
+    "release": "node scripts/release.cjs",
+    "clean:attempts": "node scripts/clean-installer.cjs",
+    "test:versioning": "node --test test/versioning.test.cjs",
+    "test:build": "node scripts/run-build-verification.cjs"
   },
   "dependencies": {},
   "devDependencies": {}

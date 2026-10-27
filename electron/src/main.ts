@@ -13,6 +13,7 @@ import {runCommand} from './commands';
 import {appIcon as loadAppIcon,trayIcon as loadTrayIcon} from './icons';
 import {SetupController} from './setupController';
 import {pathToFileURL} from 'node:url';
+import {readBuildInfo} from './buildInfo';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
@@ -846,6 +847,7 @@ if (!gotTheLock) {
       if(event.sender!==mainWindow?.webContents || event.senderFrame!==mainWindow.webContents.mainFrame || !ownRenderer(event.senderFrame.url))throw new Error('This action is available only in the app window.');
     };
     ipcMain.handle('get-setup-status',event=>{trusted(event);return setupController.status()});
+    ipcMain.handle('get-app-build-info',event=>{trusted(event);return readBuildInfo(app.getAppPath(),app.getVersion(),app.isPackaged)});
     ipcMain.handle('complete-setup',async(event,request)=>{trusted(event);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);return status});
     ipcMain.handle('set-notification-preference',(event,enabled)=>{trusted(event);return setupController.notifications(enabled)});
     ipcMain.handle('revoke-network-access',event=>{trusted(event);setupController.revoke();setImmediate(()=>app.quit())});

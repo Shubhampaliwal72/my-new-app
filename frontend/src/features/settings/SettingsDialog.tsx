@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Loader2, Moon, Sun } from 'lucide-react';
 import Dialog from '../../components/ui/Dialog';
 import PermissionsSettings from '../onboarding/PermissionsSettings';
+import AboutSection from './AboutSection';
 import { errorMessage } from '../../types/guards';
 import type { usePeers } from '../contacts/usePeers';
 import type { useBackendDiagnostics } from '../diagnostics/useBackendDiagnostics';
@@ -39,9 +40,10 @@ export default function SettingsDialog(props: Props) {
     }
   };
   return <Dialog title="Settings" description="Make this messenger feel right for you." onClose={() => setIsSettingsOpen(false)} busy={busy} footer={<button className="ui-button ui-primary" disabled={busy} onClick={() => setIsSettingsOpen(false)}>Done</button>}>
-    <div className="ui-tabs" role="tablist" aria-label="Settings sections">{(['general', 'appearance', 'network'] as const).map(tab => <button key={tab} role="tab" aria-selected={settingsTab === tab} onClick={() => setSettingsTab(tab)}>{tab[0].toUpperCase() + tab.slice(1)}
+    <div className="ui-tabs" role="tablist" aria-label="Settings sections">{(['general', 'appearance', 'network', 'about'] as const).map(tab => <button key={tab} role="tab" aria-selected={settingsTab === tab} onClick={() => setSettingsTab(tab)}>{tab[0].toUpperCase() + tab.slice(1)}
     </button>)}
     </div>
+    {settingsTab === 'about' && <AboutSection />}
     {settingsTab === 'general' && <>
       <label className="ui-field">Display name<div className="ui-input-action">
         <input value={name} maxLength={64} onChange={event => setName(event.target.value)} />

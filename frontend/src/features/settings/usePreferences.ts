@@ -28,7 +28,7 @@ export function usePreferences() {
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-  const [settingsTab, setSettingsTab] = useState<'general' | 'network' | 'appearance'>('general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'network' | 'appearance' | 'about'>('general');
 
 
   const [isAddPeerOpen, setIsAddPeerOpen] = useState(false);

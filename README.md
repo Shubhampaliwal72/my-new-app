@@ -30,7 +30,7 @@ WORKSPACE / REPO STRUCTURE                YOUR LOCAL PC (e.g. D:\my-projects\my-
 │   ├── scripts/verify-packaging.cjs      │   ├── scripts\verify-packaging.cjs
 │   ├── package.json                      │   ├── package.json
 │   └── dist-installer/                   │   └── dist-installer\  <-- BUILT .EXE IS HERE!
-│       ├── Lymora-LAN-Setup-1.0.0.exe    │       ├── Lymora-LAN-Setup-1.0.0.exe
+│       ├── Lymora LAN-Setup-<version>-build.<number>-x64.exe    │       ├── Lymora LAN-Setup-<version>-build.<number>-x64.exe
 │       └── Lymora LAN 1.0.0.exe          │       └── Lymora LAN 1.0.0.exe
 ├── frontend/                             ├── frontend\
 │   ├── src/                              │   ├── src\
@@ -67,7 +67,7 @@ WORKSPACE / REPO STRUCTURE                YOUR LOCAL PC (e.g. D:\my-projects\my-
 | `electron\` | Desktop packaging wrapper | Packages the web frontend and Go backend executable into Windows `.exe` installers using `electron-builder`. |
 | `src\` | Root source code | Kept synchronized with `frontend\src\` for web preview and local development. |
 | `scripts\` | Verification and build utilities | Contains test scripts for multi-instance verification and packaging validation. |
-| `build-exe.bat` | Windows Batch Build Script | **The primary 1-click builder**: Cleans old artifacts, compiles frontend, compiles Go backend, stages files, and builds Windows installers. |
+| `build-exe.bat` | Windows Batch Build Script | **The primary 1-click builder**: Compiles, verifies, and archives a uniquely numbered Windows installer without deleting earlier builds. |
 | `package.json` | Master project manifest | Defines dependencies, build commands, and scripts. |
 
 ---
@@ -118,85 +118,21 @@ Make sure you have installed on your development machine:
 
 ## 4. How to Create the `.exe` File
 
-### Option A: Automated 1-Click Build (Recommended)
+Run `build-exe.bat` or `npm run build:desktop` from the project root. The workflow installs locked dependencies, compiles and verifies the app, and archives a numbered Windows NSIS installer. Previous builds are preserved.
 
-1. Open **Command Prompt (CMD)** on your Windows PC.
-2. Navigate to your project folder (e.g. drive `D:`):
-   ```cmd
-   D:
-   cd \my-projects\my-new-app
-   ```
-3. Run the master build script:
-   ```cmd
-   build-exe.bat
-   ```
-4. **The script will automatically perform all 5 steps**:
-   - `[1/5]` Cleans old `electron\dist-installer\` directory.
-   - `[2/5]` Runs `npm install` and compiles the frontend bundle into `frontend\dist\index.html`.
-   - `[3/5]` Compiles the native Go backend for Windows 64-bit (`backend-go\messenger-backend.exe`).
-   - `[4/5]` Copies `messenger-backend.exe` into `electron\resources\backend\`.
-   - `[5/5]` Runs `electron-builder` to produce the final Windows installer and standalone `.exe`.
-5. Upon completion, you will see `BUILD SUCCESSFUL!`.
+Example output:
 
----
-
-### Option B: Step-by-Step Manual CMD Commands
-
-If you prefer running each command manually in CMD:
-
-```cmd
-:: 1. Open CMD and go to your project root
-D:
-cd \my-projects\my-new-app
-
-:: 2. Clean old packaging output
-if exist "electron\dist-installer" rmdir /s /q "electron\dist-installer"
-
-:: 3. Build the frontend production bundle
-cd frontend
-call npm install
-call npm run build
-cd ..
-
-:: 4. Compile the native Go backend for Windows (amd64)
-cd backend-go
-set GOOS=windows
-set GOARCH=amd64
-go build -o messenger-backend.exe ./cmd/messenger
-cd ..
-
-:: 5. Stage the backend into Electron resources
-if not exist "electron\resources\backend" mkdir "electron\resources\backend"
-copy /y "backend-go\messenger-backend.exe" "electron\resources\backend\messenger-backend.exe"
-
-:: 6. Package the Windows desktop application
-cd electron
-call npm install
-call npm run dist:win
-cd ..
-```
-
----
-
-### Where the Generated `.exe` Files Are Located
-
-Open Windows File Explorer and navigate to:
 ```text
-D:\my-projects\my-new-app\electron\dist-installer
+electron/dist-installer/development/1.0.0/build-001/
+  Lymora LAN-Setup-1.0.0-build.001-x64.exe
+  win-unpacked/
+  build-info.json
+  SHA256SUMS.txt
 ```
 
-Inside this folder, you will find:
+The public version stays unchanged during development builds. For an explicit release, use `npm run release -- patch --notes-file release-notes.md` (or `minor` / `major`). Only successful releases update package versions and `CHANGELOG.md`.
 
-1. **`Lymora-LAN-Setup-1.0.0.exe`** (Recommended)
-   - The standard Windows NSIS Setup Installer.
-   - Installs the app into `%LOCALAPPDATA%\Programs\Lymora LAN`.
-   - Creates desktop and Start Menu shortcuts.
-   - Includes Windows Defender Firewall exception rules in `installer.nsh`.
-
-2. **`Lymora LAN 1.0.0.exe`**
-   - The standalone portable executable.
-   - Runs directly on any Windows PC without installation.
-   - Great for testing from a USB flash drive!
+See [Build and release guide](docs/BUILD_AND_RELEASE.md) for every command, version/build semantics, failure recovery, platform targets, signing, and upgrade checks. Do not delete the installer archive to start a new build.
 
 ---
 
@@ -226,7 +162,7 @@ Follow this exact checklist to verify two-way communication between two physical
 
 #### Step 1: Copy the Executable to the Second Computer
 1. Plug a USB flash drive into your build PC.
-2. Copy `Lymora-LAN-Setup-1.0.0.exe` (or `Lymora LAN 1.0.0.exe`) from `electron\dist-installer\` to the USB drive.
+2. Copy the numbered Setup installer from its `electron/dist-installer/development/<version>/build-<number>/` folder to the USB drive.
 3. Plug the USB drive into **Computer 2 (PC-2)** and copy the file onto the Desktop or Downloads folder.
 
 #### Step 2: Connect Both Computers to the Same Network

@@ -50,6 +50,7 @@ export interface NotificationPayload {
 }
 
 export interface ElectronAPI {
+  getAppBuildInfo(): Promise<import('./build-info').AppBuildInfo>;
   getSetupStatus(): Promise<import('./setup').SetupStatus>;
   completeSetup(request: import('./setup').SetupRequest): Promise<import('./setup').SetupStatus>;
   setNotificationPreference(enabled: boolean): Promise<import('./setup').SetupStatus>;

@@ -6,7 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist/index.html');
-const backendExePath = path.resolve(__dirname, '../resources/backend/messenger-backend.exe');
+const binaryName = process.env.LYMORA_TARGET_PLATFORM && process.env.LYMORA_TARGET_PLATFORM !== 'win' ? 'messenger-backend' : 'messenger-backend.exe';
+const backendExePath = path.resolve(__dirname, '../resources/backend', binaryName);
 
 console.log('====================================================');
 console.log('  Lymora LAN Desktop - Pre-Build Packaging Guard   ');

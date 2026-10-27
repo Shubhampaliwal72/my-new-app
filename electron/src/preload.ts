@@ -7,6 +7,7 @@ import type { ElectronAPI, NotificationPayload } from '../../shared/electron-api
  * Keeps Node.js APIs isolated from web context (Security Best Practice).
  */
 const electronAPI: ElectronAPI = {
+  getAppBuildInfo: () => ipcRenderer.invoke('get-app-build-info'),
   getSetupStatus: () => ipcRenderer.invoke('get-setup-status'),
   completeSetup: request => ipcRenderer.invoke('complete-setup',request),
   setNotificationPreference: enabled => ipcRenderer.invoke('set-notification-preference',enabled),

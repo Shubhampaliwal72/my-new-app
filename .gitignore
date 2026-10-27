@@ -2,6 +2,7 @@
 node_modules/
 
 # Build outputs
+.build/
 build/
 dist/
 coverage/
@@ -40,6 +41,7 @@ backend-go/step1-backend.exe
 # Generated binaries and packaging artifacts
 electron/dist-installer/
 electron/resources/backend/*.exe
+electron/resources/backend/messenger-backend
 electron/resources/backend/build-manifest.json
 backend-go/messenger-backend
 backend-go/messenger-backend.exe
