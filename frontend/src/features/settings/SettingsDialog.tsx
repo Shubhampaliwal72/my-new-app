@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Loader2, Moon, Sun } from 'lucide-react';
 import Dialog from '../../components/ui/Dialog';
+import PermissionsSettings from '../onboarding/PermissionsSettings';
 import { errorMessage } from '../../types/guards';
 import type { usePeers } from '../contacts/usePeers';
 import type { useBackendDiagnostics } from '../diagnostics/useBackendDiagnostics';
@@ -57,6 +58,7 @@ export default function SettingsDialog(props: Props) {
       </select>
         <small>Background messages and notifications keep working.</small>
       </label>
+      <PermissionsSettings />
     </>}
     {settingsTab === 'appearance' && <>
       <div>

@@ -1,0 +1,18 @@
+> node scripts/run-electron-smoke.cjs
+
+{
+  "passed": false,
+  "checks": [],
+  "errors": [
+    "Error: ERR_FILE_NOT_FOUND (-6) loading 'file:///D:/my-projects/my-new-app/frontend/dist/index.html'\n    at rejectAndCleanup (node:electron/js2c/browser_init:2:80099)\n    at WebContents.finishListener (node:electron/js2c/browser_init:2:80261)\n    at WebContents.emit (node:events:518:28)"
+  ],
+  "connections": 0,
+  "electron": "32.3.3",
+  "node": "20.18.1",
+  "mainWebSocketConstructor": "undefined",
+  "scope": "Production renderer/preload with a test host and loopback HTTP/STOMP fixtures; production Go/main/tray and physical LAN are not tested."
+}
+(node:13096) electron: Failed to load URL: file:///D:/my-projects/my-new-app/frontend/dist/index.html with error: ERR_FILE_NOT_FOUND
+(Use `electron --trace-warnings ...` to show where the warning was created)
+
+EXIT 1

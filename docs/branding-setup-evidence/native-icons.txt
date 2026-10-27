@@ -1,0 +1,46 @@
+
+{
+  "passed": true,
+  "icons": [
+    {
+      "name": "icon.ico",
+      "sizes": [
+        16,
+        20,
+        24,
+        32,
+        48,
+        64,
+        128,
+        256
+      ]
+    },
+    {
+      "name": "tray-icon.ico",
+      "sizes": [
+        16,
+        20,
+        24,
+        32,
+        40,
+        48,
+        64
+      ]
+    }
+  ],
+  "applicationRuntimeSize": {
+    "width": 256,
+    "height": 256
+  },
+  "trayRuntimeSize": {
+    "width": 32,
+    "height": 32
+  },
+  "trayScaleFactors": [
+    1,
+    2
+  ],
+  "faviconMatches": true
+}
+
+EXIT 0

@@ -6,7 +6,8 @@
   "private": true,
   "main": "dist/main.js",
   "scripts": {
-    "build": "tsc",
+    "build": "npm run build:icons && tsc",
+    "build:icons": "node scripts/run-icon-build.cjs",
     "verify:packaging": "node scripts/verify-packaging.cjs",
     "dev": "tsc && electron .",
     "start": "electron .",
@@ -61,9 +62,11 @@
       "target": [
         "nsis"
       ],
-      "icon": "resources/icon.png"
+      "icon": "resources/icon.ico"
     },
     "nsis": {
+      "installerIcon": "resources/icon.ico",
+      "uninstallerIcon": "resources/icon.ico",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

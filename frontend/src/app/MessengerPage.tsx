@@ -1,4 +1,4 @@
-import { MessageSquare } from 'lucide-react';
+import Brand from '../components/Brand';
 import Tooltips from '../components/ui/Tooltips';
 import GroupsPanel from '../features/groups/GroupsPanel';
 import { useGroups } from '../features/groups/useGroups';
@@ -66,7 +66,7 @@ export default function MessengerPage() {
               />
             ) : (
               <main className="ui-welcome">
-                <div className="ui-welcome-icon"><MessageSquare size={32} /></div>
+                <Brand variant="mark" />
                 <h1>Good conversations start here.</h1>
                 <p>Choose a device to chat, or add someone on your local network.</p>
                 <button className="ui-button ui-primary" onClick={() => preferences.setIsAddPeerOpen(true)}>

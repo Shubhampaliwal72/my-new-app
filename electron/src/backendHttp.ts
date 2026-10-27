@@ -4,9 +4,10 @@ import * as http from 'http';
 export function createBackendHttpAgent() {
     return new http.Agent({ keepAlive: true, maxSockets: Infinity, maxFreeSockets: 8, keepAliveMsecs: 60000, timeout: 30000 });
 }
-export function backendJSON(port: number, route: string, agent: http.Agent): Promise<unknown> {
+export function backendJSON(port: number, route: string, agent: http.Agent, options?: {method: string; body: unknown}): Promise<unknown> {
     return new Promise((resolve, reject) => {
-        const req = http.get({ hostname: '127.0.0.1', port, path: route, agent }, response => {
+        const body=options?JSON.stringify(options.body):undefined;
+        const req = http.request({ hostname: '127.0.0.1', port, path: route, agent, method:options?.method||'GET', headers:body?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)}:undefined }, response => {
             let body = '';
             response.setEncoding('utf8');
             response.on('data', chunk => body += chunk);
@@ -23,5 +24,6 @@ export function backendJSON(port: number, route: string, agent: http.Agent): Pro
         const timer = setTimeout(() => req.destroy(new Error('Backend snapshot deadline exceeded')), 1500);
         req.once('close', () => clearTimeout(timer));
         req.once('error', reject);
+        req.end(body);
     });
 }

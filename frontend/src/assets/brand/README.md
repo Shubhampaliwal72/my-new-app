@@ -130,10 +130,18 @@ not an icon used inside the app.
 
 ## Integration status
 
-Only the export folders/checklist have been prepared. No new logo images were
-retrieved from Canva, and application code still uses its existing branding.
-After the files are supplied, wire the theme-specific header/empty-state assets,
-favicon, and separate desktop/tray icon resolvers, then verify frontend and
-Electron builds. The current resolver tries tray artwork even for window icons;
-split those uses when integrating so the small tray image is not used for the
-window/notification icon.
+The user-supplied PNGs are integrated. `components/Brand.tsx` selects the artwork
+for each theme. The horizontal logo's measured visible bounds are x=77..840,
+y=57..342 on its 1200 x 400 transparent canvas. The SVG frame removes only
+surrounding transparent space; it does not redraw, recolor or distort the image.
+The header renders at 166 x 65 CSS pixels (150 x 59 in narrower windows), with
+a slightly larger logo in setup. The symbol is used in the welcome screen.
+
+Desktop icons have separate app and tray resolvers. Run
+`npm --prefix electron run build:icons` to regenerate app/tray multi-size ICOs
+and `frontend/public/favicon.ico` from the supplied PNG masters. Electron's
+build also runs this step. Rebuild the frontend after changing brand assets so
+its recorded source manifest and copied favicon remain current.
+
+See `docs/BRANDING_AND_SETUP.md` at the project root for first-run permissions,
+verification, screenshots, and remaining installer/runtime verification limits.

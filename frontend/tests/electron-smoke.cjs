@@ -13,6 +13,7 @@ const files=new Map();
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
 const groupFixture=require('./groups-fixture.cjs')({peers,profile,broadcast});
 let win,connections=0,fixturePort=0;
+let setupPreferences={version:1,completed:false,displayName:'',lanAccess:false,notifications:false};
 function route(url,body={},method="GET"){
   const pathname=new URL(url,'http://localhost').pathname;
   const groupResponse=groupFixture.route(pathname,body,method);if(groupResponse!==undefined)return groupResponse;
@@ -95,12 +96,19 @@ app.whenReady().then(async()=>{
   fixturePort=server.address().port;
   const isolatedPreload=path.join(output,'preload-'+fixturePort+'.cjs');
   fs.writeFileSync(isolatedPreload,fs.readFileSync(path.join(root,'electron/dist/preload.js'),'utf8').replaceAll('8085',String(fixturePort)));
+  ipcMain.handle('get-setup-status',()=>({...setupPreferences}));
+  ipcMain.handle('complete-setup',(_event,request)=>{if(!request.lanAccess||!request.displayName.trim())throw new Error('Explicit permission required');setupPreferences={...request,version:1,completed:true};profile.displayName=request.displayName;return setupPreferences});
+  ipcMain.handle('set-notification-preference',(_event,enabled)=>{setupPreferences.notifications=enabled;return {...setupPreferences}});
+  ipcMain.handle('revoke-network-access',()=>{setupPreferences={version:1,completed:false,displayName:'',lanAccess:false,notifications:false}});
+  ipcMain.on('quit-setup',()=>{});
   ipcMain.handle('invoke-backend',(_event,{path:routePath,body,method})=>{requests.push(routePath);return {ok:true,status:200,data:route(routePath,body,method)};});
   for(const [name,value]of Object.entries({'get-local-ip':profile.ipAddress,'get-hostname':profile.hostname,'get-all-adapters':[{name:'Test adapter',ip:profile.ipAddress}],'get-network-interfaces':{},'get-pending-chat':null,'ping-backend':{ok:true},'get-backend-status':{isProcessRunning:true},'get-process-metrics':null,'get-diagnostics':{scope:'test-host'}}))ipcMain.handle(name,()=>value);
   win=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{preload:isolatedPreload,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,offscreen:true}});
   win.webContents.on('console-message',(_event,level,message)=>{if(level>=3)errors.push(message);});
   win.webContents.on('render-process-gone',(_event,details)=>errors.push('Renderer exited: '+details.reason));
   await win.loadFile(path.join(root,'frontend/dist/index.html'));
+  await require('./branding-setup-smoke.cjs').setup({win,evaluate,waitFor,checks,requests,sockets,capture,output});
+  await require('./branding-setup-smoke.cjs').logos({evaluate,waitFor,checks});
   await waitFor(()=>evaluate(()=>!!document.querySelector('[role="button"][aria-label="Renderer Peer 2"]')),'preload, IPC and peer list render');
   await waitFor(()=>[...sockets].some(socket=>socket.topics.size===5),'one STOMP subscription per topic');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
@@ -154,13 +162,13 @@ app.whenReady().then(async()=>{
   checks.push('light theme preference and runtime CSS tokens agree');
   const themeMutation=await evaluate(async()=>{
     const root=document.documentElement;root.style.setProperty('--accent','#4c1d95');
-    const brand=document.querySelector('.ui-brand-icon'),primary=document.querySelector('.ui-button.ui-primary, .composer-send');
+    const primary=document.querySelector('.ui-button.ui-primary, .composer-send');
     await new Promise(resolve=>setTimeout(resolve,300));
-    const colors=[brand,primary].map(element=>element?getComputedStyle(element).backgroundColor:null);
+    const colors=[primary].map(element=>element?getComputedStyle(element).backgroundColor:null);
     root.style.removeProperty('--accent');return colors;
   });
   if(themeMutation.some(color=>color!=='rgb(76, 29, 149)'))throw new Error('Shared primary controls did not follow the central accent token: '+themeMutation);
-  checks.push('one runtime accent token updates shared primary controls');
+  checks.push('primary controls follow the runtime accent while the logo preserves its artwork');
   await new Promise(resolve=>setTimeout(resolve,350));
   fs.writeFileSync(path.join(output,'light.png'),(await capture()).toPNG());
   const border=await evaluate(()=>{const field=document.querySelector('textarea');field.focus();const style=getComputedStyle(field);return {outline:style.outlineWidth,border:style.borderTopWidth,shadow:style.boxShadow};});
@@ -198,6 +206,11 @@ app.whenReady().then(async()=>{
   checks.push('legacy CLEAR_CHAT events never render as messages');
   await evaluate(()=>document.querySelector('[aria-label="Settings"]').click());
   await waitFor(()=>evaluate(()=>document.querySelector('[role="dialog"]')?.textContent.includes('Display name')),'simplified settings open');
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[role="switch"][aria-label="Desktop notifications"]')&&!document.querySelector('[role="switch"][aria-label="Desktop notifications"]').disabled),'notification preference is available in Settings');
+  await evaluate(()=>document.querySelector('[role="switch"][aria-label="Desktop notifications"]').click());
+  await waitFor(()=>evaluate(()=>document.querySelector('[role="switch"][aria-label="Desktop notifications"]').getAttribute('aria-checked')==='true'),'notifications can be explicitly enabled after setup');
+  await evaluate(()=>document.querySelector('[role="switch"][aria-label="Desktop notifications"]').click());
+  await waitFor(()=>evaluate(()=>document.querySelector('[role="switch"][aria-label="Desktop notifications"]').getAttribute('aria-checked')==='false'),'notification preference can be turned off again');
   fs.writeFileSync(path.join(output,'settings.png'),(await capture()).toPNG());
   await evaluate(()=>[...document.querySelectorAll('[role="tab"]')].find(button=>button.textContent==='Appearance')?.click());
   await evaluate(()=>[...document.querySelectorAll('.ui-theme-option')].find(button=>button.textContent.includes('Dark'))?.click());
@@ -227,6 +240,10 @@ app.whenReady().then(async()=>{
   win.setSize(960,640);await waitFor(()=>evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'resizing keeps the application within the window');
   if(connections!==1)throw new Error(`Expected one socket across UI changes; got ${connections}`);
   checks.push('UI changes preserve the single socket');
+  const reloaded=new Promise(resolve=>win.webContents.once('did-finish-load',resolve));
+  win.webContents.reload();await reloaded;
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Chats"]')&&!document.querySelector('#setup-title')),'completed setup stays complete after renderer reload');
+  await waitFor(()=>connections===2,'renderer reload creates one replacement socket');
   const NodeWebSocket=require(process.env.LYMORA_SMOKE_WS_PACKAGE||path.join(root,'electron/node_modules/ws'));
   const client=new NodeWebSocket(`ws://127.0.0.1:${fixturePort}/ws`);
   await new Promise((resolve,reject)=>{client.on('open',resolve);client.on('error',reject);});

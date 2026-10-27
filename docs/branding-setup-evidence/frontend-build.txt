@@ -1,0 +1,30 @@
+> npm.cmd run build
+
+> lan-messenger@1.0.0 build
+> npm --prefix frontend run build
+
+
+> lan-messenger-frontend@1.0.0 build
+> vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 1740 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                             1.01 kB │ gzip:   0.47 kB
+dist/assets/mark-dark-D1WSSTUA.png         33.61 kB
+dist/assets/logo-dark-c1GrqZJr.png         34.36 kB
+dist/assets/logo-light-CNqrK-DX.png        34.62 kB
+dist/assets/index-BlEu1Ihr.css             68.93 kB │ gzip:  12.50 kB
+dist/assets/index-BlZklREq.js             361.96 kB │ gzip: 109.97 kB
+dist/assets/EmojiPickerPanel-BrqGSEIm.js  363.71 kB │ gzip:  88.60 kB
+
+✓ built in 12.56s
+[33m[PLUGIN_TIMINGS] [0mJavaScript callbacks ran for 1.2s of this 12.5s build (10%).
+1 callback is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - plugin vite:asset load (4 calls)
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.
+
+
+EXIT 0

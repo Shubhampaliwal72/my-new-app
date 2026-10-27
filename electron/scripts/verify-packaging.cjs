@@ -13,6 +13,10 @@ console.log('  Lymora LAN Desktop - Pre-Build Packaging Guard   ');
 console.log('====================================================');
 
 let hasErrors = false;
+for (const name of ['icon.png','icon.ico','tray-icon.png','tray-icon@2x.png','tray-icon.ico']) {
+ const file=path.resolve(__dirname,'../resources',name);
+ if(!fs.existsSync(file)||fs.statSync(file).size===0){console.error('[FATAL ERROR] Missing brand asset: '+file);hasErrors=true;}
+}
 const {inputs,binaryHash}=require('../../scripts/build-inputs.cjs');
 try {
  if(fs.existsSync(path.resolve(__dirname,'../../src')))throw new Error('Duplicate root src/ exists; only frontend/src/ is supported.');

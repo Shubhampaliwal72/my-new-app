@@ -7,6 +7,11 @@ import type { ElectronAPI, NotificationPayload } from '../../shared/electron-api
  * Keeps Node.js APIs isolated from web context (Security Best Practice).
  */
 const electronAPI: ElectronAPI = {
+  getSetupStatus: () => ipcRenderer.invoke('get-setup-status'),
+  completeSetup: request => ipcRenderer.invoke('complete-setup',request),
+  setNotificationPreference: enabled => ipcRenderer.invoke('set-notification-preference',enabled),
+  revokeNetworkAccess: () => ipcRenderer.invoke('revoke-network-access'),
+  quitSetup: () => ipcRenderer.send('quit-setup'),
   platform: process.platform,
   backendPort: 8085,
   backendUrl: 'http://127.0.0.1:8085',

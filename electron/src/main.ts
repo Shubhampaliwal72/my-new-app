@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, nativeImage, screen, powerMonitor } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, screen, powerMonitor } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
 import * as net from 'net';
@@ -10,6 +10,9 @@ import WebSocket from 'ws';
 import {NotificationFrames,NotificationGate,type IncomingNotification} from './notifications';
 import {createBackendHttpAgent,backendJSON} from './backendHttp';
 import {runCommand} from './commands';
+import {appIcon as loadAppIcon,trayIcon as loadTrayIcon} from './icons';
+import {SetupController} from './setupController';
+import {pathToFileURL} from 'node:url';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
@@ -30,6 +33,8 @@ const IS_DEV = process.env.NODE_ENV !== 'production' && !app.isPackaged;
  * messages. Every IPC request also has a wall-clock deadline.
  */
 const backendHttpAgent = createBackendHttpAgent();
+let authorizeBackend: (name:string)=>Promise<void> = async()=>{throw new Error('Application is starting.')};
+const setupController = new SetupController(path.join(app.getPath('userData'),'access-preferences.json'),path.join(app.getPath('userData'),'data','messengerdb.json'),name=>authorizeBackend(name));
 
 /**
  * 1. Single Instance Lock Enforcement
@@ -51,6 +56,24 @@ if (!gotTheLock) {
     }
   });
 
+  authorizeBackend = name=>startAuthorizedBackend(name);
+  function ownRenderer(url: string) {
+    if(!url)return false;
+    if(IS_DEV){try{return new URL(url).origin==='http://localhost:3000'}catch{return false}}
+    return url.split(/[?#]/,1)[0]===pathToFileURL(path.join(process.resourcesPath,'frontend','index.html')).href;
+  }
+  let authorizedStart: Promise<void> | null = null;
+  function startAuthorizedBackend(initialDisplayName?: string): Promise<void> {
+    if(authorizedStart)return authorizedStart;
+    authorizedStart=(async()=>{
+      await initBackend(initialDisplayName);
+      const ready=await waitForBackend(12,500);
+      if(!ready)throw new Error('The local service did not become ready. Try again or check the launch log.');
+      if(initialDisplayName)await backendJSON(Number(BACKEND_PORT),'/api/profile',backendHttpAgent,{method:'PUT',body:{displayName:initialDisplayName}});
+      mainWindow?.webContents.send('backend-ready',{isReady:true});connectMainWebSocket();
+    })().finally(()=>{authorizedStart=null});
+    return authorizedStart;
+  }
   function writeLaunchLog(msg: string) {
     console.log(msg);
     try {
@@ -234,7 +257,8 @@ if (!gotTheLock) {
    * Spawns or reuses the native Go backend process.
    * Performs pre-flight port binding checks to eliminate orphaned process collisions.
    */
-  async function initBackend(): Promise<void> {
+  async function initBackend(initialDisplayName?: string): Promise<void> {
+    if(!setupController.status().lanAccess)throw new Error('Local-network access has not been allowed.');
     writeLaunchLog('----------------------------------------------------');
     writeLaunchLog('[Electron] Initializing native Go backend lifecycle...');
 
@@ -345,6 +369,7 @@ if (!gotTheLock) {
           ...process.env,
           HTTP_PORT: BACKEND_PORT,
           DATA_DIR: dataDir,
+          ...(initialDisplayName?{DISPLAY_NAME:initialDisplayName}:{}),
         },
       });
 
@@ -394,58 +419,11 @@ if (!gotTheLock) {
     return backendCleanup;
   }
 
-  /**
-   * Robust application icon resolver for Window and System Tray.
-   * Traverses all possible disk locations in development and packaged modes,
-   * with a guaranteed crisp in-memory RGBA fallback if files are not found.
-   */
-  function getAppIcon(): Electron.NativeImage {
-    const candidates = [
-      path.join(process.resourcesPath, 'resources', 'tray-icon.png'),
-      path.join(process.resourcesPath, 'tray-icon.png'),
-      path.join(process.resourcesPath, 'resources', 'icon.png'),
-      path.join(process.resourcesPath, 'icon.png'),
-      path.join(app.getAppPath(), 'resources', 'tray-icon.png'),
-      path.join(app.getAppPath(), 'resources', 'icon.png'),
-      path.join(__dirname, '../resources/tray-icon.png'),
-      path.join(__dirname, '../resources/icon.png'),
-      path.join(process.cwd(), 'electron', 'resources', 'tray-icon.png'),
-      path.join(process.cwd(), 'electron', 'resources', 'icon.png'),
-    ];
-
-    for (const c of candidates) {
-      try {
-        if (fs.existsSync(c)) {
-          const img = nativeImage.createFromPath(c);
-          if (!img.isEmpty()) {
-            return img;
-          }
-        }
-      } catch {}
-    }
-
-    // High-contrast 32x32 RGBA emerald chat bubble in-memory fallback
-    const size = 32;
-    const buffer = Buffer.alloc(size * size * 4);
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const idx = (y * size + x) * 4;
-        const dx = x - 16;
-        const dy = y - 16;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist <= 14) {
-          // Emerald Green (#10B981)
-          buffer[idx] = 16;
-          buffer[idx + 1] = 185;
-          buffer[idx + 2] = 129;
-          buffer[idx + 3] = 255;
-        } else {
-          buffer[idx + 3] = 0;
-        }
-      }
-    }
-    return nativeImage.createFromBuffer(buffer, { width: size, height: size });
+  function iconRoots() {
+    return [path.join(process.resourcesPath,'resources'),process.resourcesPath,path.join(app.getAppPath(),'resources'),path.resolve(__dirname,'../resources')];
   }
+  function getAppIcon() { return loadAppIcon(iconRoots()); }
+  function getTrayIcon() { return loadTrayIcon(iconRoots()); }
 
   /**
    * Persistent window state management (saves dimensions, coordinates, and maximize state).
@@ -581,9 +559,9 @@ if (!gotTheLock) {
       tray = null;
     }
 
-    const appIcon = getAppIcon();
+    const appIcon = getTrayIcon();
     tray = new Tray(appIcon);
-    tray.setToolTip(`${APP_CONFIG.name} (Active)`);
+    tray.setToolTip(setupController.status().completed?APP_CONFIG.name:APP_CONFIG.name+' — Setup');
 
     const contextMenu = Menu.buildFromTemplate([
       {
@@ -810,6 +788,7 @@ if (!gotTheLock) {
     // Handle window close: respect user preference (minimize to tray vs full quit)
     mainWindow.on('close', (event) => {
       if (isQuitting) return;
+      if(!setupController.status().completed){app.quit();return;}
 
       if (closeActionPreference === 'minimize') {
         event.preventDefault();
@@ -863,6 +842,14 @@ if (!gotTheLock) {
   }
 
   function setupIpc() {
+    const trusted = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => {
+      if(event.sender!==mainWindow?.webContents || event.senderFrame!==mainWindow.webContents.mainFrame || !ownRenderer(event.senderFrame.url))throw new Error('This action is available only in the app window.');
+    };
+    ipcMain.handle('get-setup-status',event=>{trusted(event);return setupController.status()});
+    ipcMain.handle('complete-setup',async(event,request)=>{trusted(event);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);return status});
+    ipcMain.handle('set-notification-preference',(event,enabled)=>{trusted(event);return setupController.notifications(enabled)});
+    ipcMain.handle('revoke-network-access',event=>{trusted(event);setupController.revoke();setImmediate(()=>app.quit())});
+    ipcMain.on('quit-setup',event=>{trusted(event);app.quit()});
     ipcMain.handle('get-diagnostics', () => ({
       webSocket:{...notificationDiagnostics.webSocket},
       notification:{supported:Notification.isSupported(),recent:[...notificationDiagnostics.recent]},
@@ -876,6 +863,7 @@ if (!gotTheLock) {
     });
 
     ipcMain.handle('invoke-backend', async (_event, payload: { path: string; method?: string; headers?: Record<string, string>; body?: any }) => {
+      if(!setupController.status().lanAccess)return {ok:false,status:403,data:{errorMessage:'Allow local-network access in setup first.'}};
       return new Promise((resolve) => {
         const reqPath = payload?.path || '/api/health';
         const method = (payload?.method || 'GET').toUpperCase();
@@ -968,6 +956,7 @@ if (!gotTheLock) {
     });
 
     ipcMain.handle('test-tcp-connection', async (_event, payload: { host: string; port: number; timeoutMs?: number }) => {
+      if(!setupController.status().lanAccess)throw new Error('Allow local-network access first.');
       const host = payload?.host || '127.0.0.1';
       const port = payload?.port || 8889;
       const timeoutMs = Math.min(Math.max(payload?.timeoutMs || 2500, 500), 5000);
@@ -1130,6 +1119,7 @@ if (!gotTheLock) {
     });
 
     ipcMain.on('show-notification', (_event, payload: { title: string; body: string; peerId?: string }) => {
+      if(!setupController.status().completed || !setupController.status().notifications || _event.sender!==mainWindow?.webContents)return;
       if (Notification.isSupported()) {
         const notification = new Notification({
           title: payload.title || APP_CONFIG.name,
@@ -1165,18 +1155,22 @@ if (!gotTheLock) {
       }
     });
 
-    ipcMain.handle('fix-firewall-elevation', async () => {
+    ipcMain.handle('fix-firewall-elevation', async (event) => {
+      trusted(event);
+      if(!setupController.status().lanAccess)throw new Error('Allow local-network access first.');
       if (process.platform !== 'win32') return { success: true };
       try {
         const tmpBat = path.join(os.tmpdir(), `lymora-firewall-${Date.now()}.bat`);
+        const backendPath=backendProcess?.spawnfile||path.resolve(app.isPackaged?path.join(process.resourcesPath,'backend'):path.join(__dirname,'../../backend-go'),'messenger-backend.exe');
+        if(!fs.existsSync(backendPath))throw new Error('The backend executable could not be located.');
         const batContent = `@echo off\r\n` +
           `netsh advfirewall firewall delete rule name="${APP_CONFIG.name} TCP Messaging" >nul 2>&1\r\n` +
           `netsh advfirewall firewall delete rule name="${APP_CONFIG.name} UDP Discovery" >nul 2>&1\r\n` +
-          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} TCP Messaging" dir=in action=allow protocol=TCP localport=8889 profile=any\r\n` +
-          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} UDP Discovery" dir=in action=allow protocol=UDP localport=8888 profile=any\r\n` +
+          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} TCP Messaging" dir=in action=allow protocol=TCP localport=8889 program="${backendPath}" profile=private remoteip=LocalSubnet\r\nif errorlevel 1 exit /b 1\r\n` +
+          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} UDP Discovery" dir=in action=allow protocol=UDP localport=8888 program="${backendPath}" profile=private remoteip=LocalSubnet\r\nif errorlevel 1 exit /b 1\r\n` +
           `del "%~f0"\r\n`;
         fs.writeFileSync(tmpBat, batContent);
-        (await runCommand(`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '${tmpBat}' -Verb RunAs -Wait"`, { stdio: 'ignore', timeout: 120000 }));
+        (await runCommand(`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$firewallProcess = Start-Process -FilePath '${tmpBat.replace(/'/g,"''")}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $firewallProcess.ExitCode"`, { stdio: 'ignore', timeout: 120000 }));
         return { success: true };
       } catch (err: any) {
         console.error('[Electron] Failed to trigger firewall elevation:', err);
@@ -1262,15 +1256,6 @@ if (!gotTheLock) {
     });
   }
 
-  async function ensureWindowsFirewallRules(): Promise<void> {
-    if (process.platform !== 'win32') return;
-    try {
-      (await runCommand(`netsh advfirewall firewall add rule name="${APP_CONFIG.name} TCP Messaging" dir=in action=allow protocol=TCP localport=8889 profile=any`, { stdio: 'ignore' }));
-      (await runCommand(`netsh advfirewall firewall add rule name="${APP_CONFIG.name} UDP Discovery" dir=in action=allow protocol=UDP localport=8888 profile=any`, { stdio: 'ignore' }));
-      console.log('[Electron] Windows Firewall inbound rules for 8888/8889 verified.');
-    } catch {}
-  }
-
   const activeConversation = new Set<string>();
   const notificationGate = new NotificationGate();
   const activeNotifications = new Map<string,Notification>();
@@ -1291,6 +1276,7 @@ if (!gotTheLock) {
   }
 
   function connectMainWebSocket() {
+    if(!setupController.status().lanAccess)return;
     if (isQuitting) return;
     if (mainWsReconnect) clearTimeout(mainWsReconnect);
     mainWsReconnect = null;
@@ -1354,6 +1340,7 @@ if (!gotTheLock) {
   }
 
   function handleMainProcessIncomingMessage(msg: IncomingNotification, receivedAt=performance.now()) {
+    if(!setupController.status().completed || !setupController.status().notifications)return;
     const eventId=msg.diagnosticId || msg.id;
     reportMainObservation(eventId,'main_ui_received',receivedAt,'local WebSocket callback -> parsed');
     const isUnfocused = !mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused() || !mainWindow.isVisible() || mainWindow.isMinimized();
@@ -1407,10 +1394,11 @@ if (!gotTheLock) {
   app.whenReady().then(async () => {
     // Set AppUserModelId to match electron-builder appId for Windows desktop notifications
     app.setAppUserModelId('in.lymora.lan');
-    await ensureWindowsFirewallRules();
+
 
     // Requirement 3c: Reset connection pool when system resumes from sleep
     powerMonitor.on('resume', () => {
+      if(!setupController.status().completed||!setupController.status().lanAccess)return;
       console.log('[Electron] System resumed from sleep: resetting connection pool.');
       try {
         const resetReq = http.request({
@@ -1460,21 +1448,15 @@ if (!gotTheLock) {
       });
     }
 
+    session.defaultSession.setPermissionRequestHandler((contents,permission,callback,details)=>callback(setupController.permission(permission,contents===mainWindow?.webContents && ownRenderer(details.requestingUrl))));
+    session.defaultSession.setPermissionCheckHandler((contents,permission,origin,details)=>setupController.permission(permission,contents===mainWindow?.webContents && ownRenderer(details.requestingUrl||origin)));
     setupIpc();
     createTray();
-    await initBackend();
-
-    // Wait for backend to be ready in background
-    waitForBackend(20, 1000).then((isReady) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('backend-ready', { isReady });
-      }
-      if (isReady) {
-        connectMainWebSocket();
-      }
-    });
 
     await createWindow();
+    if(setupController.status().completed && setupController.status().lanAccess) {
+      void startAuthorizedBackend().catch(error=>writeLaunchLog('[Electron] Authorized backend startup failed: '+String(error)));
+    }
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {

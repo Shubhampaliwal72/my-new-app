@@ -10,7 +10,7 @@ function inputs(kind) {
    if(entry.isDirectory())visit(name);else if(kind==='backend'||!name.endsWith('_test.go'))names.push(name);
   }
  }
- if(kind==='frontend'){visit('frontend/src');visit('shared');names.push('frontend/index.html','frontend/vite.config.ts','frontend/package.json','backend-go/app-config.json');}
+ if(kind==='frontend'){visit('frontend/src');if(fs.existsSync(path.join(root,'frontend/public')))visit('frontend/public');visit('shared');names.push('frontend/index.html','frontend/vite.config.ts','frontend/package.json','backend-go/app-config.json');}
  else {
   visit('backend-go/cmd');
   visit('backend-go/internal');

@@ -1,0 +1,14 @@
+> npm.cmd --prefix electron run build
+
+> lymoralan-desktop@1.0.0 build
+> npm run build:icons && tsc
+
+
+> lymoralan-desktop@1.0.0 build:icons
+> node scripts/run-icon-build.cjs
+
+
+Derived app/tray ICO variants and favicon from the supplied PNGs.
+[20952:1027/195413.072:ERROR:os_crypt_win.cc(72)] Failed to encrypt: The system cannot find the file specified. (0x2)
+
+EXIT 0

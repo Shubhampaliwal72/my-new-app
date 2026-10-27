@@ -50,6 +50,11 @@ export interface NotificationPayload {
 }
 
 export interface ElectronAPI {
+  getSetupStatus(): Promise<import('./setup').SetupStatus>;
+  completeSetup(request: import('./setup').SetupRequest): Promise<import('./setup').SetupStatus>;
+  setNotificationPreference(enabled: boolean): Promise<import('./setup').SetupStatus>;
+  revokeNetworkAccess(): Promise<void>;
+  quitSetup(): void;
   platform: string;
   backendPort: number;
   backendUrl: string;

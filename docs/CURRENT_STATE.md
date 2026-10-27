@@ -1,4 +1,19 @@
-# Current state — shared groups and rounded navigation
+# Current state — supplied logos and explicit first-run setup
+
+The user's seven PNG assets are integrated on `dev` with theme-aware header and
+welcome branding, separate app/tray loaders, generated Windows ICO variants and
+favicon. First-run setup asks for a display name, explicit required LAN access,
+and optional notifications. Desktop backend startup is gated by consent; privacy
+controls are available in Settings. Automatic installer/startup firewall additions
+were replaced with an explicit user action. See
+[BRANDING_AND_SETUP.md](BRANDING_AND_SETUP.md) for behavior and evidence.
+Frontend/test TypeScript, 38 frontend tests, nine Electron tests, builds, native
+icon checks and 82 renderer checks passed. Go source is unchanged. No installer,
+commit or push has been produced for this follow-up.
+
+---
+
+# Previous shared groups and rounded navigation
 
 Shared LAN text groups, creation and member-list dialogs, per-recipient
 delivery/retry, persisted group state, unread counts, and group notification

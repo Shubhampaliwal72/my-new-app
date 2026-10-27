@@ -1,0 +1,58 @@
+> node --test electron/tests/step3a.test.cjs electron/tests/notifications.test.cjs electron/tests/setup.test.cjs
+TAP version 13
+# Subtest: both directions notify when unfocused, including a focused window showing another conversation
+ok 1 - both directions notify when unfocused, including a focused window showing another conversation
+  ---
+  duration_ms: 2.911
+  ...
+# Subtest: fragmented and combined STOMP messages preserve emoji; control, read and outgoing events never notify
+ok 2 - fragmented and combined STOMP messages preserve emoji; control, read and outgoing events never notify
+  ---
+  duration_ms: 2.1306
+  ...
+# Subtest: group notifications use the group conversation rather than a direct-message identity
+ok 3 - group notifications use the group conversation rather than a direct-message identity
+  ---
+  duration_ms: 0.9155
+  ...
+# Subtest: new setup starts no service until name and explicit LAN permission are supplied
+ok 4 - new setup starts no service until name and explicit LAN permission are supplied
+  ---
+  duration_ms: 26.1112
+  ...
+# Subtest: notifications are optional, restricted to the app, and revocable without touching history
+ok 5 - notifications are optional, restricted to the app, and revocable without touching history
+  ---
+  duration_ms: 37.7738
+  ...
+# Subtest: failed startup never marks setup complete and concurrent submissions start only once
+ok 6 - failed startup never marks setup complete and concurrent submissions start only once
+  ---
+  duration_ms: 9.2987
+  ...
+# Subtest: a seventh local backend request does not wait behind six stalled requests
+ok 7 - a seventh local backend request does not wait behind six stalled requests
+  ---
+  duration_ms: 103.0407
+  ...
+# Subtest: main has no synchronous child-process calls
+ok 8 - main has no synchronous child-process calls
+  ---
+  duration_ms: 1186.2422
+  ...
+# Subtest: maintenance commands let the event loop process timers while the child runs
+ok 9 - maintenance commands let the event loop process timers while the child runs
+  ---
+  duration_ms: 335.6986
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1852.0686
+
+EXIT 0

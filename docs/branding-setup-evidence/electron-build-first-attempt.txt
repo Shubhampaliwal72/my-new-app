@@ -1,0 +1,22 @@
+> npm.cmd --prefix electron run build
+
+> lymoralan-desktop@1.0.0 build
+> npm run build:icons && tsc
+
+
+> lymoralan-desktop@1.0.0 build:icons
+> node scripts/run-icon-build.cjs
+
+
+Derived app/tray ICO variants and favicon from the supplied PNGs.
+src/desktopPreferences.ts(3,53): error TS6059: File 'D:/my-projects/my-new-app/shared/setup.ts' is not under 'rootDir' 'D:/my-projects/my-new-app/electron/src'. 'rootDir' is expected to contain all source files.
+  The file is in the program because:
+    Imported via '../../shared/setup' from file 'D:/my-projects/my-new-app/electron/src/desktopPreferences.ts'
+    Imported via '../../shared/setup' from file 'D:/my-projects/my-new-app/electron/src/setupController.ts'
+    Imported via './setup' from file 'D:/my-projects/my-new-app/shared/electron-api.d.ts'
+    Imported via './setup' from file 'D:/my-projects/my-new-app/shared/electron-api.d.ts'
+    Imported via './setup' from file 'D:/my-projects/my-new-app/shared/electron-api.d.ts'
+    Imported via './setup' from file 'D:/my-projects/my-new-app/shared/electron-api.d.ts'
+[7380:1027/195320.590:ERROR:os_crypt_win.cc(72)] Failed to encrypt: The system cannot find the file specified. (0x2)
+
+EXIT 2

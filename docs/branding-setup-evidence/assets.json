@@ -1,0 +1,128 @@
+[
+  {
+    "file": "frontend/src/assets/brand/logo-dark.png",
+    "width": 1200,
+    "height": 400,
+    "depth": 8,
+    "color": 6,
+    "alpha": [
+      0,
+      255
+    ],
+    "bounds": [
+      77,
+      57,
+      841,
+      343
+    ],
+    "sha256": "90dfbda904ecdad5163882f65070cbc94a86de978cb78e92cb5a36dcc58b9050"
+  },
+  {
+    "file": "frontend/src/assets/brand/logo-light.png",
+    "width": 1200,
+    "height": 400,
+    "depth": 8,
+    "color": 6,
+    "alpha": [
+      0,
+      255
+    ],
+    "bounds": [
+      77,
+      57,
+      841,
+      343
+    ],
+    "sha256": "2c9c278ff3d7d4d97f713d88da88fceaf80c7f48eab609b879e8ed441f06f79a"
+  },
+  {
+    "file": "frontend/src/assets/brand/mark-dark.png",
+    "width": 512,
+    "height": 512,
+    "depth": 8,
+    "color": 6,
+    "alpha": [
+      0,
+      255
+    ],
+    "bounds": [
+      70,
+      41,
+      441,
+      471
+    ],
+    "sha256": "26d154a0c505485fbde3639854277c85925d266fa506081f91af51d2cabcc321"
+  },
+  {
+    "file": "frontend/src/assets/brand/mark-light.png",
+    "width": 512,
+    "height": 512,
+    "depth": 8,
+    "color": 6,
+    "alpha": [
+      0,
+      255
+    ],
+    "bounds": [
+      70,
+      41,
+      441,
+      471
+    ],
+    "sha256": "26d154a0c505485fbde3639854277c85925d266fa506081f91af51d2cabcc321"
+  },
+  {
+    "file": "electron/resources/icon.png",
+    "width": 1024,
+    "height": 1024,
+    "depth": 8,
+    "color": 6,
+    "alpha": [
+      0,
+      255
+    ],
+    "bounds": [
+      16,
+      16,
+      1009,
+      1009
+    ],
+    "sha256": "26c166bbe4dd7b7eded51cf304170e2a527ecaa1c3e65b99ea0f36e75c207424"
+  },
+  {
+    "file": "electron/resources/tray-icon.png",
+    "width": 32,
+    "height": 32,
+    "depth": 8,
+    "color": 6,
+    "alpha": [
+      0,
+      255
+    ],
+    "bounds": [
+      4,
+      2,
+      27,
+      29
+    ],
+    "sha256": "521369a2b818cd769cfb8a779d6d655e9f3637ed7d826e363baa346aaec3f614"
+  },
+  {
+    "file": "electron/resources/tray-icon@2x.png",
+    "width": 64,
+    "height": 64,
+    "depth": 8,
+    "color": 6,
+    "alpha": [
+      0,
+      255
+    ],
+    "bounds": [
+      9,
+      5,
+      55,
+      59
+    ],
+    "sha256": "bbfc63f924326adfa0d105d776e6e8b9b87d862b6bf577f3387dac60d69e773f"
+  }
+]
