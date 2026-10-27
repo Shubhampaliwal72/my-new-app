@@ -29,7 +29,9 @@ func Test3AHTTPAcceptsOnlyLoopback(t *testing.T) {
 	server := e.startHTTP(ctx)
 	defer server.Close()
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}}
-	response, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/health", port))
+	request, _ := http.NewRequest("GET", fmt.Sprintf("http://127.0.0.1:%d/api/health", port), nil)
+	request.Header.Set("Authorization", "Bearer "+cfg.LocalToken)
+	response, err := client.Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}

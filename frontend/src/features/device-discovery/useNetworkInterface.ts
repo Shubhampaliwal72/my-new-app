@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CONFIG } from '../../config/env';
 import { electronBridge } from '../../integrations/electron/bridge';
+import { updatePreferences } from '../onboarding/preferences';
 import { readAdapters, readNetworkState } from '../../types/guards';
 import type { NetworkState } from '../../types/network';
 import { resolveLocalIpv4 } from '../../utils/network';
@@ -323,6 +324,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
         method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName:newName.trim(),manualIpOverride:myProfile.manualIpOverride}),
       });
       if (!response?.ok) throw new Error('Could not save your display name.');
+        await updatePreferences({ displayName: newName.trim() });
       setMyProfile(previous=>({...previous,displayName:newName.trim()}));
     },
     [myProfile.manualIpOverride]

@@ -7,14 +7,21 @@ import (
 
 type Router struct{ Service *app.Service }
 
-func New(service *app.Service) http.Handler {
+// New is the public server boundary: a missing credential always fails closed.
+func New(service *app.Service, localToken string) http.Handler {
+	return LocalAccess(Routes(service), localToken)
+}
+
+// Routes composes handlers without listener policy, for isolated contract tests.
+// Production listeners must use New, never Routes directly.
+func Routes(service *app.Service) http.Handler {
 	h := &Router{Service: service}
 	mux := http.NewServeMux()
 	h.registerQueries(mux)
 	h.registerCommands(mux)
 	mux.HandleFunc("/ws", service.HandleWebSocket)
 	mux.HandleFunc("/ws-messenger", service.HandleWebSocket)
-	return CORS(mux)
+	return mux
 }
 func (h *Router) registerQueries(mux *http.ServeMux) {
 	s := h.Service

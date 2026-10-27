@@ -9,6 +9,9 @@ import type { ElectronAPI, NotificationPayload } from '../../shared/electron-api
 const electronAPI: ElectronAPI = {
   getAppBuildInfo: () => ipcRenderer.invoke('get-app-build-info'),
   getSetupStatus: () => ipcRenderer.invoke('get-setup-status'),
+  saveSetupDraft: request => ipcRenderer.invoke('save-setup-draft', request),
+  updateLocalPreferences: request => ipcRenderer.invoke('update-local-preferences', request),
+  chooseDownloadDirectory: () => ipcRenderer.invoke('choose-download-directory'),
   completeSetup: request => ipcRenderer.invoke('complete-setup',request),
   setNotificationPreference: enabled => ipcRenderer.invoke('set-notification-preference',enabled),
   revokeNetworkAccess: () => ipcRenderer.invoke('revoke-network-access'),

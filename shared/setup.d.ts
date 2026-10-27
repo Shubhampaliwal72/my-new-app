@@ -1,11 +1,27 @@
-/** Type-only contract shared by Electron preload/main and the renderer. */
+export type AvatarId = 'initials' | 'sun' | 'leaf' | 'spark' | 'moon';
+export type SetupStep = 0 | 1 | 2;
 export interface SetupPreferences {
-  version: 1;
+  version: 2;
   completed: boolean;
+  displayName: string;
+  team: string;
+  avatarId: AvatarId;
+  lanAccess: boolean;
+  notifications: boolean;
+  startWithWindows: boolean;
+  downloadDirectory: string | null;
+  currentStep: SetupStep;
+  completedAt?: string;
+}
+export interface SetupRequest {
   displayName: string;
   lanAccess: boolean;
   notifications: boolean;
-  completedAt?: string;
+  team?: string;
+  avatarId?: AvatarId;
+  startWithWindows?: boolean;
+  downloadDirectory?: string | null;
+  currentStep?: SetupStep;
 }
-export interface SetupRequest { displayName: string; lanAccess: boolean; notifications: boolean }
-export interface SetupStatus extends SetupPreferences { suggestedDisplayName?: string }
+export interface SetupStatus extends SetupPreferences { suggestedDisplayName?: string; startupSupported?: boolean }
+export type PreferenceUpdate = Partial<Pick<SetupPreferences, 'displayName' | 'team' | 'avatarId' | 'notifications' | 'startWithWindows' | 'downloadDirectory'>>;

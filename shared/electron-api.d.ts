@@ -52,6 +52,9 @@ export interface NotificationPayload {
 export interface ElectronAPI {
   getAppBuildInfo(): Promise<import('./build-info').AppBuildInfo>;
   getSetupStatus(): Promise<import('./setup').SetupStatus>;
+  saveSetupDraft(request: import('./setup').SetupRequest): Promise<import('./setup').SetupStatus>;
+  updateLocalPreferences(request: import('./setup').PreferenceUpdate): Promise<import('./setup').SetupStatus>;
+  chooseDownloadDirectory(): Promise<string | null>;
   completeSetup(request: import('./setup').SetupRequest): Promise<import('./setup').SetupStatus>;
   setNotificationPreference(enabled: boolean): Promise<import('./setup').SetupStatus>;
   revokeNetworkAccess(): Promise<void>;

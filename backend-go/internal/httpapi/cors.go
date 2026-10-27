@@ -4,7 +4,8 @@ import (
 	"net/http"
 )
 
-// KNOWN-DEFECT: arbitrary origins and no per-launch token are accepted (fix in Step 3)
+// CORS preserves baseline headers only for isolated characterization fixtures.
+// Production New never calls this adapter; it uses LocalAccess instead.
 func CORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")

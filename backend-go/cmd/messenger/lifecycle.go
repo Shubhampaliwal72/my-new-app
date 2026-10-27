@@ -39,7 +39,7 @@ func (e *engine) watchInterfaces(ctx context.Context, initial string) {
 }
 func (e *engine) startHTTP(ctx context.Context) *http.Server {
 	handler := e.handler(ctx)
-	// Electron and the renderer use loopback. Tokens/origin restrictions are a follow-up.
+	// LocalAccess wraps REST and both WebSocket routes before they reach the router.
 	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", e.cfg.HTTPPort))
 	if err != nil {
 		log.Fatalf("[Go-Backend] Failed to bind HTTP server port %d: %v. Another process is already occupying this port.", e.cfg.HTTPPort, err)

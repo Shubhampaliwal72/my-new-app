@@ -25,7 +25,9 @@
     "release": "node scripts/release.cjs",
     "clean:attempts": "node scripts/clean-installer.cjs",
     "test:versioning": "node --test test/versioning.test.cjs",
-    "test:build": "node scripts/run-build-verification.cjs"
+    "test:build": "node scripts/run-build-verification.cjs",
+    "test:desktop": "node electron/node_modules/typescript/bin/tsc --project electron/tsconfig.json && node --test electron/tests/notifications.test.cjs electron/tests/setup.test.cjs electron/tests/phase1.test.cjs electron/tests/step3a.test.cjs",
+    "test:local-access": "node scripts/run-local-access-smoke.cjs"
   },
   "dependencies": {},
   "devDependencies": {}

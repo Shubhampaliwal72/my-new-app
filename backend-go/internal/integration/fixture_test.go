@@ -135,10 +135,10 @@ func corsMiddleware(next http.Handler) http.Handler { return httpapi.CORS(next) 
 func newHTTPHandler(cfg Config, store *Store, udp *UDPDiscovery, tcp *TCPMessaging, hub *WSHub) http.Handler {
 	cfg.AppName = applicationName()
 	cfg.ObservationBytes = config.ObservationBodyLimit
-	return httpapi.New(&app.Service{Context: context.Background(), Config: cfg, Store: store, Discovery: udp, Sender: tcp.Service, Typing: tcp.TypingCoalescer, Connections: tcp.Transport, Pool: tcp.Pool, Publisher: hub, Netinfo: netinfo.System{}, Prober: transport.Prober{}, Collector: newCollector(cfg, store, udp, tcp, hub), Log: diagnosticForStore(store), WebSocket: hub})
+	return httpapi.CORS(httpapi.Routes(&app.Service{Context: context.Background(), Config: cfg, Store: store, Discovery: udp, Sender: tcp.Service, Typing: tcp.TypingCoalescer, Connections: tcp.Transport, Pool: tcp.Pool, Publisher: hub, Netinfo: netinfo.System{}, Prober: transport.Prober{}, Collector: newCollector(cfg, store, udp, tcp, hub), Log: diagnosticForStore(store), WebSocket: hub}))
 }
 func observeDiagnostic(d *DiagnosticLog, w http.ResponseWriter, r *http.Request) {
-	httpapi.New(&app.Service{Config: config.New(applicationName()), Log: d}).ServeHTTP(w, r)
+	httpapi.CORS(httpapi.Routes(&app.Service{Config: config.New(applicationName()), Log: d})).ServeHTTP(w, r)
 }
 
 func (t *TCPMessaging) SendMessage(id, target, body, kind string) (*MessagePayload, error) {

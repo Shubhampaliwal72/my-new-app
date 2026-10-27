@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"os"
 	"strconv"
 	"time"
@@ -13,6 +15,7 @@ const (
 )
 
 type Config struct {
+	LocalToken        string
 	ObservationBytes  int
 	HTTPPort          int
 	DiscoveryPort     int
@@ -34,8 +37,13 @@ func WithPorts(http, udp, tcp int) Option {
 func WithDataDir(directory string) Option { return func(c *Config) { c.DataDir = directory } }
 
 func New(name string, options ...Option) Config {
+	var secret [32]byte
+	if _, err := rand.Read(secret[:]); err != nil {
+		panic("secure local token generation failed")
+	}
 	c := Config{HTTPPort: DefaultHTTPPort, ObservationBytes: ObservationBodyLimit, DiscoveryPort: DefaultDiscoveryPort, TCPPort: DefaultTCPPort,
 		BroadcastInterval: 2 * time.Second, SweepInterval: 25 * time.Second, PeerTimeout: 30 * time.Second, DataDir: "./data", AppName: name}
+	c.LocalToken = hex.EncodeToString(secret[:])
 	for _, option := range options {
 		option(&c)
 	}
@@ -44,6 +52,13 @@ func New(name string, options ...Option) Config {
 
 func Load(name string, options ...Option) Config {
 	c := New(name)
+	if token := os.Getenv("LYMORA_API_TOKEN"); token != "" {
+		decoded, err := hex.DecodeString(token)
+		if err != nil || len(decoded) != 32 {
+			panic("LYMORA_API_TOKEN must contain 32 random bytes encoded as hex")
+		}
+		c.LocalToken = token
+	}
 	// A present but invalid HTTP_PORT blocks BACKEND_PORT, matching the baseline.
 	port := os.Getenv("HTTP_PORT")
 	if port == "" {

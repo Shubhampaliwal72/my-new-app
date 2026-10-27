@@ -6,6 +6,8 @@ import path from 'path';
 import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
+  // Server-only credential: never use a VITE_ prefix or embed it in renderer assets.
+  const headers = process.env.LYMORA_API_TOKEN ? { Authorization: `Bearer ${process.env.LYMORA_API_TOKEN}` } : {};
   return {
     base: './',
     envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
@@ -21,15 +23,20 @@ export default defineConfig(() => {
     },
     server: {
       port: 3000,
-      host: '0.0.0.0',
+      host: '127.0.0.1',
+      strictPort: true,
+      allowedHosts: ['localhost', '127.0.0.1'],
+      cors: false,
       proxy: {
         '/api': {
           target: 'http://127.0.0.1:8085',
           changeOrigin: true,
+          headers,
         },
         '/ws-messenger': {
           target: 'ws://127.0.0.1:8085',
           ws: true,
+          headers,
         },
       },
     },

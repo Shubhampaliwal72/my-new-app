@@ -14,6 +14,8 @@ import {appIcon as loadAppIcon,trayIcon as loadTrayIcon} from './icons';
 import {SetupController} from './setupController';
 import {pathToFileURL} from 'node:url';
 import {readBuildInfo} from './buildInfo';
+import {createLocalToken,localHeaders,backendRequest,assertTrustedIpc,installRendererAccess} from './localAccess';
+import {startupSupported,setWindowsStartup,downloadDefault} from './desktopOptions';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
@@ -25,6 +27,9 @@ let closeActionPreference: 'minimize' | 'quit' = 'minimize';
 const APP_CONFIG = JSON.parse(fs.readFileSync(app.isPackaged ? path.join(process.resourcesPath,'app-config.json') : path.resolve(__dirname,'../../backend-go/app-config.json'),'utf8'));
 const LAUNCH_LOG_PATH = path.join(app.getPath('appData'),APP_CONFIG.name,'launch.log');
 const BACKEND_PORT = '8085';
+const localToken = createLocalToken();
+const authorization = localHeaders(localToken);
+const localJSON: typeof backendJSON = (port,route,agent,options) => backendJSON(port,route,agent,options,localToken);
 const HEALTH_URL = `http://127.0.0.1:${BACKEND_PORT}/api/health`;
 const IS_DEV = process.env.NODE_ENV !== 'production' && !app.isPackaged;
 
@@ -35,7 +40,7 @@ const IS_DEV = process.env.NODE_ENV !== 'production' && !app.isPackaged;
  */
 const backendHttpAgent = createBackendHttpAgent();
 let authorizeBackend: (name:string)=>Promise<void> = async()=>{throw new Error('Application is starting.')};
-const setupController = new SetupController(path.join(app.getPath('userData'),'access-preferences.json'),path.join(app.getPath('userData'),'data','messengerdb.json'),name=>authorizeBackend(name));
+const setupController = new SetupController(path.join(app.getPath('userData'),'access-preferences.json'),path.join(app.getPath('userData'),'data','messengerdb.json'),name=>authorizeBackend(name),{startupSupported:!!startupSupported,setStartup:setWindowsStartup});
 
 /**
  * 1. Single Instance Lock Enforcement
@@ -70,7 +75,7 @@ if (!gotTheLock) {
       await initBackend(initialDisplayName);
       const ready=await waitForBackend(12,500);
       if(!ready)throw new Error('The local service did not become ready. Try again or check the launch log.');
-      if(initialDisplayName)await backendJSON(Number(BACKEND_PORT),'/api/profile',backendHttpAgent,{method:'PUT',body:{displayName:initialDisplayName}});
+      if(initialDisplayName)await localJSON(Number(BACKEND_PORT),'/api/profile',backendHttpAgent,{method:'PUT',body:{displayName:initialDisplayName}});
       mainWindow?.webContents.send('backend-ready',{isReady:true});connectMainWebSocket();
     })().finally(()=>{authorizedStart=null});
     return authorizedStart;
@@ -164,7 +169,7 @@ if (!gotTheLock) {
    */
   function checkBackendHealth(): Promise<{ ok: boolean; status?: string; error?: string }> {
     return new Promise((resolve) => {
-      const req = http.get(HEALTH_URL, { agent: backendHttpAgent, headers: { Connection: 'keep-alive' } }, (res) => {
+      const req = http.get(HEALTH_URL, { agent: backendHttpAgent, headers: { Connection: 'keep-alive', ...authorization } }, (res) => {
         let rawData = '';
         res.on('data', (chunk) => { rawData += chunk; });
         res.on('end', () => {
@@ -288,23 +293,7 @@ if (!gotTheLock) {
         return;
       }
 
-      // Stale or deadlocked process holding the ports - automatically self-heal and terminate lingering orphans
-      writeLaunchLog('[Electron] Stale or unhealthily bound ports detected. Self-healing by terminating lingering zombie backend processes...');
-      try {
-        if (process.platform === 'win32') {
-          try { (await runCommand('taskkill /F /IM messenger-backend.exe', { stdio: 'ignore' })); } catch {}
-        } else {
-          try { (await runCommand('pkill -9 -f messenger-backend', { stdio: 'ignore' })); } catch {}
-        }
-      } catch {}
-
-      // Wait briefly for OS socket buffers to release
-      await new Promise((r) => setTimeout(r, 800));
-
-      port8085Busy = await isPortInUse(8085);
-      port8888Busy = await isUdpPortInUse(8888);
-      port8889Busy = await isPortInUse(8889);
-      writeLaunchLog(`[Electron] Post-cleanup port status: HTTP 8085: ${port8085Busy ? 'BUSY' : 'FREE'}, UDP 8888: ${port8888Busy ? 'BUSY' : 'FREE'}, TCP 8889: ${port8889Busy ? 'BUSY' : 'FREE'}`);
+      throw new Error('Lymora?s network ports are in use by another instance. Close it and retry; no unrelated process was stopped.');
     }
 
     // Determine path to native Go backend executable
@@ -369,6 +358,7 @@ if (!gotTheLock) {
         env: {
           ...process.env,
           HTTP_PORT: BACKEND_PORT,
+          LYMORA_API_TOKEN: localToken,
           DATA_DIR: dataDir,
           ...(initialDisplayName?{DISPLAY_NAME:initialDisplayName}:{}),
         },
@@ -651,12 +641,15 @@ if (!gotTheLock) {
         preload: path.join(__dirname, 'preload.js'),
         nodeIntegration: false,
         contextIsolation: true,
-        sandbox: false,
-        webSecurity: false,
-        allowRunningInsecureContent: true,
+        sandbox: true,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
         backgroundThrottling: false,
       },
     });
+
+    mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    mainWindow.webContents.on('will-navigate', (event, url) => { if (!ownRenderer(url)) event.preventDefault(); });
 
     mainWindow.on('focus', () => {
       mainWindow?.flashFrame(false);
@@ -832,7 +825,7 @@ if (!gotTheLock) {
     if(pendingLocalIp)return pendingLocalIp;
     pendingLocalIp=(async()=>{
       try{
-        const snapshot=await backendJSON(Number(BACKEND_PORT),'/api/network/refresh',backendHttpAgent) as {ipAddress?:string;activeIp?:string};
+        const snapshot=await localJSON(Number(BACKEND_PORT),'/api/network/refresh',backendHttpAgent) as {ipAddress?:string;activeIp?:string};
         const ip=snapshot.ipAddress||snapshot.activeIp;
         if(ip&&net.isIPv4(ip)){cachedLocalIp=ip;cachedLocalIpTime=Date.now();return ip}
       }catch(error){writeLaunchLog('[Electron] Async backend network snapshot unavailable: '+String(error))}
@@ -844,15 +837,29 @@ if (!gotTheLock) {
 
   function setupIpc() {
     const trusted = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => {
-      if(event.sender!==mainWindow?.webContents || event.senderFrame!==mainWindow.webContents.mainFrame || !ownRenderer(event.senderFrame.url))throw new Error('This action is available only in the app window.');
+      assertTrustedIpc(event,mainWindow,ownRenderer);
     };
-    ipcMain.handle('get-setup-status',event=>{trusted(event);return setupController.status()});
-    ipcMain.handle('get-app-build-info',event=>{trusted(event);return readBuildInfo(app.getAppPath(),app.getVersion(),app.isPackaged)});
-    ipcMain.handle('complete-setup',async(event,request)=>{trusted(event);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);return status});
-    ipcMain.handle('set-notification-preference',(event,enabled)=>{trusted(event);return setupController.notifications(enabled)});
-    ipcMain.handle('revoke-network-access',event=>{trusted(event);setupController.revoke();setImmediate(()=>app.quit())});
-    ipcMain.on('quit-setup',event=>{trusted(event);app.quit()});
-    ipcMain.handle('get-diagnostics', () => ({
+    const handle = (channel: string, listener: (...args: any[]) => any) => ipcMain.handle(channel,(event,...args)=>{trusted(event);return listener(event,...args)});
+    const on = (channel: string, listener: (...args: any[]) => any) => ipcMain.on(channel,(event,...args)=>{try{trusted(event);listener(event,...args)}catch{writeLaunchLog('[Electron] Rejected IPC event: '+channel)}});
+    const chosenDirectories = new Set<string>();
+    const validateDirectory = (request: {downloadDirectory?: unknown}) => {
+      const directory=request?.downloadDirectory;
+      if(directory!==undefined && directory!==null && directory!==setupController.status().downloadDirectory && !chosenDirectories.has(directory as string))throw new Error('Choose the folder using the folder picker.');
+    };
+    handle('choose-download-directory',async()=>{
+      const result=await dialog.showOpenDialog(mainWindow!,{title:'Choose download folder',properties:['openDirectory']});
+      const directory=result.canceled?null:result.filePaths[0]||null;
+      if(directory)chosenDirectories.add(directory);return directory;
+    });
+    handle('save-setup-draft',(_event,request)=>{validateDirectory(request);return setupController.draft(request)});
+    handle('update-local-preferences',(_event,request)=>{validateDirectory(request);return setupController.update(request)});
+    handle('get-setup-status',event=>{trusted(event);return setupController.status()});
+    handle('get-app-build-info',event=>{trusted(event);return readBuildInfo(app.getAppPath(),app.getVersion(),app.isPackaged)});
+    handle('complete-setup',async(event,request)=>{trusted(event);validateDirectory(request);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);return status});
+    handle('set-notification-preference',(event,enabled)=>{trusted(event);return setupController.notifications(enabled)});
+    handle('revoke-network-access',event=>{trusted(event);setupController.revoke();setImmediate(()=>app.quit())});
+    on('quit-setup',event=>{trusted(event);app.quit()});
+    handle('get-diagnostics', () => ({
       webSocket:{...notificationDiagnostics.webSocket},
       notification:{supported:Notification.isSupported(),recent:[...notificationDiagnostics.recent]},
       backendPort:BACKEND_PORT,rendererDestroyed:!mainWindow || mainWindow.isDestroyed(),
@@ -860,14 +867,15 @@ if (!gotTheLock) {
       launchLogPath:LAUNCH_LOG_PATH,
       limitation:'Electron show event is measured; visible Windows toast is NOT VERIFIED',
     }));
-    ipcMain.handle('ping-backend', async () => {
+    handle('ping-backend', async () => {
       return await checkBackendHealth();
     });
 
-    ipcMain.handle('invoke-backend', async (_event, payload: { path: string; method?: string; headers?: Record<string, string>; body?: any }) => {
+    handle('invoke-backend', async (_event, payload: { path: string; method?: string; headers?: Record<string, string>; body?: any }) => {
       if(!setupController.status().lanAccess)return {ok:false,status:403,data:{errorMessage:'Allow local-network access in setup first.'}};
       return new Promise((resolve) => {
-        const reqPath = payload?.path || '/api/health';
+        payload = backendRequest(payload);
+        const reqPath = payload.path;
         const method = (payload?.method || 'GET').toUpperCase();
         const bodyData = payload?.body ? (typeof payload.body === 'string' ? payload.body : JSON.stringify(payload.body)) : null;
 
@@ -881,6 +889,7 @@ if (!gotTheLock) {
             Accept: 'application/json',
             Connection: 'keep-alive',
             ...(payload?.headers || {}),
+            ...authorization,
           },
           timeout: 6000,
         };
@@ -928,11 +937,11 @@ if (!gotTheLock) {
       });
     });
 
-    ipcMain.handle('get-local-ip', () => {
+    handle('get-local-ip', () => {
       return detectLocalNetworkIpv4();
     });
 
-    ipcMain.handle('get-hostname', () => {
+    handle('get-hostname', () => {
       const host = os.hostname() || process.env.COMPUTERNAME || process.env.HOSTNAME || '';
       if (host && !host.includes('127.0.0.1') && !/^\d+$/.test(host)) {
         return host;
@@ -940,15 +949,15 @@ if (!gotTheLock) {
       return 'DESKTOP-LAN';
     });
 
-    ipcMain.handle('get-all-adapters', async () => {
-      try{return await backendJSON(Number(BACKEND_PORT),'/api/network/adapters',backendHttpAgent)}catch{return localAdapters()}
+    handle('get-all-adapters', async () => {
+      try{return await localJSON(Number(BACKEND_PORT),'/api/network/adapters',backendHttpAgent)}catch{return localAdapters()}
     });
 
-    ipcMain.handle('get-network-interfaces', () => {
+    handle('get-network-interfaces', () => {
       return os.networkInterfaces();
     });
 
-    ipcMain.handle('get-backend-status', () => {
+    handle('get-backend-status', () => {
       return {
         isProcessRunning: (backendProcess !== null && !backendProcess.killed) || isBackendReused,
         isReused: isBackendReused,
@@ -957,9 +966,10 @@ if (!gotTheLock) {
       };
     });
 
-    ipcMain.handle('test-tcp-connection', async (_event, payload: { host: string; port: number; timeoutMs?: number }) => {
+    handle('test-tcp-connection', async (_event, payload: { host: string; port: number; timeoutMs?: number }) => {
       if(!setupController.status().lanAccess)throw new Error('Allow local-network access first.');
-      const host = payload?.host || '127.0.0.1';
+      if(!payload || typeof payload.host!=='string' || net.isIP(payload.host)===0 || !Number.isInteger(payload.port) || payload.port<1 || payload.port>65535)throw new Error('Choose a valid device address and port.');
+      const host = payload.host;
       const port = payload?.port || 8889;
       const timeoutMs = Math.min(Math.max(payload?.timeoutMs || 2500, 500), 5000);
 
@@ -1069,9 +1079,9 @@ if (!gotTheLock) {
       });
     });
 
-    ipcMain.handle('is-maximized', () => mainWindow?.isMaximized() ?? false);
+    handle('is-maximized', () => mainWindow?.isMaximized() ?? false);
 
-    ipcMain.handle('toggle-maximize', () => {
+    handle('toggle-maximize', () => {
       if (!mainWindow) return false;
       if (mainWindow.isMaximized()) {
         mainWindow.unmaximize();
@@ -1082,12 +1092,12 @@ if (!gotTheLock) {
       }
     });
 
-    ipcMain.handle('minimize-window', () => {
+    handle('minimize-window', () => {
       mainWindow?.minimize();
       return true;
     });
 
-    ipcMain.handle('restore-window', () => {
+    handle('restore-window', () => {
       if (mainWindow?.isMinimized()) {
         mainWindow.restore();
       } else {
@@ -1097,31 +1107,32 @@ if (!gotTheLock) {
       return true;
     });
 
-    ipcMain.handle('close-window', () => {
+    handle('close-window', () => {
       mainWindow?.close();
       return true;
     });
 
-    ipcMain.on('set-active-conversation',(event,peerIds:unknown)=>{
+    on('set-active-conversation',(event,peerIds:unknown)=>{
       if(event.sender!==mainWindow?.webContents)return;
       activeConversation.clear();
       if(Array.isArray(peerIds))for(const id of peerIds.slice(0,32))if(typeof id==='string'&&id.length<256)activeConversation.add(id);
     });
 
-    ipcMain.on('minimize-to-tray', () => {
+    on('minimize-to-tray', () => {
       mainWindow?.hide();
       scheduleWindowDestroyOnHide();
     });
 
-    ipcMain.on('set-close-action', (_event, action: 'minimize' | 'quit') => {
+    on('set-close-action', (_event, action: 'minimize' | 'quit') => {
       if (action === 'minimize' || action === 'quit') {
         closeActionPreference = action;
         console.log(`[Electron] Close window behavior updated to: ${action}`);
       }
     });
 
-    ipcMain.on('show-notification', (_event, payload: { title: string; body: string; peerId?: string }) => {
+    on('show-notification', (_event, payload: { title: string; body: string; peerId?: string }) => {
       if(!setupController.status().completed || !setupController.status().notifications || _event.sender!==mainWindow?.webContents)return;
+      if(!payload || typeof payload.title!=='string' || typeof payload.body!=='string' || payload.title.length>256 || payload.body.length>4096)throw new Error('Invalid notification.');
       if (Notification.isSupported()) {
         const notification = new Notification({
           title: payload.title || APP_CONFIG.name,
@@ -1137,27 +1148,29 @@ if (!gotTheLock) {
       }
     });
 
-    ipcMain.on('set-tray-memory-reclaim', (_event, delayMs: number) => {
-      trayMemoryReclaimDelayMs = typeof delayMs === 'number' ? delayMs : 60000;
+    on('set-tray-memory-reclaim', (_event, delayMs: number) => {
+      if(!Number.isFinite(delayMs) || delayMs<0 || delayMs>86400000)throw new Error('Invalid tray delay.');
+      trayMemoryReclaimDelayMs = delayMs;
       console.log(`[Electron] Tray memory reclaim delay set to: ${trayMemoryReclaimDelayMs}ms`);
     });
 
-    ipcMain.handle('get-tray-memory-reclaim', () => trayMemoryReclaimDelayMs);
+    handle('get-tray-memory-reclaim', () => trayMemoryReclaimDelayMs);
 
-    ipcMain.handle('get-pending-chat', () => {
+    handle('get-pending-chat', () => {
       const pid = pendingOpenChatPeerId;
       pendingOpenChatPeerId = null;
       return pid;
     });
 
-    ipcMain.on('set-badge-count', (_event, count: number) => {
+    on('set-badge-count', (_event, count: number) => {
+      if(!Number.isSafeInteger(count) || count<0)throw new Error('Invalid badge count.');
       unreadMessageCount = count;
       if (app.setBadgeCount) {
         app.setBadgeCount(count);
       }
     });
 
-    ipcMain.handle('fix-firewall-elevation', async (event) => {
+    handle('fix-firewall-elevation', async (event) => {
       trusted(event);
       if(!setupController.status().lanAccess)throw new Error('Allow local-network access first.');
       if (process.platform !== 'win32') return { success: true };
@@ -1181,7 +1194,7 @@ if (!gotTheLock) {
     });
 
     // Requirement 10: Process Working Set and Memory Instrumentation
-    ipcMain.handle('get-process-metrics', async () => {
+    handle('get-process-metrics', async () => {
       const metrics = app.getAppMetrics();
       let totalWorkingSetKB = 0;
       let totalPeakWorkingSetKB = 0;
@@ -1219,7 +1232,7 @@ if (!gotTheLock) {
       let backendGoroutines: number | null = null;
       try {
         const memResp = await new Promise<any>((resolve) => {
-          const req = http.get(`http://127.0.0.1:${BACKEND_PORT}/api/metrics/memory`, { agent: backendHttpAgent, timeout: 1200 }, (res) => {
+          const req = http.get(`http://127.0.0.1:${BACKEND_PORT}/api/metrics/memory`, { agent: backendHttpAgent, timeout: 1200, headers: authorization }, (res) => {
             let data = '';
             res.on('data', (c) => { data += c; });
             res.on('end', () => {
@@ -1273,7 +1286,7 @@ if (!gotTheLock) {
     const entry={eventId,stage,durationMs:Math.max(0,performance.now()-started),detail};
     notificationDiagnostics.recent.push(entry);if(notificationDiagnostics.recent.length>20)notificationDiagnostics.recent.shift();
     const body=JSON.stringify({...entry,source:'electron-main'});
-    const req=http.request({hostname:'127.0.0.1',port:Number(BACKEND_PORT),path:'/api/diagnostics/events',method:'POST',agent:diagnosticHttpAgent,timeout:1500,headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)}},res=>res.resume());
+    const req=http.request({hostname:'127.0.0.1',port:Number(BACKEND_PORT),path:'/api/diagnostics/events',method:'POST',agent:diagnosticHttpAgent,timeout:1500,headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),...authorization}},res=>res.resume());
     req.on('error',()=>{});req.on('timeout',()=>req.destroy());req.end(body);
   }
 
@@ -1294,7 +1307,7 @@ if (!gotTheLock) {
     const wsUrl = `ws://127.0.0.1:${BACKEND_PORT}/ws`;
     notificationDiagnostics.webSocket.state="connecting";
     try {
-      const ws = new WebSocket(wsUrl, {perMessageDeflate:false});
+      const ws = new WebSocket(wsUrl, {perMessageDeflate:false,headers:authorization});
       const frames = new NotificationFrames();
       let lastFrame = Date.now();
       const heartbeat = setInterval(()=>{if(mainWs!==ws||ws.readyState!==WebSocket.OPEN)return;if(Date.now()-lastFrame>35000){ws.terminate();return;}ws.send('\n');},10000);
@@ -1407,6 +1420,7 @@ if (!gotTheLock) {
           hostname: '127.0.0.1',
           port: parseInt(BACKEND_PORT, 10),
           path: '/api/connections/reset',
+          headers: authorization,
           method: 'POST',
           timeout: 2000,
         });
@@ -1414,15 +1428,20 @@ if (!gotTheLock) {
         resetReq.end();
       } catch {}
     });
+    installRendererAccess(session.defaultSession,()=>mainWindow,ownRenderer,()=>setupController.status().lanAccess,localToken,BACKEND_PORT);
+    session.defaultSession.on('will-download',(event,item,contents)=>{
+      if(contents!==mainWindow?.webContents || !ownRenderer(contents.getURL()) || !setupController.status().completed){event.preventDefault();return;}
+      item.setSaveDialogOptions({defaultPath:downloadDefault(setupController.status().downloadDirectory,item.getFilename())});
+    });
     // Configure Content-Security-Policy
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self' file: data: blob: 'unsafe-inline' 'unsafe-eval'; " +
-            "connect-src 'self' http://localhost:8085 http://127.0.0.1:8085 ws://localhost:8085 ws://127.0.0.1:8085 http://localhost:3000 ws://localhost:3000 http: ws: file:; " +
-            "script-src 'self' file: 'unsafe-inline' 'unsafe-eval'; " +
+            "default-src 'self' file: data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; " +
+            "connect-src 'self' http://localhost:8085 http://127.0.0.1:8085 ws://localhost:8085 ws://127.0.0.1:8085 http://localhost:3000 ws://localhost:3000; " +
+            "script-src 'self' file:; " +
             "style-src 'self' file: 'unsafe-inline'; " +
             "img-src 'self' file: data: blob:;"
           ],

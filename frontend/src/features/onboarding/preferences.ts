@@ -1,28 +1,43 @@
 import { electronBridge } from '../../integrations/electron/bridge';
 import { messengerApi } from '../../services/api';
-import type { SetupPreferences, SetupRequest, SetupStatus } from '../../../../shared/setup';
+import type { PreferenceUpdate, SetupPreferences, SetupRequest, SetupStatus } from '../../../../shared/setup';
 export type { SetupStatus, SetupRequest } from '../../../../shared/setup';
-const key='lymora_setup_v1';
-const empty=():SetupPreferences=>({version:1,completed:false,displayName:'',lanAccess:false,notifications:false});
-export async function setupStatus():Promise<SetupStatus> {
-  if (electronBridge.getSetupStatus) return electronBridge.getSetupStatus();
-  try { const saved=JSON.parse(localStorage.getItem(key)||'null'); if (saved?.version===1&&saved.completed===true&&saved.lanAccess===true&&typeof saved.displayName==='string'&&saved.displayName.trim()) return {...saved,notifications:false}; } catch { /* Show setup if storage is unavailable or invalid. */ }
-  return empty();
+const key = 'lymora_setup_v1'; // Keep the existing key so installed/browser users migrate in place.
+export const emptyPreferences = (): SetupPreferences => ({ version: 2, completed: false, displayName: '', team: '', avatarId: 'initials', lanAccess: false, notifications: false, startWithWindows: false, downloadDirectory: null, currentStep: 0 });
+export function migratePreferences(value: Omit<Partial<SetupStatus>, 'version'> & { version?: number }): SetupStatus {
+  const saved = { ...emptyPreferences(), ...value, version: 2 as const };
+  if (value.version !== 1 && value.version !== 2) return emptyPreferences();
+  if (typeof saved.displayName !== 'string' || !['initials','sun','leaf','spark','moon'].includes(saved.avatarId)) return emptyPreferences();
+  saved.completed = value.completed === true && value.lanAccess === true && !!saved.displayName.trim();
+  saved.currentStep = saved.completed ? 2 : [0,1,2].includes(saved.currentStep) ? saved.currentStep : 0;
+  return saved;
 }
-export async function finishSetup(request:SetupRequest):Promise<SetupStatus> {
-  if (!request.displayName.trim()||request.displayName.trim().length>64||!request.lanAccess) throw new Error('Enter your name and allow local-network messaging.');
-  if (electronBridge.completeSetup) return electronBridge.completeSetup(request);
-  // Browser development uses a separately started backend; the browser cannot
-  // stop that server. This gate delays renderer requests until the user agrees.
+function changed() { if (typeof window !== 'undefined') window.dispatchEvent(new Event('lymora-preferences-changed')); }
+function saveBrowser(value: SetupStatus) { localStorage.setItem(key, JSON.stringify(value)); changed(); return value; }
+export async function setupStatus(): Promise<SetupStatus> {
+  if (electronBridge.getSetupStatus) return migratePreferences(await electronBridge.getSetupStatus());
+  try { const saved = migratePreferences(JSON.parse(localStorage.getItem(key) || 'null') || {}); return { ...saved, notifications: false, startWithWindows: false, downloadDirectory: null, startupSupported: false }; }
+  catch { return emptyPreferences(); }
+}
+export async function saveSetupDraft(request: SetupRequest): Promise<SetupStatus> {
+  if (electronBridge.saveSetupDraft) return electronBridge.saveSetupDraft(request);
+  return saveBrowser({ ...emptyPreferences(), ...request, completed: false, version: 2 });
+}
+export async function finishSetup(request: SetupRequest): Promise<SetupStatus> {
+  if (!request.displayName.trim() || request.displayName.trim().length > 64 || !request.lanAccess) throw new Error('Enter your name and allow local-network messaging.');
+  if (electronBridge.completeSetup) { const value = await electronBridge.completeSetup(request); changed(); return value; }
   await messengerApi.updateProfile(request.displayName.trim());
-  const saved:SetupPreferences={...request,displayName:request.displayName.trim(),notifications:false,version:1,completed:true,completedAt:new Date().toISOString()};
-  localStorage.setItem(key,JSON.stringify(saved)); return saved;
+  return saveBrowser({ ...emptyPreferences(), ...request, displayName: request.displayName.trim(), notifications: false, startWithWindows: false, downloadDirectory: null, version: 2, completed: true, currentStep: 2, completedAt: new Date().toISOString() });
 }
-export async function notificationPreference(enabled:boolean) {
-  if (!electronBridge.setNotificationPreference) throw new Error('Desktop notifications are managed by the desktop app.');
-  return electronBridge.setNotificationPreference(enabled);
+export async function updatePreferences(request: PreferenceUpdate) {
+  if (electronBridge.updateLocalPreferences) { const saved = await electronBridge.updateLocalPreferences(request); changed(); return saved; }
+  return saveBrowser({ ...await setupStatus(), ...request });
+}
+export async function notificationPreference(enabled: boolean) {
+  if (!electronBridge.setNotificationPreference) throw new Error('Notifications are managed by the desktop app.');
+  const saved = await electronBridge.setNotificationPreference(enabled); changed(); return saved;
 }
 export async function revokeNetwork() {
   if (electronBridge.revokeNetworkAccess) return electronBridge.revokeNetworkAccess();
-  localStorage.removeItem(key); window.location.reload();
+  const saved = await setupStatus(); saveBrowser({ ...saved, completed: false, lanAccess: false, currentStep: 1 }); window.location.reload();
 }
