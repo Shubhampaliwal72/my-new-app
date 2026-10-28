@@ -6,7 +6,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function errorMessage(error: unknown, fallback = 'Request failed'): string {
-  if (error instanceof Error) return error.message;
+  if (error instanceof Error) return error.message.replace(/^Error invoking remote method '[^']+':\s*/, '').replace(/^Error:\s*/, '');
   if (isRecord(error)) {
     for (const key of ['errorMessage', 'message', 'error']) {
       if (typeof error[key] === 'string') return error[key];

@@ -5,7 +5,7 @@ import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
 	log "github.com/yourname/messenger-backend/internal/logging"
-	"net"
+	"github.com/yourname/messenger-backend/internal/netinfo"
 	"time"
 )
 
@@ -25,15 +25,14 @@ func (u *Manager) IsAppearOffline() bool {
 }
 
 func (u *Manager) Start() error {
-	addr := &net.UDPAddr{IP: net.IPv4zero, Port: u.Cfg.DiscoveryPort}
-	conn, err := net.ListenUDP("udp4", addr)
+	conn, err := netinfo.ListenDiscovery(u.Cfg.DiscoveryPort)
 	if err != nil {
 		u.BindFailed.Store(true)
 		return fmt.Errorf("failed to bind UDP discovery port %d: %w", u.Cfg.DiscoveryPort, err)
 	}
 	u.Conn = conn
 	u.BindFailed.Store(false)
-	log.Printf("[DiscoveryService] UDP DatagramSocket bound on 0.0.0.0:%d", u.Cfg.DiscoveryPort)
+	log.Printf("[DiscoveryService] UDP DatagramSocket bound on %s", conn.LocalAddr())
 
 	// 1. Launch listener goroutine
 	go u.ListenLoop()
@@ -139,6 +138,6 @@ func (u *Manager) ListenLoop() {
 		}
 
 		senderIP := remoteAddr.IP.String()
-		u.HandleIncomingPacket(buf[:n], senderIP)
+		u.HandleIncomingPacket(buf[:n], senderIP, remoteAddr.Port)
 	}
 }

@@ -80,11 +80,12 @@ type Manager struct {
 	LastRecvIP, LastRecvType, LastSentTarget string
 	DistinctSourceIPs                        map[string]int64
 	LastReplySent                            map[string]int64
+	SourcePorts                              map[string]int
 	StopChan                                 chan struct{}
 }
 
 func New(ctx context.Context, cfg config.Config, store PeerStore, log *diagnostics.Log, publisher Publisher, prober Prober) *Manager {
-	return &Manager{Context: ctx, Cfg: cfg, Store: store, Diagnostics: log, Publisher: publisher, Prober: prober, StartTimeMs: time.Now().UnixMilli(), DistinctSourceIPs: make(map[string]int64), LastReplySent: make(map[string]int64), StopChan: make(chan struct{})}
+	return &Manager{Context: ctx, Cfg: cfg, Store: store, Diagnostics: log, Publisher: publisher, Prober: prober, StartTimeMs: time.Now().UnixMilli(), DistinctSourceIPs: make(map[string]int64), LastReplySent: make(map[string]int64), SourcePorts: make(map[string]int), StopChan: make(chan struct{})}
 }
 func (u *Manager) BroadcastPresence(kind string) {
 	u.Strategies.Broadcast.Discover(u.Context, Request{PacketType: kind})

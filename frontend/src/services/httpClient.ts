@@ -42,10 +42,10 @@ function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
 /** Electron's shared HTTP agent and browser fetch implement the same request boundary. */
 export class BackendHttpClient {
   constructor(private baseUrl = CONFIG.backendUrl) { }
-  getBaseUrl() { return this.baseUrl; }
+  getBaseUrl() { return electronBridge.getBackendEndpoint ? CONFIG.backendUrl : this.baseUrl; }
 
   async request<T>(path: string, options: RequestInit = {}, timeoutMs = 5000): Promise<T> {
-    const url = backendAddress(path, this.baseUrl);
+    const url = backendAddress(path, this.getBaseUrl());
     const controller = new AbortController();
     let timedOut = false;
     const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);

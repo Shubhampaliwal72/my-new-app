@@ -1,5 +1,6 @@
 import { electronBridge } from '../../integrations/electron/bridge';
 import { messengerApi } from '../../services/api';
+import { configureDesktopBackend } from '../../integrations/electron/backendEndpoint';
 import type { PreferenceUpdate, SetupPreferences, SetupRequest, SetupStatus } from '../../../../shared/setup';
 export type { SetupStatus, SetupRequest } from '../../../../shared/setup';
 const key = 'lymora_setup_v1'; // Keep the existing key so installed/browser users migrate in place.
@@ -25,7 +26,7 @@ export async function saveSetupDraft(request: SetupRequest): Promise<SetupStatus
 }
 export async function finishSetup(request: SetupRequest): Promise<SetupStatus> {
   if (!request.displayName.trim() || request.displayName.trim().length > 64 || !request.lanAccess) throw new Error('Enter your name and allow local-network messaging.');
-  if (electronBridge.completeSetup) { const value = await electronBridge.completeSetup(request); changed(); return value; }
+  if (electronBridge.completeSetup) { const value = await electronBridge.completeSetup(request); await configureDesktopBackend(); changed(); return value; }
   await messengerApi.updateProfile(request.displayName.trim());
   return saveBrowser({ ...emptyPreferences(), ...request, displayName: request.displayName.trim(), notifications: false, startWithWindows: false, downloadDirectory: null, version: 2, completed: true, currentStep: 2, completedAt: new Date().toISOString() });
 }

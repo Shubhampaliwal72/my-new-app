@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/netinfo"
 	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
 	"time"
@@ -36,7 +37,10 @@ func (strategy *BroadcastStrategy) run(packetType string) {
 
 	// 1. General IPv4 broadcast
 	bcastAddr := &net.UDPAddr{IP: net.IPv4bcast, Port: u.Cfg.DiscoveryPort}
-	_, _ = u.Conn.WriteToUDP(bytes, bcastAddr)
+	for _, port := range netinfo.DiscoveryPorts(u.Cfg.DiscoveryPort) {
+		bcastAddr.Port = port
+		_, _ = u.Conn.WriteToUDP(bytes, bcastAddr)
+	}
 
 	// 2. Interface subnet broadcasts
 	ifaces, _ := net.Interfaces()
@@ -62,7 +66,9 @@ func (strategy *BroadcastStrategy) run(packetType string) {
 						ip4[2]|^mask4[2],
 						ip4[3]|^mask4[3],
 					)
-					_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: bcast, Port: u.Cfg.DiscoveryPort})
+					for _, port := range netinfo.DiscoveryPorts(u.Cfg.DiscoveryPort) {
+						_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: bcast, Port: port})
+					}
 				}
 			}
 		}

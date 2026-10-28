@@ -4,16 +4,21 @@ import (
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	log "github.com/yourname/messenger-backend/internal/logging"
+	"github.com/yourname/messenger-backend/internal/netinfo"
 	"net"
 	"time"
 )
 
 func (t *Service) Start() error {
-	l, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", t.Cfg.TCPPort))
+	l, err := netinfo.ListenTCP("0.0.0.0", t.Cfg.TCPPort)
 	if err != nil {
 		return fmt.Errorf("failed to bind TCP port %d: %w", t.Cfg.TCPPort, err)
 	}
 	t.Listener = l
+	t.Cfg.TCPPort = l.Addr().(*net.TCPAddr).Port
+	t.Store.View().ProfileMu.Lock()
+	t.Store.View().Profile.TCPPort = t.Cfg.TCPPort
+	t.Store.View().ProfileMu.Unlock()
 	log.Printf("[MessagingService] TCP ServerSocket bound on 0.0.0.0:%d", t.Cfg.TCPPort)
 
 	go t.AcceptLoop()

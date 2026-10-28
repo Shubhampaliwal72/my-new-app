@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	log "github.com/yourname/messenger-backend/internal/logging"
 	"github.com/yourname/messenger-backend/internal/netinfo"
@@ -38,12 +37,13 @@ func (e *engine) watchInterfaces(ctx context.Context, initial string) {
 	})
 }
 func (e *engine) startHTTP(ctx context.Context) *http.Server {
-	handler := e.handler(ctx)
 	// LocalAccess wraps REST and both WebSocket routes before they reach the router.
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", e.cfg.HTTPPort))
+	listener, err := netinfo.ListenTCP("127.0.0.1", e.cfg.HTTPPort)
 	if err != nil {
 		log.Fatalf("[Go-Backend] Failed to bind HTTP server port %d: %v. Another process is already occupying this port.", e.cfg.HTTPPort, err)
 	}
+	e.cfg.HTTPPort = listener.Addr().(*net.TCPAddr).Port
+	handler := e.handler(ctx)
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: config.HTTPHeaderTimeout, IdleTimeout: config.HTTPIdleTimeout}
 	server.SetKeepAlivesEnabled(true)
 	go func() {

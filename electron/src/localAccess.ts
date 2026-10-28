@@ -12,13 +12,14 @@ export function localTarget(url: string, port: string) {
 export function assertTrustedIpc(event: IpcMainEvent | IpcMainInvokeEvent, window: BrowserWindow | null, owned: (url: string) => boolean) {
   if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || !owned(event.senderFrame.url)) throw new Error('This action is available only in the app window.');
 }
-export function installRendererAccess(session: Session, getWindow: () => BrowserWindow | null, owned: (url: string) => boolean, consent: () => boolean, token: string, port: string) {
-  session.webRequest.onBeforeSendHeaders({ urls: [`http://127.0.0.1:${port}/*`, `http://localhost:${port}/*`, `ws://127.0.0.1:${port}/*`, `ws://localhost:${port}/*`] }, (details, callback) => {
+export function installRendererAccess(session: Session, getWindow: () => BrowserWindow | null, owned: (url: string) => boolean, consent: () => boolean, token: string, port: string | (() => string)) {
+  session.webRequest.onBeforeSendHeaders({ urls: ['http://127.0.0.1:*/*', 'http://localhost:*/*', 'ws://127.0.0.1:*/*', 'ws://localhost:*/*'] }, (details, callback) => {
     const window = getWindow();
     const fromApp = window && !window.isDestroyed() && details.webContentsId === window.webContents.id && owned(window.webContents.getURL()) && (!details.frame || details.frame === window.webContents.mainFrame);
     const headers = { ...details.requestHeaders };
     for (const name of Object.keys(headers)) if (name.toLowerCase() === 'authorization') delete headers[name];
-    if (fromApp && consent() && localTarget(details.url, port)) Object.assign(headers, localHeaders(token));
+    const activePort = typeof port === 'function' ? port() : port;
+    if (fromApp && consent() && localTarget(details.url, activePort)) Object.assign(headers, localHeaders(token));
     callback({ requestHeaders: headers });
   });
 }

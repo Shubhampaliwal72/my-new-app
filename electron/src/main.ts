@@ -2,7 +2,6 @@ import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification,
 import * as path from 'path';
 import * as http from 'http';
 import * as net from 'net';
-import * as dgram from 'dgram';
 import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -16,6 +15,9 @@ import {pathToFileURL} from 'node:url';
 import {readBuildInfo} from './buildInfo';
 import {createLocalToken,localHeaders,backendRequest,assertTrustedIpc,installRendererAccess} from './localAccess';
 import {startupSupported,setWindowsStartup,downloadDefault} from './desktopOptions';
+import {waitForReady} from './backendStartup';
+import {previousBackends,stopConfirmedPrevious} from './previousBackend';
+import type {BackendEndpoint} from '../../shared/backend-endpoint';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
@@ -26,11 +28,12 @@ let closeActionPreference: 'minimize' | 'quit' = 'minimize';
 
 const APP_CONFIG = JSON.parse(fs.readFileSync(app.isPackaged ? path.join(process.resourcesPath,'app-config.json') : path.resolve(__dirname,'../../backend-go/app-config.json'),'utf8'));
 const LAUNCH_LOG_PATH = path.join(app.getPath('appData'),APP_CONFIG.name,'launch.log');
-const BACKEND_PORT = '8085';
+let BACKEND_PORT = '8085';
+let backendEndpoint: BackendEndpoint | null = null;
 const localToken = createLocalToken();
 const authorization = localHeaders(localToken);
 const localJSON: typeof backendJSON = (port,route,agent,options) => backendJSON(port,route,agent,options,localToken);
-const HEALTH_URL = `http://127.0.0.1:${BACKEND_PORT}/api/health`;
+let HEALTH_URL = `http://127.0.0.1:${BACKEND_PORT}/api/health`;
 const IS_DEV = process.env.NODE_ENV !== 'production' && !app.isPackaged;
 
 /**
@@ -198,50 +201,6 @@ if (!gotTheLock) {
   }
 
   /**
-   * Tests whether a specific TCP port is currently occupied.
-   */
-  function isPortInUse(port: number): Promise<boolean> {
-    return new Promise((resolve) => {
-      const server = net.createServer();
-      server.once('error', (err: any) => {
-        if (err.code === 'EADDRINUSE') {
-          resolve(true);
-        } else {
-          resolve(false);
-        }
-      });
-      server.once('listening', () => {
-        server.close(() => resolve(false));
-      });
-      server.listen(port, '0.0.0.0');
-    });
-  }
-
-  /**
-   * Tests whether a specific UDP port is currently occupied.
-   */
-  function isUdpPortInUse(port: number): Promise<boolean> {
-    return new Promise((resolve) => {
-      const socket = dgram.createSocket('udp4');
-      socket.once('error', (err: any) => {
-        if (err.code === 'EADDRINUSE') {
-          resolve(true);
-        } else {
-          resolve(false);
-        }
-      });
-      socket.once('listening', () => {
-        socket.close(() => resolve(false));
-      });
-      try {
-        socket.bind(port, '0.0.0.0');
-      } catch {
-        resolve(true);
-      }
-    });
-  }
-
-  /**
    * Polls the backend /api/health until it responds with UP or times out.
    */
   async function waitForBackend(maxRetries = 25, intervalMs = 800): Promise<boolean> {
@@ -268,34 +227,9 @@ if (!gotTheLock) {
     writeLaunchLog('----------------------------------------------------');
     writeLaunchLog('[Electron] Initializing native Go backend lifecycle...');
 
-    // 1. Check if backend is already up and healthy (e.g. running via earlier instance)
-    const initialHealth = await checkBackendHealth();
-    if (initialHealth.ok) {
-      writeLaunchLog(`[Electron] Detected active healthy Go backend on port ${BACKEND_PORT}. Reusing existing instance.`);
-      isBackendReused = true;
-      return;
-    }
-
-    // 2. Pre-flight check on ports 8085, 8888, 8889
-    let port8085Busy = await isPortInUse(8085);
-    let port8888Busy = await isUdpPortInUse(8888);
-    let port8889Busy = await isPortInUse(8889);
-
-    writeLaunchLog(`[Electron] Pre-flight port audit: HTTP 8085: ${port8085Busy ? 'BUSY' : 'FREE'}, UDP 8888: ${port8888Busy ? 'BUSY' : 'FREE'}, TCP 8889: ${port8889Busy ? 'BUSY' : 'FREE'}`);
-
-    if (port8085Busy || port8888Busy || port8889Busy) {
-      // Re-verify with a short retry in case the process was just starting up
-      await new Promise((r) => setTimeout(r, 800));
-      const retryHealth = await checkBackendHealth();
-      if (retryHealth.ok) {
-        writeLaunchLog(`[Electron] Go backend became healthy on retry. Reusing instance.`);
-        isBackendReused = true;
-        return;
-      }
-
-      throw new Error('Lymora?s network ports are in use by another instance. Close it and retry; no unrelated process was stopped.');
-    }
-
+    if(backendProcess && backendEndpoint && await checkBackendHealth().then(row=>row.ok))return;
+    if(backendProcess)await killBackendProcess();
+    backendEndpoint=null;isBackendReused=false;
     // Determine path to native Go backend executable
     const binName = process.platform === 'win32' ? 'messenger-backend.exe' : 'messenger-backend';
     let binPath = '';
@@ -339,12 +273,20 @@ if (!gotTheLock) {
         `Target path: ${binPath}\nResources folder contains: ${fs.existsSync(process.resourcesPath) ? JSON.stringify(fs.readdirSync(process.resourcesPath)) : 'Not found'}`,
         'The backend executable messenger-backend.exe was not staged into resources/backend.'
       );
-      return;
+      throw new Error('The messaging service is missing. Reinstall the latest Lymora installer.');
     }
 
     writeLaunchLog(`[Electron] Spawning Go backend child process: ${binPath}`);
 
     try {
+      let previous=[] as Awaited<ReturnType<typeof previousBackends>>;
+      try{previous=await previousBackends(binPath)}catch{writeLaunchLog('[Electron] Previous-service inspection unavailable; unrelated processes will not be stopped.')}
+      if(previous.length){
+        const answer=await dialog.showMessageBox(mainWindow!,{type:'question',title:'Lymora is already running',message:'Restart the background Lymora service to continue?',detail:'This stops the service from this installation. Finish any active file transfers first.',buttons:['Restart Lymora','Cancel'],defaultId:0,cancelId:1,noLink:true});
+        if(answer.response!==0)throw new Error('Close the other Lymora window, then try again.');
+        try{for(const row of previous)await stopConfirmedPrevious(row,binPath)}catch(error){writeLaunchLog('[Electron] Previous service restart failed: '+String(error));throw new Error('Lymora could not restart its background service. Close the other Lymora window and try again.');}
+      }
+      backendCleanup=null;
       const userDataDir = app.getPath('userData');
       const dataDir = path.join(userDataDir, 'data');
       if (!fs.existsSync(dataDir)) {
@@ -353,18 +295,23 @@ if (!gotTheLock) {
 
       backendProcess = spawn(binPath, [], {
         cwd: path.dirname(binPath),
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
         detached: false,
         env: {
           ...process.env,
           HTTP_PORT: BACKEND_PORT,
           LYMORA_API_TOKEN: localToken,
+          LYMORA_MANAGED: '1',
+          TCP_PORT: '8889',
+          DISCOVERY_PORT: '8888',
           DATA_DIR: dataDir,
           ...(initialDisplayName?{DISPLAY_NAME:initialDisplayName}:{}),
         },
       });
 
-      writeLaunchLog(`[Electron] Backend child process spawned successfully with PID: ${backendProcess.pid}`);
+      const child=backendProcess;
+      const readiness=waitForReady(child);
+      writeLaunchLog(`[Electron] Backend child process spawned successfully with PID: ${child.pid}`);
 
       backendProcess.stdout?.on('data', (data) => {
         const line = data.toString().trim();
@@ -378,14 +325,21 @@ if (!gotTheLock) {
 
       backendProcess.on('close', (code) => {
         writeLaunchLog(`[Electron] Go backend process exited with code: ${code}`);
-        backendProcess = null;
+        if(backendProcess===child){backendProcess=null;backendEndpoint=null;}
       });
 
       backendProcess.on('error', (err) => {
         writeLaunchLog(`[Electron] Failed to start backend child process: ${err.message}`);
       });
+      backendEndpoint=await readiness;
+      BACKEND_PORT=String(backendEndpoint.httpPort);
+      HEALTH_URL=`http://127.0.0.1:${BACKEND_PORT}/api/health`;
+      writeLaunchLog('[Electron] Owned service ready: '+JSON.stringify(backendEndpoint));
+      notificationDiagnostics.webSocket.url=`ws://127.0.0.1:${BACKEND_PORT}/ws`;
     } catch (spawnErr: any) {
       writeLaunchLog(`[Electron] Exception spawning backend: ${spawnErr.message}`);
+      await killBackendProcess();
+      throw new Error(spawnErr.message || 'Lymora could not start messaging. Please try again.');
     }
   }
 
@@ -401,7 +355,11 @@ if (!gotTheLock) {
     const pid = child.pid;
     backendProcess = null;
     backendCleanup = (async () => {
-      writeLaunchLog('[Electron] Terminating owned backend process tree (PID: '+pid+')...');
+      writeLaunchLog('[Electron] Stopping owned backend (PID: '+pid+')...');
+      const exited=new Promise<boolean>(resolve=>{if(child.exitCode!==null){resolve(true);return;}const timer=setTimeout(()=>{child.off('exit',done);resolve(false)},4000);const done=()=>{clearTimeout(timer);resolve(true)};child.once('exit',done)});
+      child.stdin?.end();
+      if(await exited)return;
+
       try {
         if (process.platform === 'win32') await runCommand('taskkill /pid '+pid+' /T /F');
         else { try { process.kill(-pid,'SIGKILL'); } catch { child.kill('SIGKILL'); } }
@@ -853,6 +811,7 @@ if (!gotTheLock) {
     });
     handle('save-setup-draft',(_event,request)=>{validateDirectory(request);return setupController.draft(request)});
     handle('update-local-preferences',(_event,request)=>{validateDirectory(request);return setupController.update(request)});
+    handle('get-backend-endpoint',async()=>{if(!setupController.status().lanAccess)throw new Error('Allow local-network access first.');if(!backendEndpoint||!backendProcess)await startAuthorizedBackend();if(!backendEndpoint)throw new Error('Messaging is still starting. Please try again.');return {...backendEndpoint}});
     handle('get-setup-status',event=>{trusted(event);return setupController.status()});
     handle('get-app-build-info',event=>{trusted(event);return readBuildInfo(app.getAppPath(),app.getVersion(),app.isPackaged)});
     handle('complete-setup',async(event,request)=>{trusted(event);validateDirectory(request);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);return status});
@@ -1181,8 +1140,8 @@ if (!gotTheLock) {
         const batContent = `@echo off\r\n` +
           `netsh advfirewall firewall delete rule name="${APP_CONFIG.name} TCP Messaging" >nul 2>&1\r\n` +
           `netsh advfirewall firewall delete rule name="${APP_CONFIG.name} UDP Discovery" >nul 2>&1\r\n` +
-          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} TCP Messaging" dir=in action=allow protocol=TCP localport=8889 program="${backendPath}" profile=private remoteip=LocalSubnet\r\nif errorlevel 1 exit /b 1\r\n` +
-          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} UDP Discovery" dir=in action=allow protocol=UDP localport=8888 program="${backendPath}" profile=private remoteip=LocalSubnet\r\nif errorlevel 1 exit /b 1\r\n` +
+          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} TCP Messaging" dir=in action=allow protocol=TCP program="${backendPath}" profile=private remoteip=LocalSubnet\r\nif errorlevel 1 exit /b 1\r\n` +
+          `netsh advfirewall firewall add rule name="${APP_CONFIG.name} UDP Discovery" dir=in action=allow protocol=UDP program="${backendPath}" profile=private remoteip=LocalSubnet\r\nif errorlevel 1 exit /b 1\r\n` +
           `del "%~f0"\r\n`;
         fs.writeFileSync(tmpBat, batContent);
         (await runCommand(`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$firewallProcess = Start-Process -FilePath '${tmpBat.replace(/'/g,"''")}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $firewallProcess.ExitCode"`, { stdio: 'ignore', timeout: 120000 }));
@@ -1428,7 +1387,7 @@ if (!gotTheLock) {
         resetReq.end();
       } catch {}
     });
-    installRendererAccess(session.defaultSession,()=>mainWindow,ownRenderer,()=>setupController.status().lanAccess,localToken,BACKEND_PORT);
+    installRendererAccess(session.defaultSession,()=>mainWindow,ownRenderer,()=>setupController.status().lanAccess,localToken,()=>BACKEND_PORT);
     session.defaultSession.on('will-download',(event,item,contents)=>{
       if(contents!==mainWindow?.webContents || !ownRenderer(contents.getURL()) || !setupController.status().completed){event.preventDefault();return;}
       item.setSaveDialogOptions({defaultPath:downloadDefault(setupController.status().downloadDirectory,item.getFilename())});
@@ -1440,7 +1399,7 @@ if (!gotTheLock) {
           ...details.responseHeaders,
           'Content-Security-Policy': [
             "default-src 'self' file: data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; " +
-            "connect-src 'self' http://localhost:8085 http://127.0.0.1:8085 ws://localhost:8085 ws://127.0.0.1:8085 http://localhost:3000 ws://localhost:3000; " +
+            "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:* http://localhost:3000 ws://localhost:3000; " +
             "script-src 'self' file:; " +
             "style-src 'self' file: 'unsafe-inline'; " +
             "img-src 'self' file: data: blob:;"

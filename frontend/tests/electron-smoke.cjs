@@ -96,6 +96,7 @@ app.whenReady().then(async()=>{
   fixturePort=server.address().port;
   const isolatedPreload=path.join(output,'preload-'+fixturePort+'.cjs');
   fs.writeFileSync(isolatedPreload,fs.readFileSync(path.join(root,'electron/dist/preload.js'),'utf8').replaceAll('8085',String(fixturePort)));
+  ipcMain.handle('get-backend-endpoint',()=>({httpPort:fixturePort,tcpPort:8889,discoveryPort:8888,pid:process.pid}));
   ipcMain.handle('get-setup-status',()=>({...setupPreferences}));
   ipcMain.handle('save-setup-draft',(_event,request)=>{setupPreferences={...setupPreferences,...request,completed:false};return {...setupPreferences}});
   ipcMain.handle('update-local-preferences',(_event,request)=>{setupPreferences={...setupPreferences,...request};return {...setupPreferences}});

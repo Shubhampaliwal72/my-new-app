@@ -50,6 +50,7 @@ export interface NotificationPayload {
 }
 
 export interface ElectronAPI {
+  getBackendEndpoint(): Promise<import('./backend-endpoint').BackendEndpoint>;
   getAppBuildInfo(): Promise<import('./build-info').AppBuildInfo>;
   getSetupStatus(): Promise<import('./setup').SetupStatus>;
   saveSetupDraft(request: import('./setup').SetupRequest): Promise<import('./setup').SetupStatus>;

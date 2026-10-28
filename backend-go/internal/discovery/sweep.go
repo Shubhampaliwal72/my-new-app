@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/netinfo"
 	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
 	"strings"
@@ -47,7 +48,9 @@ func (strategy *SweepStrategy) run() {
 			continue
 		}
 		targetIP := net.IPv4(parsed[0], parsed[1], parsed[2], byte(host))
-		_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: targetIP, Port: u.Cfg.DiscoveryPort})
+		for _, port := range netinfo.DiscoveryPorts(u.Cfg.DiscoveryPort) {
+			_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: targetIP, Port: port})
+		}
 
 		if host > 40 && host%25 == 0 {
 			time.Sleep(config.SweepDatagramPause)

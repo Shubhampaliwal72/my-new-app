@@ -5,9 +5,12 @@ import (
 	appconfig "github.com/yourname/messenger-backend"
 	"github.com/yourname/messenger-backend/internal/config"
 	log "github.com/yourname/messenger-backend/internal/logging"
+	"github.com/yourname/messenger-backend/internal/storage"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 )
 
 func main() {
@@ -15,25 +18,46 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cfg := config.Load(appconfig.Name())
+	lock, err := storage.LockDataDirectory(cfg.DataDir)
+	if err != nil {
+		fmtError := "LYMORA_START_ERROR DATA_IN_USE"
+		_, _ = os.Stdout.WriteString(fmtError + "\n")
+		log.Println("[Go-Backend] Chat storage is already in use; startup cancelled.")
+		return
+	}
+	defer lock.Close()
 	e := wire(ctx, cfg)
 	localIP := e.initializeProfile()
-	if err := e.discovery.Start(); err != nil {
-		log.Printf("[Go-Backend] WARNING: Failed to start UDP Discovery: %v. Running in degraded mode with TCP sweep and diagnostics.", err)
-	}
-	go e.watchInterfaces(ctx, localIP)
 	e.wireMessaging()
 	if err := e.network.Start(); err != nil {
 		log.Fatalf("[Go-Backend] Failed to start TCP Messaging: %v", err)
 	}
+	e.cfg.TCPPort = e.store.GetSelfPeer().TCPPort
+	if err := e.discovery.Start(); err != nil {
+		log.Printf("[Go-Backend] WARNING: UDP Discovery unavailable: %v. TCP messaging and manual connections remain available.", err)
+	}
+	go e.watchInterfaces(ctx, localIP)
 	server := e.startHTTP(ctx)
+	e.announceReady()
+	parentClosed := make(chan struct{})
+	if os.Getenv("LYMORA_MANAGED") == "1" {
+		go func() { _, _ = io.Copy(io.Discard, os.Stdin); close(parentClosed) }()
+	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sig)
-	<-sig
+	select {
+	case <-sig:
+	case <-parentClosed:
+	}
 	log.Println("[Go-Backend] Shutting down gracefully...")
 	e.discovery.Stop()
 	e.network.Stop()
-	_ = server.Close()
+	shutdown, stop := context.WithTimeout(context.Background(), 2*time.Second)
+	defer stop()
+	_ = server.Shutdown(shutdown)
 	cancel()
+	close(e.store.PersistenceWriter.StopCh)
+	<-e.store.PersistenceWriter.DoneCh
 	log.Println("[Go-Backend] Engine stopped cleanly.")
 }

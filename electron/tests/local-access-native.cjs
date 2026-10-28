@@ -26,7 +26,8 @@ const deadline=setTimeout(()=>{console.error('Local access native deadline excee
 app.whenReady().then(async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=String(server.address().port);
   const owned=url=>url===pathToFileURL(page).href;
-  installRendererAccess(session.defaultSession,()=>win,owned,()=>consent,token,port);
+  let activePort=port;
+  installRendererAccess(session.defaultSession,()=>win,owned,()=>consent,token,()=>activePort);
   win=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
   await win.loadFile(page);
   const evaluate=(window,source)=>window.webContents.executeJavaScript(source);
@@ -40,6 +41,13 @@ app.whenReady().then(async()=>{
     const result=await evaluate(win,`new Promise((resolve,reject)=>{const ws=new WebSocket(${JSON.stringify('ws://127.0.0.1:'+port+route)});ws.onopen=()=>ws.send('offline');ws.onmessage=e=>{resolve(e.data);ws.close()};ws.onerror=()=>reject(new Error('WebSocket refused'))})`);
     assert.equal(result,'offline');
   }
+  const fallback=http.createServer((req,res)=>{res.setHeader('Access-Control-Allow-Origin',req.headers.origin||'null');res.writeHead(req.headers.authorization===`Bearer ${token}`?200:401);res.end('fallback')});
+  fallback.on('upgrade',(req,socket,head)=>server.emit('upgrade',req,socket,head));
+  await new Promise(resolve=>fallback.listen(0,'127.0.0.1',resolve));activePort=String(fallback.address().port);
+  assert.equal(await evaluate(win,`fetch(${JSON.stringify('http://127.0.0.1:'+activePort+'/api/health')}).then(r=>r.status)`),200,'Fallback API port must receive its credential');
+  assert.equal(await evaluate(win,`fetch(${JSON.stringify(url+'/api/health')}).then(r=>r.status)`),401,'Previous endpoint must no longer receive its credential');
+  const fallbackWS=await evaluate(win,`new Promise((resolve,reject)=>{const ws=new WebSocket(${JSON.stringify('ws://127.0.0.1:'+activePort+'/ws-messenger')});ws.onopen=()=>ws.send('moved');ws.onmessage=e=>{resolve(e.data);ws.close()};ws.onerror=()=>reject(new Error('Fallback WS refused'))})`);
+  assert.equal(fallbackWS,'moved');activePort=port;fallback.close();
   assertTrustedIpc({sender:win.webContents,senderFrame:win.webContents.mainFrame},win,owned);
   assert.throws(()=>assertTrustedIpc({sender:win.webContents,senderFrame:{url:pathToFileURL(page).href}},win,owned));
   other=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});await other.loadFile(page);
@@ -48,7 +56,7 @@ app.whenReady().then(async()=>{
   assert.equal(await evaluate(win,`fetch('/api/health').then(r=>r.status)`),401,'Navigated pages never receive the credential');
   assert.throws(()=>assertTrustedIpc({sender:win.webContents,senderFrame:win.webContents.mainFrame},win,owned));
   assert.ok(seen.filter(row=>row.allowed).every(row=>['null','file://',''].includes(row.origin)));
-  const result={passed:true,checks:['no access before consent','file-origin fetch with webSecurity enabled','messages/groups/history/diagnostics credential injection','multipart upload','both native WebSocket routes','IPC sender and main-frame validation','other-window denial','navigated-page denial'],requests:seen};
+  const result={passed:true,checks:['no access before consent','file-origin fetch with webSecurity enabled','messages/groups/history/diagnostics credential injection','multipart upload','both native WebSocket routes','fallback HTTP credential routing','fallback WebSocket credential routing','old endpoint credential denial','IPC sender and main-frame validation','other-window denial','navigated-page denial'],requests:seen};
   fs.writeFileSync(path.join(directory,'result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
   clearTimeout(deadline);win.destroy();other.destroy();for(const client of sockets.clients)client.terminate();server.close();app.exit(0);
 }).catch(error=>{console.error(error);app.exit(1)});

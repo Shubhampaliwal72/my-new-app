@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
+func (u *Manager) HandleIncomingPacket(data []byte, senderIP string, sourcePort ...int) {
 	now := time.Now().UnixMilli()
 	u.PacketsRecv.Add(1)
 	u.LastReceived.Store(now)
@@ -33,6 +33,15 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string) {
 
 	// Update telemetry
 	u.TelemetryMu.Lock()
+	if len(sourcePort) > 0 && sourcePort[0] > 0 && sourcePort[0] <= 65535 {
+		if u.SourcePorts == nil {
+			u.SourcePorts = make(map[string]int)
+		}
+		_, known := u.SourcePorts[senderIP]
+		if known || len(u.SourcePorts) < 1024 {
+			u.SourcePorts[senderIP] = sourcePort[0]
+		}
+	}
 	u.LastRecvIP = senderIP
 	u.LastRecvType = normType
 	u.DistinctSourceIPs[senderIP] = now

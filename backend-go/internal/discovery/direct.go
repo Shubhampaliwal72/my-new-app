@@ -3,6 +3,7 @@ package discovery
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/netinfo"
 	"github.com/yourname/messenger-backend/internal/protocol"
 	"net"
 	"strings"
@@ -31,5 +32,14 @@ func (u *Manager) SendDirectPresence(ip string, packetType string) {
 	u.LastSentTarget = targetAddr
 	u.TelemetryMu.Unlock()
 
-	_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: parsed, Port: u.Cfg.DiscoveryPort})
+	u.TelemetryMu.RLock()
+	port := u.SourcePorts[ip]
+	u.TelemetryMu.RUnlock()
+	ports := netinfo.DiscoveryPorts(u.Cfg.DiscoveryPort)
+	if port > 0 {
+		ports = []int{port}
+	}
+	for _, destination := range ports {
+		_, _ = u.Conn.WriteToUDP(bytes, &net.UDPAddr{IP: parsed, Port: destination})
+	}
 }

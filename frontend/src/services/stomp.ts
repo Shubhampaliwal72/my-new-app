@@ -20,11 +20,11 @@ export class SimpleStompClient {
   private lastError = '';
   private onConnected?: () => void;
 
-  constructor(private url = CONFIG.wsUrl) { }
+  constructor(private url?: string) { }
 
   getDiagnosticState() {
     return {
-      url: this.url, readyState: this.ws?.readyState ?? null, stompConnected: this.connected,
+      url: this.url ?? CONFIG.wsUrl, readyState: this.ws?.readyState ?? null, stompConnected: this.connected,
       reconnectAttempts: this.reconnectAttempts, destroyed: this.stopped, lastError: this.lastError
     };
   }
@@ -38,7 +38,7 @@ export class SimpleStompClient {
     if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
     this.reconnectTimeout = null;
     try {
-      const socket = new WebSocket(this.url);
+      const socket = new WebSocket(this.url ?? CONFIG.wsUrl);
       this.ws = socket;
       socket.onopen = () => {
         if (this.ws !== socket) return;
