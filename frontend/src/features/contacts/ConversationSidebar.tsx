@@ -5,16 +5,16 @@ import type { useMessagingEvents } from '../messaging/useMessagingEvents';
 import type { usePreferences } from '../settings/usePreferences';
 import type { useContactFilter } from './useContactFilter';
 import type { usePeers } from './usePeers';
-type Props = Pick<ReturnType<typeof usePreferences>, 'setIsAddPeerOpen' | 'searchQuery' | 'setSearchQuery' | 'setChatFilter' | 'chatFilter' | 'favoritePeerIds' | 'toggleFavorite' | 'setActiveTab'> & Pick<ReturnType<typeof usePeers>, 'onlineRemotePeersCount' | 'myDisplayName' | 'myProfile' | 'reconnectPeer'> & Pick<ReturnType<typeof useConversations>, 'selectedPeerId' | 'messages' | 'peerUnreadCounts' | 'setSelectedPeerId' | 'markLocalConversationAsRead'> & Pick<ReturnType<typeof useContactFilter>, 'filteredPeers'> & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers'>;
+type Props = Pick<ReturnType<typeof usePreferences>, 'setIsAddPeerOpen' | 'searchQuery' | 'setSearchQuery' | 'setChatFilter' | 'chatFilter' | 'favoritePeerIds' | 'toggleFavorite' | 'setActiveTab'> & Pick<ReturnType<typeof usePeers>, 'onlineRemotePeersCount' | 'myDisplayName' | 'myProfile' | 'reconnectPeer'> & Pick<ReturnType<typeof useConversations>, 'selectedPeerId' | 'messages' | 'peerUnreadCounts' | 'setSelectedPeerId' | 'markLocalConversationAsRead'> & Pick<ReturnType<typeof useContactFilter>, 'filteredPeers' | 'favoriteCount'> & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers'>;
 export default function ConversationSidebar(props: Props) {
-  const { setIsAddPeerOpen, searchQuery, setSearchQuery, setChatFilter, chatFilter, filteredPeers, selectedPeerId, messages, favoritePeerIds, peerUnreadCounts, toggleFavorite, typingPeers, reconnectPeer, setSelectedPeerId, setActiveTab, markLocalConversationAsRead, onlineRemotePeersCount } = props;
+  const { setIsAddPeerOpen, searchQuery, setSearchQuery, setChatFilter, chatFilter, filteredPeers, selectedPeerId, messages, favoritePeerIds, peerUnreadCounts, toggleFavorite, typingPeers, reconnectPeer, setSelectedPeerId, setActiveTab, markLocalConversationAsRead, onlineRemotePeersCount, favoriteCount } = props;
   return <aside className="ui-sidebar" aria-label="Conversations">
     <div className="ui-sidebar-heading">
       <div>
         <h1>Messages</h1>
         <p>{onlineRemotePeersCount} {onlineRemotePeersCount === 1 ? 'device' : 'devices'} online</p>
       </div>
-      <button className="ui-icon-button" aria-label="Add device" onClick={() => setIsAddPeerOpen(true)}>
+      <button className="ui-icon-button" aria-label="Add device" data-tooltip-side="top" onClick={() => setIsAddPeerOpen(true)}>
         <Plus size={20} />
       </button>
     </div>
@@ -22,7 +22,7 @@ export default function ConversationSidebar(props: Props) {
       <Search size={17} />
       <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search conversations" aria-label="Search conversations" />
     </label>
-    <div className="ui-filters" role="group" aria-label="Conversation filters">{(['all', 'online', 'unread', 'favorites'] as const).map(filter => <button key={filter} data-active={chatFilter === filter} onClick={() => setChatFilter(filter)} aria-label={filter === 'favorites' ? 'Favorites' : filter} aria-pressed={chatFilter === filter}>{filter === 'favorites' ? 'Favorites' : filter[0].toUpperCase() + filter.slice(1)}
+    <div className="ui-filters" role="group" aria-label="Conversation filters">{(['all', 'online', 'unread', 'favorites'] as const).map(filter => <button key={filter} data-active={chatFilter === filter} onClick={() => setChatFilter(filter)} aria-label={filter === 'favorites' ? 'Favorites, ' + favoriteCount + ' conversations' : filter} aria-pressed={chatFilter === filter}>{filter === 'favorites' ? 'Favorites' : filter[0].toUpperCase() + filter.slice(1)}{filter === 'favorites' && favoriteCount > 0 && <span className="ui-count ui-filter-count" aria-hidden="true">{favoriteCount}</span>}
     </button>)}
     </div>
     <div className="ui-peer-list">{!filteredPeers.length && <div className="ui-empty-list">

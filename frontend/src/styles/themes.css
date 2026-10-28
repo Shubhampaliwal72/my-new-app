@@ -43,7 +43,8 @@
   --accent-highlight: var(--accent-hover);
   --glass-surface: var(--surface);
   --glass-edge: transparent;
-  --tooltip-bg: var(--surface);
+  --tooltip-bg: var(--button-primary);
+  --tooltip-fg: var(--button-primary-text);
   --outgoing: var(--message-outgoing);
   --outgoing-fg: var(--text-on-outgoing);
   --surface-elevated: var(--surface-raised);
@@ -109,7 +110,8 @@
   --accent-highlight: var(--accent-hover);
   --glass-surface: var(--surface);
   --glass-edge: transparent;
-  --tooltip-bg: var(--surface-raised);
+  --tooltip-bg: var(--button-primary);
+  --tooltip-fg: var(--button-primary-text);
   --outgoing: var(--message-outgoing);
   --outgoing-fg: var(--text-on-outgoing);
   --surface-elevated: var(--surface-raised);

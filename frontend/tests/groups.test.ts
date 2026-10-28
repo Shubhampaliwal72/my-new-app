@@ -28,3 +28,16 @@ test('tooltips prefer the right, flip left at the right edge, and use vertical s
   assert.equal(tooltipPosition({ left: 30, right: 570, top: 100, bottom: 140, width: 540, height: 40 }, box, viewport).side, 'bottom');
   for (const position of [tooltipPosition(anchor, box, viewport), tooltipPosition({ ...anchor, left: 550, right: 590 }, box, viewport)]) { assert.ok(position.left >= 8 && position.left + box.width <= viewport.width - 8); assert.ok(position.top >= 8 && position.top + box.height <= viewport.height - 8); }
 });
+
+test('header and composer tooltips respect vertical preferences and flip at viewport edges', () => {
+  const box = { width: 180, height: 36 }, viewport = { width: 600, height: 400 };
+  const anchor = { left: 260, right: 300, top: 150, bottom: 190, width: 40, height: 40 };
+  const below = tooltipPosition(anchor, box, viewport, 'bottom');
+  assert.equal(below.side, 'bottom'); assert.ok(below.top >= anchor.bottom + 10);
+  const above = tooltipPosition(anchor, box, viewport, 'top');
+  assert.equal(above.side, 'top'); assert.ok(above.top + box.height <= anchor.top - 10);
+  assert.equal(tooltipPosition({ ...anchor, top: 350, bottom: 390 }, box, viewport, 'bottom').side, 'top');
+  assert.equal(tooltipPosition({ ...anchor, top: 0, bottom: 40 }, box, viewport, 'top').side, 'bottom');
+  const atEdge = tooltipPosition({ ...anchor, left: 0, right: 40 }, box, viewport, 'bottom');
+  assert.equal(atEdge.side, 'bottom'); assert.ok(atEdge.left >= 8);
+});

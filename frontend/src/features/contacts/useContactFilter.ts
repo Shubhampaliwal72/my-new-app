@@ -39,5 +39,6 @@ export function useContactFilter({ searchQuery, peers, isPeerSelf, chatFilter, f
     // Requirement: Never list own machine in peers list
     return remotePeers;
   }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, isPeerSelf, peerUnreadCounts]);
-  return { filteredPeers };
+  const favoriteCount = peers.filter(peer => !isPeerSelf(peer) && favoritePeerIds.includes(peer.id)).length;
+  return { filteredPeers, favoriteCount };
 }

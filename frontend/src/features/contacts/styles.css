@@ -18,3 +18,5 @@
 .ui-sidebar-footer { flex: none; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding: 12px 16px; font-size: 12px; color: var(--text-secondary); }
 @media (max-width: 1100px) { .ui-sidebar { width: 264px; } .ui-filters { margin-inline: 12px; gap: 2px; } .ui-filters button { padding-inline: 4px; } }
 @media (max-width: 800px) { .ui-sidebar { width: 240px; } .ui-search { margin-inline: 12px; } .ui-sidebar-heading { padding-inline: 12px; } }
+
+.ui-filters .ui-filter-count { flex: none; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; font-variant-numeric: tabular-nums; }

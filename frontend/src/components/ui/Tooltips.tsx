@@ -74,7 +74,12 @@ export default function Tooltips() {
     if (!hint || !popup.current) return;
     const anchor = hint.target.getBoundingClientRect();
     const box = popup.current.getBoundingClientRect();
-    setPosition(tooltipPosition(anchor, box, { width: window.innerWidth, height: window.innerHeight }));
+    const requested = hint.target.dataset.tooltipSide;
+    const preferred = requested === 'top' || requested === 'bottom' || requested === 'left' || requested === 'right' ? requested
+      : hint.target.closest('.ui-rail') ? 'right'
+      : hint.target.closest('.conversation-composer') ? 'top'
+      : hint.target.closest('.ui-app-header, .conversation-header') ? 'bottom' : 'right';
+    setPosition(tooltipPosition(anchor, box, { width: window.innerWidth, height: window.innerHeight }, preferred));
     const previous = hint.target.getAttribute('aria-describedby');
     hint.target.setAttribute('aria-describedby', [previous, id].filter(Boolean).join(' '));
     return () => {

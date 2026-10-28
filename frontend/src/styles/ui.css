@@ -135,7 +135,8 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--tooltip-bg);
-  color: var(--fg);
+  border-color: var(--tooltip-bg);
+  color: var(--tooltip-fg);
   box-shadow: var(--shadow-soft);
 
   font-family: var(--font-ui);
@@ -158,7 +159,7 @@
 .ui-presence svg { flex: none; }
 
 @supports not (backdrop-filter: blur(1px)) {
-  .ui-dialog, .ui-tooltip { background: var(--surface-elevated); }
+  .ui-dialog { background: var(--surface-elevated); }
 }
 
 .ui-dialog-header {
