@@ -48,6 +48,7 @@ export function mergeMessage(list: Message[], incoming: Message): Message[] {
   const current = list[index];
   const status = canTransitionStatus(current.status, incoming.status) ? incoming.status : current.status;
   const next = [...list];
+  if(current.deletedAt||incoming.deletedAt){next[index]={...current,...incoming,status,deletedAt:Math.max(current.deletedAt||0,incoming.deletedAt||0),body:'',fileAttachment:undefined};return next;}
   next[index] = {
     ...current, ...incoming, status,
     errorMessage: status === 'FAILED' ? incoming.errorMessage || current.errorMessage : undefined
@@ -80,7 +81,7 @@ export function clearConversation(messages: ConversationMessages, peerId: string
 
 export function unreadCounts(messages: ConversationMessages): Record<string, number> {
   return Object.fromEntries(Object.entries(messages).map(([key, list]) =>
-    [key, list.filter(message => !message.outgoing && message.status !== 'READ').length]));
+    [key, list.filter(message => !message.deletedAt && !message.outgoing && message.status !== 'READ').length]));
 }
 
 export function readPersistedMessages(value: unknown): ConversationMessages {

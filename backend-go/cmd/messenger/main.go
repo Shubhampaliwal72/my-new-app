@@ -51,6 +51,10 @@ func main() {
 	case <-parentClosed:
 	}
 	log.Println("[Go-Backend] Shutting down gracefully...")
+	cancel()
+	if e.scheduleDone != nil {
+		<-e.scheduleDone
+	}
 	e.discovery.Stop()
 	e.network.Stop()
 	shutdown, stop := context.WithTimeout(context.Background(), 2*time.Second)

@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {useFileSharing} from './useFileSharing';
-import { Activity, AlertTriangle, Send, X, Plus, Smile, Loader2 } from "lucide-react";
+import { Activity, AlertTriangle, Reply, Send, X, Plus, Smile, Loader2 } from "lucide-react";
 import { electronBridge } from "../../integrations/electron/bridge";
 import type { usePeers } from '../contacts/usePeers';
 import type { usePeerProbe } from '../diagnostics/usePeerProbe';
@@ -13,14 +13,14 @@ import { composerKeyboard } from './composerKeyboard';
 const EmojiPickerPanel=lazy(()=>import('./EmojiPickerPanel'));
 
 type Props = Pick<ReturnType<typeof usePreferences>, 'isLight'>
-  & Pick<ReturnType<typeof useMessageActions>, 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'>
+  & Pick<ReturnType<typeof useMessageActions>, 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'|'replyTo'|'cancelReply'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer'>
   & Pick<ReturnType<typeof usePeers>, 'peers'>
   & Pick<ReturnType<typeof usePeerProbe>, 'handleRunPeerDiagnostic'>
   & Pick<ReturnType<typeof useMessagingEvents>, 'textareaRef' | 'inputText' | 'handleTextareaChange'|'changeInputText'> & Pick<ReturnType<typeof useFileSharing>,'handleSendFile'|'fileUploadName'|'fileError'>;
 
 export default function MessageComposer({
-  isLight,
+  isLight,replyTo,cancelReply,
   sendErrorNotice,
   selectedPeer,
   peers,
@@ -109,6 +109,7 @@ export default function MessageComposer({
     <div className="message-composer-wrap">
       {fileError&&<p className="composer-file-error" role="alert">{fileError}</p>}
       {fileUploadName&&<p className="composer-file-status" role="status"><Loader2 size={14} className="animate-spin"/>Uploading {fileUploadName}…</p>}
+<div>{replyTo&&<aside className="reply-composer" aria-label="Reply preview"><Reply size={18}/><div><strong>Reply to {replyTo.outgoing?'You':replyTo.from}</strong><p>{replyTo.fileAttachment?.name||replyTo.body.slice(0,180)}</p></div><button type="button" className="ui-icon-button" aria-label="Cancel reply" onClick={cancelReply}><X size={16}/></button></aside>}</div>
       <form onSubmit={handleSendMessage} className="message-composer-bar">
         <input ref={fileInput} type="file" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void handleSendFile(file)}}/>
         <button type="button" className="composer-tool" aria-label="Attach a file" data-tooltip={selectedPeer.id==='self-station'?'Files can be sent to another device':fileUploadName?'A file is uploading':'Send a file (up to 25 MB)'} disabled={!!fileUploadName||selectedPeer.id==='self-station'} onClick={()=>fileInput.current?.click()}><Plus size={20}/></button>

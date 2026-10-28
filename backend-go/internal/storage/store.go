@@ -30,6 +30,14 @@ type Options struct {
 	HopCapacity     int
 }
 type Store struct {
+	DeletedMessages map[string]map[string]int64
+	ScheduleMu      sync.RWMutex
+	Scheduled       map[string]domain.ScheduledMessage
+	MediaMu         sync.Mutex
+	SearchMu        sync.Mutex
+	SearchHash      uint64
+	SearchIndex     map[string][]int
+	SearchDocuments []domain.SearchResult
 	domain.State
 	Diagnostics       Observer
 	DataFile          string

@@ -103,6 +103,10 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 			return fmt.Errorf("group message ID conflicts with stored message")
 		}
 	}
+	if len(m.ReplyToMessageID) > 200 {
+		return fmt.Errorf("invalid reply reference")
+	}
+	m.EditedAt = 0
 	m.Outgoing = false
 	m.Status = "DELIVERED"
 	m.Read = false

@@ -1,11 +1,21 @@
 package app
 
 import (
+	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"time"
 )
 
 func (s *Service) SendMessage(req domain.SendMessageRequest, accepted time.Time) (*domain.MessagePayload, error) {
+	if req.ReplyToMessageID != "" {
+		sender, ok := s.Sender.(interface {
+			SendReply(domain.SendMessageRequest, time.Time) (*domain.MessagePayload, error)
+		})
+		if !ok {
+			return nil, fmt.Errorf("replies unavailable")
+		}
+		return sender.SendReply(req, accepted)
+	}
 	return s.Sender.SendMessageObserved(req.ID, req.TargetPeerID, req.Body, req.Type, req.DiagnosticID, accepted)
 }
 func (s *Service) MarkRead(peer string) { s.Store.MarkRead(peer) }

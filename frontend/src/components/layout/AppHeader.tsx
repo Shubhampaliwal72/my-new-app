@@ -1,9 +1,9 @@
-import { MessageSquare, Moon, RefreshCw, Sun } from 'lucide-react';
+import { MessageSquare, Moon, RefreshCw, Search, Sun } from 'lucide-react';
 import Brand from '../Brand';
 import type { usePeers } from '../../features/contacts/usePeers';
 import type { usePreferences } from '../../features/settings/usePreferences';
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'setThemeMode'> & Pick<ReturnType<typeof usePeers>, 'handleRefreshDiscovery' | 'isRefreshing'>;
-export default function AppHeader({ isLight, setThemeMode, handleRefreshDiscovery, isRefreshing }: Props) {
+type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'setThemeMode'> & Pick<ReturnType<typeof usePeers>, 'handleRefreshDiscovery' | 'isRefreshing'> & {onSearch?:()=>void};
+export default function AppHeader({ isLight, setThemeMode, handleRefreshDiscovery, isRefreshing, onSearch }: Props) {
   return (
     <header className="ui-app-header">
       <div className="ui-brand">
@@ -29,6 +29,7 @@ export default function AppHeader({ isLight, setThemeMode, handleRefreshDiscover
         >
           {isLight ? <Moon size={18} /> : <Sun size={18} />}
         </button>
+        {onSearch&&<button className="ui-icon-button" aria-label="Search message history" data-tooltip-side="bottom" onClick={onSearch}><Search size={18}/></button>}
       </div>
     </header>
   );

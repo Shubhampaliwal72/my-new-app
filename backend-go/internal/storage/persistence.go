@@ -6,11 +6,13 @@ import (
 	"github.com/yourname/messenger-backend/internal/domain"
 	log "github.com/yourname/messenger-backend/internal/logging"
 	"os"
+	"sync"
 	"time"
 )
 
 // DBPersistenceWriter writes database state atomically in the background with debouncing
 type DBPersistenceWriter struct {
+	FlushMu  sync.Mutex    `json:"-"`
 	DoneCh   chan struct{} `json:"-"`
 	DataFile string        `json:"-"`
 	Store    *Store        `json:"-"`
@@ -63,13 +65,26 @@ func (w *DBPersistenceWriter) Loop() {
 }
 
 // Snapshot values while locked; marshaling and disk I/O happen after unlock.
-func (w *DBPersistenceWriter) FlushAtomic() {
+func (w *DBPersistenceWriter) FlushAtomic() error {
+	w.FlushMu.Lock()
+	defer w.FlushMu.Unlock()
+	return w.flushAtomicLocked()
+}
+func (w *DBPersistenceWriter) flushAtomicLocked() error {
 	w.Store.ProfileMu.RLock()
 	profileCopy := w.Store.Profile
 	w.Store.ProfileMu.RUnlock()
 	peersCopy := w.Store.PeerRegistry.Snapshot()
+	scheduledCopy := w.Store.ListScheduled()
 	groupsCopy := w.Store.ListGroupRecords()
 	w.Store.Mu.RLock()
+	deletedCopy := make(map[string]map[string]int64, len(w.Store.DeletedMessages))
+	for key, ids := range w.Store.DeletedMessages {
+		deletedCopy[key] = make(map[string]int64, len(ids))
+		for id, at := range ids {
+			deletedCopy[key][id] = at
+		}
+	}
 	messagesCopy := make(map[string][]*domain.MessagePayload, len(w.Store.Messages))
 	for k, list := range w.Store.Messages {
 		listCopy := make([]*domain.MessagePayload, len(list))
@@ -81,11 +96,15 @@ func (w *DBPersistenceWriter) FlushAtomic() {
 	w.Store.Mu.RUnlock()
 
 	dump := struct {
-		Profile  domain.Profile                      `json:"profile"`
-		Peers    map[string]*domain.Peer             `json:"peers"`
-		Messages map[string][]*domain.MessagePayload `json:"messages"`
-		Groups   []domain.GroupRecord                `json:"groups,omitempty"`
+		DeletedMessages map[string]map[string]int64         `json:"deletedMessages,omitempty"`
+		SchemaVersion   int                                 `json:"schemaVersion"`
+		Scheduled       []domain.ScheduledMessage           `json:"scheduled,omitempty"`
+		Profile         domain.Profile                      `json:"profile"`
+		Peers           map[string]*domain.Peer             `json:"peers"`
+		Messages        map[string][]*domain.MessagePayload `json:"messages"`
+		Groups          []domain.GroupRecord                `json:"groups,omitempty"`
 	}{
+		DeletedMessages: deletedCopy, SchemaVersion: 2, Scheduled: scheduledCopy,
 		Profile:  profileCopy,
 		Peers:    peersCopy,
 		Messages: messagesCopy,
@@ -94,22 +113,38 @@ func (w *DBPersistenceWriter) FlushAtomic() {
 
 	data, err := json.MarshalIndent(dump, "", "  ")
 	if err != nil {
-		return
+		return err
 	}
 
 	tmpFile := fmt.Sprintf("%s.tmp.%d", w.DataFile, time.Now().UnixNano())
-	if err := os.WriteFile(tmpFile, data, 0644); err != nil {
-		return
+	defer os.Remove(tmpFile)
+	file, err := os.OpenFile(tmpFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err = file.Write(data); err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
 	}
 	if err := os.Rename(tmpFile, w.DataFile); err != nil {
 		log.Printf("[Persistence] rename failed: %v", err)
-		return
+		_ = os.Remove(tmpFile)
+		return err
 	}
 	for _, list := range messagesCopy {
 		for _, message := range list {
 			if message != nil {
-				w.Store.Diagnostics.DiskFlushed(message)
+				if w.Store.Diagnostics != nil {
+					w.Store.Diagnostics.DiskFlushed(message)
+				}
 			}
 		}
 	}
+	return nil
 }

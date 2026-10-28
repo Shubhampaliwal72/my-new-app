@@ -33,7 +33,7 @@ export default function ConversationSidebar(props: Props) {
       <button className="ui-button" onClick={() => setIsAddPeerOpen(true)}>Add a device</button>
     </div>}{filteredPeers.map(peer => {
       const list = messages[peer.id] || [];
-      const last = list.at(-1);
+      const last = list.filter(message=>!message.deletedAt).at(-1);
       return <IdentityCard key={peer.id} displayName={peer.id === 'self-station' ? (props.myDisplayName || props.myProfile.hostname) : peer.displayName} hostname={peer.hostname} status={peer.status} isSelf={peer.id === 'self-station'} isSelected={selectedPeerId === peer.id} isFavorite={favoritePeerIds.includes(peer.id)} unreadCount={peerUnreadCounts[peer.id] || 0} lastMessageAt={last?.timestamp} onToggleFavorite={event => toggleFavorite(peer.id, event)} subtitle={typingPeers.has(peer.id) ? 'typing…' : last ? (last.outgoing ? 'You: ' : '') + last.body : undefined} rightAction={peer.status === 'OFFLINE' ? <button className="ui-icon-button" data-tooltip="Try reconnecting to this device" aria-label={'Reconnect ' + peer.displayName} onClick={event => { event.stopPropagation(); void reconnectPeer(peer); }}>
         <RefreshCw size={14} />
       </button> : undefined} onClick={() => { setSelectedPeerId(peer.id); setActiveTab('chats'); markLocalConversationAsRead(peer.id); }} />;

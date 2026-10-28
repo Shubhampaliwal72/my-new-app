@@ -2,6 +2,9 @@ package domain
 
 // MessagePayload represents a 1-to-1 message or receipt
 type MessagePayload struct {
+	DeletedAt             int64           `json:"deletedAt,omitempty"`
+	ReplyToMessageID      string          `json:"replyToMessageId,omitempty"`
+	EditedAt              int64           `json:"editedAt,omitempty"`
 	GroupEnvelope         *GroupEnvelope  `json:"groupEnvelope,omitempty"`
 	GroupID               string          `json:"groupId,omitempty"`
 	GroupName             string          `json:"groupName,omitempty"`

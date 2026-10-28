@@ -135,7 +135,16 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 			return old, nil
 		}
 	}
-	message := domain.GroupMessage{ID: req.ID, GroupID: id, SenderID: g.SelfID, SenderName: t.Store.GetSelfPeer().DisplayName, Body: req.Body, Timestamp: time.Now().UnixMilli(), Outgoing: true, Read: true, Status: "SENDING", Deliveries: make(map[string]string)}
+	if req.ReplyToMessageID != "" {
+		found := false
+		for _, old := range g.Messages {
+			found = found || old.ID == req.ReplyToMessageID
+		}
+		if !found || len(req.ReplyToMessageID) > 200 {
+			return domain.GroupMessage{}, fmt.Errorf("original message is not in this group")
+		}
+	}
+	message := domain.GroupMessage{ReplyToMessageID: req.ReplyToMessageID, ID: req.ID, GroupID: id, SenderID: g.SelfID, SenderName: t.Store.GetSelfPeer().DisplayName, Body: req.Body, Timestamp: time.Now().UnixMilli(), Outgoing: true, Read: true, Status: "SENDING", Deliveries: make(map[string]string)}
 	var envelopes []*domain.MessagePayload
 	for _, member := range g.Group.Members {
 		if member.ID != g.SelfID {

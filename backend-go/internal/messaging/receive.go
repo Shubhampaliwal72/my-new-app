@@ -27,6 +27,11 @@ func (t *Service) StoreIncoming(m domain.MessagePayload, remoteIP string, self *
 	if port > 0 {
 		canonical = net.JoinHostPort(remoteIP, strconv.Itoa(port))
 	}
+	m.DeletedAt = 0
+	m.EditedAt = 0
+	if len(m.ReplyToMessageID) > 200 {
+		m.ReplyToMessageID = ""
+	}
 	m.ProtocolVersion = 0
 	m.Outgoing = false
 	m.Status = "DELIVERED"

@@ -25,6 +25,7 @@ func Routes(service *app.Service) http.Handler {
 }
 func (h *Router) registerQueries(mux *http.ServeMux) {
 	s := h.Service
+	mux.HandleFunc("/api/search", h.search)
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Health()) })
 	mux.HandleFunc("/api/metrics/memory", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Memory()) })
 	for _, path := range []string{"/api/peers", "/api/peers/all"} {
@@ -38,6 +39,9 @@ func (h *Router) registerQueries(mux *http.ServeMux) {
 	mux.HandleFunc("/api/diagnostics/timings", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Timings()) })
 }
 func (h *Router) registerCommands(mux *http.ServeMux) {
+	mux.HandleFunc("/api/local-messages", h.localMessages)
+	mux.HandleFunc("/api/scheduled", h.scheduled)
+	mux.HandleFunc("/api/scheduled/", h.scheduled)
 	mux.HandleFunc("/api/groups", h.groups)
 	mux.HandleFunc("/api/groups/", h.group)
 	mux.HandleFunc("/api/files", h.uploadAttachment)

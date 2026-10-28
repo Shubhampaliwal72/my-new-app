@@ -61,6 +61,9 @@ export function canTransitionStatus(
 export interface FileAttachment {id:string;name:string;size:number;type:string;sha256:string}
 
 export interface Message {
+  deletedAt?: number;
+  replyToMessageId?: string;
+  editedAt?: number;
   groupId?: string;
   groupName?: string;
   id: string;
@@ -102,6 +105,7 @@ export interface PooledConnectionInfo {
 }
 
 export interface SendMessageRequest {
+  replyToMessageId?: string;
   id?: string;
   targetPeerId: string;
   body: string;

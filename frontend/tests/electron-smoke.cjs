@@ -9,7 +9,7 @@ app.commandLine.appendSwitch('disable-gpu');
 const peers=[2,3].map(n=>({id:`192.0.2.${n}:8889`,displayName:`Renderer Peer ${n}`,hostname:`TEST-${n}`,ipAddress:`192.0.2.${n}`,tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()}));
 if(process.env.LYMORA_PEER_REGRESSION)peers.push({...peers[0],id:'172.20.10.4:8889',ipAddress:'172.20.10.4',status:'OFFLINE',lastSeenEpochMs:Date.now()-60000});
 const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LOCAL',ipAddress:'192.0.2.1',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:Date.now()};
-const files=new Map();
+const files=new Map(),scheduledJobs=[];
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
 const groupFixture=require('./groups-fixture.cjs')({peers,profile,broadcast});
 const ts=require('../../frontend/node_modules/typescript');
@@ -20,6 +20,13 @@ let setupPreferences={...require('../../electron/dist/desktopPreferences.js').em
 function route(url,body={},method="GET"){
   const pathname=new URL(url,'http://localhost').pathname;
   const groupResponse=groupFixture.route(pathname,body,method);if(groupResponse!==undefined)return groupResponse;
+  if(pathname==='/api/search'){
+    const query=new URL(url,'http://localhost').searchParams,q=(query.get('q')||'').toLowerCase();
+    const rows=messages.filter(message=>message.body.toLowerCase().includes(q)&&(!query.get('conversation')||query.get('conversation')===message.to)).map(message=>({conversationId:message.to,group:false,title:peers.find(peer=>peer.id===message.to)?.displayName||message.to,message}));return {results:rows.slice(Number(query.get('offset')||0),50),total:rows.length,offset:0};
+  }
+  if(pathname==='/api/scheduled'){if(method==='GET')return scheduledJobs;let job=scheduledJobs.find(job=>job.id===body.id);if(job)Object.assign(job,body);else{job={...body,id:body.id||crypto.randomUUID(),status:'pending'};scheduledJobs.push(job)};return job;}
+  if(pathname.startsWith('/api/scheduled/')&&method==='DELETE'){const job=scheduledJobs.find(job=>job.id===pathname.split('/').at(-1));if(job)job.status='cancelled';return {success:true};}
+  if(pathname==='/api/local-messages'&&method==='DELETE'){const index=messages.findIndex(message=>message.id===body.messageId&&message.to===body.peerId);if(index>=0)messages.splice(index,1);return {success:true};}
   if(pathname==='/api/profile'&&method==='PUT')Object.assign(profile,body);
   if(pathname==='/api/profile'||pathname==='/api/network/refresh')return {...profile,adapters:[{name:'Test adapter',ip:profile.ipAddress}],lanEngineActive:true};
   if(pathname==='/api/network/adapters')return [{name:'Test adapter',ip:profile.ipAddress}];
@@ -49,6 +56,9 @@ const server=http.createServer((request,response)=>{
       files.set(meta.id,Buffer.from('Shared file contents'));messages.push(message);
       response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});response.end(JSON.stringify(message));
       setTimeout(()=>{message.status='DELIVERED';broadcast('/topic/messages',message)},100);return;
+    }
+    if(address.pathname.endsWith('/thumbnail')&&request.method==='GET'){
+      response.writeHead(200,{'Content-Type':'image/png','Access-Control-Allow-Origin':'*'});response.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'));return;
     }
     if(address.pathname.startsWith('/api/files/')&&request.method==='GET'){
       response.writeHead(200,{'Content-Type':'application/octet-stream','Access-Control-Allow-Origin':'*'});response.end(files.get(address.pathname.split('/').at(-1))||Buffer.alloc(0));return;
@@ -206,6 +216,7 @@ app.whenReady().then(async()=>{
   if(fs.readFileSync(savedFile,'utf8')!=='Shared file contents')throw new Error('Downloaded file bytes changed');
   checks.push('attachment download saves the expected bytes');
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')?.closest('.glass-bubble-outgoing')?.querySelector('[aria-label="Delivered"]')),'file delivery receives a delivered acknowledgement');
+  await require('./expansion-ui-smoke.cjs')({win,evaluate,waitFor,checks,messages,files,scheduledJobs,capture,output});
   sent.status='READ';broadcast('/topic/messages',sent);
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Read"]')),'remote read receipt advances the bubble');
   const ticks=await evaluate(()=>{const read=document.querySelector('[aria-label="Read"]'),delivered=document.querySelector('[aria-label="Delivered"]');return {read:getComputedStyle(read).color,delivered:delivered?getComputedStyle(delivered).color:null,opacity:delivered?getComputedStyle(delivered).opacity:null};});

@@ -14,10 +14,10 @@ test('initial application shows simplified navigation without technical port lab
 });
 
 test('composer Send control depends on input, independently of pending message bubbles',()=>{
-  const props:Parameters<typeof MessageComposer>[0]={isLight:false,sendErrorNotice:null,
+  const props:Parameters<typeof MessageComposer>[0]={isLight:false,replyTo:null,cancelReply:()=>{},sendErrorNotice:null,
     selectedPeer:{id:'peer',displayName:'Peer',ipAddress:'192.0.2.2',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:0},
     peers:[],handleRunPeerDiagnostic:async()=>{},setSendErrorNotice:()=>{},handleSendMessage:()=>{},
-    textareaRef:{current:null},inputText:'Another message',handleTextareaChange:()=>{},changeInputText:()=>{},handleSendFile:async()=>{},fileUploadName:'',fileError:'',
+    textareaRef:{current:null},inputText:'Another message',handleTextareaChange:()=>{},changeInputText:()=>{},handleSendFile:async()=>true,fileUploadName:'',fileError:'',
   };
   const html=renderToStaticMarkup(React.createElement(MessageComposer,props));
   assert.match(html,/aria-label="Send message"/);

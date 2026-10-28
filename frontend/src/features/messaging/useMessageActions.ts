@@ -1,3 +1,4 @@
+import {backendAddress} from '../../services/backendFetch';
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { messengerApi } from "../../services/api";
 import { startUIEvent } from "../../services/diagnostics";
@@ -10,11 +11,14 @@ import { submitMessage } from './submitMessage';
 import type { useConversations } from './useConversations';
 import type { useMessagingEvents } from './useMessagingEvents';
 
-type Options = Pick<ReturnType<typeof useConversations>, 'setMessages' | 'selectedPeerId'>
+type Options = Pick<ReturnType<typeof useConversations>, 'setMessages' | 'selectedPeerId' | 'messages'>
   & Pick<ReturnType<typeof usePeers>, 'setPeers'>
   & Pick<ReturnType<typeof useMessagingEvents>, 'inputText' | 'setInputText' | 'textareaRef' | 'stopTyping'>;
 
-export function useMessageActions({ setMessages, setPeers, selectedPeerId, inputText, setInputText, textareaRef, stopTyping }: Options) {
+export function useMessageActions({ setMessages, setPeers, selectedPeerId,messages, inputText, setInputText, textareaRef, stopTyping }: Options) {
+  const [replyTo,setReplyTo]=useState<Message|null>(null);
+  useEffect(()=>setReplyTo(null),[selectedPeerId]);
+  const handleReply=(message:Message)=>{setReplyTo(message);textareaRef.current?.focus()};
   const activeSendAbortsRef = useRef<Record<string, AbortController>>({});
   useEffect(() => () => {
     Object.values(activeSendAbortsRef.current).forEach(controller => controller.abort());
@@ -31,7 +35,10 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
     rawError?: string;
   } | null>(null);
 
+  const latestMessages=useRef(messages);latestMessages.current=messages;
+  const [messageActionError,setMessageActionError]=useState('');
   const handleCancelMessage = useCallback((peerId: string, messageId: string) => {
+    const original=latestMessages.current[peerId]?.find(message=>message.id===messageId);setMessageActionError('');
     if (activeSendAbortsRef.current[messageId]) {
       activeSendAbortsRef.current[messageId].abort('Cancelled by user');
       delete activeSendAbortsRef.current[messageId];
@@ -40,9 +47,10 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
       const list = prev[peerId] || [];
       return {
         ...prev,
-        [peerId]: list.filter((m) => m.id !== messageId),
+        [peerId]: list.map(message=>message.id===messageId?{...message,body:'',fileAttachment:undefined,deletedAt:Date.now()}:message),
       };
     });
+    if(peerId!=='self-station')void fetch(backendAddress('/api/local-messages'),{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({peerId,messageId}),signal:AbortSignal.timeout(5000)}).then(response=>{if(!response.ok)throw new Error('Local deletion failed')}).catch(()=>{setMessageActionError('This message could not be removed from history. Please retry.');if(original)setMessages(previous=>({...previous,[peerId]:(previous[peerId]||[]).map(message=>message.id===messageId?{...original,status:canTransitionStatus(original.status,message.status)?message.status:original.status}:message)}))});
   }, []);
 
   // Cancel and delete both remove the local bubble and cancel its pending UI request.
@@ -81,7 +89,8 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
   const dispatchSendMessage = useCallback(async (
     targetId: string,
     messageId: string,
-    text: string
+    text: string,
+    replyToMessageId?: string
   ) => {
     const abortController = new AbortController();
     activeSendAbortsRef.current[messageId] = abortController;
@@ -93,6 +102,7 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
           targetPeerId: targetId,
           body: text,
           type: 'text',
+          replyToMessageId,
         },
         abortController.signal,
         4500
@@ -157,7 +167,7 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
       return;
     }
     // Dispatch sending again with same message ID
-    dispatchSendMessage(peerId, msg.id, msg.body);
+    dispatchSendMessage(peerId, msg.id, msg.body,msg.replyToMessageId);
   }, [dispatchSendMessage, setMessages,updateMessageStatus]);
 
   const handleConfirmClearChat = useCallback(async (scope: 'me' | 'everyone') => {
@@ -172,14 +182,16 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId, input
 
   const handleSendMessage = (event?: React.FormEvent) => {
     event?.preventDefault();
+    const replyId=replyTo?.id;
     submitMessage({
       text: inputText, target: selectedPeerId,
-      resetComposer: () => { setInputText(''); textareaRef.current?.focus(); stopTyping(); },
-      addMessage: message => setMessages(previous => ({ ...previous, [message.to]: [...(previous[message.to] || []), message] })),
-      dispatch: message => { void dispatchSendMessage(message.to, message.id, message.body); },
+      resetComposer: () => { setReplyTo(null);setInputText(''); textareaRef.current?.focus(); stopTyping(); },
+      addMessage: message => {message.replyToMessageId=replyId;setMessages(previous => ({ ...previous, [message.to]: [...(previous[message.to] || []), message] }))},
+      dispatch: message => { void dispatchSendMessage(message.to, message.id, message.body,message.replyToMessageId); },
     });
   };
   return {
+    messageActionError,replyTo,handleReply,cancelReply:()=>setReplyTo(null),
     isClearChatModalOpen,
     setIsClearChatModalOpen,
     sendErrorNotice,

@@ -17,9 +17,16 @@ func (s *Service) Peers(online bool) []*domain.Peer {
 	}
 	return s.Store.GetAllPeers()
 }
-func (s *Service) Profile() *domain.Peer                        { return s.Store.GetSelfPeer() }
-func (s *Service) History(peer string) []*domain.MessagePayload { return s.Store.GetMessages(peer) }
-func (s *Service) Diagnostics() map[string]interface{}          { return s.Collector.Collect() }
+func (s *Service) Profile() *domain.Peer { return s.Store.GetSelfPeer() }
+func (s *Service) History(peer string) []*domain.MessagePayload {
+	if store, ok := s.Store.(interface {
+		LocalHistory(string) []*domain.MessagePayload
+	}); ok {
+		return store.LocalHistory(peer)
+	}
+	return s.Store.GetMessages(peer)
+}
+func (s *Service) Diagnostics() map[string]interface{} { return s.Collector.Collect() }
 func (s *Service) Timings() map[string]interface{} {
 	return map[string]interface{}{"eventTimelines": s.Log.Snapshot(), "clientObservations": s.Log.ClientSnapshot(), "note": "independent of store and connection-pool locks"}
 }

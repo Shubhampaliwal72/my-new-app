@@ -41,26 +41,37 @@ func (s *Store) GetMessagesPaged(peerID string, beforeSeq uint64, beforeTimestam
 }
 
 func (s *Store) DeleteMessage(peerID, messageID string) bool {
-	s.Mu.Lock()
-	defer s.Mu.Unlock()
-
-	cleanPeerIP := strings.Split(peerID, ":")[0]
-	deleted := false
-
-	for k, list := range s.Messages {
-		if k == peerID || strings.Split(k, ":")[0] == cleanPeerIP {
-			newList := make([]*domain.MessagePayload, 0, len(list))
-			for _, m := range list {
-				if m.ID == messageID {
-					deleted = true
-				} else {
-					newList = append(newList, m)
-				}
-			}
-			s.Messages[k] = newList
+	keys := map[string]bool{peerID: true}
+	if peer, ok := s.PeerRegistry.Lookup(peerID); ok {
+		keys[peer.ID] = true
+		for _, alias := range peer.Aliases {
+			keys[alias] = true
 		}
 	}
-
+	s.Mu.Lock()
+	deleted := false
+	if s.DeletedMessages == nil {
+		s.DeletedMessages = make(map[string]map[string]int64)
+	}
+	for key := range keys {
+		list := s.Messages[key]
+		keep := make([]*domain.MessagePayload, 0, len(list))
+		for _, message := range list {
+			if message.ID == messageID {
+				deleted = true
+				if s.DeletedMessages[key] == nil {
+					s.DeletedMessages[key] = make(map[string]int64)
+				}
+				s.DeletedMessages[key][messageID] = time.Now().UnixMilli()
+			} else {
+				keep = append(keep, message)
+			}
+		}
+		if len(list) > 0 {
+			s.Messages[key] = keep
+		}
+	}
+	s.Mu.Unlock()
 	if deleted {
 		s.NotifySave()
 	}

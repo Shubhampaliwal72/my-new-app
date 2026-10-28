@@ -31,6 +31,9 @@ export function readMessage(value: unknown): MessagePayload | null {
   if (typeof value.type === 'string' && ['CLEAR_CHAT','TYPING','PING','PONG','PROBE','ACK','READ_RECEIPT'].includes(value.type.toUpperCase())) return null;
   return {
     id: value.id,
+    replyToMessageId:typeof value.replyToMessageId==='string'&&value.replyToMessageId.length<=200?value.replyToMessageId:undefined,
+    editedAt:optionalNumber(value.editedAt),
+    deletedAt:optionalNumber(value.deletedAt),
     groupId: optionalString(value.groupId),
     groupName: optionalString(value.groupName),
     body: value.body,

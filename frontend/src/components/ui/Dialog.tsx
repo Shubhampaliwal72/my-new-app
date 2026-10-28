@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 
 interface DialogProps {
   title: string;
+  className?: string;
   description?: string;
   onClose: () => void;
   busy?: boolean;
@@ -10,7 +11,7 @@ interface DialogProps {
   footer?: ReactNode;
 }
 
-export default function Dialog({ title, description, onClose, busy = false, children, footer }: DialogProps) {
+export default function Dialog({ title, description, onClose, busy = false, children, footer, className = '' }: DialogProps) {
   const heading = useId();
   const panel = useRef<HTMLDivElement>(null);
   const latest = useRef({ onClose, busy });
@@ -51,7 +52,7 @@ export default function Dialog({ title, description, onClose, busy = false, chil
     <div className="ui-overlay" onMouseDown={event => {
       if (event.target === event.currentTarget && !busy) onClose();
     }}>
-      <div ref={panel} className="ui-dialog" role="dialog" aria-modal="true" aria-labelledby={heading} aria-busy={busy} tabIndex={-1}>
+      <div ref={panel} className={'ui-dialog '+className} role="dialog" aria-modal="true" aria-labelledby={heading} aria-busy={busy} tabIndex={-1}>
         <header className="ui-dialog-header">
           <div>
             <h2 id={heading}>{title}</h2>

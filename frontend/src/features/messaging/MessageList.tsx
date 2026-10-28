@@ -1,3 +1,4 @@
+import type {Message} from '../../types/messenger';
 import type { usePreferences } from '../settings/usePreferences';
 import { useLayoutEffect, useRef } from 'react';
 import MessageBubble from './MessageBubble';
@@ -6,12 +7,13 @@ import type { useMessageActions } from './useMessageActions';
 import type { useMessageWindow } from './useMessageWindow';
 
 type Props = Pick<ReturnType<typeof useMessageWindow>, 'chatScrollRef' | 'hasOlderMessages' | 'setVisibleMessageCount' | 'totalMessagesCount' | 'visibleMessageCount' | 'dayGroups'>
-  & { isWindowHidden: boolean }
+  & { isWindowHidden: boolean;conversationMessages:Message[];onReply:(message:Message)=>void;onJump:(id:string)=>void }
   & Pick<ReturnType<typeof usePreferences>, 'isLight'>
   & Pick<ReturnType<typeof useMessageActions>, 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeerId'>;
 
 export default function MessageList({
+  conversationMessages,onReply,onJump,
   chatScrollRef,
   hasOlderMessages,
   setVisibleMessageCount,
@@ -80,6 +82,7 @@ export default function MessageList({
             return (
               <MessageBubble
                 key={msg.id}
+                onReply={()=>onReply(msg)} onJump={onJump} reply={conversationMessages.find(message=>message.id===msg.replyToMessageId&&!message.deletedAt)}
                 handleCancelMessage={handleCancelMessage}
                 selectedPeerId={selectedPeerId}
                 handleRetryMessage={handleRetryMessage}

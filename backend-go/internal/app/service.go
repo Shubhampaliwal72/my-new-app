@@ -7,6 +7,7 @@ import (
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -80,6 +81,7 @@ type WebSocket interface {
 	HandleWebSocket(http.ResponseWriter, *http.Request)
 }
 type Service struct {
+	JobMu       sync.Mutex
 	Context     context.Context
 	Config      config.Config
 	Store       Repository

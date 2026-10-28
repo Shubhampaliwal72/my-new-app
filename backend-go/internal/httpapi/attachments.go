@@ -36,6 +36,23 @@ func (h *Router) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Router) attachment(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/api/files/")
+	if strings.HasSuffix(id, "/thumbnail") {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		data, err := h.Service.Thumbnail(strings.TrimSuffix(id, "/thumbnail"))
+		if err != nil {
+			http.Error(w, "Image preview is unavailable. Download the original file instead.", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		_, _ = w.Write(data)
+		return
+	}
 	if strings.HasSuffix(id, "/send") {
 		if !post(w, r) {
 			return

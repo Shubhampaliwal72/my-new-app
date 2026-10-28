@@ -16,16 +16,18 @@ type Group struct {
 	Members   []GroupMember `json:"members"`
 }
 type GroupMessage struct {
-	ID         string            `json:"id"`
-	GroupID    string            `json:"groupId"`
-	SenderID   string            `json:"senderId"`
-	SenderName string            `json:"senderName"`
-	Body       string            `json:"body"`
-	Timestamp  int64             `json:"timestamp"`
-	Outgoing   bool              `json:"outgoing"`
-	Read       bool              `json:"read"`
-	Status     string            `json:"status"`
-	Deliveries map[string]string `json:"deliveries,omitempty"`
+	ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
+	EditedAt         int64             `json:"editedAt,omitempty"`
+	ID               string            `json:"id"`
+	GroupID          string            `json:"groupId"`
+	SenderID         string            `json:"senderId"`
+	SenderName       string            `json:"senderName"`
+	Body             string            `json:"body"`
+	Timestamp        int64             `json:"timestamp"`
+	Outgoing         bool              `json:"outgoing"`
+	Read             bool              `json:"read"`
+	Status           string            `json:"status"`
+	Deliveries       map[string]string `json:"deliveries,omitempty"`
 }
 type GroupEnvelope struct {
 	GroupID     string        `json:"groupId"`
@@ -52,8 +54,9 @@ type CreateGroupRequest struct {
 	Members []string `json:"members"`
 }
 type GroupSendRequest struct {
-	ID   string `json:"id"`
-	Body string `json:"body"`
+	ReplyToMessageID string `json:"replyToMessageId,omitempty"`
+	ID               string `json:"id"`
+	Body             string `json:"body"`
 }
 type GroupRepository interface {
 	ListGroupRecords() []GroupRecord

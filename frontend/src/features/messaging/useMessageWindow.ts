@@ -16,21 +16,26 @@ export function useMessageWindow({ selectedPeerId, selectedPeer, messages }: Opt
     return d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
   };
 
+  const [focus,setFocus]=useState<{peer:string;id:string}|null>(null);
   const [visibleMessageCount, setVisibleMessageCount] = useState<number>(60);
 
   useEffect(() => {
     setVisibleMessageCount(60);
+    setFocus(previous=>previous?.peer===selectedPeerId?previous:null);
   }, [selectedPeerId]);
 
-  const rawMessages = selectedPeer ? messages[selectedPeer.id] || EMPTY_MESSAGES : EMPTY_MESSAGES;
+  const rawMessages = useMemo(()=>(selectedPeer ? messages[selectedPeer.id] || EMPTY_MESSAGES : EMPTY_MESSAGES).filter(message=>!message.deletedAt),[messages,selectedPeer]);
 
   const totalMessagesCount = rawMessages.length;
 
-  const hasOlderMessages = totalMessagesCount > visibleMessageCount;
+  const focusedMessageId=focus?.peer===selectedPeerId?focus.id:null;
+  const hasOlderMessages = !focusedMessageId&&totalMessagesCount > visibleMessageCount;
 
   const displayedMessages = useMemo(() => {
+    const index=focusedMessageId?rawMessages.findIndex(message=>message.id===focusedMessageId):-1;
+    if(index>=0)return rawMessages.slice(Math.max(0,index-25),index+26);
     return hasOlderMessages ? rawMessages.slice(totalMessagesCount - visibleMessageCount) : rawMessages;
-  }, [rawMessages, hasOlderMessages, totalMessagesCount, visibleMessageCount]);
+  }, [rawMessages, hasOlderMessages, totalMessagesCount, visibleMessageCount, focusedMessageId]);
 
   const dayGroups = useMemo(() => {
     const groups: { label: string; msgs: Message[] }[] = [];
@@ -54,5 +59,6 @@ export function useMessageWindow({ selectedPeerId, selectedPeer, messages }: Opt
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
   }, [rawMessages.length, selectedPeerId]);
-  return { visibleMessageCount, setVisibleMessageCount, totalMessagesCount, hasOlderMessages, dayGroups, chatScrollRef };
+  useEffect(()=>{if(!focusedMessageId)return;const frame=requestAnimationFrame(()=>{const element=chatScrollRef.current?.querySelector<HTMLElement>('[data-message-id="'+CSS.escape(focusedMessageId)+'"]');if(element){element.dataset.searchMatch='true';element.scrollIntoView({block:'center'});element.focus({preventScroll:true})}});return()=>cancelAnimationFrame(frame)},[focusedMessageId,displayedMessages]);
+  return { focusedMessageId,focusMessage:(peer:string,id:string)=>setFocus({peer,id}),clearMessageFocus:()=>setFocus(null),visibleMessageCount, setVisibleMessageCount, totalMessagesCount, hasOlderMessages, dayGroups, chatScrollRef };
 }

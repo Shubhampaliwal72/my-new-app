@@ -12,6 +12,9 @@ import (
 
 // AcceptMessage performs only validation and memory work before nonblocking enqueue.
 func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Time, trace *diagnostics.Trace, attachments ...*domain.FileAttachment) (*domain.MessagePayload, error) {
+	return t.acceptMessage(id, target, body, kind, accepted, trace, "", attachments...)
+}
+func (t *Service) acceptMessage(id, target, body, kind string, accepted time.Time, trace *diagnostics.Trace, reply string, attachments ...*domain.FileAttachment) (*domain.MessagePayload, error) {
 	if strings.TrimSpace(body) == "" || strings.TrimSpace(target) == "" {
 		return nil, fmt.Errorf("target and body are required")
 	}
@@ -29,6 +32,22 @@ func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Tim
 	target = peer.ID
 	if target == "" {
 		return nil, fmt.Errorf("invalid target")
+	}
+	if reply != "" {
+		if len(reply) > 200 {
+			return nil, fmt.Errorf("invalid reply reference")
+		}
+		found := false
+		if scoped, ok := t.Store.(interface{ HasMessageInConversation(string, string) bool }); ok {
+			found = scoped.HasMessageInConversation(target, reply)
+		} else {
+			for _, old := range t.Store.GetMessages(target) {
+				found = found || old.ID == reply
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("original message is not in this conversation")
+		}
 	}
 	t.AcceptMu.Lock()
 	defer t.AcceptMu.Unlock()
@@ -56,7 +75,7 @@ func (t *Service) AcceptMessage(id, target, body, kind string, accepted time.Tim
 	}
 	self := t.Store.GetSelfPeer()
 	now := time.Now().UnixMilli()
-	m := &domain.MessagePayload{DiagnosticID: trace.EventID, ID: id, Seq: sequence, Type: kind, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort), To: target, TargetPeerID: target, Body: body, Timestamp: now, CreatedAt: now, NextRetryTime: now + config.BackoffFirst.Milliseconds(), AttemptCount: 1, Outgoing: true, Status: "SENDING"}
+	m := &domain.MessagePayload{ReplyToMessageID: reply, DiagnosticID: trace.EventID, ID: id, Seq: sequence, Type: kind, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort), To: target, TargetPeerID: target, Body: body, Timestamp: now, CreatedAt: now, NextRetryTime: now + config.BackoffFirst.Milliseconds(), AttemptCount: 1, Outgoing: true, Status: "SENDING"}
 	if len(attachments) > 0 && attachments[0] != nil {
 		copy := *attachments[0]
 		m.FileAttachment = &copy

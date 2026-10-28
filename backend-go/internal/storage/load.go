@@ -12,12 +12,29 @@ func (s *Store) LoadFromDisk() {
 		return
 	}
 	var dump struct {
-		Profile  domain.Profile                      `json:"profile"`
-		Peers    map[string]*domain.Peer             `json:"peers"`
-		Messages map[string][]*domain.MessagePayload `json:"messages"`
-		Groups   []domain.GroupRecord                `json:"groups"`
+		DeletedMessages map[string]map[string]int64         `json:"deletedMessages"`
+		SchemaVersion   int                                 `json:"schemaVersion"`
+		Scheduled       []domain.ScheduledMessage           `json:"scheduled"`
+		Profile         domain.Profile                      `json:"profile"`
+		Peers           map[string]*domain.Peer             `json:"peers"`
+		Messages        map[string][]*domain.MessagePayload `json:"messages"`
+		Groups          []domain.GroupRecord                `json:"groups"`
 	}
 	if err := json.Unmarshal(data, &dump); err == nil {
+		s.DeletedMessages = dump.DeletedMessages
+		s.Scheduled = make(map[string]domain.ScheduledMessage)
+		for _, job := range dump.Scheduled {
+			if job.ID != "" && job.DueAt > 0 && len(job.Body) <= 80000 && len(s.Scheduled) < 500 {
+				s.Scheduled[job.ID] = job
+			}
+		}
+		if dump.SchemaVersion < 2 {
+			if backup, err := os.OpenFile(s.DataFile+".before-feature-expansion.bak", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); err == nil {
+				_, _ = backup.Write(data)
+				_ = backup.Sync()
+				_ = backup.Close()
+			}
+		}
 		s.Groups = make(map[string]domain.GroupRecord)
 		for _, group := range dump.Groups {
 			if group.Group.ID != "" {

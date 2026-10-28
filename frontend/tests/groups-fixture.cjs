@@ -17,7 +17,7 @@ module.exports = function groupsFixture({ peers, profile, broadcast }) {
     if (method === 'GET') return histories.get(id);
     let message = histories.get(id).find(message => message.id === body.id);
     if (message) return message;
-    message = { id: body.id, groupId: id, senderId: profile.id, senderName: profile.displayName, body: body.body, timestamp: Date.now(), outgoing: true, read: true, status: 'SENDING', deliveries: Object.fromEntries(group.members.filter(member => member.id !== profile.id).map(member => [member.id, 'SENDING'])) };
+    message = { replyToMessageId:body.replyToMessageId,id: body.id, groupId: id, senderId: profile.id, senderName: profile.displayName, body: body.body, timestamp: Date.now(), outgoing: true, read: true, status: 'SENDING', deliveries: Object.fromEntries(group.members.filter(member => member.id !== profile.id).map(member => [member.id, 'SENDING'])) };
     histories.get(id).push(message);
     setTimeout(() => { message.status = 'DELIVERED'; for (const member of Object.keys(message.deliveries)) message.deliveries[member] = 'DELIVERED'; broadcast('/topic/groups', { groupId: id }); }, 120);
     return message;
