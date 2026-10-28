@@ -606,6 +606,7 @@ if (!gotTheLock) {
       },
     });
 
+    mainWindow.setMenu(null);
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWindow.webContents.on('will-navigate', (event, url) => { if (!ownRenderer(url)) event.preventDefault(); });
 
@@ -682,10 +683,27 @@ if (!gotTheLock) {
 
     // 3. Allow opening DevTools in the packaged build with Ctrl+Shift+I / F12
     mainWindow.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
       if (input.key === 'F12' || (input.control && input.shift && (input.key === 'I' || input.key === 'i'))) {
         mainWindow?.webContents.toggleDevTools();
         event.preventDefault();
+        return;
       }
+      if (input.alt || input.meta) return;
+      const key = input.key.toLowerCase();
+      // Retain menu accelerators without intercepting editing or React shortcuts.
+      const actions: Record<string, () => void> = {
+        r: () => input.shift ? mainWindow?.webContents.reloadIgnoringCache() : mainWindow?.webContents.reload(),
+        '0': () => mainWindow?.webContents.setZoomLevel(0),
+        '+': () => mainWindow?.webContents.setZoomLevel(mainWindow.webContents.getZoomLevel() + 1),
+        '=': () => mainWindow?.webContents.setZoomLevel(mainWindow.webContents.getZoomLevel() + 1),
+        '-': () => mainWindow?.webContents.setZoomLevel(mainWindow.webContents.getZoomLevel() - 1),
+        w: () => mainWindow?.close(),
+        m: () => mainWindow?.minimize(),
+      };
+      const action = input.control && (!input.shift || ['r', '+', '='].includes(key)) ? actions[key] :
+        !input.control && !input.shift && key === 'f11' ? () => mainWindow?.setFullScreen(!mainWindow.isFullScreen()) : undefined;
+      if (action) { event.preventDefault(); action(); }
     });
 
     // Guard against unintended navigation away from local file in production
@@ -1366,6 +1384,7 @@ if (!gotTheLock) {
 
   // App lifecycle
   app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
     // Set AppUserModelId to match electron-builder appId for Windows desktop notifications
     app.setAppUserModelId('in.lymora.lan');
 
