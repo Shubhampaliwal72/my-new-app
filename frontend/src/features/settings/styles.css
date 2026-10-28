@@ -147,3 +147,19 @@
   height: 14px;
   background: var(--accent);
 }
+
+.accent-settings { display: grid; gap: 12px; }
+.accent-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.accent-swatch { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: transparent; color: var(--swatch-fg); }
+.accent-swatch::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--swatch); }
+.accent-swatch svg { position: relative; z-index: 1; }
+.accent-swatch[aria-pressed='true'] { border-color: var(--accent-text); }
+.accent-swatch:hover { background: var(--surface-hover); }
+.accent-custom { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; background: var(--inset); }
+.accent-custom[data-selected='true'] { border-color: var(--accent-text); }
+.accent-custom:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.accent-custom input { width: 36px; height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; flex: none; }
+.accent-custom > span { display: grid; gap: 2px; flex: 1; font-size: 13px; font-weight: var(--font-weight-medium); }
+.accent-custom small { color: var(--muted); font-size: 12px; font-weight: normal; }
+.accent-custom > svg { color: var(--accent-text); }
+.accent-note { font-size: 12px; }

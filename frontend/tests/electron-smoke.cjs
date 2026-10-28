@@ -234,6 +234,7 @@ app.whenReady().then(async()=>{
   await evaluate(()=>[...document.querySelectorAll('[role="tab"]')].find(button=>button.textContent==='Appearance')?.click());
   await evaluate(()=>[...document.querySelectorAll('.ui-theme-option')].find(button=>button.textContent.includes('Dark'))?.click());
   await waitFor(()=>evaluate(()=>document.documentElement.dataset.theme==='dark'&&document.documentElement.classList.contains('dark')),'appearance settings select the explicit dark theme');
+  await require('./accent-ui-smoke.cjs')({evaluate,waitFor,checks,capture,output});
   await evaluate(()=>document.querySelector('[aria-label="Close dialog"]').click());
   await new Promise(resolve=>setTimeout(resolve,200));
   fs.writeFileSync(path.join(output,'dark-chat.png'),(await capture()).toPNG());
@@ -264,6 +265,7 @@ app.whenReady().then(async()=>{
   win.webContents.reload();await reloaded;
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Chats"]')&&!document.querySelector('#setup-title')),'completed setup stays complete after renderer reload');
   await waitFor(()=>connections>initialConnections&&[...sockets].filter(socket=>socket.topics.size===5).length===1,'renderer reload leaves one active replacement socket');
+  await waitFor(()=>evaluate(()=>document.documentElement.dataset.accent==='blue'&&localStorage.getItem('lan_accent')==='blue'),'selected accent survives renderer reload');
   const NodeWebSocket=require(process.env.LYMORA_SMOKE_WS_PACKAGE||path.join(root,'electron/node_modules/ws'));
   const client=new NodeWebSocket(`ws://127.0.0.1:${fixturePort}/ws`);
   await new Promise((resolve,reject)=>{client.on('open',resolve);client.on('error',reject);});

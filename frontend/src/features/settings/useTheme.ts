@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { electronBridge } from '../../integrations/electron/bridge';
+import { ACCENT_STORAGE_KEY, ACCENT_TOKENS, accentVariables, normalizeAccent, type AccentChoice } from './accent';
 import { CONFIG } from '../../config/env';
 
 export type ThemeMode = 'dark' | 'light';
@@ -14,6 +15,22 @@ export function useTheme() {
     return CONFIG.defaultTheme;
   });
 
+  const [accent, setAccent] = useState<AccentChoice>(() => {
+    try { return normalizeAccent(localStorage.getItem(ACCENT_STORAGE_KEY)); }
+    catch { return 'orange'; }
+  });
+
+  useLayoutEffect(() => {
+    const variables = accentVariables(accent, themeMode);
+    for (const token of ACCENT_TOKENS) {
+      const value = variables[token];
+      if (value) document.documentElement.style.setProperty(token, value);
+      else document.documentElement.style.removeProperty(token);
+    }
+    document.documentElement.dataset.accent = accent;
+    try { localStorage.setItem(ACCENT_STORAGE_KEY, accent); } catch { /* The current choice still applies. */ }
+  }, [accent, themeMode]);
+
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = themeMode;
     document.documentElement.classList.toggle('dark', themeMode === 'dark');
@@ -23,5 +40,5 @@ export function useTheme() {
     } catch { /* Theme switching still works without persisted storage. */ }
   }, [themeMode]);
 
-  return { themeMode, setThemeMode, isLight: themeMode === 'light' };
+  return { themeMode, setThemeMode, isLight: themeMode === 'light', accent, setAccent };
 }

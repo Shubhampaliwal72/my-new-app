@@ -22,7 +22,7 @@ export function usePreferences() {
     return [];
   });
 
-  const { themeMode, setThemeMode, isLight } = useTheme();
+  const { themeMode, setThemeMode, isLight, accent, setAccent } = useTheme();
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -84,6 +84,8 @@ export function usePreferences() {
     favoritePeerIds,
     themeMode,
     setThemeMode,
+    accent,
+    setAccent,
     isSettingsOpen,
     setIsSettingsOpen,
     isProfileOpen,

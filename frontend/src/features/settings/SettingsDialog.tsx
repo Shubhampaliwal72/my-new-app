@@ -2,15 +2,16 @@ import { useState } from 'react';
 import { Loader2, Moon, Sun } from 'lucide-react';
 import Dialog from '../../components/ui/Dialog';
 import PermissionsSettings from '../onboarding/PermissionsSettings';
+import AccentPicker from './AccentPicker';
 import AboutSection from './AboutSection';
 import PreferencesSettings from '../onboarding/PreferencesSettings';
 import { errorMessage } from '../../types/guards';
 import type { usePeers } from '../contacts/usePeers';
 import type { useBackendDiagnostics } from '../diagnostics/useBackendDiagnostics';
 import type { usePreferences } from './usePreferences';
-type Props = Pick<ReturnType<typeof usePreferences>, 'setIsSettingsOpen' | 'setSettingsTab' | 'settingsTab' | 'updateTrayMemoryReclaim' | 'trayMemoryReclaimDelay' | 'customIpInput' | 'setCustomIpInput' | 'setThemeMode' | 'themeMode'> & Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile' | 'setMyDisplayName' | 'updateDisplayName' | 'applyManualIp'> & Pick<ReturnType<typeof useBackendDiagnostics>, 'toggleAppearOffline' | 'isAppearOffline'>;
+type Props = Pick<ReturnType<typeof usePreferences>, 'setIsSettingsOpen' | 'setSettingsTab' | 'settingsTab' | 'updateTrayMemoryReclaim' | 'trayMemoryReclaimDelay' | 'customIpInput' | 'setCustomIpInput' | 'setThemeMode' | 'themeMode' | 'accent' | 'setAccent'> & Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile' | 'setMyDisplayName' | 'updateDisplayName' | 'applyManualIp'> & Pick<ReturnType<typeof useBackendDiagnostics>, 'toggleAppearOffline' | 'isAppearOffline'>;
 export default function SettingsDialog(props: Props) {
-  const { setIsSettingsOpen, setSettingsTab, settingsTab, myDisplayName, myProfile, setMyDisplayName, updateDisplayName, updateTrayMemoryReclaim, trayMemoryReclaimDelay, toggleAppearOffline, isAppearOffline, customIpInput, setCustomIpInput, applyManualIp, setThemeMode, themeMode } = props;
+  const { setIsSettingsOpen, setSettingsTab, settingsTab, myDisplayName, myProfile, setMyDisplayName, updateDisplayName, updateTrayMemoryReclaim, trayMemoryReclaimDelay, toggleAppearOffline, isAppearOffline, customIpInput, setCustomIpInput, applyManualIp, setThemeMode, themeMode, accent, setAccent } = props;
   const [name, setName] = useState(myDisplayName || myProfile.displayName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -66,8 +67,8 @@ export default function SettingsDialog(props: Props) {
     </>}
     {settingsTab === 'appearance' && <>
       <div>
-        <h3>Appearance</h3>
-        <p className="ui-muted">A warm orange accent with calm, neutral surfaces.</p>
+        <h3>Theme</h3>
+        <p className="ui-muted">Choose a theme and make the accent your own.</p>
       </div>
       <div className="ui-theme-options">
         <button className="ui-theme-option" data-selected={themeMode === 'light'} onClick={() => setThemeMode('light')} aria-pressed={themeMode === 'light'}>
@@ -89,6 +90,7 @@ export default function SettingsDialog(props: Props) {
             <Moon size={17} /> Dark</span>
         </button>
       </div>
+      <AccentPicker value={accent} onChange={setAccent} />
     </>}
     {settingsTab === 'network' && <>
       <div className="ui-setting-row">
