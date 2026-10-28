@@ -1,4 +1,4 @@
-import { Plus, RefreshCw, Search, Star } from 'lucide-react';
+import { Plus, RefreshCw, Search } from 'lucide-react';
 import IdentityCard from '../../components/IdentityCard';
 import type { useConversations } from '../messaging/useConversations';
 import type { useMessagingEvents } from '../messaging/useMessagingEvents';
@@ -11,7 +11,7 @@ export default function ConversationSidebar(props: Props) {
   return <aside className="ui-sidebar" aria-label="Conversations">
     <div className="ui-sidebar-heading">
       <div>
-        <h1>Chats</h1>
+        <h1>Messages</h1>
         <p>{onlineRemotePeersCount} {onlineRemotePeersCount === 1 ? 'device' : 'devices'} online</p>
       </div>
       <button className="ui-icon-button" aria-label="Add device" onClick={() => setIsAddPeerOpen(true)}>
@@ -22,7 +22,7 @@ export default function ConversationSidebar(props: Props) {
       <Search size={17} />
       <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search conversations" aria-label="Search conversations" />
     </label>
-    <div className="ui-filters" role="group" aria-label="Conversation filters">{(['all', 'online', 'unread', 'favorites'] as const).map(filter => <button key={filter} data-active={chatFilter === filter} onClick={() => setChatFilter(filter)} aria-label={filter === 'favorites' ? 'Favorites' : filter} aria-pressed={chatFilter === filter}>{filter === 'favorites' ? <Star size={14} /> : filter[0].toUpperCase() + filter.slice(1)}
+    <div className="ui-filters" role="group" aria-label="Conversation filters">{(['all', 'online', 'unread', 'favorites'] as const).map(filter => <button key={filter} data-active={chatFilter === filter} onClick={() => setChatFilter(filter)} aria-label={filter === 'favorites' ? 'Favorites' : filter} aria-pressed={chatFilter === filter}>{filter === 'favorites' ? 'Favorites' : filter[0].toUpperCase() + filter.slice(1)}
     </button>)}
     </div>
     <div className="ui-peer-list">{!filteredPeers.length && <div className="ui-empty-list">
@@ -34,7 +34,7 @@ export default function ConversationSidebar(props: Props) {
     </div>}{filteredPeers.map(peer => {
       const list = messages[peer.id] || [];
       const last = list.at(-1);
-      return <IdentityCard key={peer.id} displayName={peer.id === 'self-station' ? (props.myDisplayName || props.myProfile.hostname) : peer.displayName} hostname={peer.hostname} status={peer.status} isSelf={peer.id === 'self-station'} isSelected={selectedPeerId === peer.id} isFavorite={favoritePeerIds.includes(peer.id)} unreadCount={peerUnreadCounts[peer.id] || 0} onToggleFavorite={event => toggleFavorite(peer.id, event)} subtitle={typingPeers.has(peer.id) ? 'typing…' : last ? (last.outgoing ? 'You: ' : '') + last.body : undefined} rightAction={peer.status === 'OFFLINE' ? <button className="ui-icon-button" data-tooltip="Try reconnecting to this device" aria-label={'Reconnect ' + peer.displayName} onClick={event => { event.stopPropagation(); void reconnectPeer(peer); }}>
+      return <IdentityCard key={peer.id} displayName={peer.id === 'self-station' ? (props.myDisplayName || props.myProfile.hostname) : peer.displayName} hostname={peer.hostname} status={peer.status} isSelf={peer.id === 'self-station'} isSelected={selectedPeerId === peer.id} isFavorite={favoritePeerIds.includes(peer.id)} unreadCount={peerUnreadCounts[peer.id] || 0} lastMessageAt={last?.timestamp} onToggleFavorite={event => toggleFavorite(peer.id, event)} subtitle={typingPeers.has(peer.id) ? 'typing…' : last ? (last.outgoing ? 'You: ' : '') + last.body : undefined} rightAction={peer.status === 'OFFLINE' ? <button className="ui-icon-button" data-tooltip="Try reconnecting to this device" aria-label={'Reconnect ' + peer.displayName} onClick={event => { event.stopPropagation(); void reconnectPeer(peer); }}>
         <RefreshCw size={14} />
       </button> : undefined} onClick={() => { setSelectedPeerId(peer.id); setActiveTab('chats'); markLocalConversationAsRead(peer.id); }} />;
     })}

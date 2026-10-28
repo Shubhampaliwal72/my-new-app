@@ -1,139 +1,43 @@
-.ui-workspace {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-}
+.ui-workspace { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.ui-app-header { height: 54px; flex: none; padding: 0 20px 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--header); border-bottom: 1px solid var(--border); }
+.ui-brand, .ui-actions { display: flex; align-items: center; gap: 12px; }
+.ui-brand { min-width: 0; }
+.ui-brand .brand-mark { width: 32px; height: 32px; flex: none; }
+.ui-brand-name { font-size: 16px; font-weight: var(--font-weight-semibold); letter-spacing: -.4px; }
+.ui-brand-tagline { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.ui-rail { width: 60px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 12px 4px; background: var(--rail); border-right: 1px solid var(--border); }
+.ui-rail-group { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.ui-nav-button { position: relative; width: 50px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text-secondary); }
+.ui-nav-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; }
+.ui-nav-label { font-size: 11px; line-height: 16px; }
+.ui-nav-button:hover .ui-nav-icon { background: var(--surface-hover); color: var(--fg); }
+.ui-nav-button[data-active='true'] { color: var(--fg); }
+.ui-nav-button[data-active='true'] .ui-nav-icon { background: var(--selected); color: var(--accent-text); }
+.ui-nav-button[data-active='true'] .ui-nav-label { font-weight: var(--font-weight-semibold); }
+.ui-nav-button .ui-count { position: absolute; top: 0; right: 0; }
+.ui-rail-group:last-child .ui-nav-button { min-height: 38px; }
+.ui-profile-button { width: 38px; height: 38px; min-height: 38px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--fg); font-size: 12px; font-weight: var(--font-weight-semibold); }
+.ui-profile-button:hover, .ui-profile-button[data-active='true'] { background: var(--selected); color: var(--accent-text); }
+.ui-welcome { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; padding: 32px; background: var(--canvas); }
+.ui-welcome h1 { max-width: 360px; }
+.ui-welcome p { max-width: 310px; color: var(--text-secondary); line-height: 1.6; }
+.ui-welcome small { margin-top: 12px; color: var(--text-muted); font-size: 12px; }
+.ui-welcome > .ui-button { margin-top: 4px; }
+@media (max-width: 960px) { .ui-brand-tagline { display: none; } .ui-app-header { padding-right: 16px; } .ui-welcome { padding: 24px; } }
 
-.ui-app-header {
-  height: 76px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 22px;
-  background: var(--glass-surface);
-  box-shadow: inset 0 1px 0 var(--glass-edge);
-  border-bottom: 1px solid var(--border);
-}
+.ui-welcome-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: var(--selected); color: var(--accent-text); }
 
-.ui-brand, .ui-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+/* Caption controls are native: reserve their safe area at every window size/zoom. */
+.desktop-shell { height: 100%; min-height: 0; }
+.desktop-shell[data-window-controls='overlay'] .ui-app-header {
+  -webkit-app-region: drag;
+  padding-right: max(158px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100% - 138px)) + 16px));
+  user-select: none;
 }
-
-.ui-brand strong {
-  font-size: var(--font-size-subtitle);
-  letter-spacing: -.4px;
-}
-
-.ui-brand .ui-muted {
-  font-size: var(--font-size-small);
-  margin-left: var(--space-2);
-}
-
-.ui-brand-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  background: var(--accent);
-  color: var(--on-accent);
-  display: grid;
-  place-items: center;
-  box-shadow: inset 0 1px 0 #ffffff40, 0 3px 10px var(--accent-glow);
-}
-
-.ui-rail {
-  width: 68px;
-  flex: none;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
-  padding: 18px 9px;
-}
-
-.ui-rail-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.ui-nav-button {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 18px;
-  background: transparent;
-  color: var(--muted);
-}
-
-.ui-nav-button:hover {
-  background: var(--surface-hover);
-  color: var(--fg);
-}
-
-.ui-nav-button[data-active=true] {
-  background: var(--selected);
-  color: var(--accent-text);
-  box-shadow: inset 0 1px 0 var(--glass-edge);
-}
-
-.ui-profile-button {
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-bold);
-  border: 1px solid var(--border);
-  background: var(--inset);
-}
-
-.ui-nav-button>.ui-count {
-  position: absolute;
-  right: -2px;
-  top: -2px;
-}
-
-.ui-welcome {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-9);
-  text-align: center;
-  gap: 17px;
-}
-
-.ui-welcome-icon {
-  width: 72px;
-  height: 72px;
-  border-radius: 23px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  display: grid;
-  place-items: center;
-}
-
-.ui-welcome p {
-  max-width: 330px;
-  color: var(--muted);
-  line-height: 1.7;
-}
-
-.ui-welcome small {
-  margin-top: var(--space-7);
-  color: var(--muted);
-  font-size: var(--font-size-caption);
-}
-
-@media (max-width:1050px) {
-  .ui-brand .ui-muted {
-    display: none;
-  }
+.desktop-shell[data-window-controls='overlay'] .ui-app-header .ui-actions { -webkit-app-region: no-drag; }
+.desktop-shell[data-window-controls='overlay'] .setup-screen { padding-top: 74px; }
+.desktop-shell[data-window-controls='overlay'] .setup-screen::before {
+  content: ''; position: fixed; top: 0; left: 0; z-index: 10;
+  width: env(titlebar-area-width, calc(100% - 138px)); height: 54px;
+  background: var(--header); -webkit-app-region: drag;
 }

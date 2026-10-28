@@ -12,6 +12,9 @@ const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LO
 const files=new Map();
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
 const groupFixture=require('./groups-fixture.cjs')({peers,profile,broadcast});
+const ts=require('../../frontend/node_modules/typescript');
+function sourceModule(file){const result={};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('exports',code)(result);return result;}
+const {windowChromeOptions}=sourceModule('electron/src/windowChrome.ts');
 let win,connections=0,fixturePort=0;
 let setupPreferences={...require('../../electron/dist/desktopPreferences.js').emptyPreferences(),startupSupported:true};
 function route(url,body={},method="GET"){
@@ -32,6 +35,11 @@ function route(url,body={},method="GET"){
   return {status:'OK'};
 }
 const server=http.createServer((request,response)=>{
+  // Source-renderer runs use a separate local origin; this is an isolated fixture only.
+  if(request.method==='OPTIONS'){
+    response.writeHead(204,{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS','Access-Control-Allow-Headers':request.headers['access-control-request-headers']||'Content-Type'});
+    response.end();return;
+  }
   let body='';request.on('data',data=>body+=data);request.on('end',()=>{
     const address=new URL(request.url,'http://localhost');
     if(address.pathname==='/api/files'&&request.method==='POST'){
@@ -95,7 +103,11 @@ app.whenReady().then(async()=>{
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
   fixturePort=server.address().port;
   const isolatedPreload=path.join(output,'preload-'+fixturePort+'.cjs');
-  fs.writeFileSync(isolatedPreload,fs.readFileSync(path.join(root,'electron/dist/preload.js'),'utf8').replaceAll('8085',String(fixturePort)));
+  const preloadSource=fs.readFileSync(path.join(root,'electron/src/preload.ts'),'utf8');
+  fs.writeFileSync(isolatedPreload,ts.transpileModule(preloadSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText.replaceAll('8085',String(fixturePort)));
+  ipcMain.handle('set-title-bar-theme',(_event,theme)=>{
+    const chrome=windowChromeOptions(process.platform,theme);if(chrome.titleBarOverlay)win.setTitleBarOverlay(chrome.titleBarOverlay);
+  });
   ipcMain.handle('get-backend-endpoint',()=>({httpPort:fixturePort,tcpPort:8889,discoveryPort:8888,pid:process.pid}));
   ipcMain.handle('get-setup-status',()=>({...setupPreferences}));
   ipcMain.handle('save-setup-draft',(_event,request)=>{setupPreferences={...setupPreferences,...request,completed:false};return {...setupPreferences}});
@@ -107,14 +119,17 @@ app.whenReady().then(async()=>{
   ipcMain.on('quit-setup',()=>{});
   ipcMain.handle('invoke-backend',(_event,{path:routePath,body,method})=>{requests.push(routePath);return {ok:true,status:200,data:route(routePath,body,method)};});
   for(const [name,value]of Object.entries({'get-local-ip':profile.ipAddress,'get-hostname':profile.hostname,'get-all-adapters':[{name:'Test adapter',ip:profile.ipAddress}],'get-network-interfaces':{},'get-pending-chat':null,'ping-backend':{ok:true},'get-backend-status':{isProcessRunning:true},'get-process-metrics':null,'get-diagnostics':{scope:'test-host'}}))ipcMain.handle(name,()=>value);
-  win=new BrowserWindow({show:false,width:1200,height:800,webPreferences:{preload:isolatedPreload,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,offscreen:true}});
+  win=new BrowserWindow({...windowChromeOptions(process.platform),show:false,width:1200,height:800,webPreferences:{preload:isolatedPreload,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,offscreen:true}});
   win.webContents.on('console-message',(_event,level,message)=>{if(level>=3)errors.push(message);});
   win.webContents.on('render-process-gone',(_event,details)=>errors.push('Renderer exited: '+details.reason));
-  await win.loadFile(path.join(root,'frontend/dist/index.html'));
+  if(process.env.LYMORA_RENDERER_URL) await win.loadURL(process.env.LYMORA_RENDERER_URL);
+  else await win.loadFile(path.join(root,'frontend/dist/index.html'));
   await require('./branding-setup-smoke.cjs').setup({win,evaluate,waitFor,checks,requests,sockets,capture,output});
   await require('./branding-setup-smoke.cjs').logos({evaluate,waitFor,checks});
   await waitFor(()=>evaluate(()=>!!document.querySelector('[role="button"][aria-label="Renderer Peer 2"]')),'preload, IPC and peer list render');
   await waitFor(()=>[...sockets].some(socket=>socket.topics.size===5),'one STOMP subscription per topic');
+  const initialConnections=connections; // React development StrictMode can mount the connection effect twice.
+  if(!process.env.LYMORA_RENDERER_URL&&initialConnections!==1)throw new Error('Packaged renderer opened duplicate connections');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
   if(process.env.LYMORA_PEER_REGRESSION==='duplicates'){
@@ -162,22 +177,22 @@ app.whenReady().then(async()=>{
   fs.writeFileSync(path.join(output,'dark.png'),(await capture()).toPNG());
   await evaluate(()=>document.querySelector('[aria-label="Switch to Light Mode"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Switch to Dark Mode"]')),'light theme renders');
-  if(!await evaluate(()=>document.documentElement.dataset.theme==='light'&&getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()==='#f4f5f6'))throw new Error('Light CSS tokens did not follow the theme preference');
+  if(!await evaluate(()=>document.documentElement.dataset.theme==='light'&&getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()==='#FAF9F7'))throw new Error('Light CSS tokens did not follow the theme preference');
   checks.push('light theme preference and runtime CSS tokens agree');
   const themeMutation=await evaluate(async()=>{
-    const root=document.documentElement;root.style.setProperty('--accent','#4c1d95');
-    const primary=document.querySelector('.ui-button.ui-primary, .composer-send');
+    const root=document.documentElement;root.style.setProperty('--composer-send-bg','#4c1d95');
+    const primary=document.querySelector('.composer-send');
     await new Promise(resolve=>setTimeout(resolve,300));
     const colors=[primary].map(element=>element?getComputedStyle(element).backgroundColor:null);
-    root.style.removeProperty('--accent');return colors;
+    root.style.removeProperty('--composer-send-bg');return colors;
   });
-  if(themeMutation.some(color=>color!=='rgb(76, 29, 149)'))throw new Error('Shared primary controls did not follow the central accent token: '+themeMutation);
-  checks.push('primary controls follow the runtime accent while the logo preserves its artwork');
+  if(themeMutation.some(color=>color!=='rgb(76, 29, 149)'))throw new Error('Shared primary controls did not follow the central composer-send token: '+themeMutation);
+  checks.push('composer follows its runtime send-button token while the logo preserves its artwork');
   await new Promise(resolve=>setTimeout(resolve,350));
   fs.writeFileSync(path.join(output,'light.png'),(await capture()).toPNG());
   const border=await evaluate(()=>{const field=document.querySelector('textarea');field.focus();const style=getComputedStyle(field);return {outline:style.outlineWidth,border:style.borderTopWidth,shadow:style.boxShadow};});
-  if(border.outline!=='0px'||border.border!=='0px'||border.shadow!=='none')throw new Error('Textarea still has a second border: '+JSON.stringify(border));
-  checks.push('composer has one outer focus indicator and no textarea border');
+  if((parseFloat(border.border)<.5||parseFloat(border.border)>1.25)||!border.shadow.includes('inset'))throw new Error('Inset composer field is missing: '+JSON.stringify(border));
+  checks.push('composer has an inset field with its own border and keyboard focus indicator');
   await evaluate(()=>document.querySelector('[aria-label="Choose emoji"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Emoji picker"] button[data-unified]')),'emoji library loads locally');
   await evaluate(()=>document.querySelector('[aria-label="Emoji picker"] button[data-unified]').click());
@@ -194,8 +209,8 @@ app.whenReady().then(async()=>{
   sent.status='READ';broadcast('/topic/messages',sent);
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Read"]')),'remote read receipt advances the bubble');
   const ticks=await evaluate(()=>{const read=document.querySelector('[aria-label="Read"]'),delivered=document.querySelector('[aria-label="Delivered"]');return {read:getComputedStyle(read).color,delivered:delivered?getComputedStyle(delivered).color:null,opacity:delivered?getComputedStyle(delivered).opacity:null};});
-  if(ticks.read===ticks.delivered||Number(ticks.opacity)>=1)throw new Error('Read and delivered ticks are visually indistinguishable');
-  checks.push('delivered double ticks are faded and read double ticks have a distinct color');
+  if(ticks.read===ticks.delivered||!ticks.delivered||Number(ticks.opacity)!==1)throw new Error('Read and delivered ticks are visually indistinguishable');
+  checks.push('delivered double ticks use a muted color and read ticks use a distinct highlight');
   fs.writeFileSync(path.join(output,'composer.png'),(await capture()).toPNG());
   await evaluate(()=>document.querySelector('[aria-label="Clear conversation"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[role="dialog"]')),'clear conversation modal opens');
@@ -236,18 +251,19 @@ app.whenReady().then(async()=>{
   await evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
   await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&document.activeElement?.getAttribute('aria-label')==='Your profile'),'Escape closes the moved dialog and restores focus');
   await require('./groups-smoke.cjs')({win,evaluate,waitFor,checks,groupFixture,capture,output});
+  await require('./ember-ui-smoke.cjs')({win,evaluate,waitFor,checks,output,capture});
   await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');
   if(await evaluate(()=>!!document.querySelector('.ui-advanced-content')))throw new Error('Advanced diagnostics expanded by default');
   checks.push('technical diagnostics remain collapsed');
   fs.writeFileSync(path.join(output,'network.png'),(await capture()).toPNG());
   win.setSize(960,640);await waitFor(()=>evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'resizing keeps the application within the window');
-  if(connections!==1)throw new Error(`Expected one socket across UI changes; got ${connections}`);
+  if(connections!==initialConnections||[...sockets].filter(socket=>socket.topics.size===5).length!==1)throw new Error(`UI changes replaced or duplicated the active socket; started ${initialConnections}, got ${connections}`);
   checks.push('UI changes preserve the single socket');
   const reloaded=new Promise(resolve=>win.webContents.once('did-finish-load',resolve));
   win.webContents.reload();await reloaded;
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Chats"]')&&!document.querySelector('#setup-title')),'completed setup stays complete after renderer reload');
-  await waitFor(()=>connections===2,'renderer reload creates one replacement socket');
+  await waitFor(()=>connections>initialConnections&&[...sockets].filter(socket=>socket.topics.size===5).length===1,'renderer reload leaves one active replacement socket');
   const NodeWebSocket=require(process.env.LYMORA_SMOKE_WS_PACKAGE||path.join(root,'electron/node_modules/ws'));
   const client=new NodeWebSocket(`ws://127.0.0.1:${fixturePort}/ws`);
   await new Promise((resolve,reject)=>{client.on('open',resolve);client.on('error',reject);});

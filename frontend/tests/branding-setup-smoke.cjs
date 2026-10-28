@@ -33,9 +33,9 @@ module.exports={
     checks.push('three focused steps preserve profile, consent and explicit preferences without early messaging');
   },
   async logos({evaluate,waitFor,checks}){
-    const info=await evaluate(()=>{const svg=document.querySelector('.ui-app-header .brand-logo');return{box:svg.getBoundingClientRect().toJSON(),viewBox:svg.getAttribute('viewBox'),dark:svg.querySelector('.brand-on-dark').getAttribute('href'),light:svg.querySelector('.brand-on-light').getAttribute('href'),label:svg.getAttribute('aria-label')}});
-    if(info.box.width<140||info.box.width>200||info.box.height<50||!info.dark.includes('logo-dark')||!info.light.includes('logo-light')||info.viewBox!=='65 45 788 310'||!info.label)throw new Error('Header logo framing is incorrect: '+JSON.stringify(info));
-    await waitFor(()=>evaluate(()=>[...document.querySelectorAll('.ui-app-header image')].filter(el=>getComputedStyle(el).display!=='none').length===1),'header shows exactly one theme-specific logo');
-    checks.push('header uses original light/dark artwork at a readable framed size');
+    const info=await evaluate(()=>{const mark=document.querySelector('.ui-app-header .brand-mark'),header=document.querySelector('.ui-app-header');return{box:mark.getBoundingClientRect().toJSON(),headerHeight:header.getBoundingClientRect().height,dark:mark.querySelector('.brand-on-dark').getAttribute('src'),light:mark.querySelector('.brand-on-light').getAttribute('src'),label:mark.getAttribute('aria-label'),name:header.querySelector('.ui-brand-name').textContent,tagline:header.querySelector('.ui-brand-tagline').textContent}});
+    if(info.box.width!==32||info.box.height!==32||info.headerHeight!==54||!info.dark.includes('mark-dark')||!info.light.includes('mark-light')||!info.label||info.name!=='Lymora'||info.tagline!=='LAN Messenger')throw new Error('Compact header branding is incorrect: '+JSON.stringify(info));
+    await waitFor(()=>evaluate(()=>[...document.querySelectorAll('.ui-app-header .brand-mark img')].filter(el=>getComputedStyle(el).display!=='none').length===1),'header shows exactly one theme-specific symbol');
+    checks.push('54px header uses original theme-specific symbol with a readable name and tagline');
   },
 };

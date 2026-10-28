@@ -17,7 +17,6 @@ export default function MessageList({
   setVisibleMessageCount,
   totalMessagesCount,
   isWindowHidden,
-  isLight,
   visibleMessageCount,
   dayGroups,
   handleCancelMessage,
@@ -47,7 +46,7 @@ export default function MessageList({
         });
       }
     }}
-    className="message-list flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 bg-conversation"
+    className="message-list flex-1 overflow-y-auto space-y-6 bg-conversation"
 
   >
     {dayGroups.length === 0 && <div className="ui-empty"><strong>No messages yet</strong><p>Say hello to start this conversation.</p></div>}
@@ -57,7 +56,7 @@ export default function MessageList({
         <button
           type="button"
           onClick={() => setVisibleMessageCount((prev) => Math.min(prev + 50, totalMessagesCount))}
-          className="px-3 py-1 rounded-full text-[11px] font-sans font-medium bg-accent/10 hover:bg-slate-500/10 text-highlight border border-accent/30 transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5"
+          className="ui-button message-load-older"
         >
           <span>Load earlier messages ({totalMessagesCount - visibleMessageCount} older)</span>
         </button>
@@ -66,13 +65,10 @@ export default function MessageList({
 
     {dayGroups.map((group, gIdx) => (
       <div key={gIdx} className="space-y-4">
-        {/* Glass Day Separator Badge */}
+        {/* Day separator */}
         <div className="flex items-center justify-center my-3">
           <div
-            className={`px-3.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md shadow-xs ${isLight
-              ? 'bg-white/80 text-slate-600 border border-slate-200/90 shadow-sm'
-              : 'bg-slate-900/70 text-secondary border border-white/10 shadow-sm'
-              }`}
+            className="message-day-label"
           >
             {group.label}
           </div>

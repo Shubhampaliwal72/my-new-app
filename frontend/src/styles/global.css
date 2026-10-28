@@ -39,8 +39,8 @@ button {
 }
 
 ::selection {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--button-primary);
+  color: var(--button-primary-text);
 }
 
 ::-webkit-scrollbar {

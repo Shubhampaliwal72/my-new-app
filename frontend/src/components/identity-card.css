@@ -1,75 +1,16 @@
-.ui-peer-row {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  border: 1px solid transparent;
-  border-radius: 16px;
-  padding: var(--space-3) 9px;
-  margin-bottom: var(--space-1);
-  cursor: pointer;
-}
-
-.ui-peer-row:hover {
-  background: var(--surface-hover);
-}
-
-.ui-peer-row[data-selected=true] {
-  background: var(--selected);
-  border-color: color-mix(in srgb, var(--accent) 25%, var(--border));
-  box-shadow: var(--shadow-soft);
-}
-
-.ui-peer-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.ui-peer-title {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.ui-peer-title strong {
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-peer-copy p {
-  font-size: var(--font-size-small);
-  color: var(--muted);
-  margin-top: 5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-favorite {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 28px;
-  opacity: 0;
-  background: none;
-  border: 0;
-  color: var(--muted);
-  padding: 2px;
-}
-
-.ui-peer-row:hover .ui-favorite, .ui-peer-row:focus-within .ui-favorite, .ui-favorite[aria-label='Remove favorite'] {
-  opacity: 1;
-}
-
-.ui-peer-copy .ui-presence { margin-top: 3px; }
-.ui-peer-title strong { min-width: 0; }
-
-.ui-peer-action .ui-icon-button {
-  width: 24px;
-  min-height: 26px;
-  padding: var(--space-1);
-}
+.ui-peer-row { display: flex; align-items: center; gap: 10px; min-height: 72px; padding: 10px; margin-bottom: 2px; border: 0; border-radius: 12px; cursor: pointer; }
+.ui-peer-row:hover { background: var(--surface-hover); }
+.ui-peer-row[data-selected='true'] { background: var(--selected); }
+.ui-peer-copy { flex: 1; min-width: 0; }
+.ui-peer-title { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.ui-peer-title strong { font-size: 14px; font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-peer-time { flex: none; color: var(--text-secondary); font-size: 12px; }
+.ui-peer-preview { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
+.ui-peer-preview p { min-width: 0; color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-peer-copy .ui-presence { margin-top: 4px; }
+.ui-peer-preview .ui-count { flex: none; }
+.ui-favorite { display: grid; place-items: center; flex: none; width: 24px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--text-secondary); opacity: 0; border-radius: 8px; }
+.ui-peer-row:hover .ui-favorite, .ui-peer-row:focus-within .ui-favorite, .ui-favorite:has(svg[fill='currentColor']) { opacity: 1; }
+.ui-favorite:hover { color: var(--accent-text); background: var(--surface-hover); }
+.ui-peer-action .ui-icon-button { width: 26px; min-height: 28px; padding: 4px; }
+@media (max-width: 1100px) { .ui-peer-row { gap: 8px; padding-inline: 8px; } .ui-favorite { width: 20px; } .ui-peer-time { font-size: 11px; } }

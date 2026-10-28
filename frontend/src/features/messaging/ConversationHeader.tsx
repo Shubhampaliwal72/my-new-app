@@ -23,7 +23,7 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
         </div>
       </div>
       <div>
-        <div className={`text-sm font-bold font-sans tracking-tight flex items-center gap-1.5 ${'text-fg'}`}>
+        <div className="conversation-title">
           <span>{selectedPeer.id === 'self-station' ? `${selectedPeer.displayName} (You)` : selectedPeer.displayName}</span>
         </div>
         {selectedPeer && (typingPeers.has(selectedPeer.id) || typingPeers.has(selectedPeer.displayName) || typingPeers.has(selectedPeer.ipAddress) || (selectedPeer.id === 'self-station' && isLocallyTypingRef.current)) ? (
@@ -45,22 +45,22 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
         onClick={() => setIsClearChatModalOpen(true)}
         aria-label="Clear conversation"
         data-tooltip="Clear all messages in this conversation"
-        className="ui-button conversation-clear"
+        className="ui-icon-button conversation-clear"
       >
-        <Trash2 className="w-3.5 h-3.5 text-error" />
-        <span className="hidden sm:inline">Clear Chat</span>
+        <Trash2 size={18} />
       </button>
 
       <button
         type="button"
         onClick={() => toggleFavorite(selectedPeer.id)}
         aria-label={favoritePeerIds.includes(selectedPeer.id) ? 'Remove favorite' : 'Add favorite'}
+        data-tooltip={favoritePeerIds.includes(selectedPeer.id) ? 'Remove favorite' : 'Add favorite'}
         aria-pressed={favoritePeerIds.includes(selectedPeer.id)}
         className="ui-icon-button"
       >
         <Star
           className={`w-4 h-4 ${favoritePeerIds.includes(selectedPeer.id)
-            ? 'fill-amber-400 text-warning'
+            ? 'fill-current text-warning'
             : 'text-muted'
             }`}
         />

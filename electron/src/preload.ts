@@ -47,6 +47,7 @@ const electronAPI: ElectronAPI = {
   setCloseAction: (action: 'minimize' | 'quit') => {
     ipcRenderer.send('set-close-action', action);
   },
+  setTitleBarTheme: theme => ipcRenderer.invoke('set-title-bar-theme', theme),
   isMaximized: () => ipcRenderer.invoke('is-maximized'),
   toggleMaximize: () => ipcRenderer.invoke('toggle-maximize'),
   minimizeWindow: () => ipcRenderer.invoke('minimize-window'),

@@ -1,3 +1,4 @@
+import { windowChromeOptions } from './windowChrome';
 import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, screen, powerMonitor } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
@@ -24,6 +25,7 @@ let backendProcess: ChildProcess | null = null;
 let isBackendReused = false;
 let tray: Tray | null = null;
 let isQuitting = false;
+let windowTheme: 'light' | 'dark' = 'dark';
 let closeActionPreference: 'minimize' | 'quit' = 'minimize';
 
 const APP_CONFIG = JSON.parse(fs.readFileSync(app.isPackaged ? path.join(process.resourcesPath,'app-config.json') : path.resolve(__dirname,'../../backend-go/app-config.json'),'utf8'));
@@ -594,7 +596,7 @@ if (!gotTheLock) {
       icon: appIcon,
       backgroundColor: '#0A0A0A',
       show: false,
-      titleBarStyle: 'default',
+      ...windowChromeOptions(process.platform, windowTheme),
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         nodeIntegration: false,
@@ -1054,6 +1056,15 @@ if (!gotTheLock) {
           }
         }
       });
+    });
+
+    handle('set-title-bar-theme', (_event, theme: 'light' | 'dark') => {
+      // The trusted IPC wrapper validates the sender; this helper validates the value.
+      const chrome = windowChromeOptions(process.platform, theme);
+      if (chrome.titleBarOverlay && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setTitleBarOverlay(chrome.titleBarOverlay);
+      }
+      windowTheme = theme;
     });
 
     handle('is-maximized', () => mainWindow?.isMaximized() ?? false);

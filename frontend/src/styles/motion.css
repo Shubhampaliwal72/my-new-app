@@ -9,7 +9,7 @@
 }
 
 :is(.ui-button, .ui-icon-button, .ui-nav-button, .ui-peer-row, .ui-filters button,
-  .ui-choice, .ui-theme-option, .ui-favorite, .composer-tool, .composer-send) {
+  .ui-choice, .ui-theme-option, .ui-favorite, .ui-nav-icon, .composer-tool, .composer-send) {
   transition: background-color var(--duration-fast) var(--ease-fluid),
     color var(--duration-fast) var(--ease-fluid),
     border-color var(--duration-fast) var(--ease-fluid),
@@ -19,7 +19,7 @@
 }
 
 :where(.ui-button, .ui-icon-button, .ui-nav-button, .composer-tool, .composer-send):active:not(:disabled) {
-  transform: scale(.96);
+  transform: scale(.98);
 }
 
 .ui-overlay { animation: surface-fade var(--duration-normal) var(--ease-fluid); }
@@ -30,7 +30,7 @@
 .conversation-identity, .ui-network, .ui-welcome { animation: surface-fade var(--duration-normal) var(--ease-fluid); }
 
 @keyframes surface-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes panel-arrive { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes panel-arrive { from { opacity: 0; transform: translateY(4px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes message-arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes hint-arrive { from { opacity: 0; transform: translateY(3px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 

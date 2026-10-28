@@ -67,8 +67,8 @@ export default function MessengerPage() {
             ) : (
               <main className="ui-welcome">
                 <Brand variant="mark" />
-                <h1>Good conversations start here.</h1>
-                <p>Choose a device to chat, or add someone on your local network.</p>
+                <h1>Your conversations live here.</h1>
+                <p>Find devices on your local network to start messaging.</p>
                 <button className="ui-button ui-primary" onClick={() => preferences.setIsAddPeerOpen(true)}>
                   Add a device
                 </button>

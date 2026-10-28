@@ -1,15 +1,15 @@
 .glass-bubble-outgoing {
   background: var(--outgoing);
   color: var(--outgoing-fg);
-  border: 1px solid color-mix(in srgb,var(--accent) 30%,var(--border));
-  box-shadow: var(--shadow-soft);
+  border: 1px solid transparent;
+  box-shadow: none;
 }
 
 .glass-bubble-incoming {
   background: var(--bubble-incoming-bg);
   color: var(--bubble-incoming-fg);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-soft);
+  border: 1px solid transparent;
+  box-shadow: none;
 }
 
 .ui-message-body {
@@ -26,10 +26,10 @@
   color: var(--outgoing-fg);
 }
 
-.ui-message-meta time { opacity: .65; }
-.ui-delivery-delivered { color: var(--delivery-delivered); opacity: .6; }
+.ui-message-meta time { opacity: 1; }
+.ui-delivery-delivered { color: var(--delivery-delivered); opacity: 1; }
 
-.ui-message-meta button, .ui-message-meta svg {
+.ui-message-meta button {
   color: inherit;
 }
 
@@ -42,15 +42,15 @@
   color: var(--delivery-pending);
 }
 
-.message-composer-wrap { position: relative; max-width: 1024px; margin: 0 auto; }
-.message-composer-bar { display: flex; align-items: center; gap: var(--space-2); padding: 7px; background: var(--composer-bg); border: 1px solid var(--border); border-radius: 30px; }
-.message-composer-bar:focus-within { border-color: transparent; outline: 2px solid var(--focus); outline-offset: 1px; }
-.composer-textarea, .composer-textarea:focus, .composer-textarea:focus-visible { display: block; flex: 1; min-width: 0; min-height: 30px; max-height: 128px; padding: 5px 0; margin: 0; border: 0; outline: 0; box-shadow: none; resize: none; background: transparent; color: var(--fg); font-family: var(--font-ui); font-size: var(--font-size-message); line-height: 1.5; }
+.message-composer-wrap { position: relative; max-width: 1120px; margin: 0 auto; }
+.message-composer-bar { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--composer-bg); border: 1px solid var(--border); border-radius: 20px; }
+.message-composer-bar:focus-within { border-color: var(--border); }
+.composer-textarea, .composer-textarea:focus, .composer-textarea:focus-visible { display: block; flex: 1; min-width: 0; min-height: 40px; max-height: 128px; padding: 8px 12px; margin: 0; border: 1px solid var(--border); border-radius: 12px; outline: 0; box-shadow: inset 0 1px 2px var(--composer-inset-shadow); resize: none; background: var(--composer-input-bg); color: var(--fg); font-family: var(--font-ui); font-size: var(--font-size-message); line-height: 1.5; }
 .composer-textarea::placeholder { color: var(--muted); }
-.composer-tool { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--radius-circle); background: transparent; color: var(--muted); }
+.composer-tool { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--radius-circle); background: var(--composer-tool-bg); color: var(--text-secondary); }
 .composer-tool:hover:not(:disabled) { background: var(--surface-hover); color: var(--fg); }
-.composer-send { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 1px solid transparent; border-radius: var(--radius-circle); background: var(--accent); color: var(--on-accent); }
-.composer-send:hover:not(:disabled) { background: var(--accent-hover); }
+.composer-send { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 1px solid transparent; border-radius: var(--radius-circle); background: var(--composer-send-bg); color: var(--composer-send-fg); box-shadow: 0 0 0 3px var(--accent-glow); }
+.composer-send:hover:not(:disabled) { background: var(--composer-send-hover); }
 .composer-counter { font-size: var(--font-size-caption); padding: var(--space-2) var(--space-4) 0; }
 .composer-file-error, .composer-file-status { font-size: var(--font-size-small); margin-bottom: var(--space-2); padding: 0 var(--space-3); }
 .composer-file-error { color: var(--error); }
@@ -67,16 +67,15 @@
 
 .conversation-header, .conversation-composer {
   flex: none;
-  background: var(--glass-surface);
+  background: var(--header);
   border-color: var(--border);
-  box-shadow: inset 0 1px 0 var(--glass-edge);
+  box-shadow: none;
 }
 .conversation-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; padding: 10px 20px; border-bottom: 1px solid var(--border); }
 .conversation-header > div:first-child { min-width: 0; }
 .conversation-header > div:first-child > div:last-child { min-width: 0; }
-.conversation-header .text-sm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conversation-composer { border-top: 1px solid var(--border); }
-.conversation-avatar { background: var(--accent-soft); color: var(--accent-text); box-shadow: var(--shadow-soft); }
+.conversation-composer { min-height: 76px; padding: 12px 16px; background: var(--canvas); }
+.conversation-avatar { background: var(--avatar-bg); color: var(--avatar-fg); }
 .conversation-clear { color: var(--error); background: transparent; box-shadow: none; }
 .conversation-typing { display: flex; align-items: center; gap: 6px; height: 18px; font-size: var(--font-size-caption); color: var(--accent-text); }
 .typing-dots { display: inline-flex; align-items: center; gap: 3px; }
@@ -85,8 +84,27 @@
 .typing-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes typing-rise { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-2px); opacity: 1; } }
 .message-composer-bar { box-shadow: var(--shadow-soft); }
-.message-composer-bar:focus-within { box-shadow: 0 0 0 4px var(--accent-glow); }
-.composer-shortcuts { margin-top: 7px !important; font-size: var(--font-size-caption); color: var(--muted); padding: 0 16px; }
+.composer-textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.composer-shortcuts { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px !important; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .composer-shortcuts > span[aria-hidden] { padding: 0 5px; }
 .message-cancel { display: grid; place-items: center; border: 0; background: transparent; color: var(--outgoing-fg); border-radius: 50%; width: 22px; height: 22px; }
 .message-cancel:hover { background: var(--surface-hover); }
+
+/* Geometry shared by direct and group conversations. */
+.conversation-workspace { min-width: 0; min-height: 0; background: var(--canvas); }
+.conversation-title { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 20px; font-weight: var(--font-weight-semibold); }
+.conversation-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-list { min-height: 0; padding: 20px; overscroll-behavior: contain; }
+.ui-message-bubble { max-width: min(70%, 520px); min-width: 84px; padding: 10px 12px 8px; border-radius: 14px; overflow-wrap: anywhere; }
+.ui-message-meta { line-height: 16px; }
+.message-day-label { padding: 4px 12px; border-radius: 50px; color: var(--text-secondary); background: var(--surface-raised); font-size: 12px; line-height: 18px; }
+.message-load-older { margin-inline: auto; }
+.ui-empty { padding: 32px 20px; text-align: center; color: var(--text-secondary); }
+.ui-empty strong { display: block; color: var(--fg); font-weight: var(--font-weight-semibold); margin-bottom: 8px; }
+.attachment-card small { opacity: 1; font-size: 12px; }
+.glass-bubble-outgoing .ui-icon-button { color: var(--outgoing-fg); border-color: currentColor; }
+.glass-bubble-outgoing .ui-icon-button:hover { background: var(--button-primary-hover); }
+.composer-delivery-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--warning); font-size: 12px; }
+@media (max-width: 960px) { .conversation-header { padding-inline: 16px; } .message-list { padding: 16px; } .ui-message-bubble { max-width: 85%; } .composer-delivery-notice { align-items: flex-start; flex-direction: column; } }
+
+@media (max-width: 800px) { .message-composer-bar { gap: 6px; padding: 6px; } .composer-tool { width: 30px; height: 30px; } .composer-textarea, .composer-textarea:focus, .composer-textarea:focus-visible { padding-inline: 8px; } }

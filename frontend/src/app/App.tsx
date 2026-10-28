@@ -1,4 +1,5 @@
+import { electronBridge } from '../integrations/electron/bridge';
 import ErrorBoundary from './ErrorBoundary';
 import MessengerPage from './MessengerPage';
 import FirstRunGate from '../features/onboarding/FirstRunGate';
-export default function App() { return <ErrorBoundary><FirstRunGate><MessengerPage /></FirstRunGate></ErrorBoundary> }
+export default function App() { return <div className="desktop-shell" data-window-controls={electronBridge.platform === 'win32' ? 'overlay' : undefined}><ErrorBoundary><FirstRunGate><MessengerPage /></FirstRunGate></ErrorBoundary></div> }

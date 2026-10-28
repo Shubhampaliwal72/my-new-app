@@ -82,6 +82,7 @@ export interface ElectronAPI {
   setBadgeCount(count: number): void;
   minimizeToTray(): void;
   setCloseAction(action: 'minimize' | 'quit'): void;
+  setTitleBarTheme(theme: 'light' | 'dark'): Promise<void>;
   isMaximized(): Promise<boolean>;
   toggleMaximize(): Promise<unknown>;
   minimizeWindow(): Promise<unknown>;

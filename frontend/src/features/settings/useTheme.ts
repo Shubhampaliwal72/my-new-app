@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
+import { electronBridge } from '../../integrations/electron/bridge';
 import { CONFIG } from '../../config/env';
 
 export type ThemeMode = 'dark' | 'light';
@@ -16,6 +17,7 @@ export function useTheme() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = themeMode;
     document.documentElement.classList.toggle('dark', themeMode === 'dark');
+    void electronBridge.setTitleBarTheme?.(themeMode).catch(() => { /* Browser and older hosts retain their own window frame. */ });
     try {
       localStorage.setItem('lan_theme', themeMode);
     } catch { /* Theme switching still works without persisted storage. */ }

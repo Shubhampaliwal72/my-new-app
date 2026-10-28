@@ -50,7 +50,7 @@ export default function ConversationWorkspace({
   changeInputText,handleSendFile,fileUploadName,fileError
 }: Props) {
   return (<main className="conversation-workspace flex-1 h-full flex flex-col overflow-hidden relative">
-    {/* Glass Chat Peer Header */}
+    {/* Conversation header */}
     <ConversationHeader
       isLight={isLight}
       selectedPeer={selectedPeer}
@@ -61,7 +61,7 @@ export default function ConversationWorkspace({
       favoritePeerIds={favoritePeerIds}
     />
 
-    {/* Chat Stream with Frosted Glass Canvas */}
+    {/* Conversation history */}
     <MessageList
       chatScrollRef={chatScrollRef}
       hasOlderMessages={hasOlderMessages}

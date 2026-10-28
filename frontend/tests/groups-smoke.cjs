@@ -31,8 +31,8 @@ module.exports = async function verifyGroups({ win, evaluate, waitFor, checks, g
   checks.push('member list shows all members and identifies the creator');
   fs.writeFileSync(path.join(output, 'group-members.png'), (await capture()).toPNG());
   await evaluate(() => document.querySelector('[aria-label="Close dialog"]').click());
-  const rounded = await evaluate(() => { const active = document.querySelector('.ui-nav-button[data-active=true]'), style = getComputedStyle(active); return { radius: style.borderTopLeftRadius, other: style.borderBottomRightRadius, shadow: style.boxShadow }; });
-  if (parseFloat(rounded.radius) < 16 || rounded.radius !== rounded.other || rounded.shadow.includes('3px 0px')) throw new Error('Active navigation retains an uneven corner or left stripe: ' + JSON.stringify(rounded));
+  const rounded = await evaluate(() => { const active = document.querySelector('.ui-nav-button[data-active=true] .ui-nav-icon'), style = getComputedStyle(active); return { radius: style.borderTopLeftRadius, other: style.borderBottomRightRadius, shadow: style.boxShadow }; });
+  if (parseFloat(rounded.radius) < 12 || rounded.radius !== rounded.other || rounded.shadow.includes('3px 0px')) throw new Error('Active navigation retains an uneven corner or left stripe: ' + JSON.stringify(rounded));
   checks.push('active navigation has matching rounded corners and no left stripe');
   await evaluate(() => document.querySelector('[aria-label="Chats"]').click());
   await waitFor(() => evaluate(() => !!document.querySelector('[aria-label="Send message"]')), 'returning to Chats restores the direct conversation');

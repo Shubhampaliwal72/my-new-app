@@ -28,9 +28,9 @@
 }
 
 .ui-card {
-  padding: 22px;
+  padding: 20px;
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: 12px;
   background: var(--surface);
 }
 
@@ -115,7 +115,7 @@
 
 @media (max-width:1050px) {
   .ui-summary-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3,minmax(0,1fr));
   }
 }
 
@@ -130,3 +130,10 @@
     gap: var(--space-2);
   }
 }
+
+.ui-network { background: var(--canvas); }
+.ui-device-row > div:nth-child(2) { min-width: 0; }
+.ui-device-row strong, .ui-device-row p { overflow-wrap: anywhere; }
+@media(max-width: 800px) { .ui-summary-grid { grid-template-columns: 1fr; } .ui-network { padding: 20px; } .ui-device-row { flex-wrap: wrap; } }
+
+.ui-device-row .ui-avatar { background: var(--surface-raised); color: var(--text-secondary); }

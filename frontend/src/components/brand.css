@@ -4,5 +4,4 @@
 .brand-on-dark { display: none; }
 [data-theme='dark'] .brand-on-dark, .dark .brand-on-dark { display: block; }
 [data-theme='dark'] .brand-on-light, .dark .brand-on-light { display: none; }
-.ui-welcome .brand-mark { width: 88px; height: 88px; }
-@media (max-width: 960px) { .ui-app-header .brand-logo { width: 150px; height: 59px; } }
+.ui-welcome .brand-mark { width: 72px; height: 72px; }

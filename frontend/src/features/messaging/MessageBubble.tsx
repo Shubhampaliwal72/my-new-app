@@ -15,16 +15,16 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
     className={`ui-message flex flex-col ${msg.outgoing ? 'items-end' : 'items-start'}`}
   >
     <div
-      className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-4 py-2.5 text-xs break-words ${msg.outgoing
-        ? 'glass-bubble-outgoing rounded-tr-xs'
-        : 'glass-bubble-incoming rounded-tl-xs'
+      className={`ui-message-bubble break-words ${msg.outgoing
+        ? 'glass-bubble-outgoing'
+        : 'glass-bubble-incoming'
         }`}
     >
       {msg.fileAttachment?<AttachmentCard file={msg.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap font-sans">{msg.body}</p>}
 
       {/* Timestamp & Delivery Status */}
       <div
-        className="ui-message-meta flex items-center justify-end gap-1.5 mt-1.5 font-mono select-none"
+        className="ui-message-meta flex items-center justify-end gap-1.5 mt-1.5 select-none"
       >
         <time>
           {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
