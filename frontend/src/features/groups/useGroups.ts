@@ -1,7 +1,8 @@
 import {useNotify} from '../../components/ui/Notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { messengerSocket } from '../../services/stomp';
-import { errorMessage } from '../../types/guards';
+import { errorMessage, isRecord, readLocalEdit } from '../../types/guards';
+import {latestLocalEdit} from '../messaging/localMessages';
 import type { ActiveTab } from '../../types/messenger';
 import { groupsApi } from './api';
 import { mergeGroupMessage, type Group, type GroupMessage } from './types';
@@ -45,11 +46,19 @@ export function useGroups(activeTab: ActiveTab, setActiveTab: (tab: ActiveTab) =
     mounted.current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => { clearTimeout(timer); timer = setTimeout(() => void reload(), 120); };
+    const localChanged=(event:Event)=>{
+      const detail=(event as CustomEvent<unknown>).detail;
+      if(!isRecord(detail)||typeof detail.target!=='string'||!detail.target.startsWith('group:')||typeof detail.id!=='string')return;
+      const group=detail.target.slice(6),id=detail.id,edit=readLocalEdit(detail.localEdit),deletedAt=typeof detail.deletedAt==='number'?detail.deletedAt:undefined;
+      setHistories(previous=>({...previous,[group]:(previous[group]||[]).map(message=>message.id!==id?message:deletedAt?{...message,deletedAt,body:'',fileAttachment:undefined}:{...message,localEdit:latestLocalEdit(message.localEdit,edit)})}));
+      refresh();
+    };
     const unsubscribe = messengerSocket.on('groups', refresh);
     window.addEventListener('focus', refresh); window.addEventListener('lan_socket_reconnected', refresh);
+    window.addEventListener('lan_local_history_changed',localChanged);
     const periodic = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 5000);
     void reload();
-    return () => { mounted.current = false; clearTimeout(timer); clearInterval(periodic); unsubscribe(); window.removeEventListener('focus', refresh); window.removeEventListener('lan_socket_reconnected', refresh); };
+    return () => { mounted.current = false; clearTimeout(timer); clearInterval(periodic); unsubscribe(); window.removeEventListener('focus', refresh); window.removeEventListener('lan_socket_reconnected', refresh);window.removeEventListener('lan_local_history_changed',localChanged); };
   }, [reload, routeGroup]);
   useEffect(() => { void reload(); }, [selectedId, activeTab, reload]);
   const create = async (name: string, members: string[]) => {

@@ -38,6 +38,8 @@ module.exports=async function verifyFloatingUI({win,evaluate,waitFor,checks,capt
  // Smaller window and zoom: exercise actual coordinates rather than copied positioning math.
  const old=win.getSize(),zoom=win.webContents.getZoomFactor();win.setSize(980,680);win.webContents.setZoomFactor(1.2);
  try{
+  // Chromium applies zoom asynchronously; its resulting scroll dismisses an open menu.
+  await new Promise(resolve=>setTimeout(resolve,200));
   await evaluate(async()=>{await new Promise(requestAnimationFrame);const row=document.querySelector('[data-message-id="incoming-fixture"]');row.scrollIntoView({block:'end'});await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);row.querySelector('[aria-label="Message actions"]').click()});
   await assertBounds('.message-action-popover','zoomed message actions');
   await evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));

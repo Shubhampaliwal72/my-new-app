@@ -12,15 +12,17 @@ func (s *Store) LoadFromDisk() {
 		return
 	}
 	var dump struct {
-		DeletedMessages map[string]map[string]int64         `json:"deletedMessages"`
-		SchemaVersion   int                                 `json:"schemaVersion"`
-		Scheduled       []domain.ScheduledMessage           `json:"scheduled"`
-		Profile         domain.Profile                      `json:"profile"`
-		Peers           map[string]*domain.Peer             `json:"peers"`
-		Messages        map[string][]*domain.MessagePayload `json:"messages"`
-		Groups          []domain.GroupRecord                `json:"groups"`
+		LocalEdits      map[string]map[string]domain.LocalMessageEdit `json:"localEdits"`
+		DeletedMessages map[string]map[string]int64                   `json:"deletedMessages"`
+		SchemaVersion   int                                           `json:"schemaVersion"`
+		Scheduled       []domain.ScheduledMessage                     `json:"scheduled"`
+		Profile         domain.Profile                                `json:"profile"`
+		Peers           map[string]*domain.Peer                       `json:"peers"`
+		Messages        map[string][]*domain.MessagePayload           `json:"messages"`
+		Groups          []domain.GroupRecord                          `json:"groups"`
 	}
 	if err := json.Unmarshal(data, &dump); err == nil {
+		s.LocalEdits = dump.LocalEdits
 		s.DeletedMessages = dump.DeletedMessages
 		s.Scheduled = make(map[string]domain.ScheduledMessage)
 		for _, job := range dump.Scheduled {
@@ -30,6 +32,13 @@ func (s *Store) LoadFromDisk() {
 		}
 		if dump.SchemaVersion < 2 {
 			if backup, err := os.OpenFile(s.DataFile+".before-feature-expansion.bak", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); err == nil {
+				_, _ = backup.Write(data)
+				_ = backup.Sync()
+				_ = backup.Close()
+			}
+		}
+		if dump.SchemaVersion < 3 {
+			if backup, err := os.OpenFile(s.DataFile+".before-local-actions.bak", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); err == nil {
 				_, _ = backup.Write(data)
 				_ = backup.Sync()
 				_ = backup.Close()

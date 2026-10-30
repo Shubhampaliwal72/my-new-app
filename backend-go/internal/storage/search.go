@@ -13,12 +13,14 @@ func searchTerms(text string) []string {
 	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r) })
 }
 func (s *Store) searchSnapshot() []domain.SearchResult {
+	s.LocalActionsMu.RLock()
+	defer s.LocalActionsMu.RUnlock()
 	s.Mu.RLock()
 	var documents []domain.SearchResult
 	for peer, list := range s.Messages {
 		for _, message := range list {
 			if domain.IsConversationMessage(message) {
-				documents = append(documents, domain.SearchResult{ConversationID: peer, Title: peer, Message: *cloneMessage(message)})
+				documents = append(documents, domain.SearchResult{ConversationID: peer, Title: peer, Message: domain.LocalMessageView{MessagePayload: *cloneMessage(message), LocalEdit: s.localEditLocked([]string{peer}, message.ID)}})
 			}
 		}
 	}
@@ -31,7 +33,14 @@ func (s *Store) searchSnapshot() []domain.SearchResult {
 	}
 	for _, record := range s.ListGroupRecords() {
 		for _, m := range record.Messages {
-			documents = append(documents, domain.SearchResult{ConversationID: record.Group.ID, Group: true, Title: record.Group.Name, Message: domain.MessagePayload{FileAttachment: m.FileAttachment, ID: m.ID, GroupID: m.GroupID, Body: m.Body, From: m.SenderName, SenderPeerID: m.SenderID, To: m.GroupID, Timestamp: m.Timestamp, Outgoing: m.Outgoing, Status: m.Status}})
+			s.Mu.RLock()
+			deleted := s.DeletedMessages["group:"+record.Group.ID][m.ID] > 0
+			edit := s.localEditLocked([]string{"group:" + record.Group.ID}, m.ID)
+			s.Mu.RUnlock()
+			if deleted {
+				continue
+			}
+			documents = append(documents, domain.SearchResult{ConversationID: record.Group.ID, Group: true, Title: record.Group.Name, Message: domain.LocalMessageView{MessagePayload: domain.MessagePayload{FileAttachment: m.FileAttachment, ID: m.ID, GroupID: m.GroupID, Body: m.Body, From: m.SenderName, SenderPeerID: m.SenderID, To: m.GroupID, Timestamp: m.Timestamp, Outgoing: m.Outgoing, Status: m.Status}, LocalEdit: edit}})
 		}
 	}
 	sort.Slice(documents, func(i, j int) bool {
@@ -71,7 +80,10 @@ func (s *Store) Search(q domain.SearchQuery) (domain.SearchResponse, error) {
 	hash := fnv.New64a()
 	for _, doc := range documents {
 		m := doc.Message
-		fmt.Fprintf(hash, "%s\x00%t\x00%s\x00%s\x00%s\x00%d\x00", doc.ConversationID, doc.Group, m.ID, m.Body, m.From, m.Timestamp)
+		fmt.Fprintf(hash, "%s\x00%t\x00%s\x00%s\x00%s\x00%d\x00", doc.ConversationID, doc.Group, m.ID, m.DisplayBody(), m.From, m.Timestamp)
+		if m.LocalEdit != nil {
+			fmt.Fprintf(hash, "local:%d:%d\x00", m.LocalEdit.Revision, m.LocalEdit.EditedAt)
+		}
 		if m.FileAttachment != nil {
 			fmt.Fprintf(hash, "%s:%s:%s", m.FileAttachment.ID, m.FileAttachment.Name, m.FileAttachment.Type)
 		}
@@ -83,7 +95,7 @@ func (s *Store) Search(q domain.SearchQuery) (domain.SearchResponse, error) {
 		s.SearchDocuments = documents
 		s.SearchHash = hash.Sum64()
 		for index, doc := range documents {
-			body := doc.Message.Body + " " + doc.Message.From
+			body := doc.Message.DisplayBody() + " " + doc.Message.From
 			if doc.Message.FileAttachment != nil {
 				body += " " + doc.Message.FileAttachment.Name
 			}
@@ -136,7 +148,11 @@ func (s *Store) Search(q domain.SearchQuery) (domain.SearchResponse, error) {
 		}
 		if response.Total >= q.Offset && len(response.Results) < q.Limit {
 			copy := doc
-			copy.Message = *cloneMessage(&doc.Message)
+			copy.Message.MessagePayload = *cloneMessage(&doc.Message.MessagePayload)
+			if doc.Message.LocalEdit != nil {
+				edit := *doc.Message.LocalEdit
+				copy.Message.LocalEdit = &edit
+			}
 			response.Results = append(response.Results, copy)
 		}
 		response.Total++

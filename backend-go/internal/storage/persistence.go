@@ -78,6 +78,13 @@ func (w *DBPersistenceWriter) flushAtomicLocked() error {
 	scheduledCopy := w.Store.ListScheduled()
 	groupsCopy := w.Store.ListGroupRecords()
 	w.Store.Mu.RLock()
+	localEditsCopy := make(map[string]map[string]domain.LocalMessageEdit, len(w.Store.LocalEdits))
+	for key, edits := range w.Store.LocalEdits {
+		localEditsCopy[key] = make(map[string]domain.LocalMessageEdit, len(edits))
+		for id, edit := range edits {
+			localEditsCopy[key][id] = edit
+		}
+	}
 	deletedCopy := make(map[string]map[string]int64, len(w.Store.DeletedMessages))
 	for key, ids := range w.Store.DeletedMessages {
 		deletedCopy[key] = make(map[string]int64, len(ids))
@@ -96,15 +103,16 @@ func (w *DBPersistenceWriter) flushAtomicLocked() error {
 	w.Store.Mu.RUnlock()
 
 	dump := struct {
-		DeletedMessages map[string]map[string]int64         `json:"deletedMessages,omitempty"`
-		SchemaVersion   int                                 `json:"schemaVersion"`
-		Scheduled       []domain.ScheduledMessage           `json:"scheduled,omitempty"`
-		Profile         domain.Profile                      `json:"profile"`
-		Peers           map[string]*domain.Peer             `json:"peers"`
-		Messages        map[string][]*domain.MessagePayload `json:"messages"`
-		Groups          []domain.GroupRecord                `json:"groups,omitempty"`
+		LocalEdits      map[string]map[string]domain.LocalMessageEdit `json:"localEdits,omitempty"`
+		DeletedMessages map[string]map[string]int64                   `json:"deletedMessages,omitempty"`
+		SchemaVersion   int                                           `json:"schemaVersion"`
+		Scheduled       []domain.ScheduledMessage                     `json:"scheduled,omitempty"`
+		Profile         domain.Profile                                `json:"profile"`
+		Peers           map[string]*domain.Peer                       `json:"peers"`
+		Messages        map[string][]*domain.MessagePayload           `json:"messages"`
+		Groups          []domain.GroupRecord                          `json:"groups,omitempty"`
 	}{
-		DeletedMessages: deletedCopy, SchemaVersion: 2, Scheduled: scheduledCopy,
+		LocalEdits: localEditsCopy, DeletedMessages: deletedCopy, SchemaVersion: 3, Scheduled: scheduledCopy,
 		Profile:  profileCopy,
 		Peers:    peersCopy,
 		Messages: messagesCopy,

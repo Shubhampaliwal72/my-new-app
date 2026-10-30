@@ -2,6 +2,8 @@
 
 Historical checkpoint: the subsequent [2026-10-30 composer/attachment fixes](UI_ATTACHMENT_FIXES.md) add group files/folder ZIPs, remove the former 25 MiB transfer cap and record newer verification. The matrix and limits below describe the earlier checkpoint.
 
+The later [local actions and support work](LOCAL_ACTIONS_AND_SUPPORT.md) adds explicitly local direct/group text editing, group Delete for me, and offline Help/Contact/Feedback/Report a Problem screens. Shared actions and Phase 2 remain pending at the user's explicit request; the historical matrix below is not the current local-action inventory.
+
 This is a partial implementation of the nine requested features, on `dev`. No application build, installer, release-version change, staging or commit was performed. The existing JSON store, local API protection, message/outbox transport and attachment protocol remain in use. No SQLite dependency was introduced.
 
 ## Feature status

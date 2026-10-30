@@ -4,6 +4,8 @@ import type { ConversationMessages } from '../../types/messenger';
 import type { usePeers } from '../contacts/usePeers';
 import { MESSAGE_STORAGE_KEY, markConversationRead, mergeHistory, readPersistedMessages, resolveConversation, unreadCounts, reconcilePeerConversations } from './messages';
 import { peerForKey } from '../contacts/peerIdentity';
+import {readLocalEdit,isRecord} from '../../types/guards';
+import {latestLocalEdit} from './localMessages';
 
 type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'> & {activeTab:'chats'|'diagnostics'|'groups'};
 
@@ -13,6 +15,18 @@ export function useConversations({ selfPeer, peers,activeTab }: Options) {
     try { return readPersistedMessages(JSON.parse(localStorage.getItem(MESSAGE_STORAGE_KEY) || '{}')); }
     catch { return {}; }
   });
+
+  useEffect(()=>{
+    const changed=(event:Event)=>{
+      const detail=(event as CustomEvent<unknown>).detail;
+      if(!isRecord(detail)||typeof detail.target!=='string'||typeof detail.id!=='string')return;
+      const edit=readLocalEdit(detail.localEdit),target=detail.target,id=detail.id;
+      if(!edit||target.startsWith('group:'))return;
+      setMessages(previous=>{const key=resolveConversation(previous,target);return {...previous,[key]:(previous[key]||[]).map(message=>message.id===id?{...message,localEdit:latestLocalEdit(message.localEdit,edit)}:message)}});
+    };
+    window.addEventListener('lan_local_history_changed',changed);
+    return()=>window.removeEventListener('lan_local_history_changed',changed);
+  },[]);
 
   useEffect(() => {
     setMessages(previous => reconcilePeerConversations(previous,peers));

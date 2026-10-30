@@ -22,7 +22,10 @@ func (s *Store) InsertMemory(target string, msg *domain.MessagePayload) bool {
 	}
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
-	for _, deleted := range s.DeletedMessages {
+	for key, deleted := range s.DeletedMessages {
+		if strings.HasPrefix(key, "group:") {
+			continue
+		}
 		if deleted[msg.ID] > 0 {
 			return false
 		}

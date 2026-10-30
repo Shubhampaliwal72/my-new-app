@@ -30,6 +30,8 @@ type Options struct {
 	HopCapacity     int
 }
 type Store struct {
+	LocalActionsMu  sync.RWMutex
+	LocalEdits      map[string]map[string]domain.LocalMessageEdit
 	DeletedMessages map[string]map[string]int64
 	ScheduleMu      sync.RWMutex
 	Scheduled       map[string]domain.ScheduledMessage

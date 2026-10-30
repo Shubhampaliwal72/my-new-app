@@ -1,5 +1,6 @@
 import {useEffect} from 'react';
 import ComposerInput from './ComposerInput';
+import {messageText} from './localMessages';
 import {useNotify} from '../../components/ui/Notifications';
 import {electronBridge} from '../../integrations/electron/bridge';
 import type {usePeers} from '../contacts/usePeers';
@@ -26,5 +27,5 @@ export default function MessageComposer({isLight,replyTo,cancelReply,sendErrorNo
   notify(sendErrorNotice.message,'error',actions);setSendErrorNotice(null);
  },[sendErrorNotice,selectedPeer,peers,handleRunPeerDiagnostic,setSendErrorNotice,notify]);
  if(!selectedPeer)return null;
- return <footer className="conversation-composer"><ComposerInput isLight={isLight} value={inputText} change={changeInputText} submit={handleSendMessage} inputRef={textareaRef} reply={replyTo?{name:replyTo.outgoing?'You':replyTo.from,body:replyTo.fileAttachment?.name||replyTo.body}:undefined} cancelReply={cancelReply}/></footer>;
+ return <footer className="conversation-composer"><ComposerInput isLight={isLight} value={inputText} change={changeInputText} submit={handleSendMessage} inputRef={textareaRef} reply={replyTo?{name:replyTo.outgoing?'You':replyTo.from,body:replyTo.fileAttachment?.name||messageText(replyTo)}:undefined} cancelReply={cancelReply}/></footer>;
 }

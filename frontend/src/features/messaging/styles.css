@@ -179,3 +179,4 @@
 .message-action-popover { width: 172px; padding: 5px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-elevated); color: var(--fg); box-shadow: var(--shadow); }
 .message-action-popover button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; text-align: left; background: transparent; color: inherit; font-size: 13px; }
 .message-action-popover button:hover,.message-action-popover button:focus-visible { background: var(--surface-hover); }
+.local-edit-label { display: block; margin-top: 5px; font-size: 10px; opacity: .85; }

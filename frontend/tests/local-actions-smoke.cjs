@@ -1,0 +1,53 @@
+async function edit({win,evaluate,waitFor,checks},selector,text){
+ await evaluate(async selector=>{const row=document.querySelector(selector);row.scrollIntoView({block:'center'});await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);row.querySelector('[aria-label="Message actions"]').click()},selector);
+ await waitFor(()=>evaluate(()=>!![...document.querySelectorAll('.message-action-popover button')].find(button=>button.textContent==='Edit for me')),'delivered own text offers Edit for me');
+ await evaluate(()=>[...document.querySelectorAll('.message-action-popover button')].find(button=>button.textContent==='Edit for me').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('#local-message-editor textarea')),'local editor opens in the shared dialog');
+ if(!await evaluate(()=>document.querySelector('.ui-dialog').textContent.includes('Other people keep the original message.')))throw new Error('Local scope is not explained');
+ await evaluate(()=>{const field=document.querySelector('#local-message-editor textarea');field.focus();field.select()});await win.webContents.insertText(text);
+ await evaluate(()=>document.querySelector('button[form="local-message-editor"]').click());
+ await waitFor(()=>evaluate(()=>!document.querySelector('#local-message-editor')),'local edit finishes saving');
+ await waitFor(()=>evaluate((selector,text)=>document.querySelector(selector+' .ui-message-body')?.textContent===text,selector,text),'local correction updates its bubble');
+ checks.push('local edit uses the shared dialog without changing the composer');
+}
+exports.direct=async function direct(context){
+ const {evaluate,waitFor,checks,messages,broadcast}=context,original=messages[0],body=original.body,selector='[data-message-id="'+original.id+'"]';
+ const draft=await evaluate(()=>document.querySelector('.composer-textarea').value);
+ await edit(context,selector,'Locally corrected direct text');
+ if(original.body!==body)throw new Error('Local editing replaced the raw sent body');
+ broadcast('/topic/messages',{...original,localEdit:undefined,status:'READ'});
+ await waitFor(()=>evaluate(selector=>document.querySelector(selector+' .ui-message-body').textContent==='Locally corrected direct text'&&!!document.querySelector(selector+' .local-edit-label'),selector),'late status update preserves local correction');
+ await evaluate(selector=>document.querySelector(selector+' [aria-label="Message actions"]').click(),selector);
+ await evaluate(()=>[...document.querySelectorAll('.message-action-popover button')].find(button=>button.textContent==='Edit for me').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('#local-message-editor')),'local editor reopens');
+ await evaluate(()=>[...document.querySelectorAll('#local-message-editor button')].find(button=>button.textContent==='Use original text').click());
+ await evaluate(()=>document.querySelector('button[form="local-message-editor"]').click());
+ await waitFor(()=>evaluate(selector=>!document.querySelector('#local-message-editor')&&!document.querySelector(selector+' .local-edit-label'),selector),'original text can be restored without removing revision protection');
+ await evaluate(selector=>document.querySelector(selector+' [aria-label="Message actions"]').click(),selector);
+ await evaluate(()=>[...document.querySelectorAll('.message-action-popover button')].find(button=>button.textContent==='Edit for me').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('#local-message-editor')),'editor opens before concurrent local change');
+ await evaluate(()=>{const field=document.querySelector('#local-message-editor textarea');field.focus();field.select()});await context.win.webContents.insertText('Unsaved stale edit');
+ original.localEdit={body:'A newer local correction',revision:original.localEdit.revision+1,editedAt:Date.now()};broadcast('/topic/messages',original);
+ await waitFor(()=>evaluate(selector=>document.querySelector(selector+' .ui-message-body').textContent==='A newer local correction',selector),'newer local revision arrives while editor remains open');
+ await evaluate(()=>document.querySelector('button[form="local-message-editor"]').click());
+ await waitFor(()=>evaluate(()=>document.querySelector('#local-message-editor [role=alert]')?.textContent.includes('changed')),'stale editor reports a revision conflict instead of overwriting another change');
+ if(await evaluate(()=>document.querySelector('#local-message-editor textarea').value)!=='Unsaved stale edit')throw new Error('Conflict discarded the user draft');
+ await evaluate(()=>document.querySelector('[aria-label="Close dialog"]').click());
+ await edit(context,selector,body);
+ if(await evaluate(()=>document.querySelector('.composer-textarea').value)!==draft)throw new Error('Editing erased the composer draft');
+ checks.push('sent body and pending composer are preserved through local edit/restore');
+};
+exports.group=async function group(context){
+ const {evaluate,waitFor,checks,groupFixture}=context,group=groupFixture.groups[0],history=groupFixture.histories.get(group.id),own=history.find(message=>message.outgoing&&!message.fileAttachment),body=own.body;
+ await edit(context,'[data-group-message="'+own.id+'"]','Locally corrected group text');
+ if(own.body!==body)throw new Error('Local group edit replaced the raw shared body');
+ const incoming=history.find(message=>!message.outgoing),selector='[data-group-message="'+incoming.id+'"]';
+ await evaluate(async selector=>{const row=document.querySelector(selector);row.scrollIntoView({block:'center'});await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);row.querySelector('[aria-label="Message actions"]').click()},selector);
+ await waitFor(()=>evaluate(()=>!!document.querySelector('.message-action-popover')),'group message action menu opens');
+ if(await evaluate(()=>[...document.querySelectorAll('.message-action-popover button')].some(button=>button.textContent==='Edit for me')))throw new Error('Incoming group message offers author editing');
+ await evaluate(()=>[...document.querySelectorAll('.message-action-popover button')].find(button=>button.textContent==='Delete for me').click());
+ await waitFor(()=>evaluate(selector=>!document.querySelector(selector),selector),'group Delete for me removes its bubble');
+ await evaluate(()=>window.dispatchEvent(new Event('lan_socket_reconnected')));
+ await waitFor(()=>evaluate(selector=>!document.querySelector(selector),selector),'group local tombstone survives history refresh');
+ checks.push('group messages reuse the same menu and local editor; incoming content is not editable');
+};

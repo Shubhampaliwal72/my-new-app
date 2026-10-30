@@ -14,10 +14,19 @@ func (s *Service) GroupList() []domain.GroupView {
 	}
 	return groups
 }
-func (s *Service) GroupHistory(id string) ([]domain.GroupMessage, error) {
+func (s *Service) GroupHistory(id string) ([]domain.LocalGroupMessageView, error) {
+	if repo, ok := s.Store.(interface {
+		LocalGroupHistory(string) ([]domain.LocalGroupMessageView, error)
+	}); ok {
+		return repo.LocalGroupHistory(id)
+	}
 	if repo, ok := s.Store.(domain.GroupRepository); ok {
 		if group, exists := repo.GetGroupRecord(id); exists {
-			return group.Messages, nil
+			views := []domain.LocalGroupMessageView{}
+			for _, message := range group.Messages {
+				views = append(views, domain.LocalGroupMessageView{GroupMessage: message})
+			}
+			return views, nil
 		}
 	}
 	return nil, fmt.Errorf("group not found")

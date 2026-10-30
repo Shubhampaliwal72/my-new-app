@@ -63,6 +63,7 @@ func (s *Store) DeleteMessage(peerID, messageID string) bool {
 					s.DeletedMessages[key] = make(map[string]int64)
 				}
 				s.DeletedMessages[key][messageID] = time.Now().UnixMilli()
+				delete(s.LocalEdits[key], messageID)
 			} else {
 				keep = append(keep, message)
 			}
@@ -179,6 +180,7 @@ func (s *Store) ClearMessages(targetPeerID string) {
 		kClean := strings.Split(k, ":")[0]
 		if targets[k] || targets[kClean] {
 			delete(s.Messages, k)
+			delete(s.LocalEdits, k)
 		}
 	}
 	s.Mu.Unlock()

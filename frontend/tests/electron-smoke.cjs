@@ -26,7 +26,13 @@ function route(url,body={},method="GET"){
   }
   if(pathname==='/api/scheduled'){if(method==='GET')return scheduledJobs;let job=scheduledJobs.find(job=>job.id===body.id);if(job)Object.assign(job,body);else{job={...body,id:body.id||crypto.randomUUID(),status:'pending'};scheduledJobs.push(job)};return job;}
   if(pathname.startsWith('/api/scheduled/')&&method==='DELETE'){const job=scheduledJobs.find(job=>job.id===pathname.split('/').at(-1));if(job)job.status='cancelled';return {success:true};}
-  if(pathname==='/api/local-messages'&&method==='DELETE'){const index=messages.findIndex(message=>message.id===body.messageId&&message.to===body.peerId);if(index>=0)messages.splice(index,1);return {success:true};}
+  if(pathname==='/api/local-messages'){
+    const group=body.peerId?.startsWith('group:')?body.peerId.slice(6):null;
+    const list=group?groupFixture.histories.get(group)||[]:messages;
+    const message=list.find(message=>message.id===body.messageId&&(group||message.to===body.peerId));
+    if(method==='PUT'&&message){if((message.localEdit?.revision||0)!==(body.expectedRevision||0))throw new Error('This local copy changed; close the editor and reopen it before saving');message.localEdit={body:body.body,revision:(message.localEdit?.revision||0)+1,editedAt:Date.now()};return message.localEdit;}
+    if(method==='DELETE'){if(group&&message){message.deletedAt=Date.now();message.body='';delete message.fileAttachment;}else if(message)messages.splice(messages.indexOf(message),1);return {success:true};}
+  }
   if(pathname==='/api/profile'&&method==='PUT')Object.assign(profile,body);
   if(pathname==='/api/profile'||pathname==='/api/network/refresh')return {...profile,adapters:[{name:'Test adapter',ip:profile.ipAddress}],lanEngineActive:true};
   if(pathname==='/api/network/adapters')return [{name:'Test adapter',ip:profile.ipAddress}];
@@ -63,8 +69,8 @@ const server=http.createServer((request,response)=>{
     if(address.pathname.startsWith('/api/files/')&&['GET','HEAD'].includes(request.method)){
       response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment','Access-Control-Allow-Origin':'*'});response.end(files.get(address.pathname.split('/').at(-1))||Buffer.alloc(0));return;
     }
-    response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});
-    response.end(JSON.stringify(route(request.url,body?JSON.parse(body):{},request.method)));
+    try{const data=route(request.url,body?JSON.parse(body):{},request.method);response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});response.end(JSON.stringify(data))}
+    catch(error){response.writeHead(400,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});response.end(JSON.stringify({errorMessage:error.message}))}
   });
 });
 function writeFrame(socket,text){
@@ -108,7 +114,7 @@ async function finish(error){
   console.log(JSON.stringify(result,null,2));
   for(const socket of sockets)socket.destroy();server.close();app.exit(result.passed?0:1);
 }
-setTimeout(()=>finish(new Error('Electron renderer smoke deadline exceeded')),60000).unref();
+setTimeout(()=>finish(new Error('Electron renderer smoke deadline exceeded')),100000).unref();
 app.whenReady().then(async()=>{
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
   fixturePort=server.address().port;
@@ -128,7 +134,7 @@ app.whenReady().then(async()=>{
   ipcMain.handle('set-notification-preference',(_event,enabled)=>{setupPreferences.notifications=enabled;return {...setupPreferences}});
   ipcMain.handle('revoke-network-access',()=>{setupPreferences={...setupPreferences,completed:false,lanAccess:false}});
   ipcMain.on('quit-setup',()=>{});
-  ipcMain.handle('invoke-backend',(_event,{path:routePath,body,method})=>{requests.push(routePath);return {ok:true,status:200,data:route(routePath,body,method)};});
+  ipcMain.handle('invoke-backend',(_event,{path:routePath,body,method})=>{requests.push(routePath);try{return {ok:true,status:200,data:route(routePath,body,method)}}catch(error){return {ok:false,status:400,data:{errorMessage:error.message}}}});
   for(const [name,value]of Object.entries({'get-local-ip':profile.ipAddress,'get-hostname':profile.hostname,'get-all-adapters':[{name:'Test adapter',ip:profile.ipAddress}],'get-network-interfaces':{},'get-pending-chat':null,'ping-backend':{ok:true},'get-backend-status':{isProcessRunning:true},'get-process-metrics':null,'get-diagnostics':{scope:'test-host'}}))ipcMain.handle(name,()=>value);
   win=new BrowserWindow({...windowChromeOptions(process.platform),show:false,width:1200,height:800,webPreferences:{preload:isolatedPreload,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,offscreen:true}});
   win.webContents.on('console-message',(_event,level,message)=>{if(level>=3)errors.push(message);});
@@ -223,6 +229,7 @@ app.whenReady().then(async()=>{
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')?.closest('.glass-bubble-outgoing')?.querySelector('[aria-label="Delivered"]')),'file delivery receives a delivered acknowledgement');
   await waitFor(()=>evaluate(()=>!document.querySelector('.pending-files')),'file queue stays until delivery then clears');
   await require('./expansion-ui-smoke.cjs')({win,evaluate,waitFor,checks,messages,files,scheduledJobs,capture,output});
+  await require('./local-actions-smoke.cjs').direct({win,evaluate,waitFor,checks,messages,broadcast});
   sent.status='READ';broadcast('/topic/messages',sent);
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Read"]')),'remote read receipt advances the bubble');
   const ticks=await evaluate(()=>{const read=document.querySelector('[aria-label="Read"]'),delivered=document.querySelector('[aria-label="Delivered"]');return {read:getComputedStyle(read).color,delivered:delivered?getComputedStyle(delivered).color:null,opacity:delivered?getComputedStyle(delivered).opacity:null};});
@@ -270,6 +277,7 @@ app.whenReady().then(async()=>{
   await evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
   await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&document.activeElement?.getAttribute('aria-label')==='Your profile'),'Escape closes the moved dialog and restores focus');
   await require('./groups-smoke.cjs')({win,evaluate,waitFor,checks,groupFixture,capture,output});
+  await require('./support-smoke.cjs')({win,evaluate,waitFor,checks,capture,output});
   await require('./ember-ui-smoke.cjs')({win,evaluate,waitFor,checks,output,capture});
   await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');

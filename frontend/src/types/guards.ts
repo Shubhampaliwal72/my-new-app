@@ -1,4 +1,4 @@
-import type { MessagePayload, MessageStatus, Peer } from './messenger';
+import type { LocalMessageEdit, MessagePayload, MessageStatus, Peer } from './messenger';
 import type { NetworkAdapter, NetworkState } from './network';
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -23,6 +23,10 @@ export function isMessageStatus(value: unknown): value is MessageStatus {
 const optionalString = (value: unknown) => typeof value === 'string' ? value : undefined;
 const optionalNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
+export function readLocalEdit(value:unknown):LocalMessageEdit|undefined {
+  return isRecord(value)&&typeof value.body==='string'&&value.body.length<=80000&&typeof value.revision==='number'&&Number.isSafeInteger(value.revision)&&value.revision>0&&typeof value.editedAt==='number'&&Number.isFinite(value.editedAt)&&value.editedAt>0?{body:value.body,revision:value.revision,editedAt:value.editedAt}:undefined;
+}
+
 export function readMessage(value: unknown): MessagePayload | null {
   if (!isRecord(value) || typeof value.id !== 'string' || !value.id ||
     typeof value.body !== 'string' || typeof value.from !== 'string' ||
@@ -31,6 +35,7 @@ export function readMessage(value: unknown): MessagePayload | null {
   if (typeof value.type === 'string' && ['CLEAR_CHAT','TYPING','PING','PONG','PROBE','ACK','READ_RECEIPT'].includes(value.type.toUpperCase())) return null;
   return {
     id: value.id,
+    localEdit:readLocalEdit(value.localEdit),
     replyToMessageId:typeof value.replyToMessageId==='string'&&value.replyToMessageId.length<=200?value.replyToMessageId:undefined,
     editedAt:optionalNumber(value.editedAt),
     deletedAt:optionalNumber(value.deletedAt),

@@ -11,10 +11,10 @@ type SearchQuery struct {
 	Limit        int
 }
 type SearchResult struct {
-	ConversationID string         `json:"conversationId"`
-	Group          bool           `json:"group"`
-	Title          string         `json:"title"`
-	Message        MessagePayload `json:"message"`
+	ConversationID string           `json:"conversationId"`
+	Group          bool             `json:"group"`
+	Title          string           `json:"title"`
+	Message        LocalMessageView `json:"message"`
 }
 type SearchResponse struct {
 	Results []SearchResult `json:"results"`

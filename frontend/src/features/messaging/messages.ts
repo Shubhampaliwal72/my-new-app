@@ -2,6 +2,7 @@ import { isRecord, readMessage } from '../../types/guards';
 import type { ConversationMessages, Message, Peer } from '../../types/messenger';
 import { canTransitionStatus } from '../../types/messenger';
 import { peerForKey } from '../contacts/peerIdentity';
+import {latestLocalEdit} from './localMessages';
 
 export const MESSAGE_STORAGE_KEY = 'lan_messenger_persisted_messages';
 
@@ -51,6 +52,7 @@ export function mergeMessage(list: Message[], incoming: Message): Message[] {
   if(current.deletedAt||incoming.deletedAt){next[index]={...current,...incoming,status,deletedAt:Math.max(current.deletedAt||0,incoming.deletedAt||0),body:'',fileAttachment:undefined};return next;}
   next[index] = {
     ...current, ...incoming, status,
+    localEdit:latestLocalEdit(current.localEdit,incoming.localEdit),
     errorMessage: status === 'FAILED' ? incoming.errorMessage || current.errorMessage : undefined
   };
   return next;

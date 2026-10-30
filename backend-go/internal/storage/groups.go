@@ -39,7 +39,7 @@ func (s *Store) PutGroupRecord(record domain.GroupRecord) bool {
 func (s *Store) InsertGroupMessage(id string, message domain.GroupMessage, envelopes []*domain.MessagePayload) bool {
 	s.Mu.Lock()
 	g, ok := s.Groups[id]
-	if !ok {
+	if !ok || s.DeletedMessages["group:"+id][message.ID] > 0 {
 		s.Mu.Unlock()
 		return false
 	}

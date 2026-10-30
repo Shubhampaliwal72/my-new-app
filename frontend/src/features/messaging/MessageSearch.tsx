@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Search} from 'lucide-react';
+import {messageText} from './localMessages';
 import Dialog from '../../components/ui/Dialog';
 import {searchHistory,type HistoryHit} from '../../services/historySearch';
 import {errorMessage} from '../../types/guards';
@@ -21,7 +22,7 @@ export default function MessageSearch({close,navigate,currentConversation,conver
  {currentConversation&&<label className="ui-field">Conversation<select value={conversation} onChange={event=>setConversation(event.target.value)}><option value="">All conversations</option><option value={currentConversation}>{conversationTitle||'Current conversation'}</option></select></label>}
  <button className="ui-button ui-primary" disabled={busy} type="submit"><Search size={16}/>{busy?'Searching...':'Search'}</button></form>
  {error&&<p className="ui-error" role="alert">{error}</p>}{searched&&<p className="ui-muted" role="status">{total} {total===1?'result':'results'}</p>}
- <div className="search-results">{hits.map(hit=><button type="button" className="search-result" key={(hit.group?'group:':'')+hit.conversationId+hit.message.id} onClick={()=>{if(navigate(hit))close();else setError('This conversation is no longer in your device or group list.')}}><strong>{hit.title}</strong><small>{hit.message.from} - {new Date(hit.message.timestamp).toLocaleString()}</small><span>{hit.message.body.slice(0,240)}</span></button>)}</div>
+ <div className="search-results">{hits.map(hit=><button type="button" className="search-result" key={(hit.group?'group:':'')+hit.conversationId+hit.message.id} onClick={()=>{if(navigate(hit))close();else setError('This conversation is no longer in your device or group list.')}}><strong>{hit.title}</strong><small>{hit.message.from} - {new Date(hit.message.timestamp).toLocaleString()}</small><span>{messageText(hit.message).slice(0,240)}</span></button>)}</div>
  {hits.length<total&&<button className="ui-button" disabled={busy} onClick={()=>void search(undefined,hits.length)}>Load more results</button>}
  </Dialog>;
 }

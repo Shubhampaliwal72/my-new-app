@@ -1,4 +1,5 @@
 import MessageActions from './MessageActions';
+import {messageText} from './localMessages';
 import { AlertCircle, Check, CheckCheck, Clock, X } from "lucide-react";
 import type { Message } from "../../types/messenger";
 import type { useConversations } from './useConversations';
@@ -24,9 +25,10 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
         : 'glass-bubble-incoming'
         }`}
     >
-<div className="message-top-actions">{onReply&&<MessageActions body={msg.body} reply={onReply} remove={()=>handleDeleteMessage(selectedPeerId||msg.to,msg.id)}/>}</div>
-      {msg.replyToMessageId&&<button type="button" className="reply-quote" disabled={!reply||!onJump} aria-label="Open original message" onClick={()=>onJump?.(msg.replyToMessageId!)}><strong>{reply?(reply.outgoing?'You':reply.from):'Original message unavailable'}</strong><span>{reply?.fileAttachment?.name||reply?.body.slice(0,180)||'It may have been removed from this device.'}</span></button>}
-      {msg.fileAttachment?<AttachmentCard file={msg.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap font-sans">{msg.body}</p>}
+<div className="message-top-actions">{onReply&&<MessageActions body={messageText(msg)} reply={onReply} remove={()=>handleDeleteMessage(selectedPeerId||msg.to,msg.id)} local={{target:selectedPeerId||msg.to,message:msg}}/>}</div>
+      {msg.replyToMessageId&&<button type="button" className="reply-quote" disabled={!reply||!onJump} aria-label="Open original message" onClick={()=>onJump?.(msg.replyToMessageId!)}><strong>{reply?(reply.outgoing?'You':reply.from):'Original message unavailable'}</strong><span>{reply?.fileAttachment?.name||(reply?messageText(reply).slice(0,180):'')||'It may have been removed from this device.'}</span></button>}
+      {msg.fileAttachment?<AttachmentCard file={msg.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap font-sans">{messageText(msg)}</p>}
+      {msg.localEdit&&msg.localEdit.body!==msg.body&&<span className="local-edit-label" data-tooltip="Only your local copy was edited. Other people see the original.">Edited for me</span>}
 
       {/* Timestamp & Delivery Status */}
       <div

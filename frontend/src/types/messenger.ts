@@ -59,8 +59,10 @@ export function canTransitionStatus(
 
 
 export interface FileAttachment {id:string;name:string;size:number;type:string;sha256:string}
+export interface LocalMessageEdit { body:string; revision:number; editedAt:number }
 
 export interface Message {
+  localEdit?: LocalMessageEdit;
   deletedAt?: number;
   replyToMessageId?: string;
   editedAt?: number;

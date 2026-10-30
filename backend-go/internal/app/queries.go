@@ -18,13 +18,17 @@ func (s *Service) Peers(online bool) []*domain.Peer {
 	return s.Store.GetAllPeers()
 }
 func (s *Service) Profile() *domain.Peer { return s.Store.GetSelfPeer() }
-func (s *Service) History(peer string) []*domain.MessagePayload {
+func (s *Service) History(peer string) []domain.LocalMessageView {
 	if store, ok := s.Store.(interface {
-		LocalHistory(string) []*domain.MessagePayload
+		LocalMessageHistory(string) []domain.LocalMessageView
 	}); ok {
-		return store.LocalHistory(peer)
+		return store.LocalMessageHistory(peer)
 	}
-	return s.Store.GetMessages(peer)
+	var views []domain.LocalMessageView
+	for _, message := range s.Store.GetMessages(peer) {
+		views = append(views, domain.LocalMessageView{MessagePayload: *message})
+	}
+	return views
 }
 func (s *Service) Diagnostics() map[string]interface{} { return s.Collector.Collect() }
 func (s *Service) Timings() map[string]interface{} {

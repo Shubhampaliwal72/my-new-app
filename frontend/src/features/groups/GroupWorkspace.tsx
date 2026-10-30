@@ -1,6 +1,10 @@
 import ConversationTools from '../messaging/ConversationTools';
+import MessageActions from '../messaging/MessageActions';
+import {deleteLocalGroupMessage,messageText} from '../messaging/localMessages';
+import {useNotify} from '../../components/ui/Notifications';
+import {errorMessage} from '../../types/guards';
 import MediaGallery from '../messaging/MediaGallery';
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, CheckCheck, Clock, Reply, UsersRound } from 'lucide-react';
 import ScheduledMessages from '../messaging/ScheduledMessages';
 import ComposerInput from '../messaging/ComposerInput';
@@ -9,7 +13,8 @@ import {useFileSharing} from '../messaging/useFileSharing';
 import AttachmentCard from '../messaging/AttachmentCard';
 import type { Group, GroupMessage } from './types';
 
-export default function GroupWorkspace({ group, messages, send, members, focusedMessageId, focusNonce, isLight, reload, onSearch }: { onSearch:()=>void;isLight:boolean;reload:()=>void;focusedMessageId?:string;focusNonce?:number; group: Group; messages: GroupMessage[]; send: (body: string, original?: GroupMessage, replyToMessageId?:string) => Promise<void>; members: () => void }) {
+export default function GroupWorkspace({ group, messages:history, send, members, focusedMessageId, focusNonce, isLight, reload, onSearch }: { onSearch:()=>void;isLight:boolean;reload:()=>void;focusedMessageId?:string;focusNonce?:number; group: Group; messages: GroupMessage[]; send: (body: string, original?: GroupMessage, replyToMessageId?:string) => Promise<void>; members: () => void }) {
+  const messages=useMemo(()=>history.filter(message=>!message.deletedAt),[history]),notify=useNotify();
   const files=useFileSharing({selectedPeerId:'group:'+group.id,onQueued:reload});
   const [dismissed,setDismissed]=useState(false);
   useLayoutEffect(()=>setDismissed(false),[focusedMessageId,focusNonce]);
@@ -33,18 +38,20 @@ export default function GroupWorkspace({ group, messages, send, members, focused
       {focusIndex>=0&&<button className="ui-button" onClick={()=>setDismissed(true)}>Return to latest messages</button>}
       {focusIndex<0&&messages.length > visible && <button className="ui-button group-load-older" onClick={() => { const el = stream.current, height = el?.scrollHeight || 0; setVisible(previous => previous + 60); requestAnimationFrame(() => { if (el) el.scrollTop += el.scrollHeight - height; }); }}>Load earlier messages</button>}
       {!messages.length && <div className="ui-empty"><strong>Your group is ready</strong><p>Send the first message to everyone in {group.name}.</p></div>}
-      {displayed.map(message => <GroupBubble key={message.id} message={message} reply={messages.find(original=>original.id===message.replyToMessageId)} onReply={()=>{setReply(message);input.current?.focus()}} retry={() => void send(message.body, message)} />)}
+      {displayed.map(message => <GroupBubble key={message.id} message={message} target={'group:'+group.id} remove={()=>{void deleteLocalGroupMessage('group:'+group.id,message.id).catch(failure=>notify(errorMessage(failure,'The local copy could not be removed.')))}} reply={messages.find(original=>original.id===message.replyToMessageId)} onReply={()=>{setReply(message);input.current?.focus()}} retry={() => void send(message.body, message)} />)}
     </div>
-    <footer className="conversation-composer"><ComposerInput isLight={isLight} value={draft} change={setDraft} submit={submit} inputRef={input} label="Group message" sendLabel="Send group message" reply={reply?{name:reply.senderName,body:reply.fileAttachment?.name||reply.body}:undefined} cancelReply={()=>setReply(null)}/></footer>
+    <footer className="conversation-composer"><ComposerInput isLight={isLight} value={draft} change={setDraft} submit={submit} inputRef={input} label="Group message" sendLabel="Send group message" reply={reply?{name:reply.senderName,body:reply.fileAttachment?.name||messageText(reply)}:undefined} cancelReply={()=>setReply(null)}/></footer>
     {galleryOpen&&<MediaGallery messages={messages.map(message=>({...message,from:message.senderName,to:message.groupId,type:message.fileAttachment?'FILE':'text'}))} close={()=>setGalleryOpen(false)}/>}
     {scheduleOpen&&<ScheduledMessages target={'group:'+group.id} initialBody={draft} onScheduled={body=>{if(draft===body)setDraft('')}} close={()=>setScheduleOpen(false)}/>}
   </FileDropZone></main>;
 }
-function GroupBubble({ message, retry,reply,onReply }: { message: GroupMessage; retry: () => void;reply?:GroupMessage;onReply:()=>void }) {
+function GroupBubble({ message, retry,reply,onReply,target,remove }: { message: GroupMessage; retry: () => void;reply?:GroupMessage;onReply:()=>void;target:string;remove:()=>void }) {
   const statuses = Object.values(message.deliveries), delivered = statuses.filter(status => status === 'DELIVERED' || status === 'READ').length;
   return <div className={'group-bubble-row ' + (message.outgoing ? 'is-outgoing' : '')} tabIndex={-1} data-group-message={message.id}><div className={message.outgoing ? 'glass-bubble-outgoing group-bubble' : 'glass-bubble-incoming group-bubble'}>
-{message.replyToMessageId&&<div className="reply-quote"><strong>{reply?.senderName||'Original message unavailable'}</strong><span>{reply?.body.slice(0,180)||'It may have been removed.'}</span></div>}
-    {!message.outgoing && <strong className="group-sender">{message.senderName}</strong>}<>{message.fileAttachment?<AttachmentCard file={message.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap">{message.body}</p>}</>
+<div className="message-top-actions"><MessageActions body={messageText(message)} reply={onReply} remove={remove} local={{target,message}}/></div>
+{message.replyToMessageId&&<div className="reply-quote"><strong>{reply?.senderName||'Original message unavailable'}</strong><span>{(reply?messageText(reply).slice(0,180):'')||'It may have been removed.'}</span></div>}
+    {!message.outgoing && <strong className="group-sender">{message.senderName}</strong>}<>{message.fileAttachment?<AttachmentCard file={message.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap">{messageText(message)}</p>}</>
+    {message.localEdit&&message.localEdit.body!==message.body&&<span className="local-edit-label" data-tooltip="Only your local copy was edited. Other members see the original.">Edited for me</span>}
     <div className="ui-message-meta group-message-meta"><time>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{message.outgoing && <span className={message.status === 'FAILED' ? 'text-error' : 'ui-delivery-delivered'} data-tooltip={message.status === 'DELIVERED' ? 'Delivered to every group member; this does not mean everyone has read it' : 'Each device acknowledges delivery independently'}>{message.status === 'DELIVERED' ? <CheckCheck size={15} /> : message.status === 'FAILED' ? <AlertCircle size={15} /> : <Clock size={15} />}{delivered}/{statuses.length} delivered</span>}</div>
     {message.outgoing && message.status === 'FAILED' && <div className="group-message-failure"><span>{message.errorMessage || `Not delivered to ${statuses.length - delivered} member${statuses.length - delivered === 1 ? '' : 's'}`}</span><button onClick={retry}>Retry</button></div>}
   </div><button type="button" className="ui-icon-button group-reply-button" aria-label="Reply to group message" data-tooltip="Reply" data-tooltip-side="top" onClick={onReply}><Reply size={16}/></button></div>;

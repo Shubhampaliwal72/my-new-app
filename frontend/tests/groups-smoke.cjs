@@ -39,6 +39,7 @@ module.exports = async function verifyGroups({ win, evaluate, waitFor, checks, g
   await waitFor(() => evaluate(() => document.querySelector('.group-message-list')?.textContent.includes('A member replied to the group')), 'incoming group event refreshes the selected conversation');
   if (!await evaluate(() => document.querySelector('.group-sender')?.textContent === 'Renderer Peer 2')) throw new Error('Group message did not identify its sender');
   checks.push('incoming group message identifies the sender');
+  await require('./local-actions-smoke.cjs').group({win,evaluate,waitFor,checks,groupFixture});
   for (const mode of ['dark', 'light']) {
     if (await evaluate(() => document.documentElement.dataset.theme) !== mode) await evaluate(() => document.querySelector('.ui-app-header .ui-icon-button').click());
     await new Promise(resolve => setTimeout(resolve, 300));
