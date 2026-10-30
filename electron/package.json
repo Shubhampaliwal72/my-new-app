@@ -71,7 +71,9 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "include": "scripts/installer.nsh"
+      "include": "scripts/installer.nsh",
+      "license": "resources/license.txt",
+      "deleteAppDataOnUninstall": false
     },
     "mac": {
       "target": [

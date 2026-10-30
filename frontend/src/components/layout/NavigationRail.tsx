@@ -49,6 +49,7 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           onClick={() => setIsProfileOpen(true)}
           aria-label="Your profile"
           data-tooltip="Your profile"
+          data-tooltip-side="top"
         >
           {getInitials(myDisplayName || myProfile.hostname || 'Me')}<span className={'ui-status-dot '+(isActuallyConnected?'is-online':'')} aria-hidden="true"/>
         </button>

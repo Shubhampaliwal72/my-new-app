@@ -25,5 +25,5 @@ test('online and offline states use the same round-dot component and keep their 
 });
 test('composer shows the newline hint inside its input shell while preserving keyboard descriptions',()=>{
  const markup=renderToStaticMarkup(React.createElement(ComposerInput,{isLight:false,value:'A draft',change:()=>{},submit:()=>{},inputRef:{current:null}}));
- assert.match(markup,/composer-input-shell/);assert.match(markup,/composer-inline-hint/);assert.match(markup,/Shift\+Enter: new line/);assert.doesNotMatch(markup,/<p[^>]*composer-shortcuts/);
+ assert.match(markup,/composer-input-shell/);assert.match(markup,/composer-inline-hint/);assert.match(markup,/Shift\+Enter for a new line/);assert.doesNotMatch(markup,/<p[^>]*composer-shortcuts/);
 });

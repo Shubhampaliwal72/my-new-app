@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import {createPortal} from 'react-dom';
 
 interface DialogProps {
   title: string;
@@ -48,7 +49,7 @@ export default function Dialog({ title, description, onClose, busy = false, chil
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
   }, []);
-  return (
+  const content = (
     <div className="ui-overlay" onMouseDown={event => {
       if (event.target === event.currentTarget && !busy) onClose();
     }}>
@@ -67,4 +68,5 @@ export default function Dialog({ title, description, onClose, busy = false, chil
       </div>
     </div>
   );
+  return typeof document==='undefined'?content:createPortal(content,document.body);
 }

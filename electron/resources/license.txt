@@ -1,0 +1,118 @@
+LYMORA LAN - END USER LICENSE AGREEMENT AND PRIVACY NOTICE
+Version 1 - 30 October 2026
+
+Please read this agreement before installing Lymora LAN. If you agree, select
+"I accept the agreement" and continue. If you do not agree, do not install or
+use the software. You may cancel setup without accepting it. If you install
+on behalf of an organisation, you must have authority to accept these terms.
+
+1. THE SOFTWARE AND PROVIDER
+Lymora LAN is desktop software for local-network messaging, group conversations
+and file sharing. In this agreement, "Provider" means the rights holder who
+lawfully supplies this software, and "you" means the person or organisation
+using it. This agreement covers the software supplied with this installer.
+Third-party components remain governed by their own applicable licences.
+
+2. PERMISSION TO USE
+Subject to this agreement, the Provider permits you to install and use legitimate
+copies for personal use or your organisation's internal use. You receive a
+licence to use the software; ownership of the software is not transferred.
+You retain ownership of your own messages and files. No ownership of your
+content is claimed merely because you send it using Lymora.
+
+3. RESTRICTIONS AND LAWFUL USE
+Do not use the software for unlawful activity, harassment, unauthorised access,
+interception, malware distribution, or infringement of another person's rights.
+Send only content you are entitled to share. Do not misrepresent another
+person's identity. Do not sell or redistribute modified copies under Lymora's
+name without permission, except where a third-party licence or applicable law
+expressly permits it. Do not remove required copyright or licence notices.
+Nothing here restricts interoperability, reverse engineering or other activity
+that applicable law makes non-restrictable.
+
+4. LOCAL NETWORK AND SECURITY LIMITATIONS
+Nearby-device discovery is a routing convenience, not proof of identity or
+trust. This release does not provide cryptographically authenticated pairing
+or end-to-end encrypted LAN transport. Use it on networks and devices you are
+authorised to use and with people you trust. Do not assume a familiar device
+name proves who controls it. Protect your computer and network independently.
+The software cannot guarantee confidentiality on an untrusted network.
+
+5. PRIVACY AND LOCAL DATA
+LAN messaging does not require an email address, phone number or cloud account.
+Your chosen display name, device name and local network address may be visible
+to nearby peers when network access is enabled. Messages, preferences and
+received attachments are stored locally. Recipients receive and control their
+own copies. Diagnostic logs may include device/network information and event
+identifiers; review diagnostics before deliberately sharing them for support.
+Do not share passwords, access tokens or other secrets in support reports.
+
+6. YOUR CHOICES AND FILE ACCESS
+Installation alone does not grant network consent, enable Windows startup or
+enable notifications. First-launch setup and Settings provide those choices.
+Files or folders are accessed when you choose, drop or download them. Folders
+may be packaged as ZIP files. Check recipients and file contents before Send.
+Receiving a file does not establish that it is safe; use appropriate malware
+protection and open only files you trust.
+
+7. DELIVERY, HISTORY AND SCHEDULES
+Delivery and read indicators are operational information, not guarantees of
+permanent storage, identity, attention or successful receipt by every member.
+Offline devices, network interruption, disk errors or app shutdown may delay
+or prevent delivery. Scheduled messages require the app/backend to run and
+recipients to be reachable. A local deletion does not delete another device's
+copy. A request to clear both devices cannot guarantee deletion of copies,
+exports, backups or information already seen. Keep independent backups of
+important information. The software is not an emergency communication service.
+
+8. INSTALLATION, UPDATES AND REMOVAL
+Setup installs application files at the selected destination and creates the
+shortcuts you choose. Updates can require compatible versions on other devices;
+you are responsible for reviewing release information and maintaining backups.
+Uninstall removes installed application files and shortcuts. An explicit
+uninstall choice can also delete this account's local history, stored
+attachments and settings. Saved downloads outside Lymora's own data folders
+and data belonging to other Windows accounts are not removed by that choice.
+Windows may require administrator approval for firewall cleanup.
+
+9. THIRD-PARTY SOFTWARE
+Electron, Chromium, Go, React and other included components may have separate
+licences and notices. Those terms continue to apply and prevail for those
+components where required. This agreement does not take away permissions
+granted directly by a third-party licence. Retain the distributed notices.
+
+10. AVAILABILITY AND CHANGES
+Unless separately agreed in writing, no particular support response time,
+feature, update frequency or compatibility period is promised. Features may
+change in later releases. Changes do not retroactively remove mandatory legal
+rights or automatically authorise new access to your personal data.
+
+11. WARRANTY DISCLAIMER
+To the extent permitted by applicable law, the software is supplied "as is"
+and "as available", without a promise that it will be error-free, uninterrupted,
+secure for every purpose, or suitable for your particular requirements.
+No disclaimer excludes a warranty or remedy that cannot lawfully be excluded.
+
+12. LIMITATION OF LIABILITY
+To the extent permitted by applicable law, the Provider is not responsible for
+indirect or consequential losses arising from use of the software, including
+loss of data, business interruption or actions of other users. You remain
+responsible for backups and lawful sharing. Nothing excludes or limits
+liability for fraud, deliberate wrongdoing, or any liability that applicable
+law does not allow to be excluded or limited. Mandatory consumer rights remain.
+
+13. TERMINATION AND SURVIVING OBLIGATIONS
+You may stop using the software and uninstall it at any time. The Provider may
+terminate the permission granted by this agreement for a material breach,
+subject to any notice or remedy rights required by law. Ending this licence
+does not transfer ownership of your content or erase other recipients' copies.
+Terms necessary to interpret ownership, restrictions, disclaimers and legal
+rights continue only to the extent permitted by applicable law.
+
+14. APPLICABLE LAW AND OTHER TERMS
+Mandatory laws and consumer protections applicable to you continue to apply.
+Disputes may be brought before the competent authorities or courts provided
+by applicable law. No mandatory arbitration, class-action waiver or restriction
+on statutory complaints is imposed by this agreement. If a provision is
+unenforceable, the remaining lawful provisions continue to apply. Separate
+written commitments by the Provider remain effective according to their terms.

@@ -175,6 +175,7 @@ app.whenReady().then(async()=>{
   const incoming={id:'incoming-fixture',from:peers[0].displayName,senderPeerId:peers[0].id,to:profile.id,body:'Incoming smoke message',timestamp:Date.now(),outgoing:false,type:'text',status:'DELIVERED'};
   broadcast('/topic/messages',incoming);broadcast('/topic/messages',incoming);
   await waitFor(()=>evaluate(()=>[...document.querySelectorAll('main p')].filter(element=>element.textContent==='Incoming smoke message').length===1),'duplicate inbound event renders once');
+  await require('./floating-ui-smoke.cjs')({win,evaluate,waitFor,checks,capture,output});
   broadcast('/topic/typing',{peerId:peers[0].id,isTyping:true});
   await waitFor(()=>evaluate(()=>document.querySelector('main header')?.textContent.includes('typing')),'typing start renders');
   broadcast('/topic/typing',{peerId:peers[0].id,isTyping:false});

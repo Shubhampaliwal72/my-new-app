@@ -1,4 +1,5 @@
-import { AlertCircle, Check, CheckCheck, Clock, MoreHorizontal, Reply, Copy, Trash2, X } from "lucide-react";
+import MessageActions from './MessageActions';
+import { AlertCircle, Check, CheckCheck, Clock, X } from "lucide-react";
 import type { Message } from "../../types/messenger";
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
@@ -14,7 +15,6 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
     key={msg.id}
     data-message-id={msg.id}
     tabIndex={-1}
-    onContextMenu={event=>{const menu=event.currentTarget.querySelector('details');if(menu){event.preventDefault();menu.open=true;menu.querySelector('button')?.focus()}}}
     data-arrival={animate || undefined}
     className={`ui-message flex flex-col ${msg.outgoing ? 'items-end' : 'items-start'}`}
   >
@@ -24,7 +24,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
         : 'glass-bubble-incoming'
         }`}
     >
-<div className="message-top-actions">{onReply&&<details className="message-action-menu"><summary aria-label="Message actions" data-tooltip="Message actions" data-tooltip-side="top"><MoreHorizontal size={16}/></summary><div><button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');onReply()}}><Reply size={14}/>Reply</button><button type="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');void navigator.clipboard.writeText(msg.body).catch(()=>{})}}><Copy size={14}/>Copy text</button><button type="button" onClick={()=>handleDeleteMessage(selectedPeerId||msg.to,msg.id)}><Trash2 size={14}/>Delete for me</button></div></details>}</div>
+<div className="message-top-actions">{onReply&&<MessageActions body={msg.body} reply={onReply} remove={()=>handleDeleteMessage(selectedPeerId||msg.to,msg.id)}/>}</div>
       {msg.replyToMessageId&&<button type="button" className="reply-quote" disabled={!reply||!onJump} aria-label="Open original message" onClick={()=>onJump?.(msg.replyToMessageId!)}><strong>{reply?(reply.outgoing?'You':reply.from):'Original message unavailable'}</strong><span>{reply?.fileAttachment?.name||reply?.body.slice(0,180)||'It may have been removed from this device.'}</span></button>}
       {msg.fileAttachment?<AttachmentCard file={msg.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap font-sans">{msg.body}</p>}
 

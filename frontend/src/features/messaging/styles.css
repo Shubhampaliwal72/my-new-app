@@ -165,12 +165,6 @@
 .reply-quote { display: grid; gap: 4px; width: 100%; text-align: left; padding: 8px; margin-bottom: 8px; border: 0; border-left: 3px solid currentColor; border-radius: 6px; color: inherit; background: color-mix(in srgb,currentColor 8%,transparent); font-size: 12px; }
 .reply-quote span { overflow-wrap: anywhere; white-space: pre-wrap; }
 .message-top-actions { display: flex; justify-content: flex-end; }
-.message-action-menu { position: relative; }
-.message-action-menu summary { display: grid; place-items: center; cursor: pointer; list-style: none; width: 24px; height: 20px; border-radius: 6px; }
-.message-action-menu summary::-webkit-details-marker { display: none; }
-.message-action-menu > div { position: absolute; right: 0; top: 24px; min-width: 150px; z-index: 25; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
-.message-action-menu button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; border-radius: 6px; background: transparent; color: inherit; padding: 8px; font-size: 12px; }
-.message-action-menu button:hover { background: var(--surface-hover); }
 
 .ui-field textarea { resize: vertical; min-height: 80px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); color: var(--fg); }
 .schedule-list { display: grid; gap: 10px; }
@@ -179,3 +173,9 @@
 .schedule-list small { display: block; margin-top: 6px; color: var(--muted); }
 
 .media-gallery-dialog .ui-dialog-body { flex: 1; }
+
+.ui-floating-layer { z-index: 55; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; }
+.message-action-trigger { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+.message-action-popover { width: 172px; padding: 5px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-elevated); color: var(--fg); box-shadow: var(--shadow); }
+.message-action-popover button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; text-align: left; background: transparent; color: inherit; font-size: 13px; }
+.message-action-popover button:hover,.message-action-popover button:focus-visible { background: var(--surface-hover); }

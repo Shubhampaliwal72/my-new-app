@@ -1,11 +1,16 @@
-!macro customInstall
-  ; Network/firewall consent is requested by first-run setup, not the installer.
-!macroend
+; Extend the installed electron-builder templates; never replace their upgrade/uninstall logic.
+!include "nsDialogs.nsh"
+!include "LogicLib.nsh"
+!include "MUI2.nsh"
+!define LYMORA_INSTALLER_SCRIPTS "${PROJECT_DIR}\scripts"
 
-!macro customUnInstall
-  DetailPrint "Removing Windows Firewall rules for ${PRODUCT_NAME}..."
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${PRODUCT_NAME} Backend UDP 8888"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${PRODUCT_NAME} Backend TCP 8889"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${PRODUCT_NAME} TCP Messaging"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${PRODUCT_NAME} UDP Discovery"'
-!macroend
+; These must be defined before the framework expands its license page.
+!define MUI_LICENSEPAGE_RADIOBUTTONS
+!define MUI_LICENSEPAGE_RADIOBUTTONS_TEXT_ACCEPT "I accept the agreement"
+!define MUI_LICENSEPAGE_RADIOBUTTONS_TEXT_DECLINE "I do not accept the agreement"
+
+!ifndef BUILD_UNINSTALLER
+  !include "${LYMORA_INSTALLER_SCRIPTS}\install-pages.nsh"
+!else
+  !include "${LYMORA_INSTALLER_SCRIPTS}\uninstall-pages.nsh"
+!endif
