@@ -3,8 +3,8 @@ import { getInitials } from '../IdentityCard';
 import type { usePeers } from '../../features/contacts/usePeers';
 import type { useConversations } from '../../features/messaging/useConversations';
 import type { usePreferences } from '../../features/settings/usePreferences';
-type Props = Pick<ReturnType<typeof usePreferences>, 'setActiveTab' | 'activeTab' | 'setIsSettingsOpen' | 'isSettingsOpen' | 'setIsProfileOpen' | 'isProfileOpen'> & Pick<ReturnType<typeof useConversations>, 'totalUnreadCount'> & Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile'> & { groupUnread?: number };
-export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCount, setIsSettingsOpen, isSettingsOpen, setIsProfileOpen, myDisplayName, myProfile, isProfileOpen, groupUnread = 0 }: Props) {
+type Props = Pick<ReturnType<typeof usePreferences>, 'setActiveTab' | 'activeTab' | 'setIsSettingsOpen' | 'isSettingsOpen' | 'setIsProfileOpen' | 'isProfileOpen'> & Pick<ReturnType<typeof useConversations>, 'totalUnreadCount'> & Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile' | 'isActuallyConnected'> & { groupUnread?: number };
+export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCount, setIsSettingsOpen, isSettingsOpen, setIsProfileOpen, myDisplayName, myProfile, isProfileOpen, isActuallyConnected, groupUnread = 0 }: Props) {
   return (
     <nav className="ui-rail" aria-label="Main navigation">
       <div className="ui-rail-group">
@@ -50,7 +50,7 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           aria-label="Your profile"
           data-tooltip="Your profile"
         >
-          {getInitials(myDisplayName || myProfile.hostname || 'Me')}
+          {getInitials(myDisplayName || myProfile.hostname || 'Me')}<span className={'ui-status-dot '+(isActuallyConnected?'is-online':'')} aria-hidden="true"/>
         </button>
       </div>
     </nav>

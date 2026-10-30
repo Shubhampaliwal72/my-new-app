@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import type {Message} from '../../types/messenger';
 import type { usePreferences } from '../settings/usePreferences';
 import { useLayoutEffect, useRef } from 'react';
@@ -7,13 +8,13 @@ import type { useMessageActions } from './useMessageActions';
 import type { useMessageWindow } from './useMessageWindow';
 
 type Props = Pick<ReturnType<typeof useMessageWindow>, 'chatScrollRef' | 'hasOlderMessages' | 'setVisibleMessageCount' | 'totalMessagesCount' | 'visibleMessageCount' | 'dayGroups'>
-  & { isWindowHidden: boolean;conversationMessages:Message[];onReply:(message:Message)=>void;onJump:(id:string)=>void }
+  & { isWindowHidden: boolean;historyNavigation?:ReactNode;conversationMessages:Message[];onReply:(message:Message)=>void;onJump:(id:string)=>void }
   & Pick<ReturnType<typeof usePreferences>, 'isLight'>
   & Pick<ReturnType<typeof useMessageActions>, 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeerId'>;
 
 export default function MessageList({
-  conversationMessages,onReply,onJump,
+  conversationMessages,onReply,onJump,historyNavigation,
   chatScrollRef,
   hasOlderMessages,
   setVisibleMessageCount,
@@ -51,6 +52,7 @@ export default function MessageList({
     className="message-list flex-1 overflow-y-auto space-y-6 bg-conversation"
 
   >
+    {historyNavigation&&<div className="message-history-navigation">{historyNavigation}</div>}
     {dayGroups.length === 0 && <div className="ui-empty"><strong>No messages yet</strong><p>Say hello to start this conversation.</p></div>}
     {/* Virtualization: Load earlier messages when chat history is large */}
     {hasOlderMessages && (

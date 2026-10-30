@@ -41,3 +41,6 @@
   width: env(titlebar-area-width, calc(100% - 138px)); height: 54px;
   background: var(--header); -webkit-app-region: drag;
 }
+
+.ui-profile-button { position: relative; }
+.ui-profile-button > .ui-status-dot { position: absolute; bottom: 0; right: 0; outline: 3px solid var(--sidebar-bg); }

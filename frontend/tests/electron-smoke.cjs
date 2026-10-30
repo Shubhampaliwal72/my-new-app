@@ -22,7 +22,7 @@ function route(url,body={},method="GET"){
   const groupResponse=groupFixture.route(pathname,body,method);if(groupResponse!==undefined)return groupResponse;
   if(pathname==='/api/search'){
     const query=new URL(url,'http://localhost').searchParams,q=(query.get('q')||'').toLowerCase();
-    const rows=messages.filter(message=>message.body.toLowerCase().includes(q)&&(!query.get('conversation')||query.get('conversation')===message.to)).map(message=>({conversationId:message.to,group:false,title:peers.find(peer=>peer.id===message.to)?.displayName||message.to,message}));return {results:rows.slice(Number(query.get('offset')||0),50),total:rows.length,offset:0};
+    const all=[...messages.map(message=>({conversationId:message.to,group:false,title:peers.find(peer=>peer.id===message.to)?.displayName||message.to,message})),...groupFixture.groups.flatMap(group=>(groupFixture.histories.get(group.id)||[]).map(message=>({conversationId:group.id,group:true,title:group.name,message:{...message,from:message.senderName,to:group.id}})))];const rows=all.filter(hit=>hit.message.body.toLowerCase().includes(q)&&(!query.get('conversation')||query.get('conversation')===hit.conversationId));return {results:rows.slice(Number(query.get('offset')||0),50),total:rows.length,offset:0};
   }
   if(pathname==='/api/scheduled'){if(method==='GET')return scheduledJobs;let job=scheduledJobs.find(job=>job.id===body.id);if(job)Object.assign(job,body);else{job={...body,id:body.id||crypto.randomUUID(),status:'pending'};scheduledJobs.push(job)};return job;}
   if(pathname.startsWith('/api/scheduled/')&&method==='DELETE'){const job=scheduledJobs.find(job=>job.id===pathname.split('/').at(-1));if(job)job.status='cancelled';return {success:true};}
@@ -119,6 +119,7 @@ app.whenReady().then(async()=>{
     const chrome=windowChromeOptions(process.platform,theme);if(chrome.titleBarOverlay)win.setTitleBarOverlay(chrome.titleBarOverlay);
   });
   ipcMain.handle('get-backend-endpoint',()=>({httpPort:fixturePort,tcpPort:8889,discoveryPort:8888,pid:process.pid}));
+  ipcMain.handle('get-app-build-info',()=>({version:require('../../electron/package.json').version,buildNumber:null,buildLabel:null,channel:'unpackaged',builtAt:null,commit:null}));
   ipcMain.handle('get-setup-status',()=>({...setupPreferences}));
   ipcMain.handle('save-setup-draft',(_event,request)=>{setupPreferences={...setupPreferences,...request,completed:false};return {...setupPreferences}});
   ipcMain.handle('update-local-preferences',(_event,request)=>{setupPreferences={...setupPreferences,...request};return {...setupPreferences}});
@@ -240,6 +241,7 @@ app.whenReady().then(async()=>{
   checks.push('legacy CLEAR_CHAT events never render as messages');
   await evaluate(()=>document.querySelector('[aria-label="Settings"]').click());
   await waitFor(()=>evaluate(()=>document.querySelector('[role="dialog"]')?.textContent.includes('Display name')),'simplified settings open');
+  await evaluate(()=>[...document.querySelectorAll('[role="tab"]')].find(button=>button.textContent==='Preferences').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('input[name="notifications"]')&&!document.querySelector('input[name="notifications"]').disabled),'notification preference is available in Settings');
   await evaluate(()=>document.querySelector('input[name="notifications"]').click());
   await waitFor(()=>evaluate(()=>document.querySelector('input[name="notifications"]').checked===true),'notifications can be explicitly enabled after setup');
@@ -270,6 +272,7 @@ app.whenReady().then(async()=>{
   await require('./ember-ui-smoke.cjs')({win,evaluate,waitFor,checks,output,capture});
   await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');
+  await require('./workspace-ui-smoke.cjs')({win,evaluate,waitFor,checks,capture,output});
   if(await evaluate(()=>!!document.querySelector('.ui-advanced-content')))throw new Error('Advanced diagnostics expanded by default');
   checks.push('technical diagnostics remain collapsed');
   fs.writeFileSync(path.join(output,'network.png'),(await capture()).toPNG());

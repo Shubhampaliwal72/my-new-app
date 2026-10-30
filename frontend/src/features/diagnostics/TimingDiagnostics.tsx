@@ -21,10 +21,10 @@ export default function TimingDiagnostics({ snapshot }: { snapshot: BackendDiagn
       setCopyStatus('Copied');
     } catch (e: unknown) { setCopyStatus(`Copy failed: ${errorMessage(e)}`); }
   };
-  return <section className="p-5 rounded-3xl border border-slate-500/25 space-y-3">
-    <div className="flex items-center justify-between gap-3">
+  return <section className="network-support-panel timing-diagnostics space-y-3">
+    <div className="timing-heading">
       <h3 className="text-sm font-bold">Message and typing timings · last 20</h3>
-      <button type="button" onClick={copy} className="px-3 py-1.5 rounded-xl border border-slate-500/30 text-xs">{copyStatus}</button>
+      <button type="button" onClick={copy} className="ui-button">{copyStatus}</button>
     </div>
     <p className="text-xs opacity-70">Measured durations on this PC. Correlate event IDs across both PCs. Missing stages mean no observation; one-way network transit and visible Windows toasts are not verified.</p>
     {!events.length && <p className="text-xs opacity-70">No message or typing events measured yet.</p>}

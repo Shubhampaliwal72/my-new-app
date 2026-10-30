@@ -29,7 +29,7 @@ import { usePreferences } from '../features/settings/usePreferences';
 import { useDesktopLifecycle } from '../integrations/electron/useDesktopLifecycle';
 import { useDocumentHidden } from '../utils/useDocumentHidden';
 export default function MessengerPage() {
-  const [searchOpen,setSearchOpen]=useState(false);
+  const [searchContext,setSearchContext]=useState<{id:string;title:string}|null>(null);
   const [groupSearch,setGroupSearch]=useState<{id:string;message:string;nonce:number}|null>(null);
   const preferences = usePreferences();
   const contacts = usePeers();
@@ -49,15 +49,15 @@ export default function MessengerPage() {
   return (
     <div className="ui-app">
       <Tooltips />
-      <AppHeader {...preferences} {...contacts} onSearch={()=>setSearchOpen(true)} />
+      <AppHeader {...preferences} {...contacts} />
       <div className="ui-workspace">
         <NavigationRail {...preferences} {...contacts} {...conversations} groupUnread={groups.unread} />
-        {preferences.activeTab === 'groups' && <GroupsPanel isLight={preferences.isLight} model={groups} peers={contacts.peers} searchFocus={groupSearch} />}
+        {preferences.activeTab === 'groups' && <GroupsPanel onSearch={()=>{if(groups.selectedGroup)setSearchContext({id:groups.selectedGroup.id,title:groups.selectedGroup.name})}} isLight={preferences.isLight} model={groups} peers={contacts.peers} searchFocus={groupSearch} />}
         {preferences.activeTab === 'chats' && (
           <>
             <ConversationSidebar {...preferences} {...contacts} {...conversations} {...filters} {...events} />
             {conversations.selectedPeer ? (
-              <ConversationWorkspace
+              <ConversationWorkspace onSearch={()=>{if(conversations.selectedPeer)setSearchContext({id:conversations.selectedPeer.id,title:conversations.selectedPeer.displayName})}}
                 {...preferences}
                 {...contacts}
                 {...conversations}
@@ -85,7 +85,7 @@ export default function MessengerPage() {
           <NetworkDiagnostics {...preferences} {...contacts} {...diagnostics} />
         )}
       </div>
-      {searchOpen&&<MessageSearch currentConversation={(preferences.activeTab==='groups'?groups.selectedId:conversations.selectedPeerId)||undefined} close={()=>setSearchOpen(false)} navigate={hit=>{if(hit.group){if(!groups.groups.some(group=>group.id===hit.conversationId))return false;setGroupSearch({id:hit.conversationId,message:hit.message.id,nonce:Date.now()});return groups.routeGroup('group:'+hit.conversationId)}if(!contacts.peers.some(peer=>peer.id===hit.conversationId))return false;conversations.setSelectedPeerId(hit.conversationId);preferences.setActiveTab('chats');windowState.focusMessage(hit.conversationId,hit.message.id);return true}}/>}
+      {searchContext&&<MessageSearch key={searchContext.id} currentConversation={searchContext.id} conversationTitle={searchContext.title} close={()=>setSearchContext(null)} navigate={hit=>{if(hit.group){if(!groups.groups.some(group=>group.id===hit.conversationId))return false;setGroupSearch({id:hit.conversationId,message:hit.message.id,nonce:Date.now()});return groups.routeGroup('group:'+hit.conversationId)}if(!contacts.peers.some(peer=>peer.id===hit.conversationId))return false;conversations.setSelectedPeerId(hit.conversationId);preferences.setActiveTab('chats');windowState.focusMessage(hit.conversationId,hit.message.id);return true}}/>}
       {preferences.isSettingsOpen && <SettingsDialog {...preferences} {...contacts} {...diagnostics} />}
       {preferences.isAddPeerOpen && <AddPeerDialog {...preferences} {...manual} />}
       {preferences.isProfileOpen && <ProfileDialog {...preferences} {...contacts} />}

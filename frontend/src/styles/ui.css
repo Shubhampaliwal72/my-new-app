@@ -88,11 +88,14 @@
   height: 7px;
   border-radius: var(--radius-circle);
   background: var(--muted);
+  opacity: .5;
   flex: none;
 }
 
 .ui-status-dot.is-online {
   background: var(--success);
+  opacity: 1;
+  box-shadow: 0 0 0 2px color-mix(in srgb,var(--success) 12%,transparent);
 }
 
 .ui-avatar .ui-status-dot {

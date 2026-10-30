@@ -1,78 +1,11 @@
-import { Check } from "lucide-react";
-import type { usePeers } from '../contacts/usePeers';
-import type { usePreferences } from '../settings/usePreferences';
-
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight'>
-  & Pick<ReturnType<typeof usePeers>, 'detectedAdapters' | 'myProfile' | 'applyManualIp'>;
-
-export default function AdapterDiagnostics({ isLight, detectedAdapters, myProfile, applyManualIp }: Props) {
-  return (<div
-    className={`p-6 rounded-3xl border space-y-4 backdrop-blur-2xl shadow-xl ${isLight ? 'bg-white/75 border-slate-200/80 shadow-black/5' : 'bg-slate-900/60 border-white/10 shadow-black/30'
-      }`}
-  >
-    <div className="flex items-center justify-between">
-      <h3 className={`text-xs font-bold font-sans uppercase tracking-wider ${'text-secondary'}`}>
-        Physical Network Adapters
-      </h3>
-      <span className="text-[10px] font-mono text-muted">
-        {detectedAdapters.length} Interface{detectedAdapters.length === 1 ? '' : 's'} Found
-      </span>
-    </div>
-
-    {detectedAdapters.length === 0 ? (
-      <div className={`p-5 text-center rounded-2xl text-xs font-sans border backdrop-blur-md ${isLight ? 'bg-white/60 border-slate-200 text-slate-600' : 'bg-slate-950/50 border-white/5 text-muted'}`}>
-        Scanning for network adapters. Refresh or enter IP manually in Settings.
-      </div>
-    ) : (
-      <div className="space-y-2">
-        {detectedAdapters.map((adapter, idx) => (
-          <div
-            key={idx}
-            className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs backdrop-blur-md transition-all ${isLight
-              ? 'bg-white/70 border-slate-200/80 hover:bg-white'
-              : 'bg-slate-950/50 border-white/5 hover:border-white/10'
-              }`}
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-accent/10 text-highlight flex items-center justify-center font-mono text-[10px] font-bold border border-accent/20">
-                NIC
-              </div>
-              <div>
-                <span className={`font-semibold font-sans block ${isLight ? 'text-fg' : 'text-slate-200'}`}>
-                  {adapter.name}
-                </span>
-                <span className={`font-mono text-[11px] ${'text-muted'}`}>
-                  {adapter.ip}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {adapter.hasGateway && (
-                <span className="text-[9px] font-sans font-medium text-highlight bg-accent/10 border border-accent/20 px-2 py-0.5 rounded-md">
-                  Gateway Route
-                </span>
-              )}
-              {myProfile.ipAddress === adapter.ip ? (
-                <span className="text-[9px] font-sans font-medium text-highlight bg-accent/15 border border-accent/30 px-2 py-0.5 rounded-md flex items-center gap-1">
-                  <Check className="w-3 h-3" />
-                  <span>Active Bound</span>
-                </span>
-              ) : (
-                <button
-                  onClick={() => applyManualIp(adapter.ip)}
-                  className={`text-[10px] font-sans font-semibold px-2.5 py-1 rounded-lg cursor-pointer transition-all border active:scale-95 ${isLight
-                    ? 'bg-white/80 border-slate-200 hover:bg-white text-secondary shadow-xs'
-                    : 'bg-slate-800/80 border-white/10 hover:bg-slate-800 text-secondary'
-                    }`}
-                >
-                  Bind
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-    )}
-  </div>);
+import {Check} from 'lucide-react';
+import {useState} from 'react';
+import {useNotify} from '../../components/ui/Notifications';
+import type {usePeers} from '../contacts/usePeers';
+import type {usePreferences} from '../settings/usePreferences';
+type Props=Pick<ReturnType<typeof usePreferences>,'isLight'> & Pick<ReturnType<typeof usePeers>,'detectedAdapters'|'myProfile'|'applyManualIp'>;
+export default function AdapterDiagnostics({detectedAdapters,myProfile,applyManualIp}:Props){
+ const [busy,setBusy]=useState(false),notify=useNotify();
+ const bind=async(ip:string)=>{setBusy(true);try{if(!await applyManualIp(ip))notify('Could not select that network adapter. Try again.')}catch{notify('Could not select that network adapter. Try again.')}finally{setBusy(false)}};
+ return <section className="network-support-panel"><h3>Network adapters</h3>{!detectedAdapters.length?<p className="ui-muted">No adapters detected yet.</p>:detectedAdapters.map(adapter=><div key={adapter.ip} className="network-adapter"><div><strong>{adapter.name}</strong><small>{adapter.ip}{adapter.hasGateway?' · Gateway route':''}</small></div>{myProfile.ipAddress===adapter.ip?<span className="network-active"><Check size={14}/>Active</span>:<button type="button" className="ui-button" disabled={busy} onClick={()=>void bind(adapter.ip)}>Use</button>}</div>)}</section>;
 }

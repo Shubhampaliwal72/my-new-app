@@ -8,6 +8,10 @@
 .group-members-link:hover { color: var(--accent-text); }
 .group-message-list { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; background: var(--conversation-bg); }
 .group-bubble-row { display: flex; justify-content: flex-start; margin-bottom: 12px; }
+.group-bubble-row { align-items: center; gap: 6px; }
+.group-reply-button { opacity: 0; flex: none; transition: opacity var(--duration-fast); }
+.group-bubble-row:hover .group-reply-button,.group-bubble-row:focus-within .group-reply-button { opacity: 1; }
+@media(hover: none) { .group-reply-button { opacity: 1; } }
 .group-bubble-row.is-outgoing { justify-content: flex-end; }
 .group-bubble { border-radius: 14px; padding: 10px 12px; max-width: min(70%, 520px); min-width: 120px; overflow-wrap: anywhere; }
 .group-sender { display: block; font-size: var(--font-size-small); color: var(--text-secondary); margin-bottom: 4px; }

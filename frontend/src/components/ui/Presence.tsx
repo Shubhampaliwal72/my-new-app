@@ -1,9 +1,6 @@
-import { UserRound, Wifi, WifiOff } from 'lucide-react';
-
 /** Presence describes reachability, never message delivery or read state. */
-export default function Presence({ online, self = false }: { online: boolean; self?: boolean }) {
-  const Icon = self ? UserRound : online ? Wifi : WifiOff;
+export default function Presence({ online, self = false, indicator = true, dotOnly = false }: { online: boolean; self?: boolean;indicator?:boolean;dotOnly?:boolean }) {
   return <span className={'ui-presence ' + (online ? 'is-online' : '')}>
-    <Icon size={12} aria-hidden="true" />{self ? 'This device' : online ? 'Online' : 'Offline'}
+    {indicator&&<span className={'ui-status-dot '+(online?'is-online':'')} aria-hidden="true"/>}{dotOnly?<span className="sr-only">{online?'Online':'Offline'}</span>:self?'This device':online?'Online':'Offline'}
   </span>;
 }

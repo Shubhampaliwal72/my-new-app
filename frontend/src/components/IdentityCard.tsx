@@ -42,15 +42,15 @@ export default function IdentityCard({ displayName, hostname, isSelf = false, is
         }
       }}
     >
-      <div className="ui-avatar">
-        {getInitials(name)}
+      <div className="ui-avatar" aria-hidden="true">
+        {getInitials(name)}<span className={'ui-status-dot '+(online?'is-online':'')} />
       </div>
       <div className="ui-peer-copy">
         <div className="ui-peer-title">
           <strong>{name}{isSelf ? ' (You)' : ''}</strong>
           {hasMessageDate && <time className="ui-peer-time" dateTime={lastMessageDate.toISOString()}>{lastMessageDate.toLocaleDateString() === new Date().toLocaleDateString() ? lastMessageDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : lastMessageDate.toLocaleDateString([], { month: 'short', day: 'numeric' })}</time>}
         </div>
-        <div className={subtitle && online ? 'sr-only' : undefined}><Presence online={online} self={isSelf} /></div>
+        <div className={subtitle && online ? 'sr-only' : undefined}><Presence online={online} self={isSelf} indicator={false} /></div>
         <div className="ui-peer-preview">{subtitle && <p>{subtitle}</p>}{unreadCount > 0 && <span className="ui-count" aria-label={unreadCount + ' unread messages'}>{unreadCount}</span>}</div>
       </div>
       {onToggleFavorite && (

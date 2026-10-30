@@ -4,6 +4,24 @@
   gap: var(--space-4);
 }
 
+/* Stable, compact settings shell; only the selected section scrolls. */
+.settings-dialog { width: min(820px,100%); max-height: calc(100dvh - 48px); }
+.settings-dialog .ui-dialog-header { padding: 18px 20px; flex: none; }
+.settings-dialog .ui-dialog-body { display: block; padding: 0; overflow: hidden; }
+.settings-dialog .ui-dialog-footer { padding: 12px 20px; flex: none; }
+.settings-layout { display: grid; grid-template-columns: 148px minmax(0,1fr); height: min(470px,calc(100dvh - 220px)); min-height: 140px; }
+.settings-nav.ui-tabs { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 0; padding: 12px; border: 0; border-right: 1px solid var(--border); background: var(--inset); overflow-y: auto; }
+.settings-nav.ui-tabs button { text-align: left; border: 0; border-radius: 9px; padding: 10px 12px; flex: none; }
+.settings-nav.ui-tabs button[aria-selected=true] { background: var(--selected); color: var(--accent-text); }
+.settings-nav.ui-tabs button:hover { background: var(--surface-hover); }
+.settings-panel { min-width: 0; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; align-items: stretch; }
+.settings-section-heading h3 { font-size: 16px; }.settings-section-heading p { margin-top: 5px; font-size: 12px; }
+.settings-panel .setup-preferences { gap: 12px; }.settings-panel .setup-permission,.settings-panel .setup-folder { padding: 12px; }
+.settings-panel .setup-preferences > .ui-muted { display: none; }
+.settings-panel .permissions-settings { gap: 14px; }
+.settings-panel .ui-theme-preview { height: 80px; }
+@media(max-width: 650px) { .settings-layout { grid-template-columns: 118px minmax(0,1fr); }.settings-nav.ui-tabs { padding: 8px; }.settings-nav.ui-tabs button { padding: 10px 8px; }.settings-panel { padding: 16px; } }
+
 .ui-profile-summary strong {
   font-size: var(--font-size-subtitle);
 }

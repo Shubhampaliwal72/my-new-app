@@ -1,6 +1,5 @@
 import {useNotify} from '../../components/ui/Notifications';
 import {useEffect,useState} from 'react';
-import {CalendarClock,ImageIcon} from 'lucide-react';
 import ScheduledMessages from './ScheduledMessages';
 import MediaGallery from './MediaGallery';
 import type { usePeers } from '../contacts/usePeers';
@@ -22,12 +21,12 @@ type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite
   & Pick<ReturnType<typeof useFileSharing>,'handleSendFile'|'fileUploadName'|'cancelFileUpload'>
   & Pick<ReturnType<typeof useMessageActions>, 'messageActionError'|'replyTo'|'handleReply'|'cancelReply'|'setIsClearChatModalOpen' | 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage' | 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'>
   & Pick<ReturnType<typeof useMessageWindow>, 'chatScrollRef' | 'hasOlderMessages' | 'setVisibleMessageCount' | 'totalMessagesCount' | 'visibleMessageCount' | 'dayGroups'|'focusedMessageId'|'clearMessageFocus'|'focusMessage'>
-  & { isWindowHidden: boolean }
+  & { isWindowHidden: boolean;onSearch:()=>void }
   & Pick<ReturnType<typeof usePeers>, 'peers'>
   & Pick<ReturnType<typeof usePeerProbe>, 'handleRunPeerDiagnostic'>;
 
 export default function ConversationWorkspace({
-  isLight,
+  isLight,onSearch,
   selectedPeer,
   typingPeers,
   isLocallyTypingRef,
@@ -60,7 +59,7 @@ export default function ConversationWorkspace({
   return (<main className="conversation-workspace flex-1 h-full flex flex-col overflow-hidden relative">
 <FileDropZone key={selectedPeerId} disabled={!selectedPeerId||selectedPeerId==='self-station'} send={handleSendFile} cancel={cancelFileUpload} uploading={!!fileUploadName}>
     {/* Conversation header */}
-    <ConversationHeader
+    <ConversationHeader onSearch={onSearch} onSchedule={()=>setScheduleOpen(true)} onGallery={()=>setGalleryOpen(true)}
       isLight={isLight}
       selectedPeer={selectedPeer}
       typingPeers={typingPeers}
@@ -70,9 +69,8 @@ export default function ConversationWorkspace({
       favoritePeerIds={favoritePeerIds}
     />
 
-<div className="conversation-tools"><button type="button" className="ui-icon-button" aria-label="Schedule a message" data-tooltip-side="bottom" disabled={!selectedPeerId||selectedPeerId==='self-station'} onClick={()=>setScheduleOpen(true)}><CalendarClock size={17}/></button>{focusedMessageId&&<button className="ui-button" onClick={clearMessageFocus}>Return to latest messages</button>}<button type="button" className="ui-icon-button" aria-label="Shared images" data-tooltip-side="bottom" onClick={()=>setGalleryOpen(true)}><ImageIcon size={17}/></button></div>
     {/* Conversation history */}
-    <MessageList
+    <MessageList historyNavigation={focusedMessageId?<button className="ui-button" onClick={clearMessageFocus}>Return to latest messages</button>:undefined}
       conversationMessages={messages[selectedPeerId||'']||[]} onReply={handleReply} onJump={id=>focusMessage(selectedPeerId||'',id)}
       chatScrollRef={chatScrollRef}
       hasOlderMessages={hasOlderMessages}

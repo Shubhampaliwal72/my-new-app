@@ -67,8 +67,8 @@ module.exports = async function verifyFluidUI({ win, evaluate, waitFor, messages
     headerDots: document.querySelectorAll('.conversation-header .ui-status-dot').length,
     text: document.querySelector('.conversation-header .ui-presence')?.textContent,
   }));
-  if (presence.avatarDots || presence.headerDots || presence.text !== 'Online') throw new Error('Redundant or missing presence: ' + JSON.stringify(presence));
-  checks.push('profile avatars have one named presence indicator and no redundant dots');
+  if (presence.avatarDots!==2 || presence.headerDots!==1 || presence.text !== 'Online') throw new Error('Redundant or missing presence: ' + JSON.stringify(presence));
+  checks.push('peer avatars and header use one round presence dot each');
 
   await evaluate(() => document.querySelector('[aria-label="Renderer Peer 3"]').click());
   await evaluate(() => document.querySelector('[aria-label="Renderer Peer 2"]').click());

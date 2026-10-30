@@ -43,6 +43,15 @@
 }
 
 .message-composer-wrap { position: relative; max-width: 1120px; margin: 0 auto; }
+.composer-input-shell { flex: 1; min-width: 0; position: relative; }
+.composer-input-shell .composer-textarea, .composer-input-shell .composer-textarea:focus, .composer-input-shell .composer-textarea:focus-visible { width: 100%; min-height: 56px; padding-bottom: 23px; }
+.composer-inline-hint { position: absolute; right: 10px; bottom: 5px; max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 10px; line-height: 14px; pointer-events: none; }
+.conversation-header-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.conversation-header .conversation-identity { min-width: 0; flex: 1; }
+.conversation-identity > div:last-child { min-width: 0; }
+.conversation-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-history-navigation { display: flex; justify-content: center; margin-bottom: 12px; }
+@media(max-width: 900px) { .conversation-header { gap: 8px; padding-inline: 12px; }.conversation-header-actions { gap: 0; }.conversation-header-actions .ui-icon-button { width: 30px; min-height: 32px; padding: 6px; } }
 .message-composer-bar { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--composer-bg); border: 1px solid var(--border); border-radius: 20px; }
 .message-composer-bar:focus-within { border-color: var(--border); }
 .composer-textarea, .composer-textarea:focus, .composer-textarea:focus-visible { display: block; flex: 1; min-width: 0; min-height: 40px; max-height: 128px; padding: 8px 12px; margin: 0; border: 1px solid var(--border); border-radius: 12px; outline: 0; box-shadow: inset 0 1px 2px var(--composer-inset-shadow); resize: none; background: var(--composer-input-bg); color: var(--fg); font-family: var(--font-ui); font-size: var(--font-size-message); line-height: 1.5; }
@@ -136,7 +145,6 @@
 .gallery-navigation { display: flex; align-items: center; justify-content: space-between; }
 .gallery-grid { display: flex; flex-wrap: wrap; gap: 8px; max-height: 120px; overflow-y: auto; }
 .gallery-grid button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.conversation-tools { display: flex; justify-content: flex-end; flex: none; background: var(--canvas); padding-inline: 12px; border-bottom: 1px solid var(--border); }
 
 .search-filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .search-results { display: grid; gap: 8px; }

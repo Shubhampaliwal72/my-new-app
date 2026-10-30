@@ -28,6 +28,13 @@ module.exports = async function verifyGroups({ win, evaluate, waitFor, checks, g
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download group-notes.txt"]')),'group file appears as a reusable attachment card');
   await waitFor(()=>evaluate(()=>!document.querySelector('.pending-files')),'group file loading ends after member acknowledgements');
   checks.push('direct and group input bars share file and emoji controls');
+  await evaluate(()=>document.querySelector('[aria-label="Search group messages"]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[role="dialog"] input[placeholder="Words or attachment names"]')),'group header opens the common search');
+  const scope=await evaluate(()=>document.querySelector('[role="dialog"] select')?.closest('form')?.querySelectorAll('select')[1]?.value);if(scope!==groupFixture.groups[0].id)throw new Error('Group search was not scoped by default');
+  await evaluate(()=>document.querySelector('[role="dialog"] input[placeholder="Words or attachment names"]').focus());await win.webContents.insertText('Hello to the whole group');await evaluate(()=>document.querySelector('[role="dialog"] button[type="submit"]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('.search-result')),'shared search finds group history');await evaluate(()=>document.querySelector('.search-result').click());await waitFor(()=>evaluate(()=>!!document.querySelector('[data-group-message][data-search-match=true]')),'group search focuses the original bubble');
+  await evaluate(()=>[...document.querySelectorAll('.group-message-list button')].find(button=>button.textContent==='Return to latest messages').click());
+  const outside=await evaluate(()=>[...document.querySelectorAll('[aria-label="Reply to group message"]')].every(button=>!button.closest('.group-bubble')));if(!outside)throw new Error('Reply action is inside a group bubble');checks.push('group reply actions stay outside message content');if(await evaluate(()=>document.querySelector('[aria-label="Group message"]').value)!=='Group emoji draft')throw new Error('Search erased the pending group draft');checks.push('group history search preserves the pending draft');
   groupFixture.incoming(groupFixture.groups[0].id, 'A member replied to the group');
   await waitFor(() => evaluate(() => document.querySelector('.group-message-list')?.textContent.includes('A member replied to the group')), 'incoming group event refreshes the selected conversation');
   if (!await evaluate(() => document.querySelector('.group-sender')?.textContent === 'Renderer Peer 2')) throw new Error('Group message did not identify its sender');

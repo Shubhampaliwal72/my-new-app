@@ -1,5 +1,7 @@
+import ConversationTools from '../messaging/ConversationTools';
+import MediaGallery from '../messaging/MediaGallery';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { AlertCircle, CalendarClock, CheckCheck, Clock, Reply, UsersRound } from 'lucide-react';
+import { AlertCircle, CheckCheck, Clock, Reply, UsersRound } from 'lucide-react';
 import ScheduledMessages from '../messaging/ScheduledMessages';
 import ComposerInput from '../messaging/ComposerInput';
 import FileDropZone from '../messaging/FileDropZone';
@@ -7,11 +9,12 @@ import {useFileSharing} from '../messaging/useFileSharing';
 import AttachmentCard from '../messaging/AttachmentCard';
 import type { Group, GroupMessage } from './types';
 
-export default function GroupWorkspace({ group, messages, send, members, focusedMessageId, isLight, reload }: { isLight:boolean;reload:()=>void;focusedMessageId?:string; group: Group; messages: GroupMessage[]; send: (body: string, original?: GroupMessage, replyToMessageId?:string) => Promise<void>; members: () => void }) {
+export default function GroupWorkspace({ group, messages, send, members, focusedMessageId, focusNonce, isLight, reload, onSearch }: { onSearch:()=>void;isLight:boolean;reload:()=>void;focusedMessageId?:string;focusNonce?:number; group: Group; messages: GroupMessage[]; send: (body: string, original?: GroupMessage, replyToMessageId?:string) => Promise<void>; members: () => void }) {
   const files=useFileSharing({selectedPeerId:'group:'+group.id,onQueued:reload});
   const [dismissed,setDismissed]=useState(false);
+  useLayoutEffect(()=>setDismissed(false),[focusedMessageId,focusNonce]);
   const focusIndex=!dismissed&&focusedMessageId?messages.findIndex(message=>message.id===focusedMessageId):-1;
-  const [reply,setReply]=useState<GroupMessage|null>(null),[scheduleOpen,setScheduleOpen]=useState(false);
+  const [reply,setReply]=useState<GroupMessage|null>(null),[scheduleOpen,setScheduleOpen]=useState(false),[galleryOpen,setGalleryOpen]=useState(false);
   const [draft, setDraft] = useState('');
   const [visible, setVisible] = useState(60);
   const displayed=focusIndex>=0?messages.slice(Math.max(0,focusIndex-25),focusIndex+26):messages.slice(-visible);
@@ -25,8 +28,7 @@ export default function GroupWorkspace({ group, messages, send, members, focused
   const submit = (event: FormEvent | { preventDefault: () => void }) => { event.preventDefault(); if (!draft.trim() || draft.length > 20000) return; const body = draft,replyId=reply?.id; setReply(null);setDraft(''); input.current?.focus(); void send(body,undefined,replyId); };
   useLayoutEffect(()=>{if(focusIndex<0||!focusedMessageId)return;const element=stream.current?.querySelector<HTMLElement>('[data-group-message="'+CSS.escape(focusedMessageId)+'"]');if(element){element.dataset.searchMatch='true';element.scrollIntoView({block:'center'});element.focus()}},[focusIndex,focusedMessageId,messages]);
   return <main className="conversation-workspace group-workspace"><FileDropZone disabled={false} send={files.handleSendFile} cancel={files.cancelFileUpload} uploading={!!files.fileUploadName}>
-    <header className="conversation-header"><div className="group-heading"><span className="ui-avatar conversation-avatar" aria-hidden="true"><UsersRound size={21} /></span><div><strong>{group.name}</strong><button className="group-members-link" onClick={members} aria-label="View group members" data-tooltip="View everyone in this group">{group.members.length} members</button></div></div><button className="ui-icon-button" onClick={members} aria-label="View member list"><UsersRound size={19} /></button></header>
-    <div className="conversation-tools"><button className="ui-icon-button" aria-label="Schedule a group message" data-tooltip-side="bottom" onClick={()=>setScheduleOpen(true)}><CalendarClock size={17}/></button></div>
+    <header className="conversation-header"><div className="group-heading"><span className="ui-avatar conversation-avatar" aria-hidden="true"><UsersRound size={21} /></span><div><strong>{group.name}</strong><button className="group-members-link" onClick={members} aria-label="View group members" data-tooltip="View everyone in this group">{group.members.length} members</button></div></div><ConversationTools group search={onSearch} schedule={()=>setScheduleOpen(true)} gallery={()=>setGalleryOpen(true)}><button className="ui-icon-button" onClick={members} aria-label="View member list" data-tooltip="View group members" data-tooltip-side="bottom"><UsersRound size={19}/></button></ConversationTools></header>
     <div ref={stream} className="message-list group-message-list">
       {focusIndex>=0&&<button className="ui-button" onClick={()=>setDismissed(true)}>Return to latest messages</button>}
       {focusIndex<0&&messages.length > visible && <button className="ui-button group-load-older" onClick={() => { const el = stream.current, height = el?.scrollHeight || 0; setVisible(previous => previous + 60); requestAnimationFrame(() => { if (el) el.scrollTop += el.scrollHeight - height; }); }}>Load earlier messages</button>}
@@ -34,15 +36,16 @@ export default function GroupWorkspace({ group, messages, send, members, focused
       {displayed.map(message => <GroupBubble key={message.id} message={message} reply={messages.find(original=>original.id===message.replyToMessageId)} onReply={()=>{setReply(message);input.current?.focus()}} retry={() => void send(message.body, message)} />)}
     </div>
     <footer className="conversation-composer"><ComposerInput isLight={isLight} value={draft} change={setDraft} submit={submit} inputRef={input} label="Group message" sendLabel="Send group message" reply={reply?{name:reply.senderName,body:reply.fileAttachment?.name||reply.body}:undefined} cancelReply={()=>setReply(null)}/></footer>
+    {galleryOpen&&<MediaGallery messages={messages.map(message=>({...message,from:message.senderName,to:message.groupId,type:message.fileAttachment?'FILE':'text'}))} close={()=>setGalleryOpen(false)}/>}
     {scheduleOpen&&<ScheduledMessages target={'group:'+group.id} initialBody={draft} onScheduled={body=>{if(draft===body)setDraft('')}} close={()=>setScheduleOpen(false)}/>}
   </FileDropZone></main>;
 }
 function GroupBubble({ message, retry,reply,onReply }: { message: GroupMessage; retry: () => void;reply?:GroupMessage;onReply:()=>void }) {
   const statuses = Object.values(message.deliveries), delivered = statuses.filter(status => status === 'DELIVERED' || status === 'READ').length;
   return <div className={'group-bubble-row ' + (message.outgoing ? 'is-outgoing' : '')} tabIndex={-1} data-group-message={message.id}><div className={message.outgoing ? 'glass-bubble-outgoing group-bubble' : 'glass-bubble-incoming group-bubble'}>
-<div className="message-top-actions"><button type="button" className="ui-icon-button" aria-label="Reply to group message" onClick={onReply}><Reply size={14}/></button></div>{message.replyToMessageId&&<div className="reply-quote"><strong>{reply?.senderName||'Original message unavailable'}</strong><span>{reply?.body.slice(0,180)||'It may have been removed.'}</span></div>}
+{message.replyToMessageId&&<div className="reply-quote"><strong>{reply?.senderName||'Original message unavailable'}</strong><span>{reply?.body.slice(0,180)||'It may have been removed.'}</span></div>}
     {!message.outgoing && <strong className="group-sender">{message.senderName}</strong>}<>{message.fileAttachment?<AttachmentCard file={message.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap">{message.body}</p>}</>
     <div className="ui-message-meta group-message-meta"><time>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{message.outgoing && <span className={message.status === 'FAILED' ? 'text-error' : 'ui-delivery-delivered'} data-tooltip={message.status === 'DELIVERED' ? 'Delivered to every group member; this does not mean everyone has read it' : 'Each device acknowledges delivery independently'}>{message.status === 'DELIVERED' ? <CheckCheck size={15} /> : message.status === 'FAILED' ? <AlertCircle size={15} /> : <Clock size={15} />}{delivered}/{statuses.length} delivered</span>}</div>
     {message.outgoing && message.status === 'FAILED' && <div className="group-message-failure"><span>{message.errorMessage || `Not delivered to ${statuses.length - delivered} member${statuses.length - delivered === 1 ? '' : 's'}`}</span><button onClick={retry}>Retry</button></div>}
-  </div></div>;
+  </div><button type="button" className="ui-icon-button group-reply-button" aria-label="Reply to group message" data-tooltip="Reply" data-tooltip-side="top" onClick={onReply}><Reply size={16}/></button></div>;
 }

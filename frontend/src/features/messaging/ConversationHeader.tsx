@@ -1,3 +1,4 @@
+import ConversationTools from './ConversationTools';
 import { Star, Trash2 } from "lucide-react";
 import Presence from '../../components/ui/Presence';
 import { getInitials } from '../../components/IdentityCard';
@@ -9,9 +10,9 @@ import type { useMessagingEvents } from './useMessagingEvents';
 type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer'>
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef'>
-  & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen'>;
+  & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen'> & {onSearch:()=>void;onSchedule:()=>void;onGallery:()=>void};
 
-export default function ConversationHeader({ selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, }: Props) {
+export default function ConversationHeader({ selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, onSearch,onSchedule,onGallery }: Props) {
   if (!selectedPeer) return null;
   return (<header
     className="conversation-header"
@@ -39,7 +40,7 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
       </div>
     </div>
 
-    <div className="flex items-center gap-2">
+    <ConversationTools search={onSearch} schedule={onSchedule} gallery={onGallery} disabled={selectedPeer.id==='self-station'}>
       <button
         type="button"
         onClick={() => setIsClearChatModalOpen(true)}
@@ -67,6 +68,6 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
       </button>
 
 
-    </div>
+    </ConversationTools>
   </header>);
 }
