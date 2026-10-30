@@ -40,5 +40,7 @@ export function useContactFilter({ searchQuery, peers, isPeerSelf, chatFilter, f
     return remotePeers;
   }, [peers, searchQuery, chatFilter, favoritePeerIds, messages, isPeerSelf, peerUnreadCounts]);
   const favoriteCount = peers.filter(peer => !isPeerSelf(peer) && favoritePeerIds.includes(peer.id)).length;
-  return { filteredPeers, favoriteCount };
+  const remote=peers.filter(peer=>!isPeerSelf(peer));
+  const filterCounts={all:remote.length,online:remote.filter(peer=>peer.status==='ONLINE').length,unread:remote.filter(peer=>(peerUnreadCounts[peer.id]||0)>0).length,favorites:favoriteCount};
+  return { filteredPeers, favoriteCount, filterCounts };
 }

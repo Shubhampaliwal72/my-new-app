@@ -1,9 +1,9 @@
-import { isRecord, isMessageStatus } from '../../types/guards';
-import type { MessageStatus } from '../../types/messenger';
+import { isRecord, isMessageStatus, readMessage } from '../../types/guards';
+import type { MessageStatus, FileAttachment } from '../../types/messenger';
 
 export interface GroupMember { id: string; displayName: string; hostname?: string }
 export interface Group { id: string; name: string; ownerId: string; createdAt: number; selfId: string; members: GroupMember[]; unread: number; invitations: Record<string, MessageStatus> }
-export interface GroupMessage { replyToMessageId?:string;editedAt?:number; id: string; groupId: string; senderId: string; senderName: string; body: string; timestamp: number; outgoing: boolean; read: boolean; status: MessageStatus; deliveries: Record<string, MessageStatus>; errorMessage?: string }
+export interface GroupMessage { fileAttachment?:FileAttachment; replyToMessageId?:string;editedAt?:number; id: string; groupId: string; senderId: string; senderName: string; body: string; timestamp: number; outgoing: boolean; read: boolean; status: MessageStatus; deliveries: Record<string, MessageStatus>; errorMessage?: string }
 function statuses(value: unknown): Record<string, MessageStatus> {
   return isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, MessageStatus] => isMessageStatus(entry[1]))) : {};
 }
@@ -19,7 +19,7 @@ export function readGroup(value: unknown): Group | null {
 }
 export function readGroupMessage(value: unknown): GroupMessage | null {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.groupId !== 'string' || typeof value.senderId !== 'string' || typeof value.senderName !== 'string' || typeof value.body !== 'string' || typeof value.timestamp !== 'number' || !Number.isFinite(value.timestamp) || typeof value.outgoing !== 'boolean' || !isMessageStatus(value.status)) return null;
-  return { replyToMessageId:typeof value.replyToMessageId==='string'&&value.replyToMessageId.length<=200?value.replyToMessageId:undefined,editedAt:typeof value.editedAt==='number'?value.editedAt:undefined,id: value.id, groupId: value.groupId, senderId: value.senderId, senderName: value.senderName, body: value.body, timestamp: value.timestamp, outgoing: value.outgoing, read: value.read === true, status: value.status, deliveries: statuses(value.deliveries) };
+  return { fileAttachment:readMessage({...value,from:value.senderName,to:value.groupId})?.fileAttachment,replyToMessageId:typeof value.replyToMessageId==='string'&&value.replyToMessageId.length<=200?value.replyToMessageId:undefined,editedAt:typeof value.editedAt==='number'?value.editedAt:undefined,id: value.id, groupId: value.groupId, senderId: value.senderId, senderName: value.senderName, body: value.body, timestamp: value.timestamp, outgoing: value.outgoing, read: value.read === true, status: value.status, deliveries: statuses(value.deliveries) };
 }
 
 export function mergeGroupMessage(list: GroupMessage[], message: GroupMessage) {

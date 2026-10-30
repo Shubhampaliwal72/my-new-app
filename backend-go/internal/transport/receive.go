@@ -74,7 +74,7 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 			continue
 		}
 
-		if msgType == "PROBE" && msg.Body == domain.FileOffer && msg.FileAttachment != nil {
+		if msgType == "PROBE" && (msg.Body == domain.FileOffer || msg.Body == domain.GroupFileOffer) && msg.FileAttachment != nil {
 			if err := t.receiveAttachment(conn, reader, msg, remoteIP, self, trace); err != nil {
 				trace.Failure(err)
 				return

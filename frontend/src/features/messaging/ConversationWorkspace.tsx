@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {useNotify} from '../../components/ui/Notifications';
+import {useEffect,useState} from 'react';
 import {CalendarClock,ImageIcon} from 'lucide-react';
 import ScheduledMessages from './ScheduledMessages';
 import MediaGallery from './MediaGallery';
@@ -18,7 +19,7 @@ import type {useFileSharing} from './useFileSharing';
 type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer' | 'selectedPeerId' | 'messages'>
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef' | 'textareaRef' | 'inputText' | 'handleTextareaChange'|'changeInputText'>
-  & Pick<ReturnType<typeof useFileSharing>,'handleSendFile'|'fileUploadName'|'fileError'|'cancelFileUpload'>
+  & Pick<ReturnType<typeof useFileSharing>,'handleSendFile'|'fileUploadName'|'cancelFileUpload'>
   & Pick<ReturnType<typeof useMessageActions>, 'messageActionError'|'replyTo'|'handleReply'|'cancelReply'|'setIsClearChatModalOpen' | 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage' | 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'>
   & Pick<ReturnType<typeof useMessageWindow>, 'chatScrollRef' | 'hasOlderMessages' | 'setVisibleMessageCount' | 'totalMessagesCount' | 'visibleMessageCount' | 'dayGroups'|'focusedMessageId'|'clearMessageFocus'|'focusMessage'>
   & { isWindowHidden: boolean }
@@ -51,9 +52,10 @@ export default function ConversationWorkspace({
   handleSendMessage,
   textareaRef,
   inputText,
-  handleTextareaChange,
-  changeInputText,handleSendFile,fileUploadName,fileError,cancelFileUpload
+  changeInputText,handleSendFile,fileUploadName,cancelFileUpload
 }: Props) {
+  const notify=useNotify();
+  useEffect(()=>{if(messageActionError)notify(messageActionError)},[messageActionError,notify]);
   const [galleryOpen,setGalleryOpen]=useState(false),[scheduleOpen,setScheduleOpen]=useState(false);
   return (<main className="conversation-workspace flex-1 h-full flex flex-col overflow-hidden relative">
 <FileDropZone key={selectedPeerId} disabled={!selectedPeerId||selectedPeerId==='self-station'} send={handleSendFile} cancel={cancelFileUpload} uploading={!!fileUploadName}>
@@ -86,7 +88,7 @@ export default function ConversationWorkspace({
       handleDeleteMessage={handleDeleteMessage}
     />
 
-{messageActionError&&<p className="composer-file-error" role="alert">{messageActionError}</p>}
+
     {/* Chat Input Dock */}
     <MessageComposer
       replyTo={replyTo} cancelReply={cancelReply}
@@ -99,11 +101,7 @@ export default function ConversationWorkspace({
       handleSendMessage={handleSendMessage}
       textareaRef={textareaRef}
       inputText={inputText}
-      handleTextareaChange={handleTextareaChange}
       changeInputText={changeInputText}
-      handleSendFile={handleSendFile}
-      fileUploadName={fileUploadName}
-      fileError={fileError}
     />
   {scheduleOpen&&selectedPeerId&&<ScheduledMessages target={selectedPeerId} initialBody={inputText} onScheduled={body=>{if(inputText===body)changeInputText('')}} close={()=>setScheduleOpen(false)}/>}
   {galleryOpen&&<MediaGallery messages={(messages[selectedPeerId||'']||[]).filter(message=>!message.deletedAt)} close={()=>setGalleryOpen(false)}/>}

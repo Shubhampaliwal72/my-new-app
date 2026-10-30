@@ -95,11 +95,28 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 		}
 	}
 	m := *e.Message
+	if m.FileAttachment != nil {
+		if err := t.ValidateGroupAttachment(wire, remoteIP); err != nil {
+			return err
+		}
+		repository, ok := t.Store.(domain.AttachmentRepository)
+		if !ok {
+			return fmt.Errorf("group file storage unavailable")
+		}
+		meta, file, err := repository.OpenAttachment(m.FileAttachment.ID)
+		if err != nil {
+			return fmt.Errorf("group file has not arrived")
+		}
+		file.Close()
+		if meta != *m.FileAttachment {
+			return fmt.Errorf("group file metadata does not match stored file")
+		}
+	}
 	if name == "" || m.SenderID != e.ActorID || e.ActorID == g.SelfID || m.GroupID != e.GroupID || !validGroupMessageID(m.ID) || !validGroupText(m.Body, 20000) || !validGroupText(m.SenderName, 120) || m.Timestamp < 1 {
 		return fmt.Errorf("invalid group message or membership")
 	}
 	for _, old := range g.Messages {
-		if old.ID == m.ID && (old.Body != m.Body || old.SenderID != m.SenderID) {
+		if old.ID == m.ID && (old.Body != m.Body || old.SenderID != m.SenderID || !reflect.DeepEqual(old.FileAttachment, m.FileAttachment)) {
 			return fmt.Errorf("group message ID conflicts with stored message")
 		}
 	}

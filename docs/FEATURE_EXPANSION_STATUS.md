@@ -1,5 +1,7 @@
 # Feature expansion checkpoint - 2026-10-28
 
+Historical checkpoint: the subsequent [2026-10-30 composer/attachment fixes](UI_ATTACHMENT_FIXES.md) add group files/folder ZIPs, remove the former 25 MiB transfer cap and record newer verification. The matrix and limits below describe the earlier checkpoint.
+
 This is a partial implementation of the nine requested features, on `dev`. No application build, installer, release-version change, staging or commit was performed. The existing JSON store, local API protection, message/outbox transport and attachment protocol remain in use. No SQLite dependency was introduced.
 
 ## Feature status

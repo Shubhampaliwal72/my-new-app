@@ -1,3 +1,4 @@
+import {useNotify} from '../../components/ui/Notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { messengerSocket } from '../../services/stomp';
 import { errorMessage } from '../../types/guards';
@@ -6,6 +7,7 @@ import { groupsApi } from './api';
 import { mergeGroupMessage, type Group, type GroupMessage } from './types';
 
 export function useGroups(activeTab: ActiveTab, setActiveTab: (tab: ActiveTab) => void) {
+  const notify=useNotify();
   const [groups, setGroups] = useState<Group[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [histories, setHistories] = useState<Record<string, GroupMessage[]>>({});
@@ -65,6 +67,7 @@ export function useGroups(activeTab: ActiveTab, setActiveTab: (tab: ActiveTab) =
       if (mounted.current) setHistories(previous => ({ ...previous, [group.id]: mergeGroupMessage(previous[group.id] || [], message) }));
       void reload();
     } catch (failure) {
+      if (mounted.current) notify(errorMessage(failure,'Group message could not be sent.'));
       if (mounted.current) setHistories(previous => ({ ...previous, [group.id]: mergeGroupMessage(previous[group.id] || [], { ...optimistic, status: 'FAILED', errorMessage: errorMessage(failure) }) }));
     }
   };

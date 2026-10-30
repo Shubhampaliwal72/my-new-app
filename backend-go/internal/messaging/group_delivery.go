@@ -1,7 +1,6 @@
 package messaging
 
 import (
-	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"time"
@@ -16,9 +15,9 @@ func (t *Service) deliverGroup(envelope *domain.MessagePayload, trace *diagnosti
 		return true, 0
 	}
 	*envelope = *stored
-	if time.Now().UnixMilli()-envelope.CreatedAt >= config.OutboxExpiryMS {
+	if time.Now().UnixMilli()-envelope.CreatedAt >= retryWindowMS(envelope) {
 		envelope.Status = "FAILED"
-		envelope.ErrorMessage = "Device did not receive this group event within 30 seconds. Retry when it is online."
+		envelope.ErrorMessage = retryFailure(envelope)
 		t.Groups.UpdateGroupDelivery(envelope)
 		t.groupChanged(envelope.GroupEnvelope.GroupID)
 		return true, 0

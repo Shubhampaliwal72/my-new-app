@@ -16,6 +16,7 @@ type Group struct {
 	Members   []GroupMember `json:"members"`
 }
 type GroupMessage struct {
+	FileAttachment   *FileAttachment   `json:"fileAttachment,omitempty"`
 	ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
 	EditedAt         int64             `json:"editedAt,omitempty"`
 	ID               string            `json:"id"`
@@ -54,9 +55,10 @@ type CreateGroupRequest struct {
 	Members []string `json:"members"`
 }
 type GroupSendRequest struct {
-	ReplyToMessageID string `json:"replyToMessageId,omitempty"`
-	ID               string `json:"id"`
-	Body             string `json:"body"`
+	FileAttachment   *FileAttachment `json:"-"`
+	ReplyToMessageID string          `json:"replyToMessageId,omitempty"`
+	ID               string          `json:"id"`
+	Body             string          `json:"body"`
 }
 type GroupRepository interface {
 	ListGroupRecords() []GroupRecord
@@ -80,6 +82,10 @@ type GroupReceiver interface {
 
 func CopyGroup(g Group) Group { g.Members = append([]GroupMember(nil), g.Members...); return g }
 func CopyGroupMessage(m GroupMessage) GroupMessage {
+	if m.FileAttachment != nil {
+		file := *m.FileAttachment
+		m.FileAttachment = &file
+	}
 	deliveries := make(map[string]string, len(m.Deliveries))
 	for id, status := range m.Deliveries {
 		deliveries[id] = status

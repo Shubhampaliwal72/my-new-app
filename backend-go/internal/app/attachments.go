@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"io"
+	"strings"
 )
 
 func (s *Service) Attachment(id string) (domain.FileAttachment, io.ReadCloser, error) {
@@ -21,6 +22,19 @@ func (s *Service) QueueAttachment(id, target, fileID string) (*domain.MessagePay
 		return nil, err
 	}
 	file.Close()
+	if strings.HasPrefix(target, "group:") {
+		sender, ok := s.Sender.(interface {
+			SendGroupAttachment(string, string, domain.FileAttachment) (domain.GroupMessage, error)
+		})
+		if !ok {
+			return nil, fmt.Errorf("group files are unavailable")
+		}
+		message, err := sender.SendGroupAttachment(strings.TrimPrefix(target, "group:"), id, meta)
+		if err != nil {
+			return nil, err
+		}
+		return &domain.MessagePayload{ID: message.ID, GroupID: message.GroupID, From: message.SenderName, To: target, Body: message.Body, Timestamp: message.Timestamp, Type: "FILE", Outgoing: true, Status: message.Status, FileAttachment: message.FileAttachment}, nil
+	}
 	sender, ok := s.Sender.(interface {
 		SendAttachment(string, string, domain.FileAttachment) (*domain.MessagePayload, error)
 	})

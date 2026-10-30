@@ -45,6 +45,7 @@ func (h *Router) registerCommands(mux *http.ServeMux) {
 	mux.HandleFunc("/api/groups", h.groups)
 	mux.HandleFunc("/api/groups/", h.group)
 	mux.HandleFunc("/api/files", h.uploadAttachment)
+	mux.HandleFunc("/api/files/folder", h.uploadFolder)
 	mux.HandleFunc("/api/files/", h.attachment)
 	mux.HandleFunc("/api/peers/manual", h.manual)
 	mux.HandleFunc("/api/peers/ping", h.ping)

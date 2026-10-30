@@ -49,19 +49,19 @@ const server=http.createServer((request,response)=>{
   }
   let body='';request.on('data',data=>body+=data);request.on('end',()=>{
     const address=new URL(request.url,'http://localhost');
-    if(address.pathname==='/api/files'&&request.method==='POST'){
-      const filename=/filename="([^"]+)"/.exec(body)?.[1]||'shared.txt';
+    if(['/api/files','/api/files/folder'].includes(address.pathname)&&request.method==='POST'){
+      const filename=(address.searchParams.get('name')||/filename="([^"]+)"/.exec(body)?.[1]||'shared.txt')+(address.pathname.endsWith('/folder')?'.zip':'');
       const meta={id:crypto.randomBytes(16).toString('hex'),name:filename,size:20,type:'text/plain',sha256:'b'.repeat(64)};
       const message={id:address.searchParams.get('id'),to:address.searchParams.get('target'),from:'me',body:filename,type:'FILE',outgoing:true,status:'SENDING',timestamp:Date.now(),fileAttachment:meta};
-      files.set(meta.id,Buffer.from('Shared file contents'));messages.push(message);
+      files.set(meta.id,Buffer.from('Shared file contents'));if(message.to.startsWith('group:')){groupFixture.route('/api/groups/'+message.to.slice(6)+'/messages',{id:message.id,body:message.body,fileAttachment:meta},'POST')}else messages.push(message);
       response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});response.end(JSON.stringify(message));
       setTimeout(()=>{message.status='DELIVERED';broadcast('/topic/messages',message)},100);return;
     }
     if(address.pathname.endsWith('/thumbnail')&&request.method==='GET'){
       response.writeHead(200,{'Content-Type':'image/png','Access-Control-Allow-Origin':'*'});response.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'));return;
     }
-    if(address.pathname.startsWith('/api/files/')&&request.method==='GET'){
-      response.writeHead(200,{'Content-Type':'application/octet-stream','Access-Control-Allow-Origin':'*'});response.end(files.get(address.pathname.split('/').at(-1))||Buffer.alloc(0));return;
+    if(address.pathname.startsWith('/api/files/')&&['GET','HEAD'].includes(request.method)){
+      response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment','Access-Control-Allow-Origin':'*'});response.end(files.get(address.pathname.split('/').at(-1))||Buffer.alloc(0));return;
     }
     response.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*'});
     response.end(JSON.stringify(route(request.url,body?JSON.parse(body):{},request.method)));
@@ -208,7 +208,10 @@ app.whenReady().then(async()=>{
   await evaluate(()=>document.querySelector('[aria-label="Emoji picker"] button[data-unified]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea').value),'emoji selection inserts at the composer caret');
   await evaluate(()=>{const input=document.querySelector('input[type=file]');const transfer=new DataTransfer();transfer.items.add(new File(['Shared file contents'],'shared.txt',{type:'text/plain'}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));});
-  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')),'file upload creates an attachment card');
+  await waitFor(()=>evaluate(()=>document.querySelector('.pending-files')?.textContent.includes('shared.txt')),'file picker opens the same review queue as drag and drop');
+  if(files.size)throw new Error('Picked file sent before confirmation');
+  await evaluate(()=>[...document.querySelectorAll('.pending-files button')].find(button=>button.textContent==='Send 1 file').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')),'confirmed file upload creates an attachment card');
   const savedFile=path.join(output,'download-shared.txt');
   const downloadDone=new Promise((resolve,reject)=>win.webContents.session.once('will-download',(_event,item)=>{item.setSavePath(savedFile);item.once('done',(_event,state)=>state==='completed'?resolve():reject(new Error('Download '+state)));}));
   await evaluate(()=>document.querySelector('[aria-label="Download shared.txt"]').click());
@@ -216,6 +219,7 @@ app.whenReady().then(async()=>{
   if(fs.readFileSync(savedFile,'utf8')!=='Shared file contents')throw new Error('Downloaded file bytes changed');
   checks.push('attachment download saves the expected bytes');
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download shared.txt"]')?.closest('.glass-bubble-outgoing')?.querySelector('[aria-label="Delivered"]')),'file delivery receives a delivered acknowledgement');
+  await waitFor(()=>evaluate(()=>!document.querySelector('.pending-files')),'file queue stays until delivery then clears');
   await require('./expansion-ui-smoke.cjs')({win,evaluate,waitFor,checks,messages,files,scheduledJobs,capture,output});
   sent.status='READ';broadcast('/topic/messages',sent);
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Read"]')),'remote read receipt advances the bubble');

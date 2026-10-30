@@ -1,127 +1,30 @@
-import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import type {useFileSharing} from './useFileSharing';
-import { Activity, AlertTriangle, Reply, Send, X, Plus, Smile, Loader2 } from "lucide-react";
-import { electronBridge } from "../../integrations/electron/bridge";
-import type { usePeers } from '../contacts/usePeers';
-import type { usePeerProbe } from '../diagnostics/usePeerProbe';
-import type { usePreferences } from '../settings/usePreferences';
-import type { useConversations } from './useConversations';
-import type { useMessageActions } from './useMessageActions';
-import type { useMessagingEvents } from './useMessagingEvents';
-import { composerKeyboard } from './composerKeyboard';
+import {useEffect} from 'react';
+import ComposerInput from './ComposerInput';
+import {useNotify} from '../../components/ui/Notifications';
+import {electronBridge} from '../../integrations/electron/bridge';
+import type {usePeers} from '../contacts/usePeers';
+import type {usePeerProbe} from '../diagnostics/usePeerProbe';
+import type {usePreferences} from '../settings/usePreferences';
+import type {useConversations} from './useConversations';
+import type {useMessageActions} from './useMessageActions';
+import type {useMessagingEvents} from './useMessagingEvents';
 
-const EmojiPickerPanel=lazy(()=>import('./EmojiPickerPanel'));
+type Props=Pick<ReturnType<typeof usePreferences>,'isLight'>
+ & Pick<ReturnType<typeof useMessageActions>,'sendErrorNotice'|'setSendErrorNotice'|'handleSendMessage'|'replyTo'|'cancelReply'>
+ & Pick<ReturnType<typeof useConversations>,'selectedPeer'>
+ & Pick<ReturnType<typeof usePeers>,'peers'>
+ & Pick<ReturnType<typeof usePeerProbe>,'handleRunPeerDiagnostic'>
+ & Pick<ReturnType<typeof useMessagingEvents>,'textareaRef'|'inputText'|'changeInputText'>;
 
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight'>
-  & Pick<ReturnType<typeof useMessageActions>, 'sendErrorNotice' | 'setSendErrorNotice' | 'handleSendMessage'|'replyTo'|'cancelReply'>
-  & Pick<ReturnType<typeof useConversations>, 'selectedPeer'>
-  & Pick<ReturnType<typeof usePeers>, 'peers'>
-  & Pick<ReturnType<typeof usePeerProbe>, 'handleRunPeerDiagnostic'>
-  & Pick<ReturnType<typeof useMessagingEvents>, 'textareaRef' | 'inputText' | 'handleTextareaChange'|'changeInputText'> & Pick<ReturnType<typeof useFileSharing>,'handleSendFile'|'fileUploadName'|'fileError'>;
-
-export default function MessageComposer({
-  isLight,replyTo,cancelReply,
-  sendErrorNotice,
-  selectedPeer,
-  peers,
-  handleRunPeerDiagnostic,
-  setSendErrorNotice,
-  handleSendMessage,
-  textareaRef,
-  inputText,
-  handleTextareaChange,changeInputText,handleSendFile,fileUploadName,fileError
-}: Props) {
-  const [emojiOpen,setEmojiOpen]=useState(false);
-  const picker=useRef<HTMLDivElement>(null),fileInput=useRef<HTMLInputElement>(null);
-  useEffect(()=>{setEmojiOpen(false)},[selectedPeer?.id]);
-  useEffect(()=>{
-    if(!emojiOpen)return;
-    const close=(event:PointerEvent)=>{if(event.target instanceof Node&&!picker.current?.contains(event.target))setEmojiOpen(false)};
-    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){setEmojiOpen(false);textareaRef.current?.focus()}};
-    document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);
-    return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape)};
-  },[emojiOpen,textareaRef]);
-  useLayoutEffect(()=>{const field=textareaRef.current;if(field){field.style.height='auto';field.style.height=Math.min(field.scrollHeight,128)+'px'}},[inputText,textareaRef]);
-  const insertEmoji=(emoji:string)=>{
-    const start=textareaRef.current?.selectionStart??inputText.length,end=textareaRef.current?.selectionEnd??start;
-    changeInputText(inputText.slice(0,start)+emoji+inputText.slice(end));setEmojiOpen(false);
-    requestAnimationFrame(()=>{textareaRef.current?.focus();textareaRef.current?.setSelectionRange(start+emoji.length,start+emoji.length)});
-  };
-  if (!selectedPeer) return null;
-  return (<footer
-    className="conversation-composer"
-  >
-    {/* Non-blocking error notification banner */}
-    {sendErrorNotice && sendErrorNotice.peerId === selectedPeer.id && (
-      <div className="composer-delivery-notice">
-        <div className="flex items-start gap-2 min-w-0">
-          <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <span className="font-semibold block text-warning">Message Delivery Issue</span>
-            <span className="text-[11px] opacity-90 break-words font-mono">{sendErrorNotice.message}</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-          <button
-            type="button"
-            onClick={() => {
-              const targetPeer = peers.find((p) => p.id === sendErrorNotice.peerId) || selectedPeer;
-              if (targetPeer) handleRunPeerDiagnostic(targetPeer);
-            }}
-            className="ui-button"
-          >
-            <Activity className="w-3 h-3 text-highlight" />
-            Diagnose Link
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              if (typeof window !== 'undefined' && electronBridge?.fixFirewallElevation) {
-                try {
-                  await electronBridge.fixFirewallElevation();
-                  setSendErrorNotice((prev) =>
-                    prev
-                      ? {
-                        ...prev,
-                        message: 'Firewall setup launched. Approve the Windows prompt to allow local network messaging.',
-                      }
-                      : null
-                  );
-                } catch { }
-              }
-            }}
-            className="ui-button"
-          >
-            Fix Local Firewall
-          </button>
-          <button
-            type="button"
-            onClick={() => setSendErrorNotice(null)}
-            className="ui-icon-button"
-            aria-label="Dismiss delivery notice"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-    )}
-
-    <div className="message-composer-wrap">
-      {fileError&&<p className="composer-file-error" role="alert">{fileError}</p>}
-      {fileUploadName&&<p className="composer-file-status" role="status"><Loader2 size={14} className="animate-spin"/>Uploading {fileUploadName}…</p>}
-<div>{replyTo&&<aside className="reply-composer" aria-label="Reply preview"><Reply size={18}/><div><strong>Reply to {replyTo.outgoing?'You':replyTo.from}</strong><p>{replyTo.fileAttachment?.name||replyTo.body.slice(0,180)}</p></div><button type="button" className="ui-icon-button" aria-label="Cancel reply" onClick={cancelReply}><X size={16}/></button></aside>}</div>
-      <form onSubmit={handleSendMessage} className="message-composer-bar">
-        <input ref={fileInput} type="file" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void handleSendFile(file)}}/>
-        <button type="button" className="composer-tool" aria-label="Attach a file" data-tooltip={selectedPeer.id==='self-station'?'Files can be sent to another device':fileUploadName?'A file is uploading':'Send a file (up to 25 MB)'} disabled={!!fileUploadName||selectedPeer.id==='self-station'} onClick={()=>fileInput.current?.click()}><Plus size={20}/></button>
-        <div ref={picker} className="composer-emoji-anchor">
-          <button type="button" className="composer-tool" aria-label="Choose emoji" data-tooltip="Choose emoji" aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(!emojiOpen)}><Smile size={20}/></button>
-          {emojiOpen&&<div className="composer-emoji-popup" role="dialog" aria-label="Emoji picker"><Suspense fallback={<div className="composer-emoji-loading">Loading emoji…</div>}><EmojiPickerPanel isLight={isLight} onPick={insertEmoji}/></Suspense></div>}
-        </div>
-        <textarea ref={textareaRef} rows={1} value={inputText} onChange={handleTextareaChange} aria-label="Message" placeholder="Write a message..." className="composer-textarea" aria-describedby="composer-shortcuts" onKeyDown={event=>composerKeyboard(event,inputText,changeInputText,handleSendMessage)}/>
-        <button type="submit" disabled={!inputText.trim()||inputText.length>20000} aria-label="Send message" data-tooltip="Send message (Enter or Ctrl+Enter)" className="composer-send"><Send size={19}/></button>
-      </form>
-      <p id="composer-shortcuts" className="composer-shortcuts">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line<span className="sr-only">. Ctrl+Enter also sends. Ctrl+Shift+Enter also inserts a new line.</span></p>
-      {inputText.length>18000&&<p className={'composer-counter '+(inputText.length>20000?'text-error':'text-muted')}>{inputText.length>20000?'Message exceeds the 20,000 character limit':inputText.length.toLocaleString()+' / 20,000'}</p>}
-    </div>
-  </footer>);
+export default function MessageComposer({isLight,replyTo,cancelReply,sendErrorNotice,selectedPeer,peers,handleRunPeerDiagnostic,setSendErrorNotice,handleSendMessage,textareaRef,inputText,changeInputText}:Props){
+ const notify=useNotify();
+ useEffect(()=>{
+  if(!sendErrorNotice||sendErrorNotice.peerId!==selectedPeer?.id)return;
+  const peer=peers.find(peer=>peer.id===sendErrorNotice.peerId)||selectedPeer;
+  const actions=[{label:'Diagnose link',run:()=>void handleRunPeerDiagnostic(peer)}];
+  if(electronBridge.fixFirewallElevation)actions.push({label:'Fix local firewall',run:()=>{void electronBridge.fixFirewallElevation!().then(()=>notify('Firewall setup launched. Approve the Windows prompt to allow local network messaging.','info')).catch(()=>notify('Firewall setup could not be launched. Use Network settings for help.'))}});
+  notify(sendErrorNotice.message,'error',actions);setSendErrorNotice(null);
+ },[sendErrorNotice,selectedPeer,peers,handleRunPeerDiagnostic,setSendErrorNotice,notify]);
+ if(!selectedPeer)return null;
+ return <footer className="conversation-composer"><ComposerInput isLight={isLight} value={inputText} change={changeInputText} submit={handleSendMessage} inputRef={textareaRef} reply={replyTo?{name:replyTo.outgoing?'You':replyTo.from,body:replyTo.fileAttachment?.name||replyTo.body}:undefined} cancelReply={cancelReply}/></footer>;
 }

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"fmt"
-	"github.com/yourname/messenger-backend/internal/domain"
 	"io"
 	"mime"
 	"net/http"
@@ -13,9 +12,22 @@ func (h *Router) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 	if !post(w, r) {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxAttachmentSize+1024*1024)
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if r.ContentLength < 0 {
+			http.Error(w, "File size is required", http.StatusLengthRequired)
+			return
+		}
+		message, err := h.Service.UploadAttachment(r.URL.Query().Get("id"), r.URL.Query().Get("target"), r.URL.Query().Get("name"), r.Header.Get("Content-Type"), r.ContentLength, r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		respond(w, message)
+		return
+	}
+	// Compatibility with existing clients; file parts spill to disk, not RAM.
 	if err := r.ParseMultipartForm(1024 * 1024); err != nil {
-		http.Error(w, "Could not read file (maximum 25 MB)", http.StatusBadRequest)
+		http.Error(w, "Could not read file. Check available storage and retry.", http.StatusBadRequest)
 		return
 	}
 	if r.MultipartForm != nil {

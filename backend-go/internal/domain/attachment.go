@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-const MaxAttachmentSize int64 = 25 * 1024 * 1024
 const FileOffer = "LYMORA_FILE_V1"
+const GroupFileOffer = "LYMORA_GROUP_FILE_V1"
 
 type FileUnsupportedError struct{}
 
@@ -35,8 +35,8 @@ func ValidAttachmentID(id string) bool {
 	return true
 }
 func (f FileAttachment) Validate() error {
-	if !ValidAttachmentID(f.ID) || strings.TrimSpace(f.Name) == "" || len(f.Name) > 255 || f.Size < 0 || f.Size > MaxAttachmentSize || len(f.Type) > 128 {
-		return fmt.Errorf("invalid attachment; maximum file size is 25 MB")
+	if !ValidAttachmentID(f.ID) || strings.TrimSpace(f.Name) == "" || len(f.Name) > 255 || f.Size < 0 || len(f.Type) > 128 {
+		return fmt.Errorf("invalid attachment name, size or type")
 	}
 	if f.SHA256 != "" {
 		if len(f.SHA256) != 64 {

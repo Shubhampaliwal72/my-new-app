@@ -341,3 +341,12 @@
 .ui-advanced .ui-field {
   margin: 15px 0;
 }
+
+/* Shared transient feedback, including attachment validation and transfer errors. */
+.app-notifications { position: fixed; right: 20px; top: 70px; z-index: 1000; display: grid; gap: 10px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+.app-notification { pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-elevated); color: var(--fg); box-shadow: var(--shadow); }
+.app-notification > svg { margin-top: 3px; flex: none; color: var(--accent-text); }
+.app-notification[data-tone='error'] > svg { color: var(--error); }
+.app-notification > div { flex: 1; min-width: 0; }
+.app-notification p { margin: 0; overflow-wrap: anywhere; font-size: var(--font-size-body); line-height: 1.5; }
+.app-notification-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

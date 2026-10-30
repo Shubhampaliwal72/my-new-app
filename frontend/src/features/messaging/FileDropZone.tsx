@@ -1,33 +1,51 @@
-import {useEffect,useRef,useState,type DragEvent,type ReactNode} from 'react';
-import {FileUp,X} from 'lucide-react';
+import {createContext,useContext,useEffect,useRef,useState,type DragEvent,type ReactNode} from 'react';
+import {FileUp,Folder,Loader2,X} from 'lucide-react';
+import {useNotify} from '../../components/ui/Notifications';
+import {errorMessage} from '../../types/guards';
 import {fileSize} from '../../services/fileTransfer';
-import {validateQueuedFiles} from './fileQueue';
-type Pending={id:string;file:File};
-type Props={children:ReactNode;disabled:boolean;send:(file:File,id?:string)=>Promise<boolean>;cancel:()=>void;uploading:boolean};
+import {isFolder,readDroppedSelections,selectionSize,validateQueuedFiles,type AttachmentSelection,type TransferProgress} from './fileQueue';
+
+type Pending={id:string;selection:AttachmentSelection;progress?:TransferProgress};
+type Queue={add:(files:AttachmentSelection[])=>void;disabled:boolean;busy:boolean};
+const AttachmentQueue=createContext<Queue>({add:()=>{},disabled:true,busy:false});
+export const useAttachmentQueue=()=>useContext(AttachmentQueue);
+type Props={children:ReactNode;disabled:boolean;send:(file:AttachmentSelection,id?:string,progress?:(value:TransferProgress)=>void)=>Promise<boolean>;cancel:()=>void;uploading:boolean};
+
 export default function FileDropZone({children,disabled,send,cancel,uploading}:Props){
- const [pending,setPending]=useState<Pending[]>([]),[dragging,setDragging]=useState(false),[error,setError]=useState(''),[sending,setSending]=useState(false);
- const depth=useRef(0),cancelBatch=useRef(false),mounted=useRef(true);
+ const [pending,setPending]=useState<Pending[]>([]),[dragging,setDragging]=useState(false),[sending,setSending]=useState(false),[reading,setReading]=useState(false);
+ const notify=useNotify(),depth=useRef(0),cancelBatch=useRef(false),mounted=useRef(true),busy=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;cancelBatch.current=true}},[]);
+ const add=(selections:AttachmentSelection[])=>{
+  if(disabled||busy.current){notify(disabled?'Choose a conversation to send files.':'Wait for the current files to finish.');return}
+  const files=selections.flatMap(selection=>isFolder(selection)?selection.entries.map(entry=>entry.file):[selection]);
+  const problem=validateQueuedFiles(files);
+  if(problem){notify(problem);return}
+  setPending(old=>[...old,...selections.map(selection=>({id:crypto.randomUUID(),selection}))]);
+ };
  const isFiles=(event:DragEvent)=>Array.from(event.dataTransfer.types).includes('Files');
- const drop=(event:DragEvent)=>{
+ const drop=async(event:DragEvent)=>{
   if(!isFiles(event))return;event.preventDefault();event.stopPropagation();depth.current=0;setDragging(false);
-  if(disabled||sending){setError(disabled?'Choose another device to send files.':'Wait for the current files to finish.');return;}
-  if(Array.from(event.dataTransfer.items).some(item=>item.kind==='file'&&item.webkitGetAsEntry?.()?.isDirectory)){setError('Folders cannot be sent. Open the folder and choose individual files.');return;}
-  const files=Array.from(event.dataTransfer.files),problem=validateQueuedFiles(files,pending.length);
-  if(problem){setError(problem);return;}setError('');setPending(old=>[...old,...files.map(file=>({id:crypto.randomUUID(),file}))]);
+  if(disabled||busy.current){notify(disabled?'Choose a conversation to send files.':'Wait for the current files to finish.');return}
+  const items=Array.from(event.dataTransfer.items),fallback=Array.from(event.dataTransfer.files);
+  setReading(true);
+  try{const selections=await readDroppedSelections(items,fallback);if(mounted.current)add(selections)}catch(error){if(mounted.current)notify(errorMessage(error,'Could not read the selected folder.'))}finally{if(mounted.current)setReading(false)}
  };
  const confirm=async()=>{
-  if(sending||uploading)return;setSending(true);cancelBatch.current=false;
-  try{for(const item of pending){if(cancelBatch.current||!await send(item.file,item.id))break;if(mounted.current)setPending(old=>old.filter(file=>file.id!==item.id));}}
-  finally{if(mounted.current)setSending(false);}
+  if(busy.current||uploading||reading)return;busy.current=true;setSending(true);cancelBatch.current=false;
+  try{for(const item of pending){
+   if(cancelBatch.current)break;
+   const progress=(value:TransferProgress)=>{if(mounted.current)setPending(old=>old.map(row=>row.id===item.id?{...row,progress:value}:row))};
+   if(!await send(item.selection,item.id,progress))break;
+   if(mounted.current)setPending(old=>old.filter(row=>row.id!==item.id));
+  }}finally{busy.current=false;if(mounted.current){setSending(false);setPending(old=>old.map(item=>({...item,progress:undefined})))}}
  };
- return <div className="file-drop-zone" onDragEnter={event=>{if(isFiles(event)){event.preventDefault();depth.current++;setDragging(true)}}} onDragOver={event=>{if(isFiles(event)){event.preventDefault();event.dataTransfer.dropEffect=disabled?'none':'copy'}}} onDragLeave={event=>{if(isFiles(event)&&--depth.current<=0){depth.current=0;setDragging(false)}}} onDrop={drop}>
+ return <AttachmentQueue.Provider value={{add,disabled,busy:sending||uploading||reading}}><div className="file-drop-zone" onDragEnter={event=>{if(isFiles(event)){event.preventDefault();depth.current++;setDragging(true)}}} onDragOver={event=>{if(isFiles(event)){event.preventDefault();event.dataTransfer.dropEffect=disabled?'none':'copy'}}} onDragLeave={event=>{if(isFiles(event)&&--depth.current<=0){depth.current=0;setDragging(false)}}} onDrop={event=>void drop(event)}>
   {children}
-  {dragging&&<div className="file-drop-overlay" role="status"><FileUp size={36}/><strong>{disabled?'Choose another device to send files':'Drop files to review before sending'}</strong><span>Up to 10 files, 25 MiB each</span></div>}
-  {(pending.length>0||error)&&<section className="pending-files" aria-label="Pending attachments">
-   {error&&<p className="ui-error" role="alert">{error}</p>}
-   {pending.length>0&&<><ul>{pending.map(item=><li key={item.id}><span>{item.file.name}<small>{fileSize(item.file.size)}</small></span><button type="button" className="ui-icon-button" disabled={sending} aria-label={'Remove '+item.file.name} onClick={()=>setPending(old=>old.filter(file=>file.id!==item.id))}><X size={16}/></button></li>)}</ul>
-   <div className="pending-file-actions"><button type="button" className="ui-button" onClick={()=>{cancelBatch.current=true;cancel();if(!sending)setPending([])}}>{sending?'Cancel upload':'Discard'}</button><button type="button" className="ui-button ui-primary" disabled={sending||uploading} onClick={()=>void confirm()}>Send {pending.length} {pending.length===1?'file':'files'}</button></div></>}
+  {dragging&&<div className="file-drop-overlay" role="status"><FileUp size={36}/><strong>{disabled?'Choose a conversation to send files':'Drop files or folders to review'}</strong><span>Nothing is sent until you confirm.</span></div>}
+  {(pending.length>0||reading)&&<section className="pending-files" aria-label="Pending attachments">
+   {reading&&<p className="transfer-status" role="status"><Loader2 className="animate-spin" size={16}/>Reading folder…</p>}
+   <ul>{pending.map(item=><li key={item.id}>{isFolder(item.selection)?<Folder size={19}/>:<FileUp size={19}/>}<span>{item.selection.name}<small>{fileSize(selectionSize(item.selection))}{isFolder(item.selection)?' · '+item.selection.entries.length+' files · sent as ZIP':''}</small>{item.progress&&<span className="transfer-status" role="status"><Loader2 size={14} className="animate-spin"/>{item.progress.phase==='uploading'?'Uploading to Lymora':item.progress.phase==='preparing'?'Preparing folder':'Sending · waiting for delivery'}{item.progress.phase==='uploading'&&item.progress.percent!==undefined?' '+item.progress.percent+'%':''}{item.progress.phase==='uploading'&&<progress max={100} value={item.progress.percent} aria-label={'Uploading '+item.selection.name}/>}</span>}</span><button type="button" className="ui-icon-button" disabled={sending} aria-label={'Remove '+item.selection.name} onClick={()=>setPending(old=>old.filter(row=>row.id!==item.id))}><X size={16}/></button></li>)}</ul>
+   {pending.length>0&&<div className="pending-file-actions"><button type="button" className="ui-button" onClick={()=>{cancelBatch.current=true;cancel();if(!sending)setPending([])}}>{sending?'Stop sending':'Discard'}</button><button type="button" className="ui-button ui-primary" disabled={sending||uploading||reading} onClick={()=>void confirm()}>{sending?<><Loader2 size={15} className="animate-spin"/>Sending…</>:'Send '+pending.length+' '+(pending.length===1?'file':'files')}</button></div>}
   </section>}
- </div>;
+ </div></AttachmentQueue.Provider>;
 }

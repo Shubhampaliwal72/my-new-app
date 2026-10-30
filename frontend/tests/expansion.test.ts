@@ -9,10 +9,10 @@ import type {Message} from '../src/types/messenger';
 
 test('file review validates bounds and names without reading or uploading file bytes',()=>{
  assert.equal(validateQueuedFiles([{name:'empty.txt',size:0},{name:'photo.png',size:25*1024*1024}],0),null);
- assert.match(validateQueuedFiles([{name:'huge.bin',size:25*1024*1024+1}],0)!,/25 MiB/);
- assert.match(validateQueuedFiles([{name:'safe',size:1}],10)!,/10 files/);
+ assert.equal(validateQueuedFiles([{name:'huge.bin',size:8*1024*1024*1024}],0),null);
+ assert.equal(validateQueuedFiles([{name:'safe',size:1}],10),null);
  assert.match(validateQueuedFiles([{name:'../secret',size:1}],0)!,/valid names/);
- assert.match(validateQueuedFiles([],0)!,/folders/);
+ assert.match(validateQueuedFiles([],0)!,/readable files/);
 });
 test('schedule date parsing rejects invalid/past times and keeps local wall time',()=>{
  assert.throws(()=>parseScheduleTime('not-a-time'));

@@ -25,6 +25,10 @@ func (s *Store) Thumbnail(id string) ([]byte, error) {
 	if cached, err := os.ReadFile(name + ".thumb.png"); err == nil && len(cached) < 2*1024*1024 {
 		return cached, nil
 	}
+	const previewBytes = 32 * 1024 * 1024
+	if meta.Size > previewBytes {
+		return nil, fmt.Errorf("image is too large for a preview; download the original")
+	}
 	data, err := io.ReadAll(io.LimitReader(file, meta.Size+1))
 	if err != nil || int64(len(data)) != meta.Size {
 		return nil, fmt.Errorf("image is incomplete")

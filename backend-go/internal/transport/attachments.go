@@ -41,6 +41,9 @@ func (t *Service) sendAttachment(address string, wire domain.MessagePayload, tra
 	trace.SocketAddresses(conn)
 	wire.Type = "PROBE"
 	wire.Body = domain.FileOffer
+	if wire.GroupEnvelope != nil {
+		wire.Body = domain.GroupFileOffer
+	}
 	frame, err := protocol.EncodeFrame(wire)
 	if err != nil {
 		return err
@@ -56,10 +59,11 @@ func (t *Service) sendAttachment(address string, wire domain.MessagePayload, tra
 	if err = protocol.ValidateACK(line, wire.ID, "READY"); err != nil {
 		return domain.FileUnsupportedError{}
 	}
-	if _, err = io.CopyN(conn, file, meta.Size); err != nil {
+	if _, err = io.CopyN(fileActivityWriter{conn}, file, meta.Size); err != nil {
 		return err
 	}
 	trace.Mark("file_written", "streamed file bytes; awaiting receiver checksum/storage ACK")
+	_ = conn.SetReadDeadline(time.Now().Add(fileDeadline))
 	line, err = reader.ReadBytes('\n')
 	if err != nil {
 		return err
@@ -75,6 +79,9 @@ func (t *Service) receiveAttachment(conn net.Conn, reader *bufio.Reader, msg dom
 	if t.Files == nil || msg.FileAttachment == nil || msg.ID == "" || msg.ProtocolVersion != protocol.Version {
 		return fmt.Errorf("file sharing unavailable")
 	}
+	if (msg.Body == domain.GroupFileOffer) != (msg.GroupEnvelope != nil) {
+		return fmt.Errorf("file offer type does not match its conversation")
+	}
 	meta := *msg.FileAttachment
 	if err := meta.Validate(); err != nil {
 		return err
@@ -82,17 +89,41 @@ func (t *Service) receiveAttachment(conn net.Conn, reader *bufio.Reader, msg dom
 	if meta.SHA256 == "" {
 		return fmt.Errorf("file checksum required")
 	}
+	if msg.GroupEnvelope != nil {
+		validator, ok := t.Controls.(interface {
+			ValidateGroupAttachment(domain.MessagePayload, string) error
+		})
+		if !ok {
+			return fmt.Errorf("group files are unavailable")
+		}
+		if err := validator.ValidateGroupAttachment(msg, remoteIP); err != nil {
+			return err
+		}
+	}
 	_ = conn.SetDeadline(time.Now().Add(fileDeadline))
 	if _, err := conn.Write(protocol.ACK(msg.ID, "READY")); err != nil {
 		return err
 	}
-	saved, err := t.Files.SaveAttachment(meta, io.LimitReader(reader, meta.Size))
+	saved, err := t.Files.SaveAttachment(meta, io.LimitReader(fileActivityReader{conn, reader}, meta.Size))
 	if err != nil {
 		return err
 	}
 	msg.Type = "FILE"
 	msg.Body = saved.Name
 	msg.FileAttachment = &saved
+	_ = conn.SetWriteDeadline(time.Now().Add(fileDeadline))
+	if msg.GroupEnvelope != nil {
+		handler, ok := t.Controls.(domain.GroupReceiver)
+		if !ok {
+			return fmt.Errorf("groups unavailable")
+		}
+		localIP, _, _ := net.SplitHostPort(conn.LocalAddr().String())
+		if err := handler.ReceiveGroupEnvelope(msg, remoteIP, localIP); err != nil {
+			return err
+		}
+		_, err = conn.Write(protocol.ACK(msg.ID, "DELIVERED"))
+		return err
+	}
 	stored, inserted := t.Receiver.StoreIncoming(msg, remoteIP, self, trace)
 	_, ackErr := conn.Write(protocol.ACK(msg.ID, "DELIVERED"))
 	trace.Mark("file_stored", "checksum validated and file stored before delivery ACK")
@@ -100,4 +131,22 @@ func (t *Service) receiveAttachment(conn net.Conn, reader *bufio.Reader, msg dom
 		t.Receiver.PublishIncoming(stored)
 	}
 	return ackErr
+}
+
+// Deadlines measure inactivity rather than the size-dependent whole transfer.
+type fileActivityWriter struct{ net.Conn }
+
+func (w fileActivityWriter) Write(data []byte) (int, error) {
+	_ = w.SetWriteDeadline(time.Now().Add(fileDeadline))
+	return w.Conn.Write(data)
+}
+
+type fileActivityReader struct {
+	conn   net.Conn
+	reader io.Reader
+}
+
+func (r fileActivityReader) Read(data []byte) (int, error) {
+	_ = r.conn.SetReadDeadline(time.Now().Add(fileDeadline))
+	return r.reader.Read(data)
 }

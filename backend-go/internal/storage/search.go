@@ -31,7 +31,7 @@ func (s *Store) searchSnapshot() []domain.SearchResult {
 	}
 	for _, record := range s.ListGroupRecords() {
 		for _, m := range record.Messages {
-			documents = append(documents, domain.SearchResult{ConversationID: record.Group.ID, Group: true, Title: record.Group.Name, Message: domain.MessagePayload{ID: m.ID, GroupID: m.GroupID, Body: m.Body, From: m.SenderName, SenderPeerID: m.SenderID, To: m.GroupID, Timestamp: m.Timestamp, Outgoing: m.Outgoing, Status: m.Status}})
+			documents = append(documents, domain.SearchResult{ConversationID: record.Group.ID, Group: true, Title: record.Group.Name, Message: domain.MessagePayload{FileAttachment: m.FileAttachment, ID: m.ID, GroupID: m.GroupID, Body: m.Body, From: m.SenderName, SenderPeerID: m.SenderID, To: m.GroupID, Timestamp: m.Timestamp, Outgoing: m.Outgoing, Status: m.Status}})
 		}
 	}
 	sort.Slice(documents, func(i, j int) bool {

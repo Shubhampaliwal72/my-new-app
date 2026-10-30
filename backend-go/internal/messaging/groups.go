@@ -45,7 +45,12 @@ func (t *Service) groupEnvelope(g domain.GroupRecord, member domain.GroupMember,
 		id = g.Group.ID + ":" + message.ID + ":" + member.ID
 	}
 	self := t.Store.GetSelfPeer()
-	return &domain.MessagePayload{ID: id, Type: "PROBE", Body: domain.GroupOffer, GroupEnvelope: e, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: self.ID, TargetPeerID: member.ID, To: member.ID, Outgoing: true, CreatedAt: now, Timestamp: now, Status: "SENDING", NextRetryTime: now}
+	wire := &domain.MessagePayload{ID: id, Type: "PROBE", Body: domain.GroupOffer, GroupEnvelope: e, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: self.ID, TargetPeerID: member.ID, To: member.ID, Outgoing: true, CreatedAt: now, Timestamp: now, Status: "SENDING", NextRetryTime: now}
+	if message != nil && message.FileAttachment != nil {
+		file := *message.FileAttachment
+		wire.FileAttachment = &file
+	}
+	return wire
 }
 func (t *Service) enqueueGroup(envelopes []*domain.MessagePayload) {
 	for _, envelope := range envelopes {
@@ -101,6 +106,11 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 	if !validGroupMessageID(req.ID) || !validGroupText(req.Body, 20000) {
 		return domain.GroupMessage{}, fmt.Errorf("use a valid message ID and 1–20,000 characters")
 	}
+	if req.FileAttachment != nil {
+		if err := req.FileAttachment.Validate(); err != nil {
+			return domain.GroupMessage{}, err
+		}
+	}
 	t.AcceptMu.Lock()
 	defer t.AcceptMu.Unlock()
 	g, ok := t.Groups.GetGroupRecord(id)
@@ -111,6 +121,9 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 		if old.ID == req.ID {
 			if !old.Outgoing || old.Body != req.Body {
 				return domain.GroupMessage{}, fmt.Errorf("message ID already exists")
+			}
+			if req.FileAttachment != nil && (old.FileAttachment == nil || *old.FileAttachment != *req.FileAttachment) {
+				return domain.GroupMessage{}, fmt.Errorf("message attachment conflicts with stored message")
 			}
 			var retry []*domain.MessagePayload
 			for _, envelope := range g.Outbox {
@@ -146,6 +159,7 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 	}
 	message := domain.GroupMessage{ReplyToMessageID: req.ReplyToMessageID, ID: req.ID, GroupID: id, SenderID: g.SelfID, SenderName: t.Store.GetSelfPeer().DisplayName, Body: req.Body, Timestamp: time.Now().UnixMilli(), Outgoing: true, Read: true, Status: "SENDING", Deliveries: make(map[string]string)}
 	var envelopes []*domain.MessagePayload
+	message.FileAttachment = req.FileAttachment
 	for _, member := range g.Group.Members {
 		if member.ID != g.SelfID {
 			message.Deliveries[member.ID] = "SENDING"

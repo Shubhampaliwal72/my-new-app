@@ -16,6 +16,18 @@ module.exports = async function verifyGroups({ win, evaluate, waitFor, checks, g
   await evaluate(() => document.querySelector('[aria-label="Group message"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
   await waitFor(() => evaluate(() => document.querySelector('[aria-label="Group message"]').value === '' && document.querySelector('.group-message-list')?.textContent.includes('Hello to the whole group')), 'group Enter send clears the composer and creates a bubble');
   await waitFor(() => evaluate(() => document.querySelector('.group-message-list')?.textContent.includes('2/2 delivered')), 'group delivery shows per-member acknowledgements');
+  await evaluate(()=>document.querySelector('[aria-label="Choose emoji"]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Emoji picker"] button[data-unified]')),'group reuses the locally bundled emoji picker');
+  await evaluate(()=>document.querySelector('[aria-label="Emoji picker"] button[data-unified]').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Group message"]').value),'group emoji inserts into the shared composer');
+  await evaluate(()=>{const field=document.querySelector('[aria-label="Group message"]');field.focus();field.select()});await win.webContents.insertText('Group emoji draft');
+  await evaluate(()=>{const input=document.querySelector('input[aria-label="Choose files"]'),transfer=new DataTransfer();transfer.items.add(new File(['group contents'],'group-notes.txt',{type:'text/plain'}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))});
+  await waitFor(()=>evaluate(()=>document.querySelector('.pending-files')?.textContent.includes('group-notes.txt')),'group picker uses attachment review');
+  if(groupFixture.histories.get(groupFixture.groups[0].id).some(message=>message.fileAttachment))throw new Error('Group file sent without confirmation');
+  await evaluate(()=>[...document.querySelectorAll('.pending-files button')].find(button=>button.textContent==='Send 1 file').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Download group-notes.txt"]')),'group file appears as a reusable attachment card');
+  await waitFor(()=>evaluate(()=>!document.querySelector('.pending-files')),'group file loading ends after member acknowledgements');
+  checks.push('direct and group input bars share file and emoji controls');
   groupFixture.incoming(groupFixture.groups[0].id, 'A member replied to the group');
   await waitFor(() => evaluate(() => document.querySelector('.group-message-list')?.textContent.includes('A member replied to the group')), 'incoming group event refreshes the selected conversation');
   if (!await evaluate(() => document.querySelector('.group-sender')?.textContent === 'Renderer Peer 2')) throw new Error('Group message did not identify its sender');

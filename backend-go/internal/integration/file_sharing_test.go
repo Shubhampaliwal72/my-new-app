@@ -115,9 +115,9 @@ func TestFileChecksumSizeAndPathValidation(t *testing.T) {
 		file.Close()
 		t.Fatal("corrupt file became downloadable")
 	}
-	meta.Size = domain.MaxAttachmentSize + 1
+	meta.Size = -1
 	if _, err = store.SaveAttachment(meta, bytes.NewReader(payload)); err == nil {
-		t.Fatal("oversize file accepted")
+		t.Fatal("negative file size accepted")
 	}
 	meta.Size = 20
 	meta.SHA256 = ""
