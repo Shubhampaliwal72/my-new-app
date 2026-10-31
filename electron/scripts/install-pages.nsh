@@ -42,6 +42,9 @@ Var LymoraStartMenuField
   Page custom LymoraReadyPage
 !macroend
 
+; The custom include can precede electron-builder's asynchronous plugin setup.
+; Expand page functions only after its complete header has been processed.
+!macro customHeader
 Function LymoraMenuPage
   ${If} ${isUpdated}
     Abort
@@ -167,6 +170,8 @@ Function LymoraReadyPage
   SendMessage $0 ${WM_SETTEXT} 0 'STR:Install'
   nsDialogs::Show
 FunctionEnd
+
+!macroend
 
 !macro customInstall
   SetOutPath "$INSTDIR\resources"

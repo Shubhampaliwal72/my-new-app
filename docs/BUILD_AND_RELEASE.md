@@ -138,6 +138,42 @@ Development builds share the same public version. They can be manually installed
 
 Primary references: [electron-builder configuration](https://www.electron.build/configuration/), [NSIS identity and installer options](https://www.electron.build/nsis/), [Semantic Versioning](https://semver.org/). Installed builder code was also checked for the exact version-resource behavior.
 
+## NSIS custom-page build failure
+
+If a build reports `Plugin not found, cannot call StdUtils::TestParameter`
+while including `install-pages.nsh` or `uninstall-pages.nsh`, the custom page
+functions were compiled before the plugin search directory was registered.
+In electron-builder 25.1.8, the custom include and plugin directories are added
+asynchronously, so their order can vary even with a valid cached `StdUtils.dll`.
+
+Both page files now define their functions inside the framework's `customHeader`
+macro. This hook runs after the generated header has registered all plugin
+directories. Page registration, license choices, update checks and cleanup
+behavior keep using the existing framework hooks. No cache deletion, dependency
+upgrade or machine-specific plugin path is needed.
+
+`npm run test:installer` compiles both the installer and uninstaller with the
+plugin directory placed before **and** after the custom include, treating NSIS
+warnings as errors. The after-include case reproduces the original failure on
+the old scripts. Run `build-exe.bat` from the project root to build normally;
+failed attempts still consume no build number.
+
+Verified on Windows on 2026-10-31:
+
+- `npm run test:installer`: all 3 tests passed, including 4 successful NSIS
+  compilations covering both plugin orders for installation and uninstallation.
+- `npm run test:versioning`: all 18 tests passed.
+- Root `build-exe.bat` with normal dependency installation: exit 0. TypeScript,
+  frontend, Go, packaging guards, NSIS and Windows version-resource checks passed.
+- `npm run test:build`: all 40 archived artifact hashes, packaged About metadata,
+  real preload IPC and the bundled WebSocket dependency passed verification.
+
+Output: `electron/dist-installer/development/1.0.0/build-009/Lymora LAN-Setup-1.0.0-build.009-x64.exe`.
+The successful-build ledger advanced from 8 to 9; builds 001–008 remain present.
+Public package versions remain 1.0.0. The installer was generated and verified,
+not installed on this PC. Existing npm dependency advisories remain separate
+from this compiler-ordering repair.
+
 ## Changed files and why
 
 | File | Responsibility |

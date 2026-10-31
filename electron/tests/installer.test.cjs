@@ -39,24 +39,28 @@ test('installed electron-builder templates compile installer and uninstaller cus
   fs.mkdirSync(path.join(dir,'payload'));
   fs.writeFileSync(path.join(dir,'payload/fixture.txt'),'Compile-only payload. Never execute the test fixture.');
   fs.writeFileSync(path.join(dir,'uninstaller-placeholder.exe'),'Never executed.');
-  for(const uninstaller of [false,true]){
+  // electron-builder prepares its header concurrently: the custom include can
+  // arrive before or after the plugin directory. Both orders must compile.
+  for(const pluginsFirst of [false,true])for(const uninstaller of [false,true]){
    const script=new NsisScriptGenerator();
    script.include(path.join(templates,'include/StdUtils.nsh'));
    script.addIncludeDir(path.join(templates,'include'));
    script.addIncludeDir(templates);
-   script.addPluginDir('x86-unicode',path.join(cache,'nsis-resources-3.4.1/plugins/x86-unicode'));
+   const addPlugins=()=>script.addPluginDir('x86-unicode',path.join(cache,'nsis-resources-3.4.1/plugins/x86-unicode'));
+   if(pluginsFirst)addPlugins();
    script.flags(['updated','force-run','keep-shortcuts','no-desktop-shortcut','delete-app-data','allusers','currentuser']);
    createAddLangsMacro(script,langs);
    await addCustomMessageFileInclude('messages.yml',fakePackager,script,langs);
    await addCustomMessageFileInclude('assistedMessages.yml',fakePackager,script,langs);
    script.include(path.join(project,'scripts/installer.nsh'));
+   if(!pluginsFirst)addPlugins();
    const defines={APP_ID:'in.lymora.lan',APP_GUID:'lymora-compile-fixture-only',UNINSTALL_APP_KEY:'lymora-compile-fixture-only',PRODUCT_NAME:'Lymora LAN',PRODUCT_FILENAME:'Lymora LAN',APP_FILENAME:'Lymora LAN',APP_PACKAGE_NAME:'lymoralan-desktop',APP_DESCRIPTION:'Lymora LAN',VERSION:'1.0.0',PROJECT_DIR:project,BUILD_RESOURCES_DIR:path.join(project,'resources'),SHORTCUT_NAME:'Lymora LAN',UNINSTALL_DISPLAY_NAME:'Lymora LAN',UNINSTALLER_OUT_FILE:path.join(dir,'uninstaller-placeholder.exe'),APP_BUILD_DIR:path.join(dir,'payload'),APP_64_UNPACKED_SIZE:'1'};
    const header=['Unicode true','SetCompressor zlib',`OutFile "${path.join(dir,uninstaller?'uninstaller-generator-fixture.exe':'installer-fixture.exe')}"`,...Object.entries(defines).map(([key,value])=>`!define ${key} "${value}"`),'!define allowToChangeInstallationDirectory','!define INSTALL_MODE_PER_ALL_USERS_REQUIRED',uninstaller?'!define BUILD_UNINSTALLER':'',script.build()];
    if(!uninstaller)header.push(`!macro licensePage\n!insertmacro MUI_PAGE_LICENSE "${path.join(project,'resources/license.txt')}"\n!macroend`);
    header.push(`!include "${path.join(templates,'installer.nsi')}"`);
    const source=path.join(dir,uninstaller?'uninstaller.nsi':'installer.nsi');fs.writeFileSync(source,header.join('\n'));
    const result=spawnSync(makensis,['/V2','/WX','/INPUTCHARSET','UTF8','-'],{input:header.join('\n'),cwd:templates,env:{...process.env,NSISDIR:path.join(cache,'nsis-3.0.4.1')},encoding:'utf8',windowsHide:true,timeout:45000});
-   assert.equal(result.status,0,(uninstaller?'Uninstaller':'Installer')+' syntax failed:\n'+result.stdout+'\n'+result.stderr);
+   assert.equal(result.status,0,(uninstaller?'Uninstaller':'Installer')+` syntax failed (plugins ${pluginsFirst?'before':'after'} custom include):\n`+result.stdout+'\n'+result.stderr);
    // Custom code must not produce NSIS warnings (existing framework warnings are reported too).
    assert.doesNotMatch(result.stdout+result.stderr,/warning \d+:/i);
   }

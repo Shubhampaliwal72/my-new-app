@@ -15,6 +15,8 @@ Var LymoraCleanupAccount
   UninstPage custom un.LymoraConfirm un.LymoraConfirmLeave
 !macroend
 
+; Defer plugin calls until electron-builder has registered its plugin folders.
+!macro customHeader
 Function un.LymoraConfirm
   ${If} ${isUpdated}
     Abort
@@ -40,6 +42,8 @@ Function un.LymoraConfirmLeave
     confirmed:
   ${EndIf}
 FunctionEnd
+
+!macroend
 
 !macro customUnInstall
   ; An update is not an uninstall decision. Never clear user data or startup during it.
