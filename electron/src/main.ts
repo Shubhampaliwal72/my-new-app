@@ -1347,17 +1347,22 @@ if (!gotTheLock) {
   }
 
   function handleMainProcessIncomingMessage(msg: IncomingNotification, receivedAt=performance.now()) {
-    if(!setupController.status().completed || !setupController.status().notifications)return;
     const eventId=msg.diagnosticId || msg.id;
     reportMainObservation(eventId,'main_ui_received',receivedAt,'local WebSocket callback -> parsed');
-    const isUnfocused = !mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused() || !mainWindow.isVisible() || mainWindow.isMinimized();
-
-    const decision=notificationGate.decide(msg,!isUnfocused,activeConversation);
-    if(decision!=='notify'){
-      reportMainObservation(eventId,'notification_suppressed',receivedAt,decision==='viewed'?'this conversation is visible and focused':'duplicate message event');
+    if(!setupController.status().completed || !setupController.status().notifications){
+      reportMainObservation(eventId,'notification_suppressed',receivedAt,'desktop notifications are disabled or setup is incomplete');
       return;
     }
-    if (decision==='notify') {
+    const isUnfocused = !mainWindow || mainWindow.isDestroyed() || !mainWindow.isFocused() || !mainWindow.isVisible() || mainWindow.isMinimized();
+
+    const decision=notificationGate.decide(msg);
+    if(decision!=='notify'){
+      reportMainObservation(eventId,'notification_suppressed',receivedAt,'duplicate message event');
+      return;
+    }
+    const conversation = msg.groupId ? 'group:'+msg.groupId : msg.senderPeerId || msg.from;
+    // A focused chat still gets a toast; only unseen messages add unread badges.
+    if (isUnfocused || !activeConversation.has(conversation)) {
       unreadMessageCount++;
       if (app.setBadgeCount) {
         app.setBadgeCount(unreadMessageCount);
@@ -1365,36 +1370,36 @@ if (!gotTheLock) {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.flashFrame(true);
       }
-
-      if (Notification.isSupported()) {
-        reportMainObservation(eventId,'notification_created',receivedAt);
-        const senderName = msg.groupId ? `${msg.groupName || 'Group'} · ${msg.displayName || msg.from}` : msg.displayName || msg.from || 'LAN Peer';
-        const bodyText = msg.fileAttachment ? `File: ${msg.fileAttachment.name}` : msg.body && typeof msg.body === 'string'
-          ? (msg.body.length > 80 ? msg.body.substring(0, 77) + '...' : msg.body)
-          : 'New message received';
-
-        const notification = new Notification({
-          title: senderName,
-          body: bodyText,
-          icon: getAppIcon(),
-          silent: false,
-        });
-
-        activeNotifications.set(msg.id,notification);
-        const release=()=>{activeNotifications.delete(msg.id);clearTimeout(retention);};
-        const retention=setTimeout(release,120000);retention.unref();
-        notification.on('close',release);notification.on('failed',release);
-        notification.on('show',()=>reportMainObservation(eventId,'notification_shown',receivedAt,'Electron show event; OS visibility NOT VERIFIED'));
-        notification.on('failed',(_event,error)=>reportMainObservation(eventId,'notification_failed',receivedAt,String(error)));
-        notification.on('click', () => {
-          const peerId = msg.groupId ? 'group:'+msg.groupId : msg.senderPeerId || msg.from;
-          restoreAndFocusWindow(peerId);
-        });
-
-        notification.show();
-        reportMainObservation(eventId,'notification_show_requested',receivedAt);
-      } else {reportMainObservation(eventId,'notification_unsupported',receivedAt);}
     }
+
+    if (Notification.isSupported()) {
+      reportMainObservation(eventId,'notification_created',receivedAt);
+      const senderName = msg.groupId ? `${msg.groupName || 'Group'} · ${msg.displayName || msg.from}` : msg.displayName || msg.from || 'LAN Peer';
+      const bodyText = msg.fileAttachment ? `File: ${msg.fileAttachment.name}` : msg.body && typeof msg.body === 'string'
+        ? (msg.body.length > 80 ? msg.body.substring(0, 77) + '...' : msg.body)
+        : 'New message received';
+
+      const notification = new Notification({
+        title: senderName,
+        body: bodyText,
+        icon: getAppIcon(),
+        silent: false,
+      });
+
+      activeNotifications.set(msg.id,notification);
+      const release=()=>{activeNotifications.delete(msg.id);clearTimeout(retention);};
+      const retention=setTimeout(release,120000);retention.unref();
+      notification.on('close',release);notification.on('failed',release);
+      notification.on('show',()=>reportMainObservation(eventId,'notification_shown',receivedAt,'Electron show event; OS visibility NOT VERIFIED'));
+      notification.on('failed',(_event,error)=>reportMainObservation(eventId,'notification_failed',receivedAt,String(error)));
+      notification.on('click', () => {
+        const peerId = msg.groupId ? 'group:'+msg.groupId : msg.senderPeerId || msg.from;
+        restoreAndFocusWindow(peerId);
+      });
+
+      notification.show();
+      reportMainObservation(eventId,'notification_show_requested',receivedAt);
+    } else {reportMainObservation(eventId,'notification_unsupported',receivedAt);}
   }
 
   // App lifecycle

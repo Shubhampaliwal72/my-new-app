@@ -98,7 +98,7 @@ func (m *Manager) DeviceFor(target string) (string, error) {
 	if contact, ok := m.contact(target); ok {
 		return contact.DeviceID, nil
 	}
-	return "", fmt.Errorf("connect to this device first; the other person needs to accept once")
+	return m.learnDevice(target)
 }
 func (m *Manager) Conversation(id string) (string, bool) {
 	contact, ok := m.contact(id)
@@ -111,6 +111,12 @@ func (m *Manager) Route(target string) (string, bool) {
 }
 
 func (m *Manager) Revoke(id string) error {
+	return m.setRevoked(id, true, false)
+}
+func (m *Manager) Unblock(id string) error { return m.setRevoked(id, false, false) }
+func (m *Manager) Forget(id string) error  { return m.setRevoked(id, true, true) }
+
+func (m *Manager) setRevoked(id string, blocked, forget bool) error {
 	m.mu.Lock()
 	contact, ok := m.contacts[id]
 	if !ok {
@@ -118,7 +124,14 @@ func (m *Manager) Revoke(id string) error {
 		return fmt.Errorf("paired device not found")
 	}
 	old := contact
-	contact.Revoked = true
+	if !blocked && contact.Conversation == "" {
+		m.mu.Unlock()
+		return fmt.Errorf("this saved key was reset; its old identity remains blocked")
+	}
+	contact.Revoked = blocked
+	if forget {
+		contact.Conversation = ""
+	}
 	m.contacts[id] = contact
 	if err := m.saveLocked(); err != nil {
 		m.contacts[id] = old

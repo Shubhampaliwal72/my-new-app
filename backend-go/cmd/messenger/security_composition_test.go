@@ -19,16 +19,14 @@ func TestSecureMessagingFilesTypingReceiptsAndRevocation(t *testing.T) {
 	a, b := securityFixture(t), securityFixture(t)
 	aID, bID := a.e.store.GetSelfPeer().ID, b.e.store.GetSelfPeer().ID
 	a.e.store.UpsertPeer(b.e.store.GetSelfPeer())
-	if _, err := a.e.messages.SendMessage("unpaired", bID, "must not send", "text"); err == nil {
-		t.Fatal("unpaired message accepted")
-	}
 	r := httptest.NewRequest("GET", "http://127.0.0.1/api/security", nil)
 	w := httptest.NewRecorder()
 	a.handler.ServeHTTP(w, r)
 	if w.Code != 401 {
 		t.Fatal("security management bypassed local API token")
 	}
-	pairFixtures(t, a, b)
+	// The first send establishes encrypted device-key continuity automatically.
+	// No pairing or acceptance action is performed on either PC.
 	for _, direction := range []struct {
 		sender, receiver   *secureFixture
 		target, source, id string
@@ -128,9 +126,9 @@ func TestSecureMessagingFilesTypingReceiptsAndRevocation(t *testing.T) {
 
 func TestSecureGroupsRequireSignedMembershipAndExplicitConsent(t *testing.T) {
 	a, b, c := securityFixture(t), securityFixture(t), securityFixture(t)
-	pairFixtures(t, a, b)
-	pairFixtures(t, a, c)
-	pairFixtures(t, b, c)
+	for _, peer := range []*secureFixture{b, c} {
+		a.e.store.UpsertPeer(peer.e.store.GetSelfPeer())
+	}
 	group, err := a.e.messages.CreateGroup(domain.CreateGroupRequest{Name: "Secure team", Members: []string{b.e.store.GetSelfPeer().ID, c.e.store.GetSelfPeer().ID}})
 	if err != nil {
 		t.Fatal(err)

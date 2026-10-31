@@ -32,7 +32,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
 
       {/* Timestamp & Delivery Status */}
       <div
-        className="ui-message-meta flex items-center justify-end gap-1.5 mt-1.5 select-none"
+        className="ui-message-meta select-none"
       >
         <time>
           {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

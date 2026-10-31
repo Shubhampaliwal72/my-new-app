@@ -49,11 +49,10 @@ export class NotificationFrames {
 
 export class NotificationGate {
   private seen = new Set<string>();
-  decide(message: IncomingNotification, focused: boolean, activePeers: ReadonlySet<string>): 'notify' | 'duplicate' | 'viewed' {
+  decide(message: IncomingNotification): 'notify' | 'duplicate' {
     if (this.seen.has(message.id)) return 'duplicate';
     this.seen.add(message.id);
     if (this.seen.size > 500) this.seen.delete(this.seen.values().next().value!);
-    const peer = message.groupId ? 'group:'+message.groupId : message.senderPeerId || message.from;
-    return focused && activePeers.has(peer) ? 'viewed' : 'notify';
+    return 'notify';
   }
 }

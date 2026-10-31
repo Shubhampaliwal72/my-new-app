@@ -58,7 +58,7 @@ func (e *engine) secure(identity *security.Identity) error {
 	m.OnVerified = func(contact security.Contact) {
 		host, port, _ := net.SplitHostPort(contact.Address)
 		n, _ := strconv.Atoi(port)
-		e.store.View().PeerRegistry.Put(&domain.Peer{ID: contact.Conversation, DeviceID: contact.DeviceID, DisplayName: contact.Name, IPAddress: host, TCPPort: n, Status: "ONLINE", LastSeenEpochMs: time.Now().UnixMilli()})
+		e.store.View().PeerRegistry.Put(&domain.Peer{SecurityProtocol: 3, ID: contact.Conversation, DeviceID: contact.DeviceID, DisplayName: contact.Name, IPAddress: host, TCPPort: n, Status: "ONLINE", LastSeenEpochMs: time.Now().UnixMilli()})
 		e.bus.BroadcastTopic("/topic/peers", e.store.GetAllPeers())
 		e.store.NotifySave()
 	}

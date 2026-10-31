@@ -25,8 +25,11 @@ func (m *Manager) tlsConfig(protocol, expected string) *tls.Config {
 			if id == m.Identity.ID {
 				return fmt.Errorf("cannot connect a device to itself")
 			}
+			if protocol == AutoProtocol && (expected != "" && id != expected || m.blockedTarget(id)) {
+				return domain.SecurityError{Reason: "This device is blocked or its saved key changed. Review Privacy settings."}
+			}
 			if protocol == DataProtocol && (id != expected && expected != "" || !m.Trusted(id)) {
-				return domain.SecurityError{Reason: "This device is not connected, was disconnected, or its key changed. Review Device connections."}
+				return domain.SecurityError{Reason: "This device is blocked or its saved key is unavailable. Review Privacy settings."}
 			}
 			return nil
 		}}
@@ -41,25 +44,29 @@ func (m *Manager) client(address, protocol, expected string, timeout time.Durati
 	conn := tls.Client(raw, m.tlsConfig(protocol, expected))
 	if err = conn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		return nil, fmt.Errorf("encrypted connection failed; check that both PCs are updated and have accepted the connection: %w", err)
+		return nil, fmt.Errorf("encrypted connection failed; check that both PCs are running the updated Lymora: %w", err)
 	}
 	return conn, nil
 }
 func (m *Manager) Dial(target, address string, timeout time.Duration) (net.Conn, error) {
 	contact, ok := m.contact(target)
 	if !ok {
-		return nil, domain.SecurityError{Reason: "Connect to this device before sending."}
+		return nil, domain.SecurityError{Reason: "The recipient's encryption key is not available yet."}
 	}
-	conn, err := m.client(address, DataProtocol, contact.DeviceID, timeout)
+	conn, err := m.client(address, AutoProtocol, contact.DeviceID, timeout)
 	if err != nil {
 		if hint := m.hint(contact.DeviceID); hint != "" && hint != address {
-			conn, err = m.client(hint, DataProtocol, contact.DeviceID, timeout)
+			conn, err = m.client(hint, AutoProtocol, contact.DeviceID, timeout)
 			if err == nil {
 				address = hint
 			}
 		}
 	}
 	if err != nil {
+		return nil, err
+	}
+	if _, _, err = m.automaticExchange(conn, contact.Conversation, true, false); err != nil {
+		_ = conn.Close()
 		return nil, err
 	}
 	if err = m.recordEndpoint(contact.DeviceID, address); err != nil {
@@ -70,7 +77,7 @@ func (m *Manager) Dial(target, address string, timeout time.Duration) (net.Conn,
 }
 
 // Accept is the only production entry into the LAN application-frame reader.
-// Unpaired TLS sessions can exchange bounded pairing/discovery control only.
+// Automatic TLS learns new keys before any application frames are admitted.
 func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 	m.mu.Lock()
 	if m.closed {
@@ -92,7 +99,7 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 			return nil, fmt.Errorf("secure protocol required")
 		}
 		protocol := hello.SupportedProtos[0]
-		if protocol != DataProtocol && protocol != PairProtocol && protocol != ProbeProtocol {
+		if protocol != DataProtocol && protocol != AutoProtocol && protocol != PairProtocol && protocol != ProbeProtocol {
 			return nil, fmt.Errorf("unsupported secure protocol")
 		}
 		return m.tlsConfig(protocol, ""), nil
@@ -108,6 +115,19 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 		return nil, err
 	}
 	switch conn.ConnectionState().NegotiatedProtocol {
+	case AutoProtocol:
+		host, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
+		if !m.Trusted(DeviceID(key)) && !m.reserveAutomatic(host) {
+			return nil, fmt.Errorf("too many new device connections; retry shortly")
+		}
+		contact, controlOnly, err := m.automaticExchange(conn, "", false, false)
+		if err != nil {
+			return nil, err
+		}
+		if controlOnly {
+			return nil, fmt.Errorf("automatic device-key exchange completed")
+		}
+		return m.guard(conn, contact.DeviceID)
 	case PairProtocol:
 		m.receivePair(conn, key)
 		return nil, fmt.Errorf("pairing control completed")

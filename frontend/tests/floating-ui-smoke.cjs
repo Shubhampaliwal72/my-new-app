@@ -17,7 +17,7 @@ module.exports=async function verifyFloatingUI({win,evaluate,waitFor,checks,capt
   const hint=await evaluate(()=>{const popup=document.querySelector('[role="tooltip"]'),anchor=document.querySelector('[aria-label="Your profile"]');return {side:popup.dataset.side,bottom:popup.getBoundingClientRect().bottom,top:anchor.getBoundingClientRect().top}});
   if(hint.side!=='top'||hint.bottom>hint.top)throw new Error('Profile tooltip is not above avatar: '+JSON.stringify(hint));
   await evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
-  await evaluate(()=>{const row=document.querySelector('[data-message-id="incoming-fixture"]');row.scrollIntoView({block:'center'});row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))});
+  await evaluate(async()=>{const row=document.querySelector('[data-message-id="incoming-fixture"]');row.scrollIntoView({block:'center'});await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))});
   await assertBounds('.message-action-popover',theme+' incoming message actions');
   await evaluate(()=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true})));
   if(await evaluate(()=>document.activeElement.textContent)!=='Delete for me')throw new Error('Menu End did not focus last action');

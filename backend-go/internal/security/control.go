@@ -86,6 +86,10 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = m.Cancel(request.ID)
 	case "revoke":
 		err = m.Revoke(request.ID)
+	case "unblock":
+		err = m.Unblock(request.ID)
+	case "forget":
+		err = m.Forget(request.ID)
 	default:
 		err = fmt.Errorf("unknown security action")
 	}

@@ -89,3 +89,40 @@ The temporary source UI server was stopped after verification. No installer was
 built, public version changed, build number consumed or commit created in this
 follow-up. Build 009 predates this change; rebuild and update both PCs to use the
 simpler interface. Physical-PC and external security-review limits still apply.
+
+## Direct messaging without device approval — 2026-11-01
+
+The user subsequently removed device approval entirely. This section supersedes
+both approval workflows above. Current behavior and the changed first-contact
+threat boundary are documented in [security.md](security.md).
+
+| Check | Final result |
+| --- | --- |
+| `go test ./...` | PASS. The composed production test now sends messages in both directions and transfers files, typing and read receipts without calling pairing on either PC. Signed group creation and invitations are also tested without prior device pairing. |
+| `go test ./internal/security ./cmd/messenger` | PASS after adding simultaneous first-connection coverage. Automatic key learning/TLS 1.3, raw-socket plaintext exclusion, saved-key restart, block/unblock, changed-key refusal, explicit saved-key reset, signed group-member key checks and invalid hello rejection pass. |
+| `npm run lint` | PASS, frontend TypeScript without generating a frontend bundle. |
+| `npm run typecheck:frontend-tests` | PASS. |
+| `npm run test:frontend` | PASS, all 65 tests. Approval-control assertions were replaced with direct-messaging privacy, blocking and explicit key-reset assertions. |
+| Source `npm run test:electron-renderer` | PASS, 257 checks and zero errors. Includes first-message sending with no saved contact, no approval banner/chat shield, privacy block/unblock, keyboard-accessible optional details, light/dark bounds and existing messaging, files, groups, search, schedules and accessibility flows. |
+| `git diff --check` | PASS. |
+
+The first new renderer run used `.message-bubble` instead of the application's
+existing `.ui-message-bubble` selector. The selector was corrected; the complete
+renderer suite passed afterward. No unresolved application/test failures remain.
+The environment's existing lack of a configured C compiler still prevents a
+race-detector claim; simultaneous first use is tested functionally instead.
+
+The previous approval-based renderer components and periodic security-state
+provider are deleted. Normal chats use the composer immediately; the optional
+privacy panel loads its data when opened. Existing recipient bindings, blocked
+keys, local API tokens/origins and protected identity storage are retained.
+First-use keys are now learned automatically, so independent first-contact
+identity authentication is deliberately no longer provided.
+
+Evidence is in ignored `.codex-backup/frontend-smoke/result.json` and the
+`security-dark.png` / `security-light.png` captures. The temporary source server
+was stopped after verification. No installer was generated or commit created
+by this follow-up. Existing Build 010 was created from `9e96a60` and contains the
+earlier approval workflow; rebuild and update both PCs for the final direct
+messaging code. Physical-PC tests, hostile-network testing and independent
+security review remain outside these automated results.

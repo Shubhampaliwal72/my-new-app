@@ -30,7 +30,7 @@ func (m *Manager) SignGroup(g *domain.Group, self string) error {
 		}
 		id, err := m.DeviceFor(g.Members[i].ID)
 		if err != nil {
-			return fmt.Errorf("connect with each group member first")
+			return fmt.Errorf("could not establish an encrypted connection with %s: %w", g.Members[i].DisplayName, err)
 		}
 		g.Members[i].DeviceID = id
 	}
@@ -47,7 +47,7 @@ func (m *Manager) ValidateGroup(g domain.Group) error {
 		return fmt.Errorf("group membership is not signed by its owner")
 	}
 	if g.OwnerDeviceID != m.Identity.ID && !m.Trusted(g.OwnerDeviceID) {
-		return fmt.Errorf("connect with the group owner first")
+		return fmt.Errorf("the group owner's saved key is unavailable or blocked")
 	}
 	seen := make(map[string]bool)
 	owner := false
@@ -74,7 +74,10 @@ func (m *Manager) GroupReady(g domain.Group) error {
 	}
 	for _, member := range g.Members {
 		if member.DeviceID != m.Identity.ID && !m.Trusted(member.DeviceID) {
-			return fmt.Errorf("connect with each group member before sending")
+			id, err := m.learnExpectedDevice(member.ID, member.DeviceID)
+			if err != nil || id != member.DeviceID {
+				return fmt.Errorf("could not verify the saved group member key for %s", member.DisplayName)
+			}
 		}
 	}
 	return nil

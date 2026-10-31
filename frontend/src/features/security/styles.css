@@ -2,12 +2,4 @@
 .security-dialog .ui-dialog-body { display: grid; gap: 18px; }
 .security-dialog h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .security-request { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg, 16px); margin-block: 12px; }
-.security-fingerprint { display: block; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--inset); color: var(--fg); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; user-select: text; }
-.security-pair-form { display: grid; gap: 12px; }
-.security-banner { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 80; background: var(--surface); box-shadow: var(--shadow); border-color: var(--accent); max-width: calc(100vw - 30px); }
 .group-security-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--accent-soft); color: var(--fg); }
-.connection-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 12px 20px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg, 16px); background: var(--surface); color: var(--fg); }
-.connection-notice > div { flex: 1 1 220px; }
-.connection-notice p { margin-block: 6px 0; }
-.connection-notice > .security-request { width: 100%; min-width: 0; margin: 0; border: 0; padding: 0; }
-.connection-notice > .ui-error { flex-basis: 100%; }

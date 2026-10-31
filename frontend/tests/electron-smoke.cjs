@@ -41,6 +41,7 @@ function route(url,body={},method="GET"){
   if(pathname.startsWith('/api/peers'))return peers;
   if(pathname.startsWith('/api/diagnostics'))return {status:'ACTIVE',udpBound:false,tcpBound:false,ipAddress:profile.ipAddress,eventTimelines:[],clientObservations:[]};
   if(pathname==='/api/messages'){
+    securityFixture.remember(body.targetPeerId);
     const message={...body,from:'me',to:body.targetPeerId,type:'text',outgoing:true,status:'SENDING',timestamp:Date.now()};
     messages.push(message);return message;
   }
@@ -151,6 +152,7 @@ app.whenReady().then(async()=>{
   if(!process.env.LYMORA_RENDERER_URL&&initialConnections!==1)throw new Error('Packaged renderer opened duplicate connections');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
+  await require('./composer-layout-smoke.cjs')({win,evaluate,waitFor,checks});
   if(process.env.LYMORA_PEER_REGRESSION==='duplicates'){
     const count=await evaluate(()=>document.querySelectorAll('[role="button"][aria-label="Renderer Peer 2"]').length);
     if(count!==1)throw new Error(`Same device appears ${count} times with online/offline rows; expected one live entry`);
@@ -183,6 +185,7 @@ app.whenReady().then(async()=>{
   const incoming={id:'incoming-fixture',from:peers[0].displayName,senderPeerId:peers[0].id,to:profile.id,body:'Incoming smoke message',timestamp:Date.now(),outgoing:false,type:'text',status:'DELIVERED'};
   broadcast('/topic/messages',incoming);broadcast('/topic/messages',incoming);
   await waitFor(()=>evaluate(()=>[...document.querySelectorAll('main p')].filter(element=>element.textContent==='Incoming smoke message').length===1),'duplicate inbound event renders once');
+  await require('./message-layout-smoke.cjs')({win,evaluate,waitFor,checks,messages,broadcast,peers,capture,output});
   await require('./floating-ui-smoke.cjs')({win,evaluate,waitFor,checks,capture,output});
   broadcast('/topic/typing',{peerId:peers[0].id,isTyping:true});
   await waitFor(()=>evaluate(()=>document.querySelector('main header')?.textContent.includes('typing')),'typing start renders');
@@ -210,9 +213,9 @@ app.whenReady().then(async()=>{
   checks.push('composer follows its runtime send-button token while the logo preserves its artwork');
   await new Promise(resolve=>setTimeout(resolve,350));
   fs.writeFileSync(path.join(output,'light.png'),(await capture()).toPNG());
-  const border=await evaluate(()=>{const field=document.querySelector('textarea');field.focus();const style=getComputedStyle(field);return {outline:style.outlineWidth,border:style.borderTopWidth,shadow:style.boxShadow};});
+  const border=await evaluate(()=>{const field=document.querySelector('textarea');field.focus();const style=getComputedStyle(field.closest('.composer-input-shell'));return {outline:style.outlineWidth,border:style.borderTopWidth,shadow:style.boxShadow};});
   if((parseFloat(border.border)<.5||parseFloat(border.border)>1.25)||!border.shadow.includes('inset'))throw new Error('Inset composer field is missing: '+JSON.stringify(border));
-  checks.push('composer has an inset field with its own border and keyboard focus indicator');
+  checks.push('composer has one rounded input surface with its own border and keyboard focus indicator');
   await evaluate(()=>document.querySelector('[aria-label="Choose emoji"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Emoji picker"] button[data-unified]')),'emoji library loads locally');
   await evaluate(()=>document.querySelector('[aria-label="Emoji picker"] button[data-unified]').click());
@@ -280,7 +283,7 @@ app.whenReady().then(async()=>{
   await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&document.activeElement?.getAttribute('aria-label')==='Your profile'),'Escape closes the moved dialog and restores focus');
   await require('./groups-smoke.cjs')({win,evaluate,waitFor,checks,groupFixture,capture,output});
   await require('./support-smoke.cjs')({win,evaluate,waitFor,checks,capture,output});
-  await require('./security-smoke.cjs')({evaluate,waitFor,checks,securityFixture,capture,output});
+  await require('./security-smoke.cjs')({win,evaluate,waitFor,checks,securityFixture,capture,output});
   await require('./ember-ui-smoke.cjs')({win,evaluate,waitFor,checks,output,capture});
   await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');

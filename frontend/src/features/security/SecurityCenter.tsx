@@ -1,43 +1,50 @@
 import { useEffect, useState } from 'react';
-import { ShieldCheck, UserPlus } from 'lucide-react';
 import Dialog from '../../components/ui/Dialog';
-import { readableFingerprint, securityAction } from './api';
-import { useDeviceConnections } from './DeviceConnections';
-import { activeRequest } from './connections';
-import PairingSession from './PairingSession';
+import { errorMessage } from '../../types/guards';
+import { securityAction, securityStatus, type SecurityStatus } from './api';
+
+export function DevicePrivacyContent({ status, busy, confirm, setConfirm, action }: {
+  status: SecurityStatus; busy: boolean; confirm: string; setConfirm: (value: string) => void;
+  action: (operation: () => Promise<unknown>) => void;
+}) {
+  return <>
+    <p>Choose a nearby device and start messaging. Messages and files use encrypted connections automatically.</p>
+    <p className="ui-muted">Nearby devices can message you while LAN access is enabled. Names are not verified identities. Use a network you trust.</p>
+    <section><h3>Known devices</h3>
+      {!status.contacts.some(contact => contact.conversation) && <p className="ui-muted">Devices appear here after their first encrypted connection.</p>}
+      {status.contacts.filter(contact => contact.conversation).map(contact => <article key={contact.deviceId} className="security-request">
+        <strong>{contact.name}</strong><span className="ui-muted">{contact.revoked ? 'Blocked' : 'Saved device key'}</span>
+        {contact.revoked ? <button className="ui-button" disabled={busy} onClick={() => action(() => securityAction('unblock', { id: contact.deviceId }))}>Unblock device</button> : <button className="ui-button" disabled={busy} onClick={() => action(() => securityAction('revoke', { id: contact.deviceId }))}>Block device</button>}
+        <details className="ui-advanced"><summary tabIndex={0}>Device key changed after reinstalling?</summary>
+          {confirm === contact.deviceId ? <><p>Reset the saved key for this conversation? The next device key will be learned automatically. Do this only after checking the device with its owner. Your history stays here; the old key remains blocked.</p><div className="ui-actions"><button className="ui-button" disabled={busy} onClick={() => setConfirm('')}>Keep saved key</button><button className="ui-button" disabled={busy} onClick={() => action(async () => { await securityAction('forget', { id: contact.deviceId }); setConfirm(''); })}>Reset saved key</button></div></> : <button className="ui-button" disabled={busy} onClick={() => setConfirm(contact.deviceId)}>Review saved key reset</button>}
+        </details>
+      </article>)}
+    </section>
+    <details className="ui-advanced"><summary tabIndex={0}>How encryption works</summary><p>The first encrypted connection saves the device's public key automatically. Later connections check that same key. This does not independently verify who controls a device on the first connection. Local history is not encrypted on disk.</p></details>
+  </>;
+}
 
 export default function SecurityCenter() {
-  const { status, busy, error, refresh, action } = useDeviceConnections();
-  const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState('');
-  const [revoke, setRevoke] = useState('');
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [confirm, setConfirm] = useState('');
+  const [status, setStatus] = useState<SecurityStatus | null>(null);
   useEffect(() => {
-    const show = (event: Event) => { const detail = (event as CustomEvent<unknown>).detail; if (typeof detail === 'string') setTarget(detail); setOpen(true); void refresh().catch(() => {}); };
+    const show = () => { setError(''); setConfirm(''); setOpen(true); };
     window.addEventListener('lymora:security', show);
     return () => window.removeEventListener('lymora:security', show);
-  }, [refresh]);
-  const pending = status?.sessions.filter(session => activeRequest(session.state)) || [];
-  const incoming = pending.filter(session => session.state === 'compare' && !session.outgoing);
-  return <>
-    {!open && incoming.length > 0 && <button className="security-banner ui-button" onClick={() => setOpen(true)}><UserPlus size={18} />{incoming.length === 1 ? `${incoming[0].name || 'A nearby device'} wants to connect` : `${incoming.length} connection requests`}</button>}
-    {open && <Dialog title="Device connections" description="Connect once. Chat and share files over your local network." onClose={() => { setOpen(false); setRevoke(''); }} busy={busy} className="security-dialog">
-      {!status ? <p role="status">Waiting for Lymora's local service. Please try again in a moment.</p> : <>
-        {status.sessions.filter(session => session.state !== 'paired').map(session => <PairingSession key={session.id} session={session} action={action} busy={busy} candidates={status.candidates} />)}
-        <form onSubmit={event => { event.preventDefault(); void action(() => securityAction('connect', { target })); }} className="security-pair-form">
-          <label className="ui-field">Nearby device<select required value={target} onChange={event => setTarget(event.target.value)}><option value="">Choose a device</option>{status.candidates.filter(peer => /^\d+\.\d+\.\d+\.\d+:\d+$/.test(peer.id)).map(peer => <option key={peer.id} value={peer.id}>{peer.displayName}</option>)}</select></label>
-          <button className="ui-button ui-primary" disabled={busy || !target || pending.some(session => session.address === target)}>Connect</button>
-          <p className="ui-muted">The other person accepts once. Only accept devices you recognize.</p>
-        </form>
-        <section><h3>Connected devices</h3>{!status.contacts.some(contact => !contact.revoked) && <p className="ui-muted">No connected devices yet.</p>}
-          {status.contacts.filter(contact => !contact.revoked).map(contact => <article key={contact.deviceId} className="security-request">
-            <strong>{contact.name}</strong><span className="ui-muted">Saved connection</span>
-            <details className="ui-advanced"><summary>Connection details</summary><code className="security-fingerprint">{readableFingerprint(contact.fingerprint)}</code></details>
-            {revoke === contact.deviceId ? <><p>Disconnect this device? Your history stays on this PC. Connecting again will need acceptance.</p><div className="ui-actions"><button className="ui-button" disabled={busy} onClick={() => setRevoke('')}>Keep connected</button><button className="ui-button" disabled={busy} onClick={() => void action(async () => { await securityAction('revoke', { id: contact.deviceId }); setRevoke(''); })}>Disconnect device</button></div></> : <button className="ui-button" disabled={busy} onClick={() => setRevoke(contact.deviceId)}>Disconnect device</button>}
-          </article>)}
-        </section>
-        <details className="ui-advanced"><summary>Privacy & technical details</summary><h3><ShieldCheck size={18}/>Your device fingerprint</h3><code className="security-fingerprint">{readableFingerprint(status.fingerprint)}</code><p>Chats and file transfers use encrypted connections. Without comparing fingerprints on both PCs, the first connection cannot rule out device impersonation. Saved device keys are checked on later connections. Local history is not encrypted on disk.</p></details>
-      </>}
-      {error && <p className="ui-error" role="alert">{error}</p>}
-    </Dialog>}
-  </>;
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    let disposed = false;
+    void securityStatus().then(value => { if (!disposed) setStatus(value); }).catch(failure => { if (!disposed) setError(errorMessage(failure, 'The local service is unavailable.')); });
+    return () => { disposed = true; };
+  }, [open]);
+  const action = (operation: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true); setError('');
+    void operation().then(async () => setStatus(await securityStatus())).catch(failure => setError(errorMessage(failure))).finally(() => setBusy(false));
+  };
+  return open ? <Dialog title="Device privacy" description="Messaging works directly. Manage blocked devices here if needed." onClose={() => setOpen(false)} busy={busy} className="security-dialog">
+    {status ? <DevicePrivacyContent status={status} busy={busy} confirm={confirm} setConfirm={setConfirm} action={action}/> : <p role="status">Loading device privacy settings…</p>}
+    {error && <p className="ui-error" role="alert">{error}</p>}
+  </Dialog> : null;
 }

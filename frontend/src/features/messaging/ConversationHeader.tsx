@@ -1,6 +1,5 @@
 import ConversationTools from './ConversationTools';
-import { Star, Trash2, ShieldCheck } from "lucide-react";
-import { openDeviceSecurity } from '../security/api';
+import { Star, Trash2 } from "lucide-react";
 import Presence from '../../components/ui/Presence';
 import { getInitials } from '../../components/IdentityCard';
 import type { usePreferences } from '../settings/usePreferences';
@@ -42,7 +41,6 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
     </div>
 
     <ConversationTools search={onSearch} schedule={onSchedule} gallery={onGallery} disabled={selectedPeer.id==='self-station'}>
-      {selectedPeer.id!=='self-station'&&<button type="button" className="ui-icon-button" aria-label="Device connection details" data-tooltip="Device connection details" data-tooltip-side="bottom" onClick={()=>openDeviceSecurity(selectedPeer.id)}><ShieldCheck size={18}/></button>}
       <button
         type="button"
         onClick={() => setIsClearChatModalOpen(true)}

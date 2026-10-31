@@ -72,7 +72,7 @@ func (m *Manager) Bind(message *domain.MessagePayload, target string) error {
 		return err
 	}
 	if message.TargetDeviceID != "" && message.TargetDeviceID != id {
-		return fmt.Errorf("the recipient's device key changed; review Device connections before retrying")
+		return fmt.Errorf("the recipient's device key changed; review saved keys in Privacy settings before retrying")
 	}
 	message.TargetDeviceID = id
 	message.DeviceID = m.Identity.ID
@@ -80,7 +80,7 @@ func (m *Manager) Bind(message *domain.MessagePayload, target string) error {
 }
 func (m *Manager) CheckBound(message *domain.MessagePayload, target string) error {
 	if message.TargetDeviceID == "" {
-		return fmt.Errorf("older queued message paused; connect to the device, then choose Retry")
+		return fmt.Errorf("older queued message paused; choose Retry to send it to the current device")
 	}
 	return m.Bind(message, target)
 }

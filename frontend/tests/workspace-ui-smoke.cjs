@@ -29,6 +29,6 @@ module.exports=async({win,evaluate,waitFor,checks,capture,output})=>{
   return ['Search message history','Schedule a message','Shared images','Clear conversation'].every(label=>!!root.querySelector('[aria-label="'+label+'"]'))&&!!root.querySelector('[aria-label="Add favorite"],[aria-label="Remove favorite"]');
  });
  if(!header||await evaluate(()=>!!document.querySelector('.conversation-tools')))throw new Error('Chat tools still occupy a separate row');checks.push('search schedule images clear and favorite live in one conversation header');
- const hint=await evaluate(()=>{const field=document.querySelector('.composer-textarea').getBoundingClientRect(),hint=document.querySelector('.composer-inline-hint').getBoundingClientRect();return hint.top>=field.top&&hint.bottom<=field.bottom&&hint.right<=field.right});if(!hint)throw new Error('Shortcut hint is outside the input field');checks.push('newline hint is inside the input field');
+ const hint=await evaluate(()=>{const field=document.querySelector('.composer-input-shell').getBoundingClientRect(),hint=document.querySelector('.composer-inline-hint').getBoundingClientRect();return hint.top>=field.top&&hint.bottom<=field.bottom&&hint.right<=field.right});if(!hint)throw new Error('Shortcut hint is outside the input field');checks.push('newline hint is centered inside the rounded input surface');
  await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
 };

@@ -2,9 +2,6 @@ import {useNotify} from '../../components/ui/Notifications';
 import {useEffect,useState} from 'react';
 import ScheduledMessages from './ScheduledMessages';
 import MediaGallery from './MediaGallery';
-import ConnectionNotice from '../security/ConnectionNotice';
-import { useDeviceConnections } from '../security/DeviceConnections';
-import { connectionForPeer } from '../security/connections';
 import type { usePeers } from '../contacts/usePeers';
 import type { usePeerProbe } from '../diagnostics/usePeerProbe';
 import type { usePreferences } from '../settings/usePreferences';
@@ -57,12 +54,10 @@ export default function ConversationWorkspace({
   changeInputText,handleSendFile,fileUploadName,cancelFileUpload
 }: Props) {
   const notify=useNotify();
-  const {status:connectionStatus}=useDeviceConnections();
-  const connected=selectedPeer?.id==='self-station'||!!selectedPeer&&connectionForPeer(connectionStatus,selectedPeer).connected;
   useEffect(()=>{if(messageActionError)notify(messageActionError)},[messageActionError,notify]);
   const [galleryOpen,setGalleryOpen]=useState(false),[scheduleOpen,setScheduleOpen]=useState(false);
   return (<main className="conversation-workspace flex-1 h-full flex flex-col overflow-hidden relative">
-<FileDropZone key={selectedPeerId} disabled={!connected||!selectedPeerId||selectedPeerId==='self-station'} send={handleSendFile} cancel={cancelFileUpload} uploading={!!fileUploadName}>
+<FileDropZone key={selectedPeerId} disabled={!selectedPeerId||selectedPeerId==='self-station'} send={handleSendFile} cancel={cancelFileUpload} uploading={!!fileUploadName}>
     {/* Conversation header */}
     <ConversationHeader onSearch={onSearch} onSchedule={()=>setScheduleOpen(true)} onGallery={()=>setGalleryOpen(true)}
       isLight={isLight}
@@ -93,7 +88,7 @@ export default function ConversationWorkspace({
 
 
     {/* Chat Input Dock */}
-    {connected?<MessageComposer
+    <MessageComposer
       replyTo={replyTo} cancelReply={cancelReply}
       isLight={isLight}
       sendErrorNotice={sendErrorNotice}
@@ -105,7 +100,7 @@ export default function ConversationWorkspace({
       textareaRef={textareaRef}
       inputText={inputText}
       changeInputText={changeInputText}
-    />:selectedPeer&&<ConnectionNotice peer={selectedPeer}/>}
+    />
   {scheduleOpen&&selectedPeerId&&<ScheduledMessages target={selectedPeerId} initialBody={inputText} onScheduled={body=>{if(inputText===body)changeInputText('')}} close={()=>setScheduleOpen(false)}/>}
   {galleryOpen&&<MediaGallery messages={(messages[selectedPeerId||'']||[]).filter(message=>!message.deletedAt)} close={()=>setGalleryOpen(false)}/>}
   </FileDropZone></main>);

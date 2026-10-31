@@ -29,10 +29,13 @@ func TestGroupMembershipSignatureAndActorBinding(t *testing.T) {
 		t.Fatal("group membership modified without owner's signature")
 	}
 }
-func TestLegacyAndUnpairedGroupsCannotBeSilentlySecured(t *testing.T) {
+func TestLegacyGroupRequiresOwnerSignatureWithoutDeviceApproval(t *testing.T) {
 	a, b := newFixture(t), newFixture(t)
 	g := domain.Group{OwnerID: a.self.ID, Members: []domain.GroupMember{{ID: a.self.ID}, {ID: b.self.ID}}}
-	if a.manager.ValidateGroup(g) == nil || a.manager.SignGroup(&g, a.self.ID) == nil {
-		t.Fatal("legacy/unpaired group automatically trusted")
+	if a.manager.ValidateGroup(g) == nil || b.manager.SignGroup(&g, b.self.ID) == nil {
+		t.Fatal("unsigned group or unauthorized owner accepted")
+	}
+	if err := a.manager.SignGroup(&g, a.self.ID); err != nil {
+		t.Fatal("owner could not create a group without prior device approval:", err)
 	}
 }
