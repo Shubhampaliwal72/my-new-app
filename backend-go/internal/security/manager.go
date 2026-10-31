@@ -32,6 +32,7 @@ type Manager struct {
 	context     context.Context
 	cancel      context.CancelFunc
 	pairWorkers sync.WaitGroup
+	requests    map[string]bool
 }
 type attempt struct {
 	since time.Time
@@ -44,6 +45,7 @@ func New(identity *Identity, directory string, self func() *domain.Peer, peers f
 	}
 	m := &Manager{Identity: identity, Self: self, Peers: peers, path: filepath.Join(directory, "trust-v1.json"), contacts: make(map[string]Contact), sessions: make(map[string]*Session), connections: make(map[*guardedConn]bool), attempts: make(map[string]attempt), hints: make(map[string]string), slots: make(chan struct{}, 32)}
 	m.raw = make(map[net.Conn]bool)
+	m.requests = make(map[string]bool)
 	m.context, m.cancel = context.WithCancel(context.Background())
 	if err := m.load(); err != nil {
 		m.cancel()
@@ -70,7 +72,7 @@ func (m *Manager) Bind(message *domain.MessagePayload, target string) error {
 		return err
 	}
 	if message.TargetDeviceID != "" && message.TargetDeviceID != id {
-		return fmt.Errorf("recipient identity changed; review pairing and retry explicitly")
+		return fmt.Errorf("the recipient's device key changed; review Device connections before retrying")
 	}
 	message.TargetDeviceID = id
 	message.DeviceID = m.Identity.ID
@@ -78,7 +80,7 @@ func (m *Manager) Bind(message *domain.MessagePayload, target string) error {
 }
 func (m *Manager) CheckBound(message *domain.MessagePayload, target string) error {
 	if message.TargetDeviceID == "" {
-		return fmt.Errorf("legacy queued message paused; pair the device and retry explicitly")
+		return fmt.Errorf("older queued message paused; connect to the device, then choose Retry")
 	}
 	return m.Bind(message, target)
 }

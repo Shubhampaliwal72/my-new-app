@@ -6,14 +6,23 @@ It is not an independent security audit or a certification.
 
 ## What changes for a user
 
-1. Update **both PCs** with a fresh build of this code. Old plaintext peers cannot communicate with this secure version. No installer was generated during this task.
-2. Open a conversation and choose its shield icon, or open **Settings → Privacy → Paired devices**.
-3. Request pairing with the other PC. Both users open Paired devices and compare **all eight groups of the full 64-character session fingerprint**, in person or through another channel they already trust. Do not approve a mismatch.
-4. Each user explicitly selects the existing conversation to link, checks the fingerprint comparison and history-link confirmations, then chooses Confirm match. One user's approval is insufficient.
-5. If confirmation is interrupted, cancel and repeat pairing on both PCs. A local success display alone cannot prove that the other computer has retained its state; a subsequent authenticated connection also requires its current trust.
-6. Unpair device closes active local connections and prevents further communication until explicitly paired again. It retains chat history and cannot recall copies already delivered elsewhere.
+1. Use an updated build on **both PCs**. Old plaintext peers cannot communicate with this secure version.
+2. Select a nearby device and choose **Connect** inside the conversation. The request records your approval; it does not approve the other PC on your behalf.
+3. The other person chooses **Accept connection** in their chat or connection-request panel. There is no required code entry, fingerprint checkbox, or history dropdown in the normal flow.
+4. Start messaging after acceptance completes. The saved public keys are checked automatically on later connections and survive restart. Discovery alone never approves a device.
+5. For extra protection during the first connection, open **Optional: compare connection fingerprints** on both PCs. Compare all eight groups of the full 64-character fingerprint through a channel you trust before accepting. Decline/cancel if they differ. Without comparison, the first connection is vulnerable to active impersonation or a man-in-the-middle; encryption is not proof of a person's identity.
+6. **Settings → Privacy → Device connections** offers saved connections and **Disconnect device**. Disconnecting closes local connections, keeps history, and requires a new request/acceptance to reconnect. Interrupted requests can be cancelled and retried.
+
+The Connect action applies to the selected conversation and says that local history stays on this PC. Incoming acceptance uses the displayed device's current conversation by default. **Use a previous conversation** is an optional advanced choice for linking retained history after an address change; it is not selected by hostname matching. Replacing a saved key still requires disconnecting the previous device explicitly. Old records are never retroactively authenticated.
 
 Existing onboarding completion, LAN consent, notification settings, startup settings and download preferences remain in their existing local stores. No new account, email, phone, internet service, camera permission or automatic contact approval is introduced.
+
+Previously accepted device keys remain connected; the simpler flow does not reset
+or weaken their saved-key checks. There is no new preference or trust-file format.
+Repeated Connect clicks share one pending request. Chat controls wait for a saved
+connection, while old history stays readable. Requests claiming an existing
+contact's address with a different key cannot interrupt that contact's normal
+chat controls or overwrite its saved key.
 
 ## Identity and private-key storage
 
@@ -41,7 +50,7 @@ Back up the **entire userData directory with Lymora closed**, including Electron
 
 Pairing uses its own TLS ALPN, `lymora-pair/1`. Before trust exists, a self-signed certificate proves possession of its key but does **not** establish trust.
 
-The comparison digest binds a version/domain label, initiator/responder roles, both full public keys, both independently generated 256-bit nonces, advertised names and listening ports. Both sides display the same complete digest. Each user's approval produces an Ed25519 signature over that session-specific transcript digest. Neither an unsigned confirmation nor a signature for a previous transcript is accepted. No six-digit truncated code is used.
+The comparison digest binds a version/domain label, initiator/responder roles, both full public keys, both independently generated 256-bit nonces, advertised names and listening ports. Both sides can display the same complete digest in optional details. Connect records the initiating user's consent and signs only the resulting session; Accept connection records the receiver's consent. Neither an unsigned confirmation nor a signature for a previous transcript is accepted. These signatures prove possession of the presented keys, not human identity. Full fingerprint comparison remains the optional independent identity check; no truncated six-digit substitute is used. The original comparison-first API remains compatible.
 
 Both valid confirmations are required before durable trust is written. A stored-confirmation exchange follows; detected disconnects revoke the affected local pairing. As with any distributed exchange, a final acknowledgement can be lost: the UI does not treat one endpoint's status as proof of the other endpoint's storage. TLS data admission independently checks current local trust on both endpoints, so a partial state cannot silently authorize communication at the unpaired endpoint. Repeat explicit pairing after an interrupted exchange.
 
@@ -73,7 +82,7 @@ Existing isolated plaintext characterization fixtures retain an injectable trans
 
 New groups require paired members. Their creator signs the full immutable group definition, including each member's device ID and the owner's public key. Receivers verify that the authenticated invite sender is that owner. Incoming messages/files must match an actor and recipient in the signed definition. A paired member cannot impersonate another member or change the membership signature.
 
-An invitation is stored as **pending approval**. Its member list is available before accepting. Sending/receiving group content requires local acceptance and paired member identities. Existing groups keep their history and are initially unverified: the original local creator chooses **Secure existing group**, each participant pairs the necessary devices and explicitly accepts the signed invitation. Migration preserves old messages/local edits; it does not retrospectively authenticate their authorship.
+An invitation is stored as **pending approval**. Its member list is available before accepting. Sending/receiving group content requires local acceptance and connected member identities. Existing groups keep their history: the original local creator chooses **Enable group messaging**, each participant connects with the necessary devices and explicitly accepts the signed invitation. Migration preserves old messages/local edits; it does not retrospectively authenticate their authorship.
 
 This release deliberately keeps membership immutable. It does not add role changes, remote editing/deletion, polls, reactions, shared pins, owner transfer, a group ratchet or MLS. Pairwise TLS plus signed membership is the implemented group protection; it is not a stronger group E2EE claim.
 
@@ -104,11 +113,12 @@ Unpair persists revocation and closes tracked inbound/outbound pooled, typing an
 | `internal/app/{service,security,group_security,scheduled}.go`, `internal/httpapi/{router,groups}.go` | Protected local pairing/group controls and scheduler policy. |
 | `internal/discovery/{manager,broadcast,direct,sweep,receive,learn}.go`, `internal/protocol/{presence,tcp,limits}.go` | Public route hints, secure probes, protocol 3 and bounded framing. |
 | `backend-go/go.mod`, `internal/architecture/dependencies_test.go` | Go 1.25 minimum and an explicit isolated security-package dependency boundary; no new Go dependencies. |
-| `frontend/src/features/security/{api.ts,SecurityCenter.tsx,PairingSession.tsx,styles.css}` | Shared pairing UI, full fingerprint, two explicit consent choices and unpair controls using existing theme/dialog components. |
+| `frontend/src/features/security/{api.ts,DeviceConnections.tsx,connections.ts,ConnectionNotice.tsx,SecurityCenter.tsx,PairingSession.tsx,styles.css}` | One shared status feed, an in-chat Connect/Accept flow, optional full fingerprint/history-link details and saved-device disconnection, using existing themes/dialogs. |
 | `frontend/src/app/App.tsx`, `features/messaging/ConversationHeader.tsx`, `features/onboarding/{PermissionsSettings,NetworkStep}.tsx`, `features/settings/SettingsDialog.tsx`, `index.css` | Mount the shared security center, chat/settings entry points, accurate privacy copy and existing global stylesheet entry. |
 | `frontend/src/features/groups/{types.ts,GroupWorkspace.tsx}`, `types/{messenger,guards}.ts`, `features/contacts/peerIdentity.ts` | Secure-group migration/acceptance UI and protection against name-based identity/history merging. |
 | `frontend/src/features/support/content.ts`, `electron/resources/license.txt` | Explain actual transport protection and local-storage limitations without certification claims. |
 | New Go security/migration/composition/protocol tests; Electron key/readiness/native tests; frontend security/unit/renderer fixtures and smoke tests | Exercise rejection, migration and existing functionality. Protocol golden fixtures now explicitly expect version 3. |
+| `internal/security/quick_connect_test.go` | Exercises the real Connect/Accept HTTP actions, no trust before acceptance, TLS 1.3 payload exchange, restart persistence, disconnection, duplicate clicks, decline and refusal of replacement keys at a saved address. |
 | `scripts/run-security-native.cjs` | New standalone test launcher for two real Electron OS-key-store launches; writes only ignored test data. |
 | `docs/SECURITY_PHASE2_PROPOSAL.md` | Record approval of this foundation while retaining the broader historical proposal for reference. |
 

@@ -51,7 +51,7 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		sessions := make([]map[string]interface{}, 0, len(m.sessions))
 		for _, s := range m.sessions {
-			sessions = append(sessions, map[string]interface{}{"id": s.ID, "deviceId": s.DeviceID, "name": s.Name, "address": s.Address, "fingerprint": s.Fingerprint, "comparison": s.Comparison, "expiresAt": s.ExpiresAt, "state": s.State, "error": s.Error})
+			sessions = append(sessions, map[string]interface{}{"id": s.ID, "deviceId": s.DeviceID, "name": s.Name, "address": s.Address, "fingerprint": s.Fingerprint, "comparison": s.Comparison, "expiresAt": s.ExpiresAt, "state": s.State, "error": s.Error, "outgoing": s.Outgoing})
 		}
 		m.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"deviceId": m.Identity.ID, "fingerprint": m.Identity.Fingerprint, "contacts": contacts, "sessions": sessions, "candidates": m.Peers()})
@@ -76,9 +76,11 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch request.Action {
+	case "connect":
+		err = m.StartConnect(request.Target)
 	case "pair":
 		err = m.StartPair(request.Target)
-	case "confirm":
+	case "confirm", "accept":
 		err = m.Confirm(request.ID, request.Link)
 	case "cancel":
 		err = m.Cancel(request.ID)

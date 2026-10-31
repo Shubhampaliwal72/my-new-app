@@ -23,6 +23,7 @@ type Session struct {
 	ExpiresAt   int64  `json:"expiresAt"`
 	State       string `json:"state"`
 	Error       string `json:"error,omitempty"`
+	Outgoing    bool   `json:"outgoing"`
 	link        string
 	decision    chan bool
 	done        chan struct{}
@@ -89,8 +90,25 @@ func (m *Manager) reserve(ip string) bool {
 	return row.count <= 5
 }
 func (m *Manager) StartPair(target string) error {
+	return m.startPair(target, false)
+}
+
+// StartConnect records the initiating user's Connect click. The receiving
+// device still needs an explicit acceptance before either side saves trust.
+// Optional fingerprint comparison remains available through StartPair.
+func (m *Manager) StartConnect(target string) error {
+	return m.startPair(target, true)
+}
+
+func (m *Manager) startPair(target string, approve bool) error {
 	if !validAddress(target) {
 		return fmt.Errorf("choose a discovered device address")
+	}
+	m.mu.Lock()
+	requested := m.requests[target]
+	m.mu.Unlock()
+	if requested {
+		return nil
 	}
 	host, _, _ := net.SplitHostPort(target)
 	if !m.reserve(host) {
@@ -101,13 +119,19 @@ func (m *Manager) StartPair(target string) error {
 		m.mu.Unlock()
 		return fmt.Errorf("device security stopped")
 	}
+	if m.requests[target] {
+		m.mu.Unlock()
+		return nil
+	}
+	m.requests[target] = true
 	m.pairWorkers.Add(1)
 	m.mu.Unlock()
 	go func() {
 		defer m.pairWorkers.Done()
+		defer func() { m.mu.Lock(); delete(m.requests, target); m.mu.Unlock() }()
 		conn, err := m.client(target, PairProtocol, "", 5*time.Second)
 		if err != nil {
-			m.recordPairError(target, "The secure pairing request failed. Update both PCs and try again.")
+			m.recordPairError(target, "Could not reach this device. Check that Lymora is open on both PCs, then try again.")
 			return
 		}
 		defer conn.Close()
@@ -127,7 +151,7 @@ func (m *Manager) StartPair(target string) error {
 		if err != nil {
 			return
 		}
-		m.runPair(conn, key, remote, comparison(local, remote, m.Identity.key.Public().(ed25519.PublicKey), key), target)
+		m.runPair(conn, key, remote, comparison(local, remote, m.Identity.key.Public().(ed25519.PublicKey), key), target, approve)
 	}()
 	return nil
 }
@@ -149,11 +173,12 @@ func (m *Manager) receivePair(conn *tls.Conn, key ed25519.PublicKey) {
 		return
 	}
 	_ = conn.SetDeadline(time.Now().Add(2 * time.Minute))
-	m.runPair(conn, key, remote, comparison(remote, local, key, m.Identity.key.Public().(ed25519.PublicKey)), "")
+	m.runPair(conn, key, remote, comparison(remote, local, key, m.Identity.key.Public().(ed25519.PublicKey)), "", false)
 }
-func (m *Manager) runPair(conn net.Conn, key ed25519.PublicKey, remote hello, code, target string) {
+func (m *Manager) runPair(conn net.Conn, key ed25519.PublicKey, remote hello, code, target string, approve bool) {
 	host, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
 	s := &Session{ID: code, DeviceID: DeviceID(key), Name: remote.Name, Address: net.JoinHostPort(host, fmt.Sprint(remote.Port)), Fingerprint: Fingerprint(key), Comparison: code, ExpiresAt: time.Now().Add(2 * time.Minute).UnixMilli(), State: "compare", link: target, decision: make(chan bool, 1), done: make(chan struct{}), conn: conn}
+	s.Outgoing = target != ""
 	m.mu.Lock()
 	if m.closed || len(m.sessions) >= 8 {
 		m.mu.Unlock()
@@ -173,6 +198,12 @@ func (m *Manager) runPair(conn net.Conn, key ed25519.PublicKey, remote hello, co
 		remoteApproval <- err
 	}()
 	setState := func(state, detail string) { m.mu.Lock(); s.State = state; s.Error = detail; m.mu.Unlock() }
+	if approve {
+		if err := m.Confirm(s.ID, target); err != nil {
+			setState("failed", err.Error())
+			return
+		}
+	}
 	timer := time.NewTimer(time.Until(time.UnixMilli(s.ExpiresAt)))
 	defer timer.Stop()
 	select {
@@ -181,26 +212,26 @@ func (m *Manager) runPair(conn net.Conn, key ed25519.PublicKey, remote hello, co
 		setState("cancelled", "")
 		return
 	case <-timer.C:
-		setState("expired", "Pairing expired. Start again on both PCs.")
+		setState("expired", "Connection request expired. Choose Connect to try again.")
 		return
 	}
 	proof := confirmation{base64.StdEncoding.EncodeToString(ed25519.Sign(m.Identity.key, []byte("lymora-pair-confirm-v1\x00"+code)))}
 	if writeControl(conn, proof) != nil {
-		setState("failed", "The other device disconnected. Pair again.")
+		setState("failed", "The other device disconnected. Choose Connect to try again.")
 		return
 	}
-	setState("waiting", "Waiting for confirmation on the other PC.")
+	setState("waiting", "")
 	select {
 	case err := <-remoteApproval:
 		if err != nil {
-			setState("failed", "Pairing was cancelled or verification failed.")
+			setState("failed", "The request was declined, cancelled, or could not be verified.")
 			return
 		}
 	case <-s.done:
 		setState("cancelled", "")
 		return
 	case <-timer.C:
-		setState("expired", "The other PC did not confirm in time.")
+		setState("expired", "The other PC did not accept in time. Choose Connect to try again.")
 		return
 	}
 	// Both signatures bind the full keys, nonces, role labels and protocol.
@@ -210,13 +241,13 @@ func (m *Manager) runPair(conn net.Conn, key ed25519.PublicKey, remote hello, co
 		return
 	}
 	if writeControl(conn, map[string]string{"stored": code}) != nil {
-		setState("failed", "Confirmation interrupted. Pair again.")
+		setState("failed", "Connection interrupted. Choose Connect to try again.")
 		_ = m.Revoke(s.DeviceID)
 		return
 	}
 	var stored map[string]string
 	if readControl(conn, &stored) != nil || stored["stored"] != code {
-		setState("failed", "Confirmation interrupted. Pair again.")
+		setState("failed", "Connection interrupted. Choose Connect to try again.")
 		_ = m.Revoke(s.DeviceID)
 		return
 	}

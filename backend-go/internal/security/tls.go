@@ -26,7 +26,7 @@ func (m *Manager) tlsConfig(protocol, expected string) *tls.Config {
 				return fmt.Errorf("cannot connect a device to itself")
 			}
 			if protocol == DataProtocol && (id != expected && expected != "" || !m.Trusted(id)) {
-				return domain.SecurityError{Reason: "Device is unpaired, revoked or its key has changed. Review pairing on both PCs."}
+				return domain.SecurityError{Reason: "This device is not connected, was disconnected, or its key changed. Review Device connections."}
 			}
 			return nil
 		}}
@@ -41,14 +41,14 @@ func (m *Manager) client(address, protocol, expected string, timeout time.Durati
 	conn := tls.Client(raw, m.tlsConfig(protocol, expected))
 	if err = conn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		return nil, fmt.Errorf("secure connection failed; update and pair both devices: %w", err)
+		return nil, fmt.Errorf("encrypted connection failed; check that both PCs are updated and have accepted the connection: %w", err)
 	}
 	return conn, nil
 }
 func (m *Manager) Dial(target, address string, timeout time.Duration) (net.Conn, error) {
 	contact, ok := m.contact(target)
 	if !ok {
-		return nil, domain.SecurityError{Reason: "Pair this device before sending."}
+		return nil, domain.SecurityError{Reason: "Connect to this device before sending."}
 	}
 	conn, err := m.client(address, DataProtocol, contact.DeviceID, timeout)
 	if err != nil {

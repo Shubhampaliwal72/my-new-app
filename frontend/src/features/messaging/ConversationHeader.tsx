@@ -42,7 +42,7 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
     </div>
 
     <ConversationTools search={onSearch} schedule={onSchedule} gallery={onGallery} disabled={selectedPeer.id==='self-station'}>
-      {selectedPeer.id!=='self-station'&&<button type="button" className="ui-icon-button" aria-label="Review device pairing" data-tooltip="Review device pairing" data-tooltip-side="bottom" onClick={()=>openDeviceSecurity(selectedPeer.id)}><ShieldCheck size={18}/></button>}
+      {selectedPeer.id!=='self-station'&&<button type="button" className="ui-icon-button" aria-label="Device connection details" data-tooltip="Device connection details" data-tooltip-side="bottom" onClick={()=>openDeviceSecurity(selectedPeer.id)}><ShieldCheck size={18}/></button>}
       <button
         type="button"
         onClick={() => setIsClearChatModalOpen(true)}

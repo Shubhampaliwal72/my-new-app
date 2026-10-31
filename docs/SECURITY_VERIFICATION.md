@@ -56,3 +56,36 @@ Initial sandbox-only Go invocation could not write the installed compiler cache;
 No application test failures remain in the final runs. The race-detector check remains unavailable. Two physical Windows PCs, actual installer upgrades/uninstall data choices, hostile-router packet capture, forced-power-loss/long-transfer interruption, and independent review of the pairing/group/migration design were not performed. Renderer fixtures do not prove the production Electron main notification/tray path on two PCs; the Go and native storage checks cover different boundaries.
 
 Before distributing this compatibility-changing release, update both PCs together, retain full local-data backups, compare the complete pairing fingerprint on both screens, test both directions and verify the intended LAN packet paths externally. These are verification limits, not extra automatic permissions or a new trust mechanism.
+
+## Simpler device connections — 2026-11-01
+
+This follow-up supersedes the original mandatory-comparison UI described above.
+The initiating user clicks Connect; the recipient accepts once. Full comparison
+and previous-conversation selection remain in optional details. Existing saved
+keys, TLS 1.3, protected key storage, revocation and local API/IPC protection are
+retained. Without independent fingerprint comparison, first-contact active
+impersonation is outside the protection provided by acceptance alone.
+
+| Check | Final result |
+| --- | --- |
+| `go test ./...` | PASS, including production composition, messaging, groups, file transfer and security tests. |
+| `go test ./internal/security` after the final status correction | PASS. New quick-connection cases test HTTP Connect/Accept, no trust before recipient acceptance, actual TLS 1.3 exchange, restart persistence, decline, duplicate clicks, disconnection and refusal of a new key claiming an existing address. |
+| `npm run lint` | PASS, application TypeScript with no generated frontend build. |
+| `npm run typecheck:frontend-tests` | PASS. |
+| `npm run test:frontend` | PASS, all 65 tests. Includes optional full-fingerprint details, absence of required checkboxes, saved-key state and protection against address-claim requests interrupting a real contact. |
+| Source `npm run test:electron-renderer` | PASS, 263 checks, zero renderer errors. Includes Connect/Accept/cancel/disconnect/reconnect, no stale success notices, both themes and existing messaging, groups, attachments, search, schedules and accessibility flows. |
+| `git diff --check` | PASS. |
+
+The extended disconnect UI test initially clicked another device's identically
+labelled button. Its selector was scoped to the intended device card and the
+complete renderer suite passed afterward. No unresolved test failure remains.
+The known lack of a C compiler/race-detector environment remains unchanged; no
+new race-detector pass is claimed.
+
+Renderer evidence is in ignored `.codex-backup/frontend-smoke/result.json` and
+`security-dark.png` / `security-light.png`. Those use isolated API fixtures;
+the Go tests exercise the actual cryptographic connection protocol on loopback.
+The temporary source UI server was stopped after verification. No installer was
+built, public version changed, build number consumed or commit created in this
+follow-up. Build 009 predates this change; rebuild and update both PCs to use the
+simpler interface. Physical-PC and external security-review limits still apply.

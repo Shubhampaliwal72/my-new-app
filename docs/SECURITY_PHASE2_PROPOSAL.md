@@ -4,6 +4,8 @@ Status: **device-security foundation approved and implemented on dev, 2026-10-31
 
 ## Goals and threat boundary
 
+Current usability policy: the user subsequently requested simpler device connections. Connect and recipient Accept now record explicit consent; full fingerprint comparison is optional. Without that comparison, the first connection does not authenticate a person's identity against an active impersonator. TLS, saved-key checks, revocation and local API protection remain required. See [security.md](security.md) for the current flow; mandatory-comparison requirements below describe the original proposal.
+
 Protect LAN conversations against passive observation, impersonation, message modification, and unauthorized device access. An IP address, hostname, display name, discovery packet, existing conversation, or successful TCP probe is never proof of identity.
 
 Compromised endpoints, malware running as the signed-in user, screenshots, and files already delivered to another device remain outside transport protection. Pairing does not identify a legal person. Local API access tokens from Phase 1 are separate credentials and must never become LAN identity keys.

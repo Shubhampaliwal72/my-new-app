@@ -30,7 +30,7 @@ func (m *Manager) SignGroup(g *domain.Group, self string) error {
 		}
 		id, err := m.DeviceFor(g.Members[i].ID)
 		if err != nil {
-			return fmt.Errorf("pair every group member before securing the group")
+			return fmt.Errorf("connect with each group member first")
 		}
 		g.Members[i].DeviceID = id
 	}
@@ -47,7 +47,7 @@ func (m *Manager) ValidateGroup(g domain.Group) error {
 		return fmt.Errorf("group membership is not signed by its owner")
 	}
 	if g.OwnerDeviceID != m.Identity.ID && !m.Trusted(g.OwnerDeviceID) {
-		return fmt.Errorf("pair the group owner first")
+		return fmt.Errorf("connect with the group owner first")
 	}
 	seen := make(map[string]bool)
 	owner := false
@@ -74,7 +74,7 @@ func (m *Manager) GroupReady(g domain.Group) error {
 	}
 	for _, member := range g.Members {
 		if member.DeviceID != m.Identity.ID && !m.Trusted(member.DeviceID) {
-			return fmt.Errorf("pair every group member before sending")
+			return fmt.Errorf("connect with each group member before sending")
 		}
 	}
 	return nil

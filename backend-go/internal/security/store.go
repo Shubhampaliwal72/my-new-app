@@ -98,7 +98,7 @@ func (m *Manager) DeviceFor(target string) (string, error) {
 	if contact, ok := m.contact(target); ok {
 		return contact.DeviceID, nil
 	}
-	return "", fmt.Errorf("pair this device before sending; old contacts are not automatically trusted")
+	return "", fmt.Errorf("connect to this device first; the other person needs to accept once")
 }
 func (m *Manager) Conversation(id string) (string, bool) {
 	contact, ok := m.contact(id)

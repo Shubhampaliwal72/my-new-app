@@ -20,7 +20,7 @@ func (m *Manager) Confirm(id, link string) error {
 	}
 	for _, c := range m.contacts {
 		if c.Conversation == link && c.DeviceID != s.DeviceID && !c.Revoked {
-			return fmt.Errorf("unpair the previous device first, then verify the new key on both PCs before explicitly linking this history")
+			return fmt.Errorf("this conversation is connected to a different device; disconnect it in Device connections before connecting a replacement")
 		}
 	}
 	s.link = link
