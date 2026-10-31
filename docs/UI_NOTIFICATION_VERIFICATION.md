@@ -34,3 +34,11 @@ The first UI run encountered an existing test's scroll/menu timing assumption af
 Local renderer evidence is in ignored `.codex-backup/frontend-smoke/result.json`, `compact-messages-dark.png` and `compact-messages-light.png`. No installer or release artifact was generated. Existing installed executables do not receive these source changes automatically; rebuild and install the updated application on both PCs before checking visible notification delivery there.
 
 Earlier uncommitted direct-messaging/security changes are documented separately in `security.md` and `SECURITY_VERIFICATION.md` and were preserved.
+
+## Tooltip and header follow-up
+
+Tooltips now use fixed neutral theme colors independent of the selected accent: graphite with white text in light mode, and warm ivory with dark text in dark mode. A separate border and shadow keep the rounded tooltip distinct from orange actions. Theme tests verify text contrast and separation from the header and primary buttons.
+
+The header's `AppHeader.tsx` and `layout.css` stack LAN Messenger below Lymora beside the existing 32px logo, including narrow windows. The full-width header separator has its own theme color and a 2px border. `electron/src/windowChrome.ts` retains native caption controls and reduces their overlay to 52px within the existing 54px header. Electron controls the native overlay region, so reserving space below it allows the renderer to draw the separator continuously; see [Electron's custom title bar documentation](https://www.electronjs.org/docs/latest/tutorial/custom-title-bar).
+
+Verification: frontend and Electron TypeScript checks passed; 5 theme/accent tests and 2 window-chrome tests passed. The final renderer run passed 269 checks with zero errors, including tooltip contrast, stacked branding and native-overlay clearance across both themes, three window sizes and 100–150% zoom. Light/dark tooltip screenshots were visually inspected. An initially exact 2px border assertion was corrected to allow Chromium's fractional display-scale rounding before the successful run. Offscreen captures omit the native caption button artwork; overlay availability and the separator's clearance were checked through the live Window Controls Overlay API. No installer was built.

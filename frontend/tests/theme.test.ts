@@ -16,5 +16,7 @@ for(const mode of ['light','dark'])test(`${mode} theme uses readable text, accen
  for(const [fg,bg]of [['fg','bg'],['muted','inset'],['accent-text','surface'],['outgoing-fg','outgoing'],['bubble-incoming-fg','bubble-incoming-bg'],['text-secondary','message-incoming'],['avatar-fg','avatar-bg'],['tooltip-fg','tooltip-bg'],['button-primary-text','button-primary'],['delivery-read','outgoing'],['delivery-delivered','outgoing']])assert.ok(contrast(value(fg),value(bg))>=4.5,`${fg}/${bg} contrast must be at least 4.5`);
  assert.ok(contrast(value('button-primary-text'),value('button-primary'))>=4.5,'primary button label');
  assert.ok(contrast(value('composer-send-fg'),value('composer-send-bg'))>=3,'send icon contrast must be at least 3');
+ assert.ok(contrast(value('tooltip-bg'),value('header'))>=7,'tooltip must stand apart from the header');
+ assert.notEqual(value('tooltip-bg'),value('button-primary'),'tooltip must not blend with accent buttons');
  assert.match(tailwind,/@custom-variant dark/);
 });

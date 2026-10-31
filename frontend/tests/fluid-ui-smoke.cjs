@@ -52,10 +52,12 @@ module.exports = async function verifyFluidUI({ win, evaluate, waitFor, messages
       const popup = document.querySelector('[role="tooltip"]'), box = popup.getBoundingClientRect(), style = getComputedStyle(popup);
       return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: innerWidth, height: innerHeight,
         radius: style.borderTopLeftRadius, background: style.backgroundColor, color: style.color,
+        border:style.borderTopColor,accent:getComputedStyle(document.querySelector('.ui-count')).backgroundColor,
         described: document.activeElement.getAttribute('aria-describedby') === popup.id,
         side: popup.dataset.side, anchorRight: document.activeElement.getBoundingClientRect().right };
     });
     if (!hint.described || hint.left < 0 || hint.right > hint.width || hint.top < 0 || hint.bottom > hint.height || hint.radius !== '999px' || hint.color === hint.background) throw new Error('Invalid tooltip placement/style: ' + JSON.stringify(hint));
+    if(hint.background===hint.accent||hint.background===hint.border)throw new Error('Tooltip blends into accent controls or has no distinct edge');
     if (hint.side !== 'right' || hint.left < hint.anchorRight) throw new Error('Rail tooltip did not prefer the right side');
     fs.writeFileSync(path.join(output, 'fluid-' + mode + '.png'), (await capture()).toPNG());
     await evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));

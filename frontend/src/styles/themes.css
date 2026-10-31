@@ -4,6 +4,7 @@
   --rail: #F5F3F0;
   --sidebar: #FFFFFF;
   --header: #FFFFFF;
+  --header-border: #D6D0C8;
   --surface: #FFFFFF;
   --surface-raised: #F2F0ED;
   --surface-hover: #EBE8E4;
@@ -43,8 +44,9 @@
   --accent-highlight: var(--accent-hover);
   --glass-surface: var(--surface);
   --glass-edge: transparent;
-  --tooltip-bg: var(--button-primary);
-  --tooltip-fg: var(--button-primary-text);
+  --tooltip-bg: #252830;
+  --tooltip-fg: #FFFFFF;
+  --tooltip-border: #454852;
   --outgoing: var(--message-outgoing);
   --outgoing-fg: var(--text-on-outgoing);
   --surface-elevated: var(--surface-raised);
@@ -71,6 +73,7 @@
   --rail: #17191D;
   --sidebar: #1B1D22;
   --header: #1A1C20;
+  --header-border: #454852;
   --surface: #202228;
   --surface-raised: #272A30;
   --surface-hover: #2B2E35;
@@ -110,8 +113,9 @@
   --accent-highlight: var(--accent-hover);
   --glass-surface: var(--surface);
   --glass-edge: transparent;
-  --tooltip-bg: var(--button-primary);
-  --tooltip-fg: var(--button-primary-text);
+  --tooltip-bg: #F1F0ED;
+  --tooltip-fg: #252321;
+  --tooltip-border: #D6D0C8;
   --outgoing: var(--message-outgoing);
   --outgoing-fg: var(--text-on-outgoing);
   --surface-elevated: var(--surface-raised);

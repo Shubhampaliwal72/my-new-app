@@ -135,12 +135,11 @@
   z-index: 1000;
   max-width: min(320px, calc(100vw - 16px));
   padding: 9px 16px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--tooltip-border);
   border-radius: 999px;
   background: var(--tooltip-bg);
-  border-color: var(--tooltip-bg);
   color: var(--tooltip-fg);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--shadow);
 
   font-family: var(--font-ui);
   font-size: var(--font-size-small);

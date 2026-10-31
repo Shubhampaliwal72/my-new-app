@@ -1,10 +1,11 @@
 .ui-workspace { display: flex; flex: 1; min-height: 0; min-width: 0; }
-.ui-app-header { height: 54px; flex: none; padding: 0 20px 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--header); border-bottom: 1px solid var(--border); }
+.ui-app-header { height: 54px; flex: none; padding: 0 20px 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--header); border-bottom: 2px solid var(--header-border); }
 .ui-brand, .ui-actions { display: flex; align-items: center; gap: 12px; }
 .ui-brand { min-width: 0; }
 .ui-brand .brand-mark { width: 32px; height: 32px; flex: none; }
-.ui-brand-name { font-size: 16px; font-weight: var(--font-weight-semibold); letter-spacing: -.4px; }
-.ui-brand-tagline { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.ui-brand-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ui-brand-name { font-size: 16px; line-height: 18px; font-weight: var(--font-weight-semibold); letter-spacing: -.4px; }
+.ui-brand-tagline { color: var(--text-secondary); font-size: 10px; line-height: 12px; letter-spacing: .2px; white-space: nowrap; }
 .ui-rail { width: 60px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 12px 4px; background: var(--rail); border-right: 1px solid var(--border); }
 .ui-rail-group { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .ui-nav-button { position: relative; width: 50px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text-secondary); }
@@ -23,7 +24,7 @@
 .ui-welcome p { max-width: 310px; color: var(--text-secondary); line-height: 1.6; }
 .ui-welcome small { margin-top: 12px; color: var(--text-muted); font-size: 12px; }
 .ui-welcome > .ui-button { margin-top: 4px; }
-@media (max-width: 960px) { .ui-brand-tagline { display: none; } .ui-app-header { padding-right: 16px; } .ui-welcome { padding: 24px; } }
+@media (max-width: 960px) { .ui-app-header { padding-right: 16px; } .ui-welcome { padding: 24px; } }
 
 .ui-welcome-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: var(--selected); color: var(--accent-text); }
 

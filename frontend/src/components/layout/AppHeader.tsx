@@ -8,8 +8,10 @@ export default function AppHeader({ isLight, setThemeMode, handleRefreshDiscover
     <header className="ui-app-header">
       <div className="ui-brand">
         <Brand variant="mark" />
-        <strong className="ui-brand-name">Lymora</strong>
-        <span className="ui-brand-tagline">LAN Messenger</span>
+        <div className="ui-brand-copy">
+          <strong className="ui-brand-name">Lymora</strong>
+          <span className="ui-brand-tagline">LAN Messenger</span>
+        </div>
       </div>
       <div className="ui-actions">
         <button

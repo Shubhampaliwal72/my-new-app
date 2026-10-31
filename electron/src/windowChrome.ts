@@ -5,8 +5,8 @@ export function windowChromeOptions(platform: string, theme: unknown = 'dark') {
   return {
     titleBarStyle: 'hidden' as const,
     titleBarOverlay: {
-      // Leave the header's bottom separator visible below the native controls.
-      height: 53,
+      // Reserve the bottom two pixels of the 54px header for its full-width border.
+      height: 52,
       color: theme === 'dark' ? '#1A1C20' : '#FFFFFF',
       symbolColor: theme === 'dark' ? '#F5F4F2' : '#252321',
     },

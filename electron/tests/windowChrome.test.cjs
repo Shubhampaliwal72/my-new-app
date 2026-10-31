@@ -8,7 +8,7 @@ test('Windows caption controls share the header and match both Ember themes',()=
   for(const mode of ['dark','light']){
     const options=windowChromeOptions('win32',mode),overlay=options.titleBarOverlay;
     const block=css.split(mode==='light'?":root, [data-theme='light'] {":"[data-theme='dark'], .dark {")[1].split('}')[0];
-    assert.equal(options.titleBarStyle,'hidden');assert.equal(overlay.height,53);
+    assert.equal(options.titleBarStyle,'hidden');assert.equal(overlay.height,52);
     for(const [property,token]of [['color','header'],['symbolColor','text-primary']])assert.equal(overlay[property],block.match(new RegExp('--'+token+':\\s*(#[A-Fa-f0-9]+)'))[1]);
   }
 });
