@@ -3,6 +3,6 @@ export default function NetworkStep({ allowed, change, desktop }: { allowed: boo
     <p>Find nearby Lymora devices and chat without an internet connection.</p>
     <p className="ui-muted">Chats and received files are stored on this device. Your name and device details are visible on your network.</p>
     <label className="setup-permission"><input name="lanAccess" type="checkbox" required checked={allowed} onChange={event => change(event.target.checked)} /><span><strong>Allow local-network messaging</strong><span>Use a network you trust.</span></span></label>
-    <details className="ui-advanced"><summary>Privacy details</summary><p>Devices are discovered automatically. This version does not provide device approval, verified pairing, or encrypted messaging. A discovered device is not a verified identity.</p><p>No email, phone number, or cloud account is needed.</p>{!desktop && <p>The browser uses a separately started local service; closing this page does not stop that service.</p>}</details>
+    <details className="ui-advanced"><summary>Privacy details</summary><p>Discovery does not verify a device. Before chatting, both users must compare the full pairing fingerprint and approve. Supported LAN connections use paired device keys and TLS. History and downloaded files are stored locally without application-level disk encryption.</p><p>No email, phone number, or cloud account is needed.</p>{!desktop && <p>The browser uses a separately started local service; closing this page does not stop that service.</p>}</details>
   </div>;
 }

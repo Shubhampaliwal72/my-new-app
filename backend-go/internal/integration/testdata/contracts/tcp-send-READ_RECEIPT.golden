@@ -1,1 +1,1 @@
-{"protocolVersion":2,"id":"contract-READ_RECEIPT","type":"READ_RECEIPT","from":"Contract Peer","to":"station","body":"true","timestamp":1,"outgoing":false,"status":""}
+{"protocolVersion":3,"id":"contract-READ_RECEIPT","type":"READ_RECEIPT","from":"Contract Peer","to":"station","body":"true","timestamp":1,"outgoing":false,"status":""}

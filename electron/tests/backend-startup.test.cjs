@@ -1,5 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),cp=require('node:child_process');
-const {waitForReady}=require('../dist/backendStartup.js');
+const fs=require('node:fs'),path=require('node:path'),ts=require('../node_modules/typescript');
+const sourceExports={};new Function('exports',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/backendStartup.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(sourceExports);
+const {waitForReady}=sourceExports;
 const {matchesInstallation}=require('../dist/previousBackend.js');
 function child(script){return cp.spawn(process.execPath,['-e',script],{stdio:['pipe','pipe','pipe'],windowsHide:true})}
 test('readiness accepts actual child endpoint across split stdout chunks',async()=>{
@@ -20,4 +22,13 @@ test('legacy restart candidates require exact executable, user identity, valid P
   const row={pid:123456,executable,created:'unique-start',sid:'same-user',currentSid:'same-user'};
   assert.ok(matchesInstallation(row,executable));
   for(const patch of [{sid:'someone-else'},{executable:executable+'.other'},{pid:-1},{pid:process.pid},{created:''}])assert.ok(!matchesInstallation({...row,...patch},executable));
+});
+test('production readiness rejects an old plaintext binary or a mismatched device identity',async()=>{
+  const expected='device-v1-'+('a'.repeat(64));
+  for(const security of [{},{secureProtocol:3,deviceId:'another-device'}]){
+    const service=child(`console.log('LYMORA_READY '+JSON.stringify({httpPort:32451,tcpPort:32452,discoveryPort:8888,pid:process.pid,...${JSON.stringify(security)}}));setTimeout(()=>{},200);`);
+    await assert.rejects(waitForReady(service,2000,expected),/outdated or has a different device identity/);service.kill();
+  }
+  const service=child(`console.log('LYMORA_READY '+JSON.stringify({httpPort:32451,tcpPort:32452,discoveryPort:8888,pid:process.pid,secureProtocol:3,deviceId:'${expected}'}));setTimeout(()=>{},200);`);
+  const row=await waitForReady(service,2000,expected);assert.equal(row.deviceId,expected);service.kill();
 });

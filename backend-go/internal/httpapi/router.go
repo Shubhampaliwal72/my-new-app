@@ -19,6 +19,9 @@ func Routes(service *app.Service) http.Handler {
 	mux := http.NewServeMux()
 	h.registerQueries(mux)
 	h.registerCommands(mux)
+	if service.Security != nil {
+		mux.Handle("/api/security", service.Security)
+	}
 	mux.HandleFunc("/ws", service.HandleWebSocket)
 	mux.HandleFunc("/ws-messenger", service.HandleWebSocket)
 	return mux

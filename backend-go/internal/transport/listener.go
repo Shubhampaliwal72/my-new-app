@@ -27,6 +27,9 @@ func (t *Service) Start() error {
 
 // KNOWN-DEFECT: Stop does not join accepted handlers or dispatcher workers (fix in Step 3)
 func (t *Service) Stop() {
+	if t.Security != nil {
+		t.Security.Close()
+	}
 	close(t.StopChan)
 	if t.Outbox != nil {
 		t.Outbox.Stop()

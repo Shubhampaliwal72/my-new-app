@@ -1,1 +1,1 @@
-{"protocolVersion":2,"id":"contract-receipt","type":"READ_RECEIPT","from":"127.0.0.1:<port>","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","body":"","timestamp":0,"outgoing":false,"status":"","tcpPort":0}
+{"protocolVersion":3,"id":"contract-receipt","type":"READ_RECEIPT","from":"127.0.0.1:<port>","senderPeerId":"127.0.0.1:<port>","to":"127.0.0.1:<port>","body":"","timestamp":0,"outgoing":false,"status":"","tcpPort":0}

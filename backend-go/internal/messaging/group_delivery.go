@@ -1,6 +1,7 @@
 package messaging
 
 import (
+	"errors"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"time"
@@ -31,6 +32,14 @@ func (t *Service) deliverGroup(envelope *domain.MessagePayload, trace *diagnosti
 		return true, 0
 	}
 	trace.Failure(err)
+	var denied domain.SecurityError
+	if errors.As(err, &denied) {
+		envelope.Status = "FAILED"
+		envelope.ErrorMessage = err.Error()
+		t.Groups.UpdateGroupDelivery(envelope)
+		t.groupChanged(envelope.GroupEnvelope.GroupID)
+		return true, 0
+	}
 	envelope.AttemptCount++
 	delay := t.Policy.Delay(envelope.AttemptCount)
 	envelope.NextRetryTime = time.Now().Add(delay).UnixMilli()

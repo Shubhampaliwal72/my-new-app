@@ -6,7 +6,7 @@ module.exports = function groupsFixture({ peers, profile, broadcast }) {
     if (pathname === '/api/groups') {
       if (method === 'GET') return groups;
       const members = [profile, ...peers.filter(peer => body.members.includes(peer.id))].map(peer => ({ id: peer.id, displayName: peer.displayName, hostname: peer.hostname }));
-      const group = { id: crypto.randomBytes(16).toString('hex'), name: body.name, ownerId: profile.id, selfId: profile.id, createdAt: Date.now(), members, unread: 0, invitations: Object.fromEntries(members.slice(1).map(member => [member.id, 'DELIVERED'])) };
+      const group = { securityVersion:1,pendingApproval:false,id: crypto.randomBytes(16).toString('hex'), name: body.name, ownerId: profile.id, selfId: profile.id, createdAt: Date.now(), members, unread: 0, invitations: Object.fromEntries(members.slice(1).map(member => [member.id, 'DELIVERED'])) };
       groups.push(group); histories.set(group.id, []); return group;
     }
     if (!pathname.startsWith('/api/groups/')) return undefined;

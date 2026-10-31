@@ -123,6 +123,10 @@ func (s *Store) RetryMessage(peerID, messageID string) (*domain.MessagePayload, 
 }
 
 func (s *Store) MarkRead(peerID string) {
+	if s.StrictIdentity {
+		s.markSecureRead(peerID)
+		return
+	}
 	peers := s.PeerRegistry.Snapshot()
 	resolved, _ := s.PeerRegistry.Lookup(peerID)
 	s.Mu.Lock()

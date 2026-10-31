@@ -84,6 +84,11 @@ func (t *Service) sendDirect(msgID, targetPeerID, body, msgType string, tRestRec
 	}
 
 	// Requirement 1a: Persist outgoing message immediately to disk
+	if t.Security != nil {
+		if err := t.Security.Bind(msg, targetPeerID); err != nil {
+			return nil, err
+		}
+	}
 	if msgType != "TYPING" && msgType != "PING" {
 		t.Store.AddMessage(targetPeerID, msg)
 	}

@@ -2,8 +2,8 @@ import { isRecord, isMessageStatus, readMessage, readLocalEdit } from '../../typ
 import type { MessageStatus, FileAttachment, LocalMessageEdit } from '../../types/messenger';
 import {latestLocalEdit} from '../messaging/localMessages';
 
-export interface GroupMember { id: string; displayName: string; hostname?: string }
-export interface Group { id: string; name: string; ownerId: string; createdAt: number; selfId: string; members: GroupMember[]; unread: number; invitations: Record<string, MessageStatus> }
+export interface GroupMember { id: string; displayName: string; hostname?: string; deviceId?: string }
+export interface Group { securityVersion?: number; pendingApproval?: boolean; id: string; name: string; ownerId: string; createdAt: number; selfId: string; members: GroupMember[]; unread: number; invitations: Record<string, MessageStatus> }
 export interface GroupMessage { localEdit?:LocalMessageEdit;deletedAt?:number;fileAttachment?:FileAttachment; replyToMessageId?:string;editedAt?:number; id: string; groupId: string; senderId: string; senderName: string; body: string; timestamp: number; outgoing: boolean; read: boolean; status: MessageStatus; deliveries: Record<string, MessageStatus>; errorMessage?: string }
 function statuses(value: unknown): Record<string, MessageStatus> {
   return isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, MessageStatus] => isMessageStatus(entry[1]))) : {};
@@ -13,10 +13,10 @@ export function readGroup(value: unknown): Group | null {
   const members: GroupMember[] = [];
   for (const member of value.members) {
     if (!isRecord(member) || typeof member.id !== 'string' || typeof member.displayName !== 'string') return null;
-    members.push({ id: member.id, displayName: member.displayName, hostname: typeof member.hostname === 'string' ? member.hostname : undefined });
+    members.push({ deviceId:typeof member.deviceId==='string'?member.deviceId:undefined,id: member.id, displayName: member.displayName, hostname: typeof member.hostname === 'string' ? member.hostname : undefined });
   }
   if (new Set(members.map(member => member.id)).size !== members.length || !members.some(member => member.id === value.selfId) || !members.some(member => member.id === value.ownerId)) return null;
-  return { id: value.id, name: value.name, ownerId: value.ownerId, selfId: value.selfId, members, createdAt: value.createdAt, unread: typeof value.unread === 'number' && Number.isSafeInteger(value.unread) && value.unread > 0 ? value.unread : 0, invitations: statuses(value.invitations) };
+  return { securityVersion:typeof value.securityVersion==='number'?value.securityVersion:0,pendingApproval:value.pendingApproval===true,id: value.id, name: value.name, ownerId: value.ownerId, selfId: value.selfId, members, createdAt: value.createdAt, unread: typeof value.unread === 'number' && Number.isSafeInteger(value.unread) && value.unread > 0 ? value.unread : 0, invitations: statuses(value.invitations) };
 }
 export function readGroupMessage(value: unknown): GroupMessage | null {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.groupId !== 'string' || typeof value.senderId !== 'string' || typeof value.senderName !== 'string' || typeof value.body !== 'string' || typeof value.timestamp !== 'number' || !Number.isFinite(value.timestamp) || typeof value.outgoing !== 'boolean' || !isMessageStatus(value.status)) return null;

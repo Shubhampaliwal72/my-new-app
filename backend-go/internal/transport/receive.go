@@ -16,6 +16,14 @@ import (
 
 func (t *Service) HandleIncomingConnection(conn net.Conn) {
 	defer conn.Close()
+	if t.Security != nil {
+		secured, err := t.Security.Accept(conn)
+		if err != nil {
+			return
+		}
+		conn = secured
+		defer conn.Close()
+	}
 	if tcpConn, ok := conn.(*net.TCPConn); ok {
 		_ = tcpConn.SetNoDelay(true)
 		_ = tcpConn.SetKeepAlive(true)
@@ -28,7 +36,7 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 	for {
 		_ = conn.SetReadDeadline(time.Now().Add(config.InboundIdle))
 		readStarted := time.Now()
-		line, err := reader.ReadBytes('\n')
+		line, err := protocol.ReadFrame(reader)
 		readDone := time.Now()
 		if err != nil {
 			return
@@ -39,7 +47,15 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 
 		var msg domain.MessagePayload
 		if err := json.Unmarshal(line, &msg); err != nil {
-			continue
+			return
+		}
+		if t.Security != nil {
+			if err := t.Security.CheckIncoming(conn, &msg); err != nil {
+				return
+			}
+		}
+		if len(msg.ID) > 512 || len(msg.DisplayName) > 256 || len(msg.From) > 256 || len(msg.ReplyToMessageID) > 200 {
+			return
 		}
 
 		var trace *diagnostics.Trace
@@ -83,13 +99,15 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 		}
 		if msgType == "PING" || msgType == "PROBE" {
 			pong, _ := protocol.EncodeFrame(domain.MessagePayload{
-				Type:         "PONG",
-				Status:       "OK",
-				From:         self.DisplayName,
-				DisplayName:  self.DisplayName,
-				SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort),
-				AdvertisedIP: self.IPAddress,
-				TCPPort:      self.TCPPort,
+				TargetDeviceID: msg.DeviceID,
+				DeviceID:       self.DeviceID,
+				Type:           "PONG",
+				Status:         "OK",
+				From:           self.DisplayName,
+				DisplayName:    self.DisplayName,
+				SenderPeerID:   fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort),
+				AdvertisedIP:   self.IPAddress,
+				TCPPort:        self.TCPPort,
 			})
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))
 			_, _ = conn.Write(pong)
@@ -108,6 +126,9 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 					identity.DisplayName = known.DisplayName
 				}
 				peer := t.Learner.LearnTCP(remoteIP, identity)
+				if msg.AuthenticatedConversation != "" {
+					peer = msg.AuthenticatedConversation
+				}
 				if handler, ok := t.Controls.(interface{ ApplyReadReceipt(string, string) }); ok {
 					handler.ApplyReadReceipt(peer, msg.ID)
 				}
@@ -119,6 +140,9 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 			trace.Mark("storage_not_applicable", "typing is never persisted")
 			go func() {
 				canonicalPeerID := t.Learner.LearnTCP(remoteIP, msg)
+				if msg.AuthenticatedConversation != "" {
+					canonicalPeerID = msg.AuthenticatedConversation
+				}
 				if canonicalPeerID == "" {
 					canonicalPeerID = fmt.Sprintf("%s:%d", remoteIP, t.Cfg.TCPPort)
 				}
@@ -129,10 +153,13 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 
 		if msgType == "CLEAR_CHAT" {
 			canonicalPeerID := t.Learner.LearnTCP(remoteIP, msg)
+			if msg.AuthenticatedConversation != "" {
+				canonicalPeerID = msg.AuthenticatedConversation
+			}
 			if canonicalPeerID == "" {
 				canonicalPeerID = remoteIP
 			}
-			if msg.ID == "" || !t.Receiver.MarkSeen("clear:"+msg.ID) {
+			if msg.ID != "" && !t.Receiver.MarkSeen("clear:"+msg.AuthenticatedDeviceID+":"+msg.ID) {
 				t.Controls.ClearMessages(canonicalPeerID)
 			}
 			_ = conn.SetWriteDeadline(time.Now().Add(config.MessageDeadline))

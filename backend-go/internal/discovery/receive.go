@@ -52,6 +52,9 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string, sourcePort 
 		peerPort = u.Cfg.TCPPort
 	}
 	peerID := fmt.Sprintf("%s:%d", peerIP, peerPort)
+	if u.SecurityHints != nil {
+		u.SecurityHints.Hint(packet.DeviceID, peerID)
+	}
 
 	if normType == "BYE" {
 		u.Store.View().PeerMu.Lock()

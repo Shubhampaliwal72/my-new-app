@@ -2,6 +2,8 @@ package domain
 
 // Peer represents a discovered LAN node
 type Peer struct {
+	SecurityProtocol int      `json:"securityProtocol,omitempty"`
+	DeviceID         string   `json:"deviceId,omitempty"`
 	Aliases          []string `json:"aliases,omitempty"`
 	ID               string   `json:"id"`
 	DisplayName      string   `json:"displayName"`

@@ -32,11 +32,13 @@ that applicable law makes non-restrictable.
 
 4. LOCAL NETWORK AND SECURITY LIMITATIONS
 Nearby-device discovery is a routing convenience, not proof of identity or
-trust. This release does not provide cryptographically authenticated pairing
-or end-to-end encrypted LAN transport. Use it on networks and devices you are
-authorised to use and with people you trust. Do not assume a familiar device
-name proves who controls it. Protect your computer and network independently.
-The software cannot guarantee confidentiality on an untrusted network.
+trust. Supported LAN connections require explicit device-key pairing and use
+TLS 1.3. Both users must compare the full verification fingerprint; a familiar
+device name does not prove who controls it. Existing contacts are not silently
+trusted. Local chat history and downloaded files are not encrypted on disk by
+the application. Protect your computer independently. Compromised endpoints
+and copies already delivered to another device are outside this protection.
+This implementation is not a claim of independent security certification.
 
 5. PRIVACY AND LOCAL DATA
 LAN messaging does not require an email address, phone number or cloud account.

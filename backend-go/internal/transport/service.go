@@ -4,6 +4,7 @@ import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/security"
 	"net"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ type ControlHandler interface {
 type Stopper interface{ Stop() }
 
 type Service struct {
+	Security       *security.Manager
 	Files          domain.AttachmentRepository
 	TypingBusy     sync.Map
 	Cfg            config.Config

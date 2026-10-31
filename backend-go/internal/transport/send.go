@@ -34,7 +34,7 @@ func (t *Service) SendOnPooledConn(pc *PooledConn, payloadBytes []byte, trace *d
 	}
 
 	trace.Mark("written", "pooled connection")
-	ackBytes, err := pc.Reader.ReadBytes('\n')
+	ackBytes, err := protocol.ReadFrame(pc.Reader)
 	trace.Failure(err)
 	trace.Mark("ack_wait_completed", "pooled ACK read returned")
 	if err != nil || len(ackBytes) == 0 {
@@ -72,6 +72,11 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 	targetPeerID := msg.TargetPeerID
 	if targetPeerID == "" {
 		targetPeerID = msg.To
+	}
+	if t.Security != nil {
+		if err := t.Security.CheckBound(msg, targetPeerID); err != nil {
+			return domain.SecurityError{Reason: err.Error()}
+		}
 	}
 	_, targetAddr, err := t.ResolveTargetPeer(targetPeerID)
 	if err != nil {
@@ -112,7 +117,7 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 	t.Pool.Remove(targetAddr)
 	t.Pool.RetriesPerformed.Add(1)
 
-	freshConn, freshReader, dialErr := t.Pool.DialTCP(targetAddr, config.FreshDialTimeout)
+	freshConn, freshReader, dialErr := t.Pool.DialTCP(targetAddr, config.FreshDialTimeout, targetPeerID)
 	if dialErr != nil {
 		return dialErr
 	}
@@ -132,7 +137,7 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 	}
 
 	trace.Mark("written", "fresh retry connection")
-	ackBytes, rErr := freshReader.ReadBytes('\n')
+	ackBytes, rErr := protocol.ReadFrame(freshReader)
 	trace.Failure(rErr)
 	trace.Mark("ack_wait_completed", "fresh retry ACK read returned")
 	if rErr != nil || len(ackBytes) == 0 {

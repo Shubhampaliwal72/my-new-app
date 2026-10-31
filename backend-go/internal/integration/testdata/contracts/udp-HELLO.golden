@@ -1,1 +1,1 @@
-{"protocolVersion":2,"id":"contract-instance","displayName":"Contract Station","tcpPort":32101,"status":"ONLINE","hostname":"Contract Host","advertisedIp":"127.0.0.1","type":"HELLO"}
+{"protocolVersion":3,"id":"contract-instance","displayName":"Contract Station","tcpPort":32101,"status":"ONLINE","hostname":"Contract Host","advertisedIp":"127.0.0.1","type":"HELLO"}

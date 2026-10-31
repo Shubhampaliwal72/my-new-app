@@ -17,6 +17,7 @@ import {readBuildInfo} from './buildInfo';
 import {createLocalToken,localHeaders,backendRequest,assertTrustedIpc,installRendererAccess} from './localAccess';
 import {startupSupported,setWindowsStartup,downloadDefault} from './desktopOptions';
 import {waitForReady} from './backendStartup';
+import {loadDeviceIdentity} from './deviceIdentity';
 import {previousBackends,stopConfirmedPrevious} from './previousBackend';
 import type {BackendEndpoint} from '../../shared/backend-endpoint';
 
@@ -295,6 +296,7 @@ if (!gotTheLock) {
         fs.mkdirSync(dataDir, { recursive: true });
       }
 
+      const deviceIdentity = loadDeviceIdentity(userDataDir);
       backendProcess = spawn(binPath, [], {
         cwd: path.dirname(binPath),
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -312,7 +314,9 @@ if (!gotTheLock) {
       });
 
       const child=backendProcess;
-      const readiness=waitForReady(child);
+      const readiness=waitForReady(child,15000,deviceIdentity.deviceId);
+      child.stdin?.write(JSON.stringify(deviceIdentity)+'\n');
+      deviceIdentity.seed = '';
       writeLaunchLog(`[Electron] Backend child process spawned successfully with PID: ${child.pid}`);
 
       backendProcess.stdout?.on('data', (data) => {

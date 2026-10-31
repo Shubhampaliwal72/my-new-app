@@ -1,7 +1,7 @@
 import type { Peer } from '../../types/messenger';
 
 const hostKey = (peer: Peer) => peer.hostname?.trim().toLowerCase();
-const deviceKey = (peer: Peer) => hostKey(peer) ? `${hostKey(peer)}\0${peer.tcpPort}` : peer.id;
+const deviceKey = (peer: Peer) => peer.securityProtocol===3?peer.id:hostKey(peer) ? `${hostKey(peer)}\0${peer.tcpPort}` : peer.id;
 
 export function peerForKey(peers: Peer[], key?: string): Peer | undefined {
   if (!key) return;

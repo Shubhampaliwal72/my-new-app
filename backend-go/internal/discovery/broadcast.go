@@ -21,6 +21,7 @@ func (strategy *BroadcastStrategy) run(packetType string) {
 	}
 	self := u.Store.GetSelfPeer()
 	packet := protocol.BroadcastPresence(self, u.Store.View().InstanceID, packetType)
+	packet.DeviceID = self.DeviceID
 
 	bytes, err := json.Marshal(packet)
 	if err != nil {

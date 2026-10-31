@@ -13,6 +13,9 @@ func (t *LearnFromTCP) RegisterTCPPeer(ip, name string) string {
 	return t.LearnTCP(ip, domain.MessagePayload{From: name, TCPPort: t.Cfg.TCPPort})
 }
 func (t *LearnFromTCP) LearnTCP(ip string, m domain.MessagePayload) string {
+	if m.AuthenticatedConversation != "" {
+		return m.AuthenticatedConversation
+	}
 	port := m.TCPPort
 	if port <= 0 {
 		_, p, err := net.SplitHostPort(m.SenderPeerID)

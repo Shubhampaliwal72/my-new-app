@@ -4,6 +4,7 @@ import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
+	"github.com/yourname/messenger-backend/internal/security"
 	"sync"
 	"time"
 )
@@ -53,6 +54,7 @@ type PeerLearner interface {
 	LearnTCP(string, domain.MessagePayload) string
 }
 type Service struct {
+	Security        *security.Manager
 	Groups          domain.GroupRepository
 	AcceptMu        sync.Mutex
 	Policy          BackoffPolicy

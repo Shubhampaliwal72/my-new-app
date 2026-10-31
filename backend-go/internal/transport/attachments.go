@@ -28,7 +28,7 @@ func (t *Service) sendAttachment(address string, wire domain.MessagePayload, tra
 	if meta.SHA256 != wire.FileAttachment.SHA256 || meta.Size != wire.FileAttachment.Size {
 		return fmt.Errorf("file metadata changed")
 	}
-	conn, err := net.DialTimeout("tcp", address, config.PoolDialTimeout)
+	conn, err := t.dial(wire.TargetPeerID, address, config.PoolDialTimeout)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (t *Service) sendAttachment(address string, wire domain.MessagePayload, tra
 		return err
 	}
 	reader := bufio.NewReader(conn)
-	line, err := reader.ReadBytes('\n')
+	line, err := protocol.ReadFrame(reader)
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func (t *Service) sendAttachment(address string, wire domain.MessagePayload, tra
 	}
 	trace.Mark("file_written", "streamed file bytes; awaiting receiver checksum/storage ACK")
 	_ = conn.SetReadDeadline(time.Now().Add(fileDeadline))
-	line, err = reader.ReadBytes('\n')
+	line, err = protocol.ReadFrame(reader)
 	if err != nil {
 		return err
 	}

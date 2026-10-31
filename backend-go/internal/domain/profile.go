@@ -2,6 +2,7 @@ package domain
 
 // Profile represents local station profile
 type Profile struct {
+	DeviceID         string `json:"deviceId,omitempty"`
 	DisplayName      string `json:"displayName"`
 	Hostname         string `json:"hostname"`
 	IPAddress        string `json:"ipAddress"`

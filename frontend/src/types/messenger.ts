@@ -1,4 +1,6 @@
 export interface Peer {
+	securityProtocol?: number;
+	deviceId?: string;
 	aliases?: string[];
   id: string;
   displayName: string;

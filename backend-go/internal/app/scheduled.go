@@ -38,15 +38,29 @@ func (s *Service) SaveSchedule(job domain.ScheduledMessage) (domain.ScheduledMes
 		if !ok {
 			return job, fmt.Errorf("group unavailable")
 		}
-		if _, exists := groups.GetGroupRecord(strings.TrimPrefix(job.Target, "group:")); !exists {
+		record, exists := groups.GetGroupRecord(strings.TrimPrefix(job.Target, "group:"))
+		if !exists {
 			return job, fmt.Errorf("group not found")
 		}
+		if s.Security != nil && record.PendingApproval {
+			return job, fmt.Errorf("accept this group invitation first")
+		}
+		binding, err := s.groupBinding(record.Group)
+		if err != nil {
+			return job, err
+		}
+		job.TargetDeviceID = binding
 	} else {
 		peer, exists := s.Store.View().PeerRegistry.Lookup(job.Target)
 		if !exists || peer.ID == s.Store.GetSelfPeer().ID {
 			return job, fmt.Errorf("choose a known remote device")
 		}
 		job.Target = peer.ID
+		identity, err := s.securityTarget(job.Target)
+		if err != nil {
+			return job, err
+		}
+		job.TargetDeviceID = identity
 	}
 	if job.ID == "" {
 		b := make([]byte, 16)
@@ -126,6 +140,16 @@ func (s *Service) scheduleTick(ctx context.Context, now time.Time) {
 			if !exists {
 				continue
 			}
+			if s.Security != nil {
+				binding, denied := s.groupBinding(record.Group)
+				if denied != nil || record.PendingApproval || job.TargetDeviceID == "" || binding != job.TargetDeviceID {
+					if job.LastError != "Paused: review group pairing and membership, then edit and save this schedule." {
+						job.LastError = "Paused: review group pairing and membership, then edit and save this schedule."
+						_ = repo.PutScheduled(job)
+					}
+					continue
+				}
+			}
 			ready := true
 			for _, member := range record.Group.Members {
 				if member.ID != record.SelfID {
@@ -138,6 +162,16 @@ func (s *Service) scheduleTick(ctx context.Context, now time.Time) {
 			}
 			_, err = sender.SendGroupMessage(record.Group.ID, domain.GroupSendRequest{ID: job.ID, Body: job.Body})
 		} else {
+			if s.Security != nil {
+				identity, denied := s.securityTarget(job.Target)
+				if denied != nil || job.TargetDeviceID == "" || identity != job.TargetDeviceID {
+					if job.LastError != "Paused: pair this device, then edit and save this schedule to confirm its recipient." {
+						job.LastError = "Paused: pair this device, then edit and save this schedule to confirm its recipient."
+						_ = repo.PutScheduled(job)
+					}
+					continue
+				}
+			}
 			peer, known := s.Store.View().PeerRegistry.Lookup(job.Target)
 			if !known || !domain.IsOnline(peer.Status) {
 				continue

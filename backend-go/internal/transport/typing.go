@@ -3,7 +3,6 @@ package transport
 import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
-	"net"
 	"time"
 )
 
@@ -23,7 +22,7 @@ func (t *Service) SendTypingDirect(addr string, data []byte, m *domain.MessagePa
 	go func() {
 		defer t.TypingBusy.Delete(addr)
 		trace := t.Diagnostics.TraceFor(m)
-		c, err := net.DialTimeout("tcp", addr, config.TypingFallbackDial)
+		c, err := t.dial(m.TargetPeerID, addr, config.PoolDialTimeout)
 		trace.Failure(err)
 		if err != nil {
 			return

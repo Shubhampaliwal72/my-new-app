@@ -11,6 +11,7 @@ import (
 	"github.com/yourname/messenger-backend/internal/httpapi"
 	"github.com/yourname/messenger-backend/internal/messaging"
 	"github.com/yourname/messenger-backend/internal/netinfo"
+	"github.com/yourname/messenger-backend/internal/security"
 	"github.com/yourname/messenger-backend/internal/storage"
 	"github.com/yourname/messenger-backend/internal/transport"
 	"github.com/yourname/messenger-backend/internal/wshub"
@@ -18,6 +19,7 @@ import (
 )
 
 type engine struct {
+	security     *security.Manager
 	scheduleDone <-chan struct{}
 	cfg          config.Config
 	store        *storage.Store
@@ -43,9 +45,11 @@ func wire(ctx context.Context, cfg config.Config) *engine {
 }
 func (e *engine) wireMessaging() {
 	network := transport.New(e.cfg, e.store, e.log)
+	network.Security = e.security
 	network.Pool = transport.NewPeerConnectionPool(network)
 	network.PeerDispatcher = transport.NewDispatcher(network)
 	service := messaging.New(e.cfg, e.store, e.bus, e.log, network)
+	service.Security = e.security
 	service.Dedup = messaging.NewDeduplicator(config.DedupCapacity)
 	service.Learning = e.discovery
 	network.Sender = service
@@ -64,6 +68,10 @@ func (e *engine) wireMessaging() {
 func (e *engine) handler(ctx context.Context) http.Handler {
 	collector := &diagnostics.Collector{Ports: diagnostics.Ports{HTTPPort: e.cfg.HTTPPort, TCPPort: e.cfg.TCPPort, DiscoveryPort: e.cfg.DiscoveryPort}, Store: e.store, Discovery: e.discovery, Pool: e.network.Pool, Transport: e.network, Hub: e.hub, Log: e.log, Adapters: netinfo.GetAllAdapters}
 	service := &app.Service{Context: ctx, Config: e.cfg, Store: e.store, Discovery: e.discovery, Sender: e.messages, Typing: e.messages.TypingCoalescer, Connections: e.network, Pool: e.network.Pool, Publisher: e.bus, Netinfo: netinfo.System{}, Prober: transport.Prober{}, Collector: collector, Log: e.log, WebSocket: e.hub}
+	if e.security != nil {
+		service.Security = e.security
+	}
+	service.Prober = transport.Prober{Security: e.security}
 	e.scheduleDone = service.RunSchedules(ctx)
 	return httpapi.New(service, e.cfg.LocalToken)
 }

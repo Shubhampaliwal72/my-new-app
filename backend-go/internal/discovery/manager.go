@@ -61,6 +61,7 @@ type LearnFromTCP struct {
 
 // KNOWN-DEFECT: legacy jobs use stop channels but detached operations are not joined (fix in Step 3)
 type Manager struct {
+	SecurityHints                            interface{ Hint(string, string) }
 	Context                                  context.Context
 	Cfg                                      config.Config
 	Store                                    PeerStore

@@ -1,6 +1,6 @@
 # Phase 2 security architecture — proposal only
 
-Status: **not approved and not implemented**. Phase 1 does not add device approval, cryptographic pairing, encrypted LAN transport, or automatic trust for existing contacts. This document proposes a separate protocol/security migration requiring explicit approval and security review.
+Status: **device-security foundation approved and implemented on dev, 2026-10-31**. The user approved persistent device identities, explicit full-fingerprint pairing, TLS-only LAN transport, revocation, local access protection and testing. See [security.md](security.md) for the actual implementation, migration, limits and remaining checks. The sections below retain the historical wider proposal; they are not a claim that every proposed feature is implemented or independently reviewed.
 
 ## Goals and threat boundary
 
@@ -75,7 +75,7 @@ Then test spoofed names/IPs, address changes, active MITM pairing, fingerprint m
 
 ## Feature-expansion decisions proposed for approval (2026-10-28)
 
-Status: **proposal only; implementation not approved**. The user requested this plan while independent feature work continues.
+Status: **security foundation approved; broader shared feature expansion remains pending**. Remote message editing/deletion, reactions, pins, polls, mutable group roles and membership administration are not implemented by the security-foundation task. Current implementation details take precedence in [security.md](security.md).
 
 1. **Identity and storage:** Go standard-library Ed25519 identity with stable SHA-256 public-key device IDs. Electron safeStorage protects the private-key file on Windows; send decrypted startup material through the managed child's private stdin startup frame, never command-line arguments, discovery, logs, HTTP diagnostics or history JSON. Fail closed if OS protection is unavailable. Preserve the parent-EOF shutdown behavior after the startup frame.
 2. **Pairing:** Explicit requests accepted on both computers, full SHA-256 fingerprint/QR comparison, then signed mutual confirmation with fresh session nonces. Do not implement a shortened six-digit scheme. Discovered devices remain unpaired until both confirmations complete. Pairing is offline and needs no camera or account.

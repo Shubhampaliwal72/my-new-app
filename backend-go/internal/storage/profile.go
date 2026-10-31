@@ -32,6 +32,7 @@ func (s *Store) GetSelfPeer() *domain.Peer {
 	defer s.ProfileMu.RUnlock()
 	activeIP := s.ActiveIPLocked()
 	return &domain.Peer{
+		DeviceID:         s.Profile.DeviceID,
 		ID:               fmt.Sprintf("%s:%d", activeIP, s.Profile.TCPPort),
 		DisplayName:      s.Profile.DisplayName,
 		IPAddress:        activeIP,

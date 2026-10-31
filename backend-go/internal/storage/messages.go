@@ -23,6 +23,9 @@ func (s *Store) InsertMemory(target string, msg *domain.MessagePayload) bool {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
 	for key, deleted := range s.DeletedMessages {
+		if s.StrictIdentity && key != target {
+			continue
+		}
 		if strings.HasPrefix(key, "group:") {
 			continue
 		}
@@ -30,7 +33,10 @@ func (s *Store) InsertMemory(target string, msg *domain.MessagePayload) bool {
 			return false
 		}
 	}
-	for _, list := range s.Messages {
+	for key, list := range s.Messages {
+		if s.StrictIdentity && key != target {
+			continue
+		}
 		for _, existing := range list {
 			if existing.ID == msg.ID {
 				return false
@@ -73,7 +79,7 @@ func (s *Store) GetMessages(peerID string) []*domain.MessagePayload {
 	if len(keys) > 1 {
 		sort.SliceStable(list, func(i, j int) bool { return list[i].Timestamp < list[j].Timestamp })
 	}
-	if len(list) == 0 {
+	if len(list) == 0 && !s.StrictIdentity {
 		clean := strings.Split(peerID, ":")[0]
 		for key, messages := range s.Messages {
 			if strings.Split(key, ":")[0] == clean {
@@ -97,7 +103,14 @@ func (s *Store) UpdateMessage(msg *domain.MessagePayload) {
 		return
 	}
 	s.Mu.Lock()
-	for _, list := range s.Messages {
+	scope := msg.TargetPeerID
+	if !msg.Outgoing {
+		scope = msg.SenderPeerID
+	}
+	for key, list := range s.Messages {
+		if s.StrictIdentity && (scope == "" || key != scope) {
+			continue
+		}
 		for _, stored := range list {
 			if stored.ID == msg.ID {
 				if domain.CanTransition(stored.Status, msg.Status) {
@@ -105,6 +118,13 @@ func (s *Store) UpdateMessage(msg *domain.MessagePayload) {
 					stored.ErrorMessage = msg.ErrorMessage
 					stored.AttemptCount = msg.AttemptCount
 					stored.NextRetryTime = msg.NextRetryTime
+					if stored.TargetDeviceID == "" && msg.TargetDeviceID != "" {
+						stored.TargetDeviceID = msg.TargetDeviceID
+						stored.DeviceID = msg.DeviceID
+					}
+					if msg.CreatedAt > 0 {
+						stored.CreatedAt = msg.CreatedAt
+					}
 					if msg.Seq > 0 {
 						stored.Seq = msg.Seq
 					}

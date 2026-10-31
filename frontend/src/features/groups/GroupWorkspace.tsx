@@ -1,4 +1,5 @@
 import ConversationTools from '../messaging/ConversationTools';
+import { groupSecurityAction, openDeviceSecurity } from '../security/api';
 import MessageActions from '../messaging/MessageActions';
 import {deleteLocalGroupMessage,messageText} from '../messaging/localMessages';
 import {useNotify} from '../../components/ui/Notifications';
@@ -21,6 +22,8 @@ export default function GroupWorkspace({ group, messages:history, send, members,
   const focusIndex=!dismissed&&focusedMessageId?messages.findIndex(message=>message.id===focusedMessageId):-1;
   const [reply,setReply]=useState<GroupMessage|null>(null),[scheduleOpen,setScheduleOpen]=useState(false),[galleryOpen,setGalleryOpen]=useState(false);
   const [draft, setDraft] = useState('');
+	const secured=group.securityVersion===1&&!group.pendingApproval;
+	const secureAction=(action:'secure'|'accept')=>{void groupSecurityAction(group.id,action).then(reload).catch(failure=>notify(errorMessage(failure,'Group security could not be updated.')))};
   const [visible, setVisible] = useState(60);
   const displayed=focusIndex>=0?messages.slice(Math.max(0,focusIndex-25),focusIndex+26):messages.slice(-visible);
   const input = useRef<HTMLTextAreaElement>(null), stream = useRef<HTMLDivElement>(null);
@@ -32,15 +35,16 @@ export default function GroupWorkspace({ group, messages:history, send, members,
   }, [messages]);
   const submit = (event: FormEvent | { preventDefault: () => void }) => { event.preventDefault(); if (!draft.trim() || draft.length > 20000) return; const body = draft,replyId=reply?.id; setReply(null);setDraft(''); input.current?.focus(); void send(body,undefined,replyId); };
   useLayoutEffect(()=>{if(focusIndex<0||!focusedMessageId)return;const element=stream.current?.querySelector<HTMLElement>('[data-group-message="'+CSS.escape(focusedMessageId)+'"]');if(element){element.dataset.searchMatch='true';element.scrollIntoView({block:'center'});element.focus()}},[focusIndex,focusedMessageId,messages]);
-  return <main className="conversation-workspace group-workspace"><FileDropZone disabled={false} send={files.handleSendFile} cancel={files.cancelFileUpload} uploading={!!files.fileUploadName}>
+  return <main className="conversation-workspace group-workspace"><FileDropZone disabled={!secured} send={files.handleSendFile} cancel={files.cancelFileUpload} uploading={!!files.fileUploadName}>
     <header className="conversation-header"><div className="group-heading"><span className="ui-avatar conversation-avatar" aria-hidden="true"><UsersRound size={21} /></span><div><strong>{group.name}</strong><button className="group-members-link" onClick={members} aria-label="View group members" data-tooltip="View everyone in this group">{group.members.length} members</button></div></div><ConversationTools group search={onSearch} schedule={()=>setScheduleOpen(true)} gallery={()=>setGalleryOpen(true)}><button className="ui-icon-button" onClick={members} aria-label="View member list" data-tooltip="View group members" data-tooltip-side="bottom"><UsersRound size={19}/></button></ConversationTools></header>
+    {!secured&&<div className="group-security-notice"><span>{group.pendingApproval?'Review the member list and pair every member before accepting this invitation.':'History is preserved. The original creator must secure this group after every member is paired.'}</span><div className="ui-actions"><button className="ui-button" onClick={()=>openDeviceSecurity()}>Paired devices</button>{group.pendingApproval?<button className="ui-button ui-primary" onClick={()=>secureAction('accept')}>Accept group</button>:group.ownerId===group.selfId&&<button className="ui-button ui-primary" onClick={()=>secureAction('secure')}>Secure existing group</button>}</div></div>}
     <div ref={stream} className="message-list group-message-list">
       {focusIndex>=0&&<button className="ui-button" onClick={()=>setDismissed(true)}>Return to latest messages</button>}
       {focusIndex<0&&messages.length > visible && <button className="ui-button group-load-older" onClick={() => { const el = stream.current, height = el?.scrollHeight || 0; setVisible(previous => previous + 60); requestAnimationFrame(() => { if (el) el.scrollTop += el.scrollHeight - height; }); }}>Load earlier messages</button>}
       {!messages.length && <div className="ui-empty"><strong>Your group is ready</strong><p>Send the first message to everyone in {group.name}.</p></div>}
       {displayed.map(message => <GroupBubble key={message.id} message={message} target={'group:'+group.id} remove={()=>{void deleteLocalGroupMessage('group:'+group.id,message.id).catch(failure=>notify(errorMessage(failure,'The local copy could not be removed.')))}} reply={messages.find(original=>original.id===message.replyToMessageId)} onReply={()=>{setReply(message);input.current?.focus()}} retry={() => void send(message.body, message)} />)}
     </div>
-    <footer className="conversation-composer"><ComposerInput isLight={isLight} value={draft} change={setDraft} submit={submit} inputRef={input} label="Group message" sendLabel="Send group message" reply={reply?{name:reply.senderName,body:reply.fileAttachment?.name||messageText(reply)}:undefined} cancelReply={()=>setReply(null)}/></footer>
+    <footer className="conversation-composer">{secured?<ComposerInput isLight={isLight} value={draft} change={setDraft} submit={submit} inputRef={input} label="Group message" sendLabel="Send group message" reply={reply?{name:reply.senderName,body:reply.fileAttachment?.name||messageText(reply)}:undefined} cancelReply={()=>setReply(null)}/>:<p className="ui-muted">Group sending is paused until security setup is complete.</p>}</footer>
     {galleryOpen&&<MediaGallery messages={messages.map(message=>({...message,from:message.senderName,to:message.groupId,type:message.fileAttachment?'FILE':'text'}))} close={()=>setGalleryOpen(false)}/>}
     {scheduleOpen&&<ScheduledMessages target={'group:'+group.id} initialBody={draft} onScheduled={body=>{if(draft===body)setDraft('')}} close={()=>setScheduleOpen(false)}/>}
   </FileDropZone></main>;

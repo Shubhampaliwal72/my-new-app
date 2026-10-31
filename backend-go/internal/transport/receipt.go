@@ -4,7 +4,6 @@ import (
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"github.com/yourname/messenger-backend/internal/protocol"
-	"net"
 	"time"
 )
 
@@ -20,12 +19,17 @@ func (t *Service) SendReadReceipt(targetPeerID, messageID string) {
 			To:           targetPeerID,
 			Timestamp:    time.Now().UnixMilli(),
 		}
+		if t.Security != nil {
+			if err := t.Security.Bind(receipt, targetPeerID); err != nil {
+				return
+			}
+		}
 
 		_, address, err := t.ResolveTargetPeer(targetPeerID)
 		if err != nil {
 			return
 		}
-		conn, err := net.DialTimeout("tcp", address, config.ReceiptDeadline)
+		conn, err := t.dial(targetPeerID, address, config.ReceiptDeadline)
 		if err != nil {
 			return
 		}

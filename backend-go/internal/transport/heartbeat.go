@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
@@ -54,13 +55,20 @@ func (p *Pool) CheckHeartbeats() {
 			}
 
 			self := p.Tm.Store.GetSelfPeer()
-			pingPayload, _ := protocol.EncodeFrame(domain.MessagePayload{
+			ping := domain.MessagePayload{
 				Type:         "PING",
 				TCPPort:      self.TCPPort,
 				From:         self.DisplayName,
 				DisplayName:  self.DisplayName,
 				SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort),
-			})
+			}
+			if p.Tm.Security != nil {
+				if err := p.Tm.Security.Bind(&ping, conn.PeerID); err != nil {
+					remove = true
+					return
+				}
+			}
+			pingPayload, _ := protocol.EncodeFrame(ping)
 
 			_ = conn.Conn.SetWriteDeadline(time.Now().Add(config.HeartbeatDeadline))
 			_ = conn.Conn.SetReadDeadline(time.Now().Add(config.HeartbeatDeadline))
@@ -77,7 +85,7 @@ func (p *Pool) CheckHeartbeats() {
 				return
 			}
 
-			line, err := conn.Reader.ReadBytes('\n')
+			line, err := protocol.ReadFrame(conn.Reader)
 			if err != nil || len(line) == 0 {
 				conn.MissedPings++
 				if conn.MissedPings >= 2 {
@@ -89,6 +97,13 @@ func (p *Pool) CheckHeartbeats() {
 			}
 
 			conn.MissedPings = 0
+			if p.Tm.Security != nil {
+				var pong domain.MessagePayload
+				if json.Unmarshal(line, &pong) != nil || pong.Type != "PONG" || p.Tm.Security.CheckIncoming(conn.Conn, &pong) != nil {
+					remove = true
+					return
+				}
+			}
 			conn.LastHeartbeatAt = time.Now()
 			conn.LastRTTMs = time.Since(tPing).Milliseconds()
 		}(pc)

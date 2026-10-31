@@ -4,16 +4,21 @@ const GroupOffer = "LYMORA_GROUP_V1"
 const MaxGroupMembers = 32
 
 type GroupMember struct {
+	DeviceID    string `json:"deviceId,omitempty"`
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
 	Hostname    string `json:"hostname,omitempty"`
 }
 type Group struct {
-	ID        string        `json:"id"`
-	Name      string        `json:"name"`
-	OwnerID   string        `json:"ownerId"`
-	CreatedAt int64         `json:"createdAt"`
-	Members   []GroupMember `json:"members"`
+	SecurityVersion int           `json:"securityVersion,omitempty"`
+	OwnerDeviceID   string        `json:"ownerDeviceId,omitempty"`
+	OwnerPublicKey  string        `json:"ownerPublicKey,omitempty"`
+	Signature       string        `json:"signature,omitempty"`
+	ID              string        `json:"id"`
+	Name            string        `json:"name"`
+	OwnerID         string        `json:"ownerId"`
+	CreatedAt       int64         `json:"createdAt"`
+	Members         []GroupMember `json:"members"`
 }
 type GroupMessage struct {
 	FileAttachment   *FileAttachment   `json:"fileAttachment,omitempty"`
@@ -39,12 +44,14 @@ type GroupEnvelope struct {
 	Message     *GroupMessage `json:"message,omitempty"`
 }
 type GroupRecord struct {
-	Group    Group                      `json:"group"`
-	SelfID   string                     `json:"selfId"`
-	Messages []GroupMessage             `json:"messages"`
-	Outbox   map[string]*MessagePayload `json:"outbox"`
+	PendingApproval bool                       `json:"pendingApproval,omitempty"`
+	Group           Group                      `json:"group"`
+	SelfID          string                     `json:"selfId"`
+	Messages        []GroupMessage             `json:"messages"`
+	Outbox          map[string]*MessagePayload `json:"outbox"`
 }
 type GroupView struct {
+	PendingApproval bool `json:"pendingApproval,omitempty"`
 	Group
 	SelfID      string            `json:"selfId"`
 	Unread      int               `json:"unread"`
@@ -126,7 +133,7 @@ func CopyGroupRecord(record GroupRecord) GroupRecord {
 	return record
 }
 func GroupSummary(record GroupRecord) GroupView {
-	view := GroupView{Group: CopyGroup(record.Group), SelfID: record.SelfID, Invitations: make(map[string]string)}
+	view := GroupView{PendingApproval: record.PendingApproval, Group: CopyGroup(record.Group), SelfID: record.SelfID, Invitations: make(map[string]string)}
 	for _, message := range record.Messages {
 		if !message.Outgoing && !message.Read {
 			view.Unread++

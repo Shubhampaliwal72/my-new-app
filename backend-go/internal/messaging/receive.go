@@ -27,6 +27,9 @@ func (t *Service) StoreIncoming(m domain.MessagePayload, remoteIP string, self *
 	if port > 0 {
 		canonical = net.JoinHostPort(remoteIP, strconv.Itoa(port))
 	}
+	if m.AuthenticatedConversation != "" {
+		canonical = m.AuthenticatedConversation
+	}
 	m.DeletedAt = 0
 	m.EditedAt = 0
 	if len(m.ReplyToMessageID) > 200 {
@@ -40,6 +43,7 @@ func (t *Service) StoreIncoming(m domain.MessagePayload, remoteIP string, self *
 		m.Timestamp = m.LocalReceiveTimestamp
 	}
 	m.SenderPeerID = canonical
+	m.TargetPeerID = ""
 	m.To = fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
 	inserted := t.Store.InsertMemory(canonical, &m)
 	trace.Mark("memory_insert_completed", "ID-only dedup and owned memory insertion completed before ACK")

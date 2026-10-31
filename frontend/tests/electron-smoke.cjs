@@ -12,6 +12,7 @@ const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LO
 const files=new Map(),scheduledJobs=[];
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
 const groupFixture=require('./groups-fixture.cjs')({peers,profile,broadcast});
+const securityFixture=require('./security-fixture.cjs')({peers});
 const ts=require('../../frontend/node_modules/typescript');
 function sourceModule(file){const result={};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('exports',code)(result);return result;}
 const {windowChromeOptions}=sourceModule('electron/src/windowChrome.ts');
@@ -19,6 +20,7 @@ let win,connections=0,fixturePort=0;
 let setupPreferences={...require('../../electron/dist/desktopPreferences.js').emptyPreferences(),startupSupported:true};
 function route(url,body={},method="GET"){
   const pathname=new URL(url,'http://localhost').pathname;
+  const securityResponse=securityFixture.route(pathname,body,method);if(securityResponse!==undefined)return securityResponse;
   const groupResponse=groupFixture.route(pathname,body,method);if(groupResponse!==undefined)return groupResponse;
   if(pathname==='/api/search'){
     const query=new URL(url,'http://localhost').searchParams,q=(query.get('q')||'').toLowerCase();
@@ -278,6 +280,7 @@ app.whenReady().then(async()=>{
   await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&document.activeElement?.getAttribute('aria-label')==='Your profile'),'Escape closes the moved dialog and restores focus');
   await require('./groups-smoke.cjs')({win,evaluate,waitFor,checks,groupFixture,capture,output});
   await require('./support-smoke.cjs')({win,evaluate,waitFor,checks,capture,output});
+  await require('./security-smoke.cjs')({evaluate,waitFor,checks,securityFixture,capture,output});
   await require('./ember-ui-smoke.cjs')({win,evaluate,waitFor,checks,output,capture});
   await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');

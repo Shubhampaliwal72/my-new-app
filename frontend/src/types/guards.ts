@@ -88,6 +88,8 @@ export function readPeer(value: unknown): Peer | null {
     !Number.isFinite(value.tcpPort) || value.tcpPort < 1 || value.tcpPort > 65535 ||
     (value.status !== 'ONLINE' && value.status !== 'AWAY' && value.status !== 'OFFLINE')) return null;
   return {
+    securityProtocol:value.securityProtocol===3?3:undefined,
+    deviceId:typeof value.deviceId==='string'&&/^device-v1-[a-f0-9]{64}$/.test(value.deviceId)?value.deviceId:undefined,
     id: value.id,
     displayName: value.displayName,
 	...(Array.isArray(value.aliases) ? { aliases: value.aliases.filter((alias): alias is string => typeof alias === 'string') } : {}),

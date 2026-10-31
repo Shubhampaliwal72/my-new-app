@@ -50,7 +50,7 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 	}
 	e := wire.GroupEnvelope
 	remote := net.JoinHostPort(remoteIP, strconv.Itoa(wire.TCPPort))
-	if !t.groupSenderMatches(e.ActorID, remote) {
+	if t.Security == nil && !t.groupSenderMatches(e.ActorID, remote) {
 		return fmt.Errorf("group sender does not match connection")
 	}
 	t.AcceptMu.Lock()
@@ -62,6 +62,9 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 		}
 		if err := validateGroupDefinition(*e.Definition); err != nil {
 			return err
+		}
+		if t.Security != nil {
+			return t.secureInvitation(wire, g, exists)
 		}
 		member := false
 		for _, m := range e.Definition.Members {
@@ -88,6 +91,14 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 	if !exists || e.RecipientID != g.SelfID || e.Kind != "message" || e.Message == nil {
 		return fmt.Errorf("group invitation has not arrived or recipient is invalid")
 	}
+	if t.Security != nil {
+		if g.PendingApproval {
+			return fmt.Errorf("group invitation needs local approval")
+		}
+		if err := t.Security.GroupActor(g.Group, *e, wire.AuthenticatedDeviceID); err != nil {
+			return err
+		}
+	}
 	name := ""
 	for _, member := range g.Group.Members {
 		if member.ID == e.ActorID {
@@ -95,6 +106,9 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 		}
 	}
 	m := *e.Message
+	if t.Security != nil {
+		m.SenderName = name
+	}
 	if m.FileAttachment != nil {
 		if err := t.ValidateGroupAttachment(wire, remoteIP); err != nil {
 			return err

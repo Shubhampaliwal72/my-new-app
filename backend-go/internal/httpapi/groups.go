@@ -37,6 +37,17 @@ func (h *Router) group(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := parts[0]
+	if len(parts) == 2 && (parts[1] == "secure" || parts[1] == "accept") {
+		if !post(w, r) {
+			return
+		}
+		if err := h.Service.GroupSecurity(id, parts[1]); err != nil {
+			groupError(w, err)
+			return
+		}
+		respond(w, map[string]bool{"ok": true})
+		return
+	}
 	if len(parts) == 2 && parts[1] == "messages" {
 		if r.Method == http.MethodGet {
 			list, err := h.Service.GroupHistory(id)

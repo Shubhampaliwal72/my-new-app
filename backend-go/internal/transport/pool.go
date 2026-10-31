@@ -29,12 +29,22 @@ func NewPeerConnectionPool(tm *Service) *Pool {
 	return p
 }
 
-func (p *Pool) DialTCP(targetAddr string, timeout time.Duration) (net.Conn, *bufio.Reader, error) {
+func (p *Pool) DialTCP(targetAddr string, timeout time.Duration, targets ...string) (net.Conn, *bufio.Reader, error) {
 	d := net.Dialer{
 		Timeout:   timeout,
 		KeepAlive: config.KeepAlivePeriod, // 3a: TCP Keepalive on all connections (10-15s)
 	}
-	conn, err := d.Dial("tcp", targetAddr)
+	var conn net.Conn
+	var err error
+	target := targetAddr
+	if len(targets) > 0 {
+		target = targets[0]
+	}
+	if p.Tm.Security != nil {
+		conn, err = p.Tm.Security.Dial(target, targetAddr, timeout)
+	} else {
+		conn, err = d.Dial("tcp", targetAddr)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -56,7 +66,7 @@ func (p *Pool) GetOrCreate(peerID, targetAddr string) (*PooledConn, error) {
 	}
 	p.Mu.Unlock()
 
-	conn, reader, err := p.DialTCP(targetAddr, config.PoolDialTimeout)
+	conn, reader, err := p.DialTCP(targetAddr, config.PoolDialTimeout, peerID)
 	if err != nil {
 		return nil, err
 	}

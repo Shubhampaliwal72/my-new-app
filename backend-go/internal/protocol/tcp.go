@@ -6,7 +6,7 @@ import (
 	"github.com/yourname/messenger-backend/internal/domain"
 )
 
-const Version = 2
+const Version = 3
 const ACKDelivered = "{\"status\":\"DELIVERED\"}\n" // Historical fixture constant; never sent by v2.
 const ACKOK = "{\"status\":\"OK\"}\n"               // Historical fixture constant; never sent by v2.
 const Ping = "PING"

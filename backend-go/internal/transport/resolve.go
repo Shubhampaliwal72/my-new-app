@@ -16,6 +16,20 @@ func (t *Service) Prewarm(targetPeerID string) {
 }
 
 func (t *Service) ResolveTargetPeer(targetPeerID string) (*domain.Peer, string, error) {
+	if t.Security != nil {
+		if address, ok := t.Security.Route(targetPeerID); ok {
+			host, port, _ := net.SplitHostPort(address)
+			n, _ := strconv.Atoi(port)
+			peer := t.Store.View().PeerRegistry.Snapshot()[targetPeerID]
+			if peer == nil {
+				peer = &domain.Peer{ID: targetPeerID, DisplayName: targetPeerID}
+			}
+			copy := *peer
+			copy.IPAddress = host
+			copy.TCPPort = n
+			return &copy, address, nil
+		}
+	}
 	peer, exists := t.Store.View().PeerRegistry.Lookup(targetPeerID)
 
 	if !exists {

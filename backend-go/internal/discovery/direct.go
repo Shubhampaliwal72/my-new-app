@@ -21,6 +21,7 @@ func (u *Manager) SendDirectPresence(ip string, packetType string) {
 
 	self := u.Store.GetSelfPeer()
 	packet := protocol.DirectPresence(self, u.Store.View().InstanceID, packetType)
+	packet.DeviceID = self.DeviceID
 	bytes, _ := json.Marshal(packet)
 
 	now := time.Now().UnixMilli()

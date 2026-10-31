@@ -4,8 +4,9 @@ import "sync"
 
 // PeerRegistry has its own lock. No caller holds it during socket or disk work.
 type PeerRegistry struct {
-	PeerMu sync.RWMutex     `json:"-"`
-	Peers  map[string]*Peer `json:"-"`
+	StrictIdentity bool             `json:"-"`
+	PeerMu         sync.RWMutex     `json:"-"`
+	Peers          map[string]*Peer `json:"-"`
 }
 
 func (r *PeerRegistry) Put(peer *Peer) bool {
@@ -48,6 +49,9 @@ func (r *PeerRegistry) Lookup(target string) (*Peer, bool) {
 		if p.ID == target || containsAlias(p.Aliases, target) {
 			return p, true
 		}
+	}
+	if r.StrictIdentity {
+		return nil, false
 	}
 	for _, p := range peers {
 		if p.IPAddress == target || p.DisplayName == target {

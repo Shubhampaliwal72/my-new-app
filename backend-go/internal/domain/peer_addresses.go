@@ -21,6 +21,16 @@ func containsAlias(aliases []string, id string) bool {
 // Raw records remain in Snapshot for persistence and historical conversations.
 func (r *PeerRegistry) Visible() []*Peer {
 	raw := r.Snapshot()
+	if r.StrictIdentity {
+		result := make([]*Peer, 0, len(raw))
+		for _, peer := range raw {
+			peer.Aliases = nil
+			peer.SecurityProtocol = 3
+			result = append(result, peer)
+		}
+		sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
+		return result
+	}
 	// Repair older TCP records that lost hostname but still use the discovered
 	// hostname as their display name. Equal friendly names alone are insufficient.
 	for _, peer := range raw {

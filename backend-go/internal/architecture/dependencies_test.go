@@ -80,14 +80,14 @@ func allowed(owner, target string) bool {
 		return true
 	case "root", "config", "domain", "logging", "architecture", "integration":
 		return false
-	case "protocol", "netinfo", "storage", "events", "diagnostics":
+	case "protocol", "netinfo", "storage", "events", "diagnostics", "security":
 		return target == "domain" || target == "logging"
 	case "httpapi":
 		return target == "app" || target == "domain"
 	case "app":
 		return target == "config" || target == "domain" || target == "diagnostics" || target == "logging"
 	case "discovery", "transport", "messaging", "wshub":
-		return target == "config" || target == "domain" || target == "protocol" || target == "netinfo" || target == "events" || target == "diagnostics" || target == "logging"
+		return target == "security" || target == "config" || target == "domain" || target == "protocol" || target == "netinfo" || target == "events" || target == "diagnostics" || target == "logging"
 	}
 	return false
 }

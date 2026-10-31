@@ -46,6 +46,13 @@ func (t *Service) groupEnvelope(g domain.GroupRecord, member domain.GroupMember,
 	}
 	self := t.Store.GetSelfPeer()
 	wire := &domain.MessagePayload{ID: id, Type: "PROBE", Body: domain.GroupOffer, GroupEnvelope: e, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: self.ID, TargetPeerID: member.ID, To: member.ID, Outgoing: true, CreatedAt: now, Timestamp: now, Status: "SENDING", NextRetryTime: now}
+	if t.Security != nil {
+		wire.DeviceID = t.Security.Identity.ID
+		wire.TargetDeviceID = member.DeviceID
+		if conversation, ok := t.Security.Conversation(member.DeviceID); ok {
+			wire.TargetPeerID = conversation
+		}
+	}
 	if message != nil && message.FileAttachment != nil {
 		file := *message.FileAttachment
 		wire.FileAttachment = &file
@@ -83,6 +90,11 @@ func (t *Service) CreateGroup(req domain.CreateGroupRequest) (domain.GroupView, 
 		return domain.GroupView{}, err
 	}
 	g := domain.GroupRecord{Group: domain.Group{ID: id, Name: req.Name, OwnerID: self.ID, CreatedAt: time.Now().UnixMilli(), Members: members}, SelfID: self.ID, Messages: []domain.GroupMessage{}, Outbox: make(map[string]*domain.MessagePayload)}
+	if t.Security != nil {
+		if err := t.Security.SignGroup(&g.Group, g.SelfID); err != nil {
+			return domain.GroupView{}, err
+		}
+	}
 	if err := validateGroupDefinition(g.Group); err != nil {
 		return domain.GroupView{}, err
 	}
@@ -116,6 +128,14 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 	g, ok := t.Groups.GetGroupRecord(id)
 	if !ok {
 		return domain.GroupMessage{}, fmt.Errorf("group not found")
+	}
+	if t.Security != nil {
+		if g.PendingApproval {
+			return domain.GroupMessage{}, fmt.Errorf("accept this group invitation in Paired devices first")
+		}
+		if err := t.Security.GroupReady(g.Group); err != nil {
+			return domain.GroupMessage{}, err
+		}
 	}
 	for _, old := range g.Messages {
 		if old.ID == req.ID {
@@ -181,6 +201,11 @@ func (t *Service) RetryGroupInvitations(id string) error {
 	if !ok || g.SelfID != g.Group.OwnerID {
 		return fmt.Errorf("only the group creator can resend invitations")
 	}
+	if t.Security != nil {
+		if err := t.Security.GroupReady(g.Group); err != nil {
+			return err
+		}
+	}
 	var envelopes []*domain.MessagePayload
 	for _, member := range g.Group.Members {
 		if member.ID == g.SelfID {
@@ -188,7 +213,10 @@ func (t *Service) RetryGroupInvitations(id string) error {
 		}
 		id := g.Group.ID + ":invite:" + member.ID
 		if old, exists := g.Outbox[id]; exists && old.Status != "FAILED" {
-			continue
+			legacy := t.Security != nil && (old.GroupEnvelope == nil || old.GroupEnvelope.Definition == nil || old.GroupEnvelope.Definition.SecurityVersion != 1)
+			if !legacy {
+				continue
+			}
 		}
 		envelopes = append(envelopes, t.groupEnvelope(g, member, "invite", nil))
 	}

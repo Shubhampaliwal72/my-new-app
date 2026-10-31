@@ -81,6 +81,7 @@ type WebSocket interface {
 	HandleWebSocket(http.ResponseWriter, *http.Request)
 }
 type Service struct {
+	Security    http.Handler
 	JobMu       sync.Mutex
 	Context     context.Context
 	Config      config.Config

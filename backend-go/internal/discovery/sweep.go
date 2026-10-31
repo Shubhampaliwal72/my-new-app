@@ -31,6 +31,7 @@ func (strategy *SweepStrategy) run() {
 
 	self := u.Store.GetSelfPeer()
 	packet := protocol.PresencePacket{
+		DeviceID:     self.DeviceID,
 		ID:           u.Store.View().InstanceID,
 		DisplayName:  self.DisplayName,
 		TCPPort:      self.TCPPort,

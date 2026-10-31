@@ -55,6 +55,11 @@ func (t *Service) acceptMessage(id, target, body, kind string, accepted time.Tim
 		if id != "" && old.ID == id {
 			copy := *old
 			if copy.Status == domain.Failed && domain.CanTransition(copy.Status, domain.Sending) {
+				if t.Security != nil {
+					if err := t.Security.Bind(&copy, target); err != nil {
+						return nil, err
+					}
+				}
 				copy.Status = domain.Sending
 				copy.ErrorMessage = ""
 				copy.CreatedAt = time.Now().UnixMilli()
@@ -76,6 +81,11 @@ func (t *Service) acceptMessage(id, target, body, kind string, accepted time.Tim
 	self := t.Store.GetSelfPeer()
 	now := time.Now().UnixMilli()
 	m := &domain.MessagePayload{ReplyToMessageID: reply, DiagnosticID: trace.EventID, ID: id, Seq: sequence, Type: kind, From: self.DisplayName, DisplayName: self.DisplayName, SenderPeerID: fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort), To: target, TargetPeerID: target, Body: body, Timestamp: now, CreatedAt: now, NextRetryTime: now + config.BackoffFirst.Milliseconds(), AttemptCount: 1, Outgoing: true, Status: "SENDING"}
+	if t.Security != nil {
+		if err := t.Security.Bind(m, target); err != nil {
+			return nil, err
+		}
+	}
 	if len(attachments) > 0 && attachments[0] != nil {
 		copy := *attachments[0]
 		m.FileAttachment = &copy
@@ -125,7 +135,7 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 		t.Publisher.BroadcastTopic("/topic/messages", m)
 		return true, 0
 	}
-	if peer, ok := t.Store.View().PeerRegistry.Lookup(m.TargetPeerID); ok && !domain.IsOnline(peer.Status) {
+	if peer, ok := t.Store.View().PeerRegistry.Lookup(m.TargetPeerID); t.Security == nil && ok && !domain.IsOnline(peer.Status) {
 		return false, time.Duration(config.OfflineRetryMS) * time.Millisecond
 	}
 	trace.Mark("dequeued", "single per-peer sender attempt")
@@ -150,7 +160,8 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 		return true, 0
 	}
 	var unsupported domain.FileUnsupportedError
-	if errors.As(err, &unsupported) {
+	var denied domain.SecurityError
+	if errors.As(err, &unsupported) || errors.As(err, &denied) {
 		m.Status = "FAILED"
 		m.ErrorMessage = err.Error()
 		t.Store.UpdateMessage(m)

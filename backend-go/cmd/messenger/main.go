@@ -18,6 +18,10 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cfg := config.Load(appconfig.Name())
+	if os.Getenv("LYMORA_MANAGED") != "1" {
+		log.Println("[Security] Start the protected messaging service through Electron; standalone startup has no protected device-key channel.")
+		return
+	}
 	lock, err := storage.LockDataDirectory(cfg.DataDir)
 	if err != nil {
 		fmtError := "LYMORA_START_ERROR DATA_IN_USE"
@@ -26,7 +30,23 @@ func main() {
 		return
 	}
 	defer lock.Close()
+	identity, parentInput, identityErr := readIdentity(os.Stdin)
+	if identityErr != nil {
+		log.Println("[Security] Protected device identity required. Start the service through Electron.")
+		return
+	}
+	if err := backupBeforeSecurity(cfg.DataDir); err != nil {
+		log.Println("[Security] History backup failed; startup cancelled.")
+		return
+	}
 	e := wire(ctx, cfg)
+	if err := e.secure(identity); err != nil {
+		log.Println("[Security] Identity/trust state could not be opened; restore the original security files.")
+		close(e.store.PersistenceWriter.StopCh)
+		<-e.store.PersistenceWriter.DoneCh
+		return
+	}
+	defer e.security.Close()
 	localIP := e.initializeProfile()
 	e.wireMessaging()
 	if err := e.network.Start(); err != nil {
@@ -41,7 +61,7 @@ func main() {
 	e.announceReady()
 	parentClosed := make(chan struct{})
 	if os.Getenv("LYMORA_MANAGED") == "1" {
-		go func() { _, _ = io.Copy(io.Discard, os.Stdin); close(parentClosed) }()
+		go func() { _, _ = io.Copy(io.Discard, parentInput); close(parentClosed) }()
 	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)

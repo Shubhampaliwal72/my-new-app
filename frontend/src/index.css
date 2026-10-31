@@ -15,4 +15,5 @@
 @import "./features/groups/styles.css";
 @import "./features/onboarding/styles.css";
 @import "./features/support/styles.css";
+@import "./features/security/styles.css";
 @import "./styles/motion.css";

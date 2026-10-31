@@ -15,7 +15,7 @@ test('three-step setup only shows relevant fields and makes no unsupported secur
     const html=renderToStaticMarkup(createElement(WelcomeSetup,{initial:{...emptyPreferences(),currentStep:step,displayName:'Test'},completed:()=>{}}));
     assert.match(html,new RegExp(`Step ${step+1} of 3`));assert.match(html,/aria-current="step"/);
     if(step===0){assert.match(html,/name="displayName"/);assert.doesNotMatch(html,/name="notifications"|name="lanAccess"/);}
-    if(step===1){assert.match(html,/name="lanAccess"/);assert.match(html,/does not provide device approval, verified pairing, or encrypted messaging/);}
+    if(step===1){assert.match(html,/name="lanAccess"/);assert.match(html,/both users must compare the full pairing fingerprint and approve/);assert.match(html,/without application-level disk encryption/);}
     if(step===2){assert.match(html,/name="notifications"/);assert.match(html,/Start messaging/);}
     assert.doesNotMatch(html,/type="email"|type="tel"|https:\/\/.*avatar/);
   }

@@ -6,6 +6,7 @@ import (
 
 // PresencePacket represents a UDP discovery broadcast packet or direct datagram
 type PresencePacket struct {
+	DeviceID        string                 `json:"deviceId,omitempty"`
 	ProtocolVersion int                    `json:"protocolVersion,omitempty"`
 	DiagnosticID    string                 `json:"diagnosticId,omitempty"`
 	ID              string                 `json:"id"`

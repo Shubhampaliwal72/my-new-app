@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import type { BackendEndpoint } from '../../shared/backend-endpoint';
 
-export function waitForReady(child: ChildProcess, timeoutMs = 15000): Promise<BackendEndpoint> {
+export function waitForReady(child: ChildProcess, timeoutMs = 15000, expectedDeviceId?: string): Promise<BackendEndpoint> {
   return new Promise((resolve, reject) => {
     let buffer = '';
     const timer = setTimeout(() => finish(new Error('Lymora could not start its messaging service. Please try again.')), timeoutMs);
@@ -21,6 +21,8 @@ export function waitForReady(child: ChildProcess, timeoutMs = 15000): Promise<Ba
         if (!line.startsWith('LYMORA_READY ')) continue;
         try {
           const row = JSON.parse(line.slice('LYMORA_READY '.length)) as BackendEndpoint;
+          const security = row as BackendEndpoint & { secureProtocol?: number; deviceId?: string };
+          if (expectedDeviceId && (security.secureProtocol !== 3 || security.deviceId !== expectedDeviceId)) { finish(new Error('The messaging service is outdated or has a different device identity. Rebuild and update the complete Lymora application.')); return; }
           if (row.pid !== child.pid || ![row.httpPort, row.tcpPort].every(port => Number.isInteger(port) && port > 0 && port <= 65535) || !Number.isInteger(row.discoveryPort) || row.discoveryPort < 0 || row.discoveryPort > 65535) throw new Error();
           finish(undefined, row); return;
         } catch { finish(new Error('The messaging service sent an invalid startup response.')); return; }
