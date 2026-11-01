@@ -5,6 +5,8 @@ import type { Message } from "../../types/messenger";
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
 import AttachmentCard from './AttachmentCard';
+import {connectionIssue} from '../security/connectionIssue';
+import {openDeviceSecurity} from '../security/api';
 
 type Props = Pick<ReturnType<typeof useMessageActions>, 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeerId'> & { msg: Message; animate?: boolean;reply?:Message;onReply?:()=>void;onJump?:(id:string)=>void };
@@ -12,6 +14,7 @@ type Props = Pick<ReturnType<typeof useMessageActions>, 'handleCancelMessage' | 
 export default function MessageBubble({ handleCancelMessage, selectedPeerId, handleRetryMessage, handleDeleteMessage, msg, animate = false,reply,onReply,onJump }: Props) {
   if(msg.deletedAt)return null;
   if (msg.type && ['CLEAR_CHAT', 'TYPING', 'PING', 'PONG', 'READ_RECEIPT'].includes(msg.type.toUpperCase())) return null;
+  const issue=connectionIssue(msg);
   return (<div
     key={msg.id}
     data-message-id={msg.id}
@@ -75,6 +78,8 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
 
     {/* Per-message failed row with Not delivered, Retry, and Delete */}
     {msg.outgoing && msg.status === 'FAILED' && (
+      <div className="message-failure">
+      {issue&&<p>{issue==='changed'?'This device’s saved connection changed. Reconnect it, then retry.':'This device is blocked. Review Device privacy to resume messaging.'}</p>}
       <div
         className={`flex items-center gap-1.5 mt-1 text-[11px] select-none font-sans ${'text-error'
           }`}
@@ -84,6 +89,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
           Not delivered
         </span>
         <span className="opacity-40">·</span>
+        {issue&&<><button type="button" className="message-reconnect" onClick={()=>openDeviceSecurity(selectedPeerId||msg.to)}>{issue==='changed'?'Reconnect device':'Device privacy'}</button><span className="opacity-40">·</span></>}
         <button
           type="button"
           onClick={() => handleRetryMessage(selectedPeerId || msg.to || '', msg)}
@@ -101,6 +107,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
         >
           Delete
         </button>
+      </div>
       </div>
     )}
   </div>);

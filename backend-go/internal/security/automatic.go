@@ -8,6 +8,8 @@ import (
 	"net"
 	"strings"
 	"time"
+
+	"github.com/yourname/messenger-backend/internal/domain"
 )
 
 const AutoProtocol = "lymora-direct/1"
@@ -87,7 +89,7 @@ func (m *Manager) rememberDevice(key ed25519.PublicKey, remote hello, endpoint n
 	for otherID, c := range m.contacts {
 		if otherID != id && c.Conversation != "" && (c.Conversation == link || c.Address == address) {
 			m.mu.Unlock()
-			return Contact{}, fmt.Errorf("this device's saved key changed; review its saved key in Privacy settings")
+			return Contact{}, domain.SecurityError{Code: "DEVICE_KEY_CHANGED", Reason: "This device's saved connection changed. Reconnect the device, then retry your message."}
 		}
 	}
 	if !exists && len(m.contacts) >= 4096 {
@@ -134,7 +136,7 @@ func (m *Manager) learnExpectedDevice(target, expected string) (string, error) {
 		return "", fmt.Errorf("this device is unavailable; refresh nearby devices")
 	}
 	if m.blockedTarget(target) || expected != "" && m.blockedTarget(expected) {
-		return "", fmt.Errorf("this device is blocked; manage blocked devices in Privacy settings")
+		return "", domain.SecurityError{Code: "DEVICE_BLOCKED", Reason: "This device is blocked. Unblock it in Device privacy to resume messaging."}
 	}
 	conn, err := m.client(address, AutoProtocol, expected, 2*time.Second)
 	if err != nil {

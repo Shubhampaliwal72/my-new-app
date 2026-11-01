@@ -72,8 +72,12 @@ deleting all app data, its new key is rejected for the old conversation. Check
 with its owner, then use **Device key changed after reinstalling? → Review
 saved key reset** and confirm. Reset releases that conversation's old binding
 for a new first-use key, keeps history and leaves the old key blocked. It does
-not silently redirect messages already bound to the old key; resend those as
-new messages when appropriate. Reset keys cannot be restored through Unblock.
+not silently redirect messages already bound to the old key. A failed direct
+message now shows **Reconnect device**, which opens the matching reset controls
+without navigating through Settings. After confirming the reset, explicitly
+choose **Retry** to bind only that failed message to the new key. Automatic
+outbox retries retain their original recipient. Reset keys cannot be restored
+through Unblock.
 
 Opening ordinary chats does not poll device-security state or show a security
 banner. Privacy metadata is fetched when the optional settings panel opens.
@@ -98,6 +102,12 @@ records. Already pinned conversations cannot automatically move to a new key.
 Recipient-bound outbox jobs and schedules retain those bindings; blocked or
 changed keys cannot redirect them. Old unbound queued messages still require
 an explicit Retry, rather than silently sending historical drafts.
+
+`DEVICE_KEY_CHANGED` and `DEVICE_BLOCKED` are distinct local error codes, carried
+in failed-message history, WebSocket status events and HTTP errors. They drive
+the recovery action without falsely marking a discovered peer offline. Existing
+history with the older combined error text also gets the reconnect action;
+text matching affects presentation only and never changes trust.
 
 ## Local files, startup and recovery
 

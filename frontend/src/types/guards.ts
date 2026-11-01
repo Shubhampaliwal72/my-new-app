@@ -54,6 +54,7 @@ export function readMessage(value: unknown): MessagePayload | null {
     targetPeerId: optionalString(value.targetPeerId),
     diagnosticId: optionalString(value.diagnosticId),
     errorMessage: optionalString(value.errorMessage),
+    errorCode: optionalString(value.errorCode),
     transport: optionalString(value.transport),
     fileAttachment: isRecord(value.fileAttachment) && typeof value.fileAttachment.id==='string' && /^[a-f0-9]{32}$/.test(value.fileAttachment.id) && typeof value.fileAttachment.name === 'string' &&
       typeof value.fileAttachment.size === 'number' && Number.isSafeInteger(value.fileAttachment.size) && value.fileAttachment.size>=0 && typeof value.fileAttachment.type === 'string' && typeof value.fileAttachment.sha256==='string'&&/^[a-f0-9]{64}$/.test(value.fileAttachment.sha256)

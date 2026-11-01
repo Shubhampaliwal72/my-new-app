@@ -56,12 +56,13 @@ func (t *Service) acceptMessage(id, target, body, kind string, accepted time.Tim
 			copy := *old
 			if copy.Status == domain.Failed && domain.CanTransition(copy.Status, domain.Sending) {
 				if t.Security != nil {
-					if err := t.Security.Bind(&copy, target); err != nil {
+					if err := t.Security.BindRetry(&copy, target); err != nil {
 						return nil, err
 					}
 				}
 				copy.Status = domain.Sending
 				copy.ErrorMessage = ""
+				copy.ErrorCode = ""
 				copy.CreatedAt = time.Now().UnixMilli()
 				copy.AttemptCount = 1
 				copy.NextRetryTime = time.Now().UnixMilli()
@@ -154,6 +155,7 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 		}
 		m.Status = "DELIVERED"
 		m.ErrorMessage = ""
+		m.ErrorCode = ""
 		t.Store.UpdateMessage(m)
 		t.Publisher.BroadcastTopic("/topic/messages", m)
 		t.Store.RecordHopTiming(domain.HopTimings{MessageID: m.ID, SenderTotalMs: time.Since(start).Milliseconds(), RoundTripMs: time.Since(start).Milliseconds(), Timestamp: now})
@@ -164,6 +166,7 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 	if errors.As(err, &unsupported) || errors.As(err, &denied) {
 		m.Status = "FAILED"
 		m.ErrorMessage = err.Error()
+		m.ErrorCode = domain.SecurityErrorCode(err)
 		t.Store.UpdateMessage(m)
 		t.Publisher.BroadcastTopic("/topic/messages", m)
 		return true, 0

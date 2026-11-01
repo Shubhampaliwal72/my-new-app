@@ -100,6 +100,10 @@
 .composer-shortcuts > span[aria-hidden] { padding: 0 5px; }
 .message-cancel { display: grid; place-items: center; border: 0; background: transparent; color: var(--outgoing-fg); border-radius: 50%; width: 22px; height: 22px; }
 .message-cancel:hover { background: var(--surface-hover); }
+.message-failure { max-width: min(100%, 440px); margin-top: 5px; color: var(--error); }
+.message-failure > p { font-size: 12px; line-height: 1.5; }
+.message-failure > div { flex-wrap: wrap; }
+.message-reconnect { padding: 0; border: 0; background: transparent; color: inherit; font-weight: var(--font-weight-semibold); text-decoration: underline; }
 
 /* Geometry shared by direct and group conversations. */
 .conversation-workspace { min-width: 0; min-height: 0; background: var(--canvas); }

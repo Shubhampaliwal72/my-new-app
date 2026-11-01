@@ -72,10 +72,30 @@ func (m *Manager) Bind(message *domain.MessagePayload, target string) error {
 		return err
 	}
 	if message.TargetDeviceID != "" && message.TargetDeviceID != id {
-		return fmt.Errorf("the recipient's device key changed; review saved keys in Privacy settings before retrying")
+		return domain.SecurityError{Code: "DEVICE_KEY_CHANGED", Reason: "This message belongs to the previous device key. Reconnect the device before retrying."}
 	}
 	message.TargetDeviceID = id
 	message.DeviceID = m.Identity.ID
+	return nil
+}
+
+// Only an explicit Retry may rebind a message, and only after the user reset
+// its old saved key. Background retries continue checking the original key.
+func (m *Manager) BindRetry(message *domain.MessagePayload, target string) error {
+	copy := *message
+	if copy.TargetDeviceID != "" {
+		m.mu.Lock()
+		old, exists := m.contacts[copy.TargetDeviceID]
+		reset := exists && old.Revoked && old.Conversation == ""
+		m.mu.Unlock()
+		if reset {
+			copy.TargetDeviceID = ""
+		}
+	}
+	if err := m.Bind(&copy, target); err != nil {
+		return err
+	}
+	message.DeviceID, message.TargetDeviceID = copy.DeviceID, copy.TargetDeviceID
 	return nil
 }
 func (m *Manager) CheckBound(message *domain.MessagePayload, target string) error {

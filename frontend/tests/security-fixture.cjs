@@ -6,7 +6,7 @@ module.exports = function securityFixture({ peers }) {
     forget() { contacts.length = 0; },
     remember(target) {
       const peer = peers.find(peer => peer.id === target);
-      if (peer && !contacts.some(contact => contact.conversation === target)) contacts.push({ deviceId: 'device-' + peers.indexOf(peer), name: peer.displayName, conversation: peer.id, address: peer.id, fingerprint: '', revoked: false });
+      if (peer && !contacts.some(contact => contact.conversation === target)) contacts.push({ deviceId: 'device-' + peers.indexOf(peer)+'-'+contacts.length, name: peer.displayName, conversation: peer.id, address: peer.id, fingerprint: '', revoked: false });
     },
     route(pathname, body, method) {
       if (pathname !== '/api/security') return undefined;

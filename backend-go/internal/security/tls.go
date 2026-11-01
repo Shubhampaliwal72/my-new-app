@@ -25,8 +25,11 @@ func (m *Manager) tlsConfig(protocol, expected string) *tls.Config {
 			if id == m.Identity.ID {
 				return fmt.Errorf("cannot connect a device to itself")
 			}
-			if protocol == AutoProtocol && (expected != "" && id != expected || m.blockedTarget(id)) {
-				return domain.SecurityError{Reason: "This device is blocked or its saved key changed. Review Privacy settings."}
+			if protocol == AutoProtocol && m.blockedTarget(id) {
+				return domain.SecurityError{Code: "DEVICE_BLOCKED", Reason: "This device is blocked. Unblock it in Device privacy to resume messaging."}
+			}
+			if protocol == AutoProtocol && expected != "" && id != expected {
+				return domain.SecurityError{Code: "DEVICE_KEY_CHANGED", Reason: "This device's saved connection changed. Reconnect the device, then retry your message."}
 			}
 			if protocol == DataProtocol && (id != expected && expected != "" || !m.Trusted(id)) {
 				return domain.SecurityError{Reason: "This device is blocked or its saved key is unavailable. Review Privacy settings."}

@@ -27,7 +27,7 @@ func (h *Router) send(w http.ResponseWriter, r *http.Request) {
 		if msg != nil {
 			id = msg.ID
 		}
-		respond(w, map[string]interface{}{"error": errMsg, "message": errMsg, "errorMessage": errMsg, "status": "FAILED", "id": id, "payload": msg})
+		respond(w, map[string]interface{}{"error": errMsg, "message": errMsg, "errorMessage": errMsg, "errorCode": domain.SecurityErrorCode(err), "status": "FAILED", "id": id, "payload": msg})
 		return
 	}
 	respond(w, msg)

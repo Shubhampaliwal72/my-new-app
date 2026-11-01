@@ -32,6 +32,7 @@ type MessagePayload struct {
 	Outgoing                  bool            `json:"outgoing"`
 	Status                    string          `json:"status"` // SENDING, SENT, DELIVERED, READ, FAILED
 	ErrorMessage              string          `json:"errorMessage,omitempty"`
+	ErrorCode                 string          `json:"errorCode,omitempty"`
 	Transport                 string          `json:"transport,omitempty"` // TCP or UDP
 	AdvertisedIP              string          `json:"advertisedIp,omitempty"`
 	DisplayName               string          `json:"displayName,omitempty"`

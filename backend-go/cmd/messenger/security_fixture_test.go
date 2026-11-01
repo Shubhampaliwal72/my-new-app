@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,8 +16,9 @@ import (
 )
 
 type secureFixture struct {
-	e       *engine
-	handler http.Handler
+	e           *engine
+	handler     http.Handler
+	stopNetwork func()
 }
 type securityReply struct {
 	Sessions []struct {
@@ -26,12 +28,15 @@ type securityReply struct {
 	} `json:"sessions"`
 }
 
-func securityFixture(t *testing.T) *secureFixture {
+func securityFixture(t *testing.T, ports ...int) *secureFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	cfg := config.New("Lymora security test")
 	cfg.DataDir = t.TempDir()
 	cfg.TCPPort = 0
+	if len(ports) > 0 {
+		cfg.TCPPort = ports[0]
+	}
 	cfg.LocalToken = strings.Repeat("a", 64)
 	e := wire(ctx, cfg)
 	seed := make([]byte, 32)
@@ -50,9 +55,11 @@ func securityFixture(t *testing.T) *secureFixture {
 		t.Fatal(err)
 	}
 	f := &secureFixture{e: e, handler: e.handler(ctx)}
+	var stop sync.Once
+	f.stopNetwork = func() { stop.Do(e.network.Stop) }
 	t.Cleanup(func() {
 		cancel()
-		e.network.Stop()
+		f.stopNetwork()
 		<-e.scheduleDone
 		close(e.store.PersistenceWriter.StopCh)
 		<-e.store.PersistenceWriter.DoneCh

@@ -114,11 +114,15 @@ func (s *Store) UpdateMessage(msg *domain.MessagePayload) {
 		for _, stored := range list {
 			if stored.ID == msg.ID {
 				if domain.CanTransition(stored.Status, msg.Status) {
+					retrying := stored.Outgoing && stored.Status == domain.Failed && msg.Status == domain.Sending && stored.TargetPeerID == msg.TargetPeerID
 					stored.Status = msg.Status
 					stored.ErrorMessage = msg.ErrorMessage
+					stored.ErrorCode = msg.ErrorCode
 					stored.AttemptCount = msg.AttemptCount
 					stored.NextRetryTime = msg.NextRetryTime
-					if stored.TargetDeviceID == "" && msg.TargetDeviceID != "" {
+					// The retry service validates an explicit saved-key reset before
+					// this transition. Normal status updates cannot change recipients.
+					if (stored.TargetDeviceID == "" || retrying) && msg.TargetDeviceID != "" {
 						stored.TargetDeviceID = msg.TargetDeviceID
 						stored.DeviceID = msg.DeviceID
 					}

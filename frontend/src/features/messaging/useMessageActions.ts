@@ -8,6 +8,7 @@ import { canTransitionStatus } from "../../types/messenger";
 import type { usePeers } from '../contacts/usePeers';
 import { clearConversation } from './messages';
 import { submitMessage } from './submitMessage';
+import {connectionIssue,responseErrorCode} from '../security/connectionIssue';
 import type { useConversations } from './useConversations';
 import type { useMessagingEvents } from './useMessagingEvents';
 
@@ -60,7 +61,8 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId,messag
     peerId: string,
     messageId: string,
     nextStatus: Message['status'],
-    errorMessage?: string
+    errorMessage?: string,
+    errorCode?: string
   ) => {
     setMessages((prev) => {
       const list = prev[peerId] || [];
@@ -77,6 +79,7 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId,messag
         ...currentMsg,
         status: nextStatus,
         errorMessage: nextStatus === 'FAILED' ? (errorMessage || currentMsg.errorMessage || 'Failed to deliver') : undefined,
+        errorCode:nextStatus==='FAILED'?errorCode||currentMsg.errorCode:undefined,
       };
 
       return {
@@ -112,7 +115,7 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId,messag
       const failed = status === 'FAILED';
       const failReason = response?.errorMessage || `Delivery failed: Target peer at ${targetId} is unreachable.`;
 
-      if (failed) {
+      if (failed&&!connectionIssue(response)) {
         // When sending to an unreachable machine, immediately mark peer as OFFLINE
         setPeers((prev) =>
           prev.map((p) =>
@@ -127,23 +130,26 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId,messag
         targetId,
         messageId,
         status,
-        failed ? failReason : undefined
+        failed ? failReason : undefined,
+        failed ? response.errorCode : undefined
       );
     } catch (err: unknown) {
       if (abortController.signal.aborted) {
         // Message was cancelled by user
         return;
       }
-      // When message delivery fails, immediately mark peer as OFFLINE
-      setPeers((prev) =>
-        prev.map((p) =>
-          p.id === targetId || p.ipAddress === targetId.split(':')[0]
-            ? { ...p, status: 'OFFLINE' }
-            : p
-        )
-      );
       const detailedError = describeError(err, 'Network delivery timed out');
-      updateMessageStatus(targetId, messageId, 'FAILED', `Delivery Failed: ${detailedError}`);
+      // A saved-key mismatch does not mean that the discovered device is offline.
+      if(!connectionIssue({errorCode:responseErrorCode(err),errorMessage:detailedError})){
+        setPeers((prev) =>
+          prev.map((p) =>
+            p.id === targetId || p.ipAddress === targetId.split(':')[0]
+              ? { ...p, status: 'OFFLINE' }
+              : p
+          )
+        );
+      }
+      updateMessageStatus(targetId, messageId, 'FAILED', `Delivery Failed: ${detailedError}`,responseErrorCode(err));
     } finally {
       delete activeSendAbortsRef.current[messageId];
     }
@@ -156,7 +162,7 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId,messag
       return {
         ...prev,
         [peerId]: list.map((m) =>
-          m.id === msg.id ? { ...m, status: 'SENDING', errorMessage: undefined } : m
+          m.id === msg.id ? { ...m, status: 'SENDING', errorMessage: undefined, errorCode:undefined } : m
         ),
       };
     });

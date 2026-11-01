@@ -81,6 +81,7 @@ export interface Message {
   outgoing: boolean;
   status?: MessageStatus;
   errorMessage?: string;
+  errorCode?: string;
   transport?: string;
   senderPeerId?: string;
   targetPeerId?: string;

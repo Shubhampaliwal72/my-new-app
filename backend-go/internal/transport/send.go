@@ -75,7 +75,7 @@ func (t *Service) AttemptDirectSendObserved(msg *domain.MessagePayload, trace *d
 	}
 	if t.Security != nil {
 		if err := t.Security.CheckBound(msg, targetPeerID); err != nil {
-			return domain.SecurityError{Reason: err.Error()}
+			return domain.SecurityError{Reason: err.Error(), Code: domain.SecurityErrorCode(err)}
 		}
 	}
 	_, targetAddr, err := t.ResolveTargetPeer(targetPeerID)

@@ -42,6 +42,8 @@ function route(url,body={},method="GET"){
   if(pathname.startsWith('/api/diagnostics'))return {status:'ACTIVE',udpBound:false,tcpBound:false,ipAddress:profile.ipAddress,eventTimelines:[],clientObservations:[]};
   if(pathname==='/api/messages'){
     securityFixture.remember(body.targetPeerId);
+    const existing=messages.find(message=>message.id===body.id&&message.to===body.targetPeerId);
+    if(existing){existing.status='SENDING';delete existing.errorMessage;delete existing.errorCode;return existing;}
     const message={...body,from:'me',to:body.targetPeerId,type:'text',outgoing:true,status:'SENDING',timestamp:Date.now()};
     messages.push(message);return message;
   }
@@ -152,6 +154,10 @@ app.whenReady().then(async()=>{
   if(!process.env.LYMORA_RENDERER_URL&&initialConnections!==1)throw new Error('Packaged renderer opened duplicate connections');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
+  if(process.env.LYMORA_SECURITY_RECOVERY_ONLY){
+    await require('./security-smoke.cjs')({win,evaluate,waitFor,checks,securityFixture,messages,broadcast,capture,output});
+    await finish();return;
+  }
   await require('./composer-layout-smoke.cjs')({win,evaluate,waitFor,checks});
   if(process.env.LYMORA_PEER_REGRESSION==='duplicates'){
     const count=await evaluate(()=>document.querySelectorAll('[role="button"][aria-label="Renderer Peer 2"]').length);
@@ -283,7 +289,7 @@ app.whenReady().then(async()=>{
   await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&document.activeElement?.getAttribute('aria-label')==='Your profile'),'Escape closes the moved dialog and restores focus');
   await require('./groups-smoke.cjs')({win,evaluate,waitFor,checks,groupFixture,capture,output});
   await require('./support-smoke.cjs')({win,evaluate,waitFor,checks,capture,output});
-  await require('./security-smoke.cjs')({win,evaluate,waitFor,checks,securityFixture,capture,output});
+  await require('./security-smoke.cjs')({win,evaluate,waitFor,checks,securityFixture,messages,broadcast,capture,output});
   await require('./ember-ui-smoke.cjs')({win,evaluate,waitFor,checks,output,capture});
   await evaluate(()=>document.querySelector('[aria-label="Network"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('.ui-network')),'network overview opens');

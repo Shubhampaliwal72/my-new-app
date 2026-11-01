@@ -53,7 +53,8 @@ export function mergeMessage(list: Message[], incoming: Message): Message[] {
   next[index] = {
     ...current, ...incoming, status,
     localEdit:latestLocalEdit(current.localEdit,incoming.localEdit),
-    errorMessage: status === 'FAILED' ? incoming.errorMessage || current.errorMessage : undefined
+    errorMessage: status === 'FAILED' ? incoming.errorMessage || current.errorMessage : undefined,
+    errorCode: status === 'FAILED' ? incoming.errorCode || current.errorCode : undefined
   };
   return next;
 }
