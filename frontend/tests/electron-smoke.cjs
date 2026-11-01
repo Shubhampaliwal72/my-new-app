@@ -137,6 +137,9 @@ app.whenReady().then(async()=>{
   ipcMain.handle('choose-download-directory',()=>path.join(output,'downloads'));
   ipcMain.handle('complete-setup',(_event,request)=>{if(!request.lanAccess||!request.displayName.trim())throw new Error('Explicit permission required');setupPreferences={...setupPreferences,...request,version:2,completed:true};profile.displayName=request.displayName;return setupPreferences});
   ipcMain.handle('set-notification-preference',(_event,enabled)=>{setupPreferences.notifications=enabled;return {...setupPreferences}});
+  let notificationTests=0,notificationSettingsOpened=0;
+  ipcMain.handle('test-desktop-notification',()=>{notificationTests++;if(notificationTests===2)throw new Error('Windows could not show the notification. Check Windows notification settings.');});
+  ipcMain.handle('open-notification-settings',()=>{notificationSettingsOpened++;});
   ipcMain.handle('revoke-network-access',()=>{setupPreferences={...setupPreferences,completed:false,lanAccess:false}});
   ipcMain.on('quit-setup',()=>{});
   ipcMain.handle('invoke-backend',(_event,{path:routePath,body,method})=>{requests.push(routePath);try{return {ok:true,status:200,data:route(routePath,body,method)}}catch(error){return {ok:false,status:400,data:{errorMessage:error.message}}}});
@@ -154,6 +157,10 @@ app.whenReady().then(async()=>{
   if(!process.env.LYMORA_RENDERER_URL&&initialConnections!==1)throw new Error('Packaged renderer opened duplicate connections');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
+  if(process.env.LYMORA_NOTIFICATIONS_UI_ONLY){
+    await require('./notifications-ui-smoke.cjs')({evaluate,waitFor,checks,capture,output,getCalls:()=>({notificationTests,notificationSettingsOpened})});
+    await finish();return;
+  }
   if(process.env.LYMORA_SECURITY_RECOVERY_ONLY){
     await require('./security-smoke.cjs')({win,evaluate,waitFor,checks,securityFixture,messages,broadcast,capture,output});
     await finish();return;

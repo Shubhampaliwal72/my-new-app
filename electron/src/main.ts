@@ -1,5 +1,5 @@
 import { windowChromeOptions } from './windowChrome';
-import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, screen, powerMonitor } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, screen, powerMonitor, shell } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
 import * as net from 'net';
@@ -7,7 +7,7 @@ import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import WebSocket from 'ws';
-import {NotificationFrames,NotificationGate,type IncomingNotification} from './notifications';
+import {NotificationFrames,NotificationGate,desktopNotificationOptions,type IncomingNotification} from './notifications';
 import {createBackendHttpAgent,backendJSON} from './backendHttp';
 import {runCommand} from './commands';
 import {appIcon as loadAppIcon,trayIcon as loadTrayIcon} from './icons';
@@ -840,6 +840,17 @@ if (!gotTheLock) {
     handle('get-app-build-info',event=>{trusted(event);return readBuildInfo(app.getAppPath(),app.getVersion(),app.isPackaged)});
     handle('complete-setup',async(event,request)=>{trusted(event);validateDirectory(request);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);return status});
     handle('set-notification-preference',(event,enabled)=>{trusted(event);return setupController.notifications(enabled)});
+    let lastNotificationTest = 0;
+    handle('test-desktop-notification',async()=>{
+      if(!setupController.status().completed || !setupController.status().notifications)throw new Error('Enable desktop notifications first.');
+      if(Date.now()-lastNotificationTest<10000)throw new Error('Wait a few seconds before testing again.');
+      lastNotificationTest=Date.now();
+      await showDesktopNotification('notification-test-'+Date.now(),APP_CONFIG.name,'Notifications are ready for incoming messages.',performance.now(),()=>restoreAndFocusWindow());
+    });
+    handle('open-notification-settings',async()=>{
+      if(process.platform!=='win32')throw new Error('Windows notification settings are unavailable on this device.');
+      await shell.openExternal('ms-settings:notifications');
+    });
     handle('revoke-network-access',event=>{trusted(event);setupController.revoke();setImmediate(()=>app.quit())});
     on('quit-setup',event=>{trusted(event);app.quit()});
     handle('get-diagnostics', () => ({
@@ -1126,17 +1137,7 @@ if (!gotTheLock) {
       if(!setupController.status().completed || !setupController.status().notifications || _event.sender!==mainWindow?.webContents)return;
       if(!payload || typeof payload.title!=='string' || typeof payload.body!=='string' || payload.title.length>256 || payload.body.length>4096)throw new Error('Invalid notification.');
       if (Notification.isSupported()) {
-        const notification = new Notification({
-          title: payload.title || APP_CONFIG.name,
-          body: payload.body || 'New message received',
-          silent: false,
-        });
-
-        notification.on('click', () => {
-          restoreAndFocusWindow(payload.peerId);
-        });
-
-        notification.show();
+        void showDesktopNotification('renderer-notification-'+Date.now(),payload.title || APP_CONFIG.name,payload.body || 'New message received',performance.now(),()=>restoreAndFocusWindow(payload.peerId)).catch(()=>{});
       }
     });
 
@@ -1277,6 +1278,8 @@ if (!gotTheLock) {
   function reportMainObservation(eventId:string,stage:string,started:number,detail='') {
     const entry={eventId,stage,durationMs:Math.max(0,performance.now()-started),detail};
     notificationDiagnostics.recent.push(entry);if(notificationDiagnostics.recent.length>20)notificationDiagnostics.recent.shift();
+    // Persist lifecycle/error evidence in packaged apps, without message contents.
+    writeLaunchLog('[Notifications] '+JSON.stringify(entry));
     const body=JSON.stringify({...entry,source:'electron-main'});
     const req=http.request({hostname:'127.0.0.1',port:Number(BACKEND_PORT),path:'/api/diagnostics/events',method:'POST',agent:diagnosticHttpAgent,timeout:1500,headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),...authorization}},res=>res.resume());
     req.on('error',()=>{});req.on('timeout',()=>req.destroy());req.end(body);
@@ -1310,7 +1313,7 @@ if (!gotTheLock) {
       ws.onopen = () => {
         if (mainWs !== ws) return;
         notificationDiagnostics.webSocket.state='open';
-        console.log('[Electron-Main] WebSocket connection established to Go backend.');
+        writeLaunchLog('[Notifications] Local WebSocket connected.');
         ws.send("CONNECT\naccept-version:1.2\nheart-beat:10000,10000\n\n\0");
       };
 
@@ -1323,6 +1326,7 @@ if (!gotTheLock) {
         if(frames.connected&&notificationDiagnostics.webSocket.state!=='stomp-connected') {
           notificationDiagnostics.webSocket.state='stomp-connected';
           ws.send("SUBSCRIBE\nid:sub-main-messages\ndestination:/topic/messages\n\n\0");
+          writeLaunchLog('[Notifications] Subscribed to incoming messages.');
         }
         for(const message of messages){
           try{handleMainProcessIncomingMessage(message,receivedAt)}
@@ -1331,19 +1335,47 @@ if (!gotTheLock) {
       };
 
       ws.onerror = (event) => {
-        if (mainWs === ws) notificationDiagnostics.webSocket.lastError=event.message || 'WebSocket error';
+        if (mainWs === ws) {
+          notificationDiagnostics.webSocket.lastError=event.message || 'WebSocket error';
+          writeLaunchLog('[Notifications] Local WebSocket error: '+notificationDiagnostics.webSocket.lastError);
+        }
       };
       ws.onclose = () => {
         if (mainWs !== ws) return;
         notificationDiagnostics.webSocket.state='closed';
+        writeLaunchLog('[Notifications] Local WebSocket closed; reconnecting.');
         mainWs = null;
         if (!isQuitting) mainWsReconnect = setTimeout(connectMainWebSocket, 2000);
       };
     } catch(e:any) {
       notificationDiagnostics.webSocket.state='failed';
       notificationDiagnostics.webSocket.lastError=e.message;
+      writeLaunchLog('[Notifications] Local WebSocket failed: '+e.message);
       if (!isQuitting) mainWsReconnect = setTimeout(connectMainWebSocket, 2000);
     }
+  }
+
+  function showDesktopNotification(id:string,title:string,body:string,receivedAt:number,onClick:()=>void):Promise<void> {
+    if(!Notification.isSupported()){
+      reportMainObservation(id,'notification_unsupported',receivedAt);
+      return Promise.reject(new Error('Windows notifications are unavailable. Open Windows notification settings.'));
+    }
+    return new Promise((resolve,reject)=>{
+      let notification: Notification;
+      try{notification=new Notification({...desktopNotificationOptions(title,body,process.platform),icon:getAppIcon()});}
+      catch(error){reportMainObservation(id,'notification_failed',receivedAt,'Notification construction failed');reject(error);return;}
+      activeNotifications.set(id,notification);
+      let accepted=false;
+      const release=()=>{activeNotifications.delete(id);clearTimeout(retention);clearTimeout(acceptance);};
+      const retention=setTimeout(release,120000);retention.unref();
+      const acceptance=setTimeout(()=>{reportMainObservation(id,'notification_unconfirmed',receivedAt,'No Windows acceptance event within five seconds.');reject(new Error('Windows did not confirm the notification. Check Windows notification settings.'));},5000);acceptance.unref();
+      notification.on('close',()=>{release();if(!accepted)reject(new Error('Windows closed the notification before confirming it.'));});
+      notification.on('failed',(_event,error)=>{release();reportMainObservation(id,'notification_failed',receivedAt,String(error));reject(new Error('Windows could not show the notification. Check Windows notification settings.'));});
+      notification.on('show',()=>{accepted=true;clearTimeout(acceptance);reportMainObservation(id,'notification_shown',receivedAt,'Windows accepted the toast; banner visibility depends on Windows notification and Do not disturb settings.');resolve();});
+      notification.on('click',onClick);
+      try{notification.show();reportMainObservation(id,'notification_show_requested',receivedAt);}
+      catch(error){release();reportMainObservation(id,'notification_failed',receivedAt,'Notification construction/show failed');reject(error);}
+    });
   }
 
   function handleMainProcessIncomingMessage(msg: IncomingNotification, receivedAt=performance.now()) {
@@ -1364,12 +1396,10 @@ if (!gotTheLock) {
     // A focused chat still gets a toast; only unseen messages add unread badges.
     if (isUnfocused || !activeConversation.has(conversation)) {
       unreadMessageCount++;
-      if (app.setBadgeCount) {
-        app.setBadgeCount(unreadMessageCount);
-      }
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.flashFrame(true);
-      }
+      try{
+        if (app.setBadgeCount) app.setBadgeCount(unreadMessageCount);
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(true);
+      }catch{reportMainObservation(eventId,'notification_badge_failed',receivedAt,'Taskbar update failed; desktop notification will still be requested.');}
     }
 
     if (Notification.isSupported()) {
@@ -1379,26 +1409,10 @@ if (!gotTheLock) {
         ? (msg.body.length > 80 ? msg.body.substring(0, 77) + '...' : msg.body)
         : 'New message received';
 
-      const notification = new Notification({
-        title: senderName,
-        body: bodyText,
-        icon: getAppIcon(),
-        silent: false,
-      });
-
-      activeNotifications.set(msg.id,notification);
-      const release=()=>{activeNotifications.delete(msg.id);clearTimeout(retention);};
-      const retention=setTimeout(release,120000);retention.unref();
-      notification.on('close',release);notification.on('failed',release);
-      notification.on('show',()=>reportMainObservation(eventId,'notification_shown',receivedAt,'Electron show event; OS visibility NOT VERIFIED'));
-      notification.on('failed',(_event,error)=>reportMainObservation(eventId,'notification_failed',receivedAt,String(error)));
-      notification.on('click', () => {
+      void showDesktopNotification(eventId,senderName,bodyText,receivedAt,() => {
         const peerId = msg.groupId ? 'group:'+msg.groupId : msg.senderPeerId || msg.from;
         restoreAndFocusWindow(peerId);
-      });
-
-      notification.show();
-      reportMainObservation(eventId,'notification_show_requested',receivedAt);
+      }).catch(()=>{});
     } else {reportMainObservation(eventId,'notification_unsupported',receivedAt);}
   }
 

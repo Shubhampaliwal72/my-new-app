@@ -15,6 +15,8 @@ const electronAPI: ElectronAPI = {
   chooseDownloadDirectory: () => ipcRenderer.invoke('choose-download-directory'),
   completeSetup: request => ipcRenderer.invoke('complete-setup',request),
   setNotificationPreference: enabled => ipcRenderer.invoke('set-notification-preference',enabled),
+  testDesktopNotification: () => ipcRenderer.invoke('test-desktop-notification'),
+  openNotificationSettings: () => ipcRenderer.invoke('open-notification-settings'),
   revokeNetworkAccess: () => ipcRenderer.invoke('revoke-network-access'),
   quitSetup: () => ipcRenderer.send('quit-setup'),
   platform: process.platform,

@@ -1,0 +1,24 @@
+const fs=require('node:fs'),path=require('node:path');
+module.exports=async({evaluate,waitFor,checks,capture,output,getCalls})=>{
+ await evaluate(()=>document.querySelector('[aria-label="Settings"]').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[role="dialog"]')),'settings open');
+ await evaluate(()=>[...document.querySelectorAll('[role="tab"]')].find(button=>button.textContent==='Preferences').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('input[name="notifications"]')),'notification preferences load');
+ if(!await evaluate(()=>[...document.querySelectorAll('button')].find(button=>button.textContent==='Test notification').disabled))throw new Error('Notification test must respect disabled consent');
+ await evaluate(()=>document.querySelector('input[name="notifications"]').click());
+ await waitFor(()=>evaluate(()=>![...document.querySelectorAll('button')].find(button=>button.textContent==='Test notification').disabled),'enabling notifications enables explicit test');
+ await evaluate(()=>[...document.querySelectorAll('button')].find(button=>button.textContent==='Test notification').click());
+ await waitFor(()=>evaluate(()=>document.querySelector('[role="status"]')?.textContent.includes('Windows accepted')),'accepted test explains banner settings without claiming visibility');
+ await evaluate(()=>[...document.querySelectorAll('button')].find(button=>button.textContent==='Windows notification settings').click());
+ await waitFor(()=>getCalls().notificationSettingsOpened===1,'Windows settings opens only after explicit action');
+ fs.writeFileSync(path.join(output,'notifications-dark.png'),(await capture()).toPNG());
+ await evaluate(()=>[...document.querySelectorAll('button')].find(button=>button.textContent==='Test notification').click());
+ await waitFor(()=>evaluate(()=>document.querySelector('[role="alert"]')?.textContent.includes('Windows could not show')),'native notification error is actionable');
+ await evaluate(()=>[...document.querySelectorAll('[role="tab"]')].find(button=>button.textContent==='Appearance').click());
+ await evaluate(()=>[...document.querySelectorAll('button')].find(button=>button.textContent==='Light').click());
+ await evaluate(()=>[...document.querySelectorAll('[role="tab"]')].find(button=>button.textContent==='Preferences').click());
+ await waitFor(()=>evaluate(()=>!![...document.querySelectorAll('button')].find(button=>button.textContent==='Test notification')),'light mode retains notification controls');
+ fs.writeFileSync(path.join(output,'notifications-light.png'),(await capture()).toPNG());
+ if(getCalls().notificationTests!==2)throw new Error('Notification tests must run only on explicit clicks');
+ checks.push('notification test and Windows settings are explicit actions; disabled consent is respected in both themes');
+};

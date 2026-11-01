@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {NotificationGate,NotificationFrames}=require('../dist/notifications.js');
+const {NotificationGate,NotificationFrames,desktopNotificationOptions}=require('../dist/notifications.js');
 function frame(message){return 'MESSAGE\ndestination:/topic/messages\n\n'+JSON.stringify(message)+'\0'}
 const incoming=(id,peer)=>({id,body:'Hello 👋',from:'Remote',senderPeerId:peer,outgoing:false,status:'DELIVERED',type:'text'});
 test('both directions notify once, regardless of the window or open conversation',()=>{
@@ -30,21 +30,21 @@ test('group notifications use the group conversation rather than a direct-messag
 });
 
 // Exercise the production main-process handler with an isolated Electron OS adapter.
-function mainFixture(t,{focused=true,enabled=true,supported=true}={}){
+function mainFixture(t,{focused=true,enabled=true,supported=true,throwBadge=false,throwCreate=false,failShow=false}={}){
  const fs=require('node:fs'),path=require('node:path'),ts=require('../node_modules/typescript'),{EventEmitter}=require('node:events');
  const source=ts.createSourceFile('main.ts',fs.readFileSync(path.join(__dirname,'../src/main.ts'),'utf8'),ts.ScriptTarget.Latest,true);
- let handler;function visit(node){if(ts.isFunctionDeclaration(node)&&node.name?.text==='handleMainProcessIncomingMessage')handler=node;ts.forEachChild(node,visit)}visit(source);assert.ok(handler,'production handler exists');
- const compiled=ts.transpileModule(handler.getText(source),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+ const handlers=[];function visit(node){if(ts.isFunctionDeclaration(node)&&['handleMainProcessIncomingMessage','showDesktopNotification'].includes(node.name?.text))handlers.push(node.getText(source));ts.forEachChild(node,visit)}visit(source);assert.equal(handlers.length,2,'production notification helpers exist');
+ const compiled=ts.transpileModule(handlers.join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
  const shown=[],observations=[],badges=[],flashes=[],opened=[],activeNotifications=new Map(),activeConversation=new Set();
  class Notification extends EventEmitter{
   static isSupported(){return supported}
-  constructor(options){super();this.options=options}
-  show(){shown.push(this);this.emit('show')}
+  constructor(options){super();if(throwCreate)throw new Error('Native constructor failed');this.options=options}
+  show(){if(failShow){this.emit('failed',{},'Windows rejected the toast');return;}shown.push(this);this.emit('show')}
  }
- const dependencies={setupController:{status:()=>({completed:true,notifications:enabled})},performance,reportMainObservation:(...args)=>observations.push(args),mainWindow:{isDestroyed:()=>false,isFocused:()=>focused,isVisible:()=>true,isMinimized:()=>false,flashFrame:value=>flashes.push(value)},notificationGate:new NotificationGate(),activeConversation,app:{setBadgeCount:value=>badges.push(value)},Notification,activeNotifications,getAppIcon:()=>null,restoreAndFocusWindow:peer=>opened.push(peer),setTimeout,clearTimeout};
- const handle=new Function(...Object.keys(dependencies),'let unreadMessageCount=0;'+compiled+';return handleMainProcessIncomingMessage;')(...Object.values(dependencies));
+ const dependencies={setupController:{status:()=>({completed:true,notifications:enabled})},performance,reportMainObservation:(...args)=>observations.push(args),mainWindow:{isDestroyed:()=>false,isFocused:()=>focused,isVisible:()=>true,isMinimized:()=>false,flashFrame:value=>flashes.push(value)},notificationGate:new NotificationGate(),activeConversation,app:{setBadgeCount:value=>{if(throwBadge)throw new Error('Badge failed');badges.push(value)}},Notification,activeNotifications,getAppIcon:()=>null,restoreAndFocusWindow:peer=>opened.push(peer),setTimeout,clearTimeout,desktopNotificationOptions,process};
+ const {handle,native}=new Function(...Object.keys(dependencies),'let unreadMessageCount=0;'+compiled+';return {handle:handleMainProcessIncomingMessage,native:showDesktopNotification};')(...Object.values(dependencies));
  t.after(()=>{for(const notification of activeNotifications.values())notification.emit('close')});
- return {handle,shown,observations,badges,flashes,opened,activeConversation};
+ return {handle,native,shown,observations,badges,flashes,opened,activeConversation,activeNotifications};
 }
 
 test('production main shows a toast on each PC for its open, focused chat without an unread badge',t=>{
@@ -56,6 +56,32 @@ test('production main shows a toast on each PC for its open, focused chat withou
   assert.deepEqual(fixture.badges,[]);assert.deepEqual(fixture.flashes,[]);
   assert.ok(fixture.observations.some(row=>row[1]==='notification_show_requested'));
   fixture.shown[0].emit('click');assert.deepEqual(fixture.opened,[peer]);
+ }
+});
+
+test('modern Windows toasts escape chat text and preserve ordinary OS notification policy',()=>{
+ const options=desktopNotificationOptions('A & B <team>','Hello "friend"\u0001\nnext line','win32');
+ assert.equal(options.silent,false);
+ assert.match(options.toastXml,/template="ToastGeneric"/);
+ assert.match(options.toastXml,/A &amp; B &lt;team&gt;/);
+ assert.match(options.toastXml,/&quot;friend&quot;/);
+ assert.doesNotMatch(options.toastXml,/\u0001|scenario="(?:alarm|reminder|incomingCall)"/);
+ assert.equal(desktopNotificationOptions('Title','Body','darwin').toastXml,undefined);
+ assert.ok(desktopNotificationOptions('Hello 👋','Emoji 👋 and lone surrogate \ud800','win32').toastXml.includes('👋'));
+ assert.ok(!desktopNotificationOptions('Title','Lone surrogate \ud800','win32').body.includes('\ud800'));
+});
+
+test('a failed taskbar update cannot prevent the message toast',t=>{
+ const fixture=mainFixture(t,{focused:false,throwBadge:true});fixture.handle(incoming('badge-failure','peer'));
+ assert.equal(fixture.shown.length,1);assert.ok(fixture.observations.some(row=>row[1]==='notification_badge_failed'));
+});
+
+test('native creation and delivery failures reject explicit tests and release retained notifications',async t=>{
+ for(const options of [{throwCreate:true},{failShow:true}]){
+  const fixture=mainFixture(t,options);
+  await assert.rejects(fixture.native('test-failure','Test','Body',performance.now(),()=>{}));
+  assert.equal(fixture.shown.length,0);assert.equal(fixture.activeNotifications.size,0);
+  assert.ok(fixture.observations.some(row=>row[1]==='notification_failed'));
  }
 });
 

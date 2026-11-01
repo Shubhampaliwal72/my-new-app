@@ -58,6 +58,8 @@ export interface ElectronAPI {
   chooseDownloadDirectory(): Promise<string | null>;
   completeSetup(request: import('./setup').SetupRequest): Promise<import('./setup').SetupStatus>;
   setNotificationPreference(enabled: boolean): Promise<import('./setup').SetupStatus>;
+  testDesktopNotification(): Promise<void>;
+  openNotificationSettings(): Promise<void>;
   revokeNetworkAccess(): Promise<void>;
   quitSetup(): void;
   platform: string;

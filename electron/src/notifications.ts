@@ -10,6 +10,17 @@ export interface IncomingNotification {
   fileAttachment?: { name: string };
 }
 
+/** Explicit modern Windows content; XML controls and markup cannot come from chat text. */
+export function desktopNotificationOptions(title: string, body: string, platform: string) {
+  const clean = (value: string, limit: number) => Array.from(value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu, '')).slice(0, limit).join('');
+  const safeTitle = clean(title, 256), safeBody = clean(body, 4096);
+  const xml = (value: string) => value.replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[character]!));
+  return {
+    title: safeTitle, body: safeBody, silent: false,
+    ...(platform === 'win32' ? {toastXml: `<toast duration="short"><visual><binding template="ToastGeneric"><text>${xml(safeTitle)}</text><text>${xml(safeBody)}</text></binding></visual><audio src="ms-winsoundevent:Notification.Default"/></toast>`} : {}),
+  };
+}
+
 function readIncoming(value: unknown): IncomingNotification | null {
   if (!value || typeof value !== 'object') return null;
   const row = value as Record<string, unknown>;
