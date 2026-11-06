@@ -49,6 +49,15 @@ function Remove-LymoraLocalFiles([string]$Directory, [bool]$DeleteData) {
     Remove-LymoraOwnedTree (Join-Path $Directory 'launch.log') $Directory
 }
 
+function Remove-LymoraUpdaterCache([string]$LocalDirectory) {
+    $root = [IO.Path]::GetFullPath($LocalDirectory).TrimEnd('\')
+    # electron-builder stores a copy even when the app has no automatic updater.
+    # This exact name follows electron/package.json's name, not the product title.
+    $target = [IO.Path]::GetFullPath((Join-Path $root 'lymoralan-desktop-updater'))
+    if ([IO.Path]::GetDirectoryName($target) -ne $root) { throw 'Invalid updater cache path.' }
+    Remove-LymoraOwnedTree $target $root
+}
+
 function Remove-LymoraStartup([string]$Executable) {
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     if (-not (Test-Path -LiteralPath $key)) { return }
@@ -84,6 +93,9 @@ function Invoke-LymoraCleanup {
                 Remove-LymoraLocalFiles $owned ($RemoveUserData -eq '1')
             } catch { Write-Warning "Some local files were kept: $($_.Exception.Message)"; $failed = $true }
         }
+        try {
+            Remove-LymoraUpdaterCache ([Environment]::GetFolderPath('LocalApplicationData'))
+        } catch { Write-Warning "Some installer cache files were kept: $($_.Exception.Message)"; $failed = $true }
     }
     try { Remove-LymoraFirewall $directory }
     catch {

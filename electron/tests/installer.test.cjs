@@ -14,10 +14,13 @@ test('installer keeps existing identity, icons and upgrade handling with opt-in 
  assert.equal(config.nsis.deleteAppDataOnUninstall,false);
  assert.equal(config.nsis.include,'scripts/installer.nsh');
  assert.equal(config.win.icon,'resources/icon.ico');
+ const cleanup=fs.readFileSync(path.join(project,'scripts/uninstall-cleanup.ps1'),'utf8');
+ const cacheName=require('../package.json').name.toLowerCase()+'-updater';
+ assert.ok(cleanup.includes("'"+cacheName+"'"),'Updater cache cleanup must follow the package name used by electron-builder');
  assert.ok(fs.readFileSync(path.join(project,config.nsis.license),'utf8').includes('Mandatory consumer rights remain.'));
 });
 
-test('cleanup removes only owned test files and matches exact startup/firewall targets',{skip:process.platform!=='win32'},()=>{
+test('cleanup removes only owned test files and updater cache and matches exact startup/firewall targets',{skip:process.platform!=='win32'},()=>{
  const result=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'uninstall-cleanup.test.ps1')],{cwd:root,encoding:'utf8',windowsHide:true,timeout:30000});
  assert.equal(result.status,0,result.stdout+'\n'+result.stderr);
 });
