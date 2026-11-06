@@ -40,11 +40,16 @@ Var LymoraStartMenuField
   Page custom LymoraMenuPage LymoraMenuLeave
   Page custom LymoraTasksPage LymoraTasksLeave
   Page custom LymoraReadyPage
+  !define MUI_PAGE_HEADER_TEXT "Installing Lymora"
+  !define MUI_PAGE_HEADER_SUBTEXT "Copying application files and preparing your shortcuts. Please wait."
 !macroend
 
 ; The custom include can precede electron-builder's asynchronous plugin setup.
 ; Expand page functions only after its complete header has been processed.
 !macro customHeader
+; Keep the framework's real extraction progress and expose its details pane.
+; No simulated percentage, delay, replacement extraction or upgrade logic.
+ShowInstDetails show
 Function LymoraMenuPage
   ${If} ${isUpdated}
     Abort
@@ -174,6 +179,8 @@ FunctionEnd
 !macroend
 
 !macro customInstall
+  SetDetailsPrint both
+  DetailPrint "Preparing Lymora shortcuts and uninstall support..."
   SetOutPath "$INSTDIR\resources"
   File "${LYMORA_INSTALLER_SCRIPTS}\uninstall-cleanup.ps1"
   SetOutPath "$INSTDIR"
@@ -213,4 +220,5 @@ FunctionEnd
     ${IfNot} ${FileExists} "$launchLink"
       StrCpy $launchLink $appExe
     ${EndIf}
+    DetailPrint "Lymora installation files and shortcuts are ready."
 !macroend

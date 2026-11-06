@@ -11,7 +11,7 @@ import (
 
 func validateGroupDefinition(group domain.Group) error {
 	id, err := hex.DecodeString(group.ID)
-	if err != nil || len(id) != 16 || !validGroupText(group.Name, 80) || len(group.Members) < 2 || len(group.Members) > domain.MaxGroupMembers {
+	if err != nil || len(id) != 16 || !validGroupText(group.Name, 80) || len(group.Members) < 1 || len(group.Members) > domain.MaxGroupMembers {
 		return fmt.Errorf("invalid group definition")
 	}
 	seen := make(map[string]bool)
@@ -56,6 +56,9 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 	t.AcceptMu.Lock()
 	defer t.AcceptMu.Unlock()
 	g, exists := t.Groups.GetGroupRecord(e.GroupID)
+	if e.Kind == "update" || e.Kind == "leave" {
+		return t.receiveGroupControl(wire, g, exists)
+	}
 	if e.Kind == "invite" {
 		if e.Definition == nil || e.Definition.ID != e.GroupID || e.Definition.OwnerID != e.ActorID {
 			return fmt.Errorf("invalid group invitation")
@@ -92,6 +95,9 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 		return fmt.Errorf("group invitation has not arrived or recipient is invalid")
 	}
 	if t.Security != nil {
+		if domain.GroupState(g) != "active" || g.Hidden || e.Revision != g.Group.Revision {
+			return fmt.Errorf("group is inactive or membership changed; refresh the group")
+		}
 		if g.PendingApproval {
 			return fmt.Errorf("group invitation needs local approval")
 		}
@@ -108,6 +114,11 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 	m := *e.Message
 	if t.Security != nil {
 		m.SenderName = name
+		// The TLS identity is already bound to the signed member above. A
+		// friendly name is editable profile metadata, not that member's identity.
+		if validGroupText(wire.DisplayName, 120) {
+			m.SenderName = wire.DisplayName
+		}
 	}
 	if m.FileAttachment != nil {
 		if err := t.ValidateGroupAttachment(wire, remoteIP); err != nil {

@@ -47,7 +47,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   };
 
   const [myProfile, setMyProfile] = useState<StationProfile>({
-    displayName: initialDisplayName || getInitialHost(),
+    displayName: initialDisplayName,
     hostname: getInitialHost(),
     ipAddress: getInitialIp(),
     tcpPort: CONFIG.tcpMessagePort,
@@ -62,6 +62,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const [isManualOverride, setIsManualOverride] = useState(false);
 
   const prevIpRef = useRef<string>('');
+  const profileEditVersion=useRef(0);
   const isMountedRef = useRef<boolean>(true);
 
   /**
@@ -70,6 +71,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
    */
   const refreshNetwork = useCallback(
     async (isManual: boolean = false) => {
+      const nameVersionAtStart=profileEditVersion.current;
       if (isManual) {
         setIsRefreshing(true);
         setNetworkRefreshToast(null);
@@ -95,11 +97,9 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
               const ipcHost = await electronBridge.getHostname();
               if (ipcHost && !/^\d+$/.test(ipcHost) && !/^[0-9.:]+$/.test(ipcHost) && isMountedRef.current) {
                 setMyProfile((prev) => {
-                  const shouldAdoptHost = !prev.displayName || prev.displayName === 'My Station' || prev.displayName.startsWith('User-');
                   return {
                     ...prev,
                     hostname: ipcHost,
-                    displayName: shouldAdoptHost ? ipcHost : prev.displayName,
                   };
                 });
               }
@@ -187,13 +187,13 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
             ? data.hostname
             : (data.hostname || undefined);
 
-          const resolvedName = (data.displayName && data.displayName !== 'My Station' && !data.displayName.startsWith('User-'))
-            ? data.displayName
-            : (resolvedHost || undefined);
+          // A chosen name is authoritative even when it resembles an old
+          // placeholder (for example "User-Alex" or "My Station").
+          const resolvedName = data.displayName?.trim() || undefined;
 
           setMyProfile((prev) => {
             const effectiveHost = resolvedHost || data.hostname || prev.hostname;
-            const effectiveName = resolvedName || data.displayName || prev.displayName || effectiveHost || 'DESKTOP-LAN';
+            const effectiveName = nameVersionAtStart!==profileEditVersion.current?prev.displayName:(resolvedName || prev.displayName || effectiveHost || 'DESKTOP-LAN');
             const updated = {
               ...prev,
               displayName: effectiveName,
@@ -320,11 +320,13 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
   const updateDisplayName = useCallback(
     async (newName: string) => {
       if (!newName.trim()) return;
+      profileEditVersion.current++;
       const response = await multiFetch('/api/profile', {
         method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName:newName.trim(),manualIpOverride:myProfile.manualIpOverride}),
       });
       if (!response?.ok) throw new Error('Could not save your display name.');
-        await updatePreferences({ displayName: newName.trim() });
+      await updatePreferences({ displayName: newName.trim() });
+      profileEditVersion.current++;
       setMyProfile(previous=>({...previous,displayName:newName.trim()}));
     },
     [myProfile.manualIpOverride]
@@ -355,6 +357,7 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
       }
 
       // 2. Silent backend check with fail-safe timeout
+      const nameVersionAtStart = profileEditVersion.current;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2500);
 
@@ -386,7 +389,9 @@ export function useNetworkInterface(options?: UseNetworkInterfaceOptions) {
           if (ip || data.hostname || data.displayName) {
             setMyProfile((prev) => {
               const effectiveHost = data.hostname || prev.hostname;
-              const effectiveName = data.displayName || data.hostname || prev.displayName;
+              const effectiveName = nameVersionAtStart !== profileEditVersion.current
+                ? prev.displayName
+                : (data.displayName?.trim() || prev.displayName || effectiveHost);
               const effectiveIp = ip || prev.ipAddress;
               if (
                 prev.ipAddress !== effectiveIp ||

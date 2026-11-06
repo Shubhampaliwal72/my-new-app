@@ -52,9 +52,7 @@ export function usePeers() {
   useEffect(() => {
     const target = myProfile.displayName || myProfile.hostname;
     if (target && target !== myDisplayName) {
-      if (!myDisplayName || myDisplayName === 'My Station' || myDisplayName.startsWith('User-')) {
-        setMyDisplayName(target);
-      }
+      setMyDisplayName(target);
     }
   }, [myProfile.displayName, myProfile.hostname, myDisplayName]);
 
@@ -90,14 +88,14 @@ export function usePeers() {
 
   const selfPeer: Peer = useMemo(() => ({
     id: 'self-station',
-    displayName: myDisplayName || myProfile.hostname || 'My Device',
+    displayName: myDisplayName || myProfile.displayName || myProfile.hostname || 'My Device',
     hostname: myProfile.hostname || 'DESKTOP-LAN',
     ipAddress: myProfile.ipAddress || '127.0.0.1',
     tcpPort: myProfile.tcpPort || CONFIG.tcpMessagePort,
     status: 'ONLINE',
     lastSeenEpochMs: Date.now(),
     deviceType: 'desktop',
-  }), [myDisplayName, myProfile.hostname, myProfile.ipAddress, myProfile.tcpPort]);
+  }), [myDisplayName, myProfile.displayName, myProfile.hostname, myProfile.ipAddress, myProfile.tcpPort]);
 
   const isActuallyConnected =
     (myProfile.ipAddress && myProfile.ipAddress !== '127.0.0.1') || networkStatus === 'ACTIVE';

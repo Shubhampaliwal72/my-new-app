@@ -4,12 +4,15 @@ const GroupOffer = "LYMORA_GROUP_V1"
 const MaxGroupMembers = 32
 
 type GroupMember struct {
-	DeviceID    string `json:"deviceId,omitempty"`
-	ID          string `json:"id"`
-	DisplayName string `json:"displayName"`
-	Hostname    string `json:"hostname,omitempty"`
+	JoinedRevision uint64 `json:"joinedRevision,omitempty"`
+	DeviceID       string `json:"deviceId,omitempty"`
+	ID             string `json:"id"`
+	DisplayName    string `json:"displayName"`
+	Hostname       string `json:"hostname,omitempty"`
 }
 type Group struct {
+	Revision        uint64        `json:"revision,omitempty"`
+	ClosedAt        int64         `json:"closedAt,omitempty"`
 	SecurityVersion int           `json:"securityVersion,omitempty"`
 	OwnerDeviceID   string        `json:"ownerDeviceId,omitempty"`
 	OwnerPublicKey  string        `json:"ownerPublicKey,omitempty"`
@@ -36,6 +39,7 @@ type GroupMessage struct {
 	Deliveries       map[string]string `json:"deliveries,omitempty"`
 }
 type GroupEnvelope struct {
+	Revision    uint64        `json:"revision,omitempty"`
 	GroupID     string        `json:"groupId"`
 	ActorID     string        `json:"actorId"`
 	RecipientID string        `json:"recipientId"`
@@ -44,6 +48,8 @@ type GroupEnvelope struct {
 	Message     *GroupMessage `json:"message,omitempty"`
 }
 type GroupRecord struct {
+	LeftAt          int64                      `json:"leftAt,omitempty"`
+	Hidden          bool                       `json:"hidden,omitempty"`
 	PendingApproval bool                       `json:"pendingApproval,omitempty"`
 	Group           Group                      `json:"group"`
 	SelfID          string                     `json:"selfId"`
@@ -51,12 +57,54 @@ type GroupRecord struct {
 	Outbox          map[string]*MessagePayload `json:"outbox"`
 }
 type GroupView struct {
-	PendingApproval bool `json:"pendingApproval,omitempty"`
+	State           string            `json:"state"`
+	Updates         map[string]string `json:"updates"`
+	PendingApproval bool              `json:"pendingApproval,omitempty"`
 	Group
 	SelfID      string            `json:"selfId"`
 	Unread      int               `json:"unread"`
 	Invitations map[string]string `json:"invitations"`
 }
+
+type ManageGroupRequest struct {
+	Action   string   `json:"action"`
+	Revision uint64   `json:"revision"`
+	Name     string   `json:"name,omitempty"`
+	MemberID string   `json:"memberId,omitempty"`
+	Members  []string `json:"members,omitempty"`
+}
+
+type GroupManagementRepository interface {
+	CommitGroupState(GroupRecord, []*MessagePayload) error
+}
+
+func GroupState(record GroupRecord) string {
+	if record.Group.ClosedAt > 0 {
+		return "closed"
+	}
+	if record.LeftAt > 0 {
+		return "left"
+	}
+	if !GroupHasMember(record.Group, record.SelfID) {
+		return "removed"
+	}
+	if record.PendingApproval {
+		return "invited"
+	}
+	return "active"
+}
+func GroupHasMember(g Group, id string) bool {
+	for _, member := range g.Members {
+		if member.ID == id {
+			return true
+		}
+	}
+	return false
+}
+func DurableGroupControl(m *MessagePayload) bool {
+	return m != nil && m.GroupEnvelope != nil && (m.GroupEnvelope.Kind == "update" || m.GroupEnvelope.Kind == "leave")
+}
+
 type CreateGroupRequest struct {
 	Name    string   `json:"name"`
 	Members []string `json:"members"`
@@ -133,15 +181,18 @@ func CopyGroupRecord(record GroupRecord) GroupRecord {
 	return record
 }
 func GroupSummary(record GroupRecord) GroupView {
-	view := GroupView{PendingApproval: record.PendingApproval, Group: CopyGroup(record.Group), SelfID: record.SelfID, Invitations: make(map[string]string)}
+	view := GroupView{State: GroupState(record), Updates: make(map[string]string), PendingApproval: record.PendingApproval, Group: CopyGroup(record.Group), SelfID: record.SelfID, Invitations: make(map[string]string)}
 	for _, message := range record.Messages {
 		if !message.Outgoing && !message.Read {
 			view.Unread++
 		}
 	}
 	for _, envelope := range record.Outbox {
-		if envelope.GroupEnvelope != nil && envelope.GroupEnvelope.Kind == "invite" {
+		if envelope.GroupEnvelope != nil && envelope.GroupEnvelope.Kind == "invite" && envelope.GroupEnvelope.Revision == record.Group.Revision {
 			view.Invitations[envelope.GroupEnvelope.RecipientID] = envelope.Status
+		}
+		if DurableGroupControl(envelope) {
+			view.Updates[envelope.GroupEnvelope.RecipientID] = envelope.Status
 		}
 	}
 	return view

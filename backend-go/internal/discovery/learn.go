@@ -31,10 +31,11 @@ func (t *LearnFromTCP) LearnTCP(ip string, m domain.MessagePayload) string {
 	if name == "" {
 		name = m.From
 	}
+	nameIsFallback := name == ""
 	if name == "" {
 		name = fmt.Sprintf("Peer (%s)", ip)
 	}
-	t.Store.View().PeerRegistry.Put(&domain.Peer{ID: id, IPAddress: ip, TCPPort: port, DisplayName: name, Status: "ONLINE", LastSeenEpochMs: time.Now().UnixMilli()})
+	t.Store.View().PeerRegistry.Put(&domain.Peer{ID: id, IPAddress: ip, TCPPort: port, DisplayName: name, NameIsFallback: nameIsFallback, Status: "ONLINE", LastSeenEpochMs: time.Now().UnixMilli()})
 	return id
 }
 func (t *LearnFromTCP) Discover(ctx context.Context, r Request) *domain.Peer {

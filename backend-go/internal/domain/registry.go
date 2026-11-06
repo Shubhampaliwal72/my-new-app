@@ -23,8 +23,9 @@ func (r *PeerRegistry) Put(peer *Peer) bool {
 		if copy.Hostname == "" {
 			copy.Hostname = previous.Hostname
 		}
-		if copy.DisplayName == "" {
+		if copy.DisplayName == "" || copy.NameIsFallback && !previous.NameIsFallback && previous.DisplayName != "" {
 			copy.DisplayName = previous.DisplayName
+			copy.NameIsFallback = previous.NameIsFallback
 		}
 	}
 	r.Peers[peer.ID] = &copy

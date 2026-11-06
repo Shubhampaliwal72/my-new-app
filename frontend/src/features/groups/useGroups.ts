@@ -5,7 +5,7 @@ import { errorMessage, isRecord, readLocalEdit } from '../../types/guards';
 import {latestLocalEdit} from '../messaging/localMessages';
 import type { ActiveTab } from '../../types/messenger';
 import { groupsApi } from './api';
-import { mergeGroupMessage, type Group, type GroupMessage } from './types';
+import { groupState,mergeGroupMessage, type Group, type GroupMessage,type GroupChange } from './types';
 
 export function useGroups(activeTab: ActiveTab, setActiveTab: (tab: ActiveTab) => void) {
   const notify=useNotify();
@@ -65,9 +65,18 @@ export function useGroups(activeTab: ActiveTab, setActiveTab: (tab: ActiveTab) =
     const group = await groupsApi.create(name, members);
     setGroups(previous => [...previous.filter(old => old.id !== group.id), group]); setSelectedId(group.id); void reload();
   };
+  const manage=async(id:string,change:GroupChange)=>{
+    const updated=await groupsApi.manage(id,change);
+    if(!mounted.current)return;
+    if(change.action==='delete'){
+      setGroups(previous=>previous.filter(group=>group.id!==id));setSelectedId(previous=>previous===id?null:previous);
+      setHistories(previous=>{const next={...previous};delete next[id];return next});
+    }else setGroups(previous=>previous.map(group=>group.id===id?updated:group));
+    await reload();
+  };
   const send = async (body: string, original?: GroupMessage,replyToMessageId?:string) => {
     const group = groups.find(group => group.id === selectedId);
-    if (!group || !body.trim() || body.length > 20000) return;
+    if (!group || groupState(group)!=='active' || !body.trim() || body.length > 20000) return;
     const id = original?.id || crypto.randomUUID();
     const optimistic: GroupMessage = original ? { ...original, status: 'SENDING', errorMessage: undefined } : { id,replyToMessageId, groupId: group.id, senderId: group.selfId, senderName: 'You', body, timestamp: Date.now(), outgoing: true, read: true, status: 'SENDING', deliveries: Object.fromEntries(group.members.filter(member => member.id !== group.selfId).map(member => [member.id, 'SENDING'])) };
     setHistories(previous => ({ ...previous, [group.id]: mergeGroupMessage(previous[group.id] || [], optimistic) }));
@@ -80,5 +89,5 @@ export function useGroups(activeTab: ActiveTab, setActiveTab: (tab: ActiveTab) =
       if (mounted.current) setHistories(previous => ({ ...previous, [group.id]: mergeGroupMessage(previous[group.id] || [], { ...optimistic, status: 'FAILED', errorMessage: errorMessage(failure) }) }));
     }
   };
-  return { groups, selectedId, setSelectedId, selectedGroup: groups.find(group => group.id === selectedId) || null, messages: selectedId ? histories[selectedId] || [] : [], unread: groups.reduce((n, group) => n + group.unread, 0), error, reload, create, send, routeGroup };
+  return { groups, selectedId, setSelectedId, selectedGroup: groups.find(group => group.id === selectedId) || null, messages: selectedId ? histories[selectedId] || [] : [], unread: groups.reduce((n, group) => n + group.unread, 0), error, reload, create,manage, send, routeGroup };
 }

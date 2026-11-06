@@ -47,7 +47,7 @@ func (s *Store) LocalGroupHistory(id string) ([]domain.LocalGroupMessageView, er
 	s.Mu.RLock()
 	defer s.Mu.RUnlock()
 	record, ok := s.Groups[id]
-	if !ok {
+	if !ok || record.Hidden {
 		return nil, fmt.Errorf("group not found")
 	}
 	views := []domain.LocalGroupMessageView{}

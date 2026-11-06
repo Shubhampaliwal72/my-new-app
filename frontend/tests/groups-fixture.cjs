@@ -6,12 +6,24 @@ module.exports = function groupsFixture({ peers, profile, broadcast }) {
     if (pathname === '/api/groups') {
       if (method === 'GET') return groups;
       const members = [profile, ...peers.filter(peer => body.members.includes(peer.id))].map(peer => ({ id: peer.id, displayName: peer.displayName, hostname: peer.hostname }));
-      const group = { securityVersion:1,pendingApproval:false,id: crypto.randomBytes(16).toString('hex'), name: body.name, ownerId: profile.id, selfId: profile.id, createdAt: Date.now(), members, unread: 0, invitations: Object.fromEntries(members.slice(1).map(member => [member.id, 'DELIVERED'])) };
+      const group = { revision:1,state:'active',updates:{},securityVersion:1,pendingApproval:false,id: crypto.randomBytes(16).toString('hex'), name: body.name, ownerId: profile.id, selfId: profile.id, createdAt: Date.now(), members, unread: 0, invitations: Object.fromEntries(members.slice(1).map(member => [member.id, 'DELIVERED'])) };
       groups.push(group); histories.set(group.id, []); return group;
     }
     if (!pathname.startsWith('/api/groups/')) return undefined;
     const [, , , id, action] = pathname.split('/'), group = groups.find(group => group.id === id);
     if (!group) return [];
+    if(action==='manage'){
+      if(body.revision!==group.revision)throw new Error('The group changed on another device; refresh and try again');
+      if(['rename','add','remove','close'].includes(body.action)&&group.selfId!==group.ownerId)throw new Error('Only the creator can manage membership');
+      if(body.action==='rename')group.name=body.name;
+      if(body.action==='remove')group.members=group.members.filter(member=>member.id!==body.memberId);
+      if(body.action==='add')for(const peer of peers.filter(peer=>body.members.includes(peer.id)))group.members.push({id:peer.id,displayName:peer.displayName,hostname:peer.hostname});
+      if(body.action==='close')group.state='closed';
+      if(body.action==='leave')group.state='left';
+      if(body.action==='delete'){groups.splice(groups.indexOf(group),1);histories.delete(id)}
+      if(['rename','add','remove','close'].includes(body.action))group.revision++;
+      broadcast('/topic/groups',{groupId:id});return group;
+    }
     if (action === 'read') { group.unread = 0; for (const message of histories.get(id)) message.read = true; return { ok: true }; }
     if (action === 'invitations') return { ok: true };
     if (method === 'GET') return histories.get(id);

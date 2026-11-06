@@ -32,6 +32,9 @@ func (s *Store) searchSnapshot() []domain.SearchResult {
 		}
 	}
 	for _, record := range s.ListGroupRecords() {
+		if record.Hidden {
+			continue
+		}
 		for _, m := range record.Messages {
 			s.Mu.RLock()
 			deleted := s.DeletedMessages["group:"+record.Group.ID][m.ID] > 0

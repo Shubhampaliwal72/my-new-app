@@ -35,3 +35,14 @@
 @media(max-width: 960px) { .group-message-list { padding: 16px; } .group-bubble { max-width: 85%; } }
 
 .group-list-item .ui-avatar { background: var(--info); color: var(--canvas); }
+.group-settings-section + .group-settings-section { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 18px; }
+.group-settings-section h3 { margin: 0 0 12px; font-size: var(--font-size-body); }
+.group-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.group-section-heading h3 { margin: 0; }
+.group-add-members, .group-state-notice, .group-sync-status { padding: 14px; margin-block: 12px; background: var(--inset); border: 1px solid var(--border); border-radius: 14px; font-size: var(--font-size-small); }
+.group-add-members .ui-actions { margin-top: 12px; }
+.group-settings-dialog .group-member-list { max-height: 310px; overflow: auto; }
+.group-settings-dialog .group-member-row { border-bottom: 1px solid var(--border); }
+.group-settings-dialog .group-member-row:last-child { border-bottom: 0; }
+.ui-button.ui-danger { color: var(--error); border-color: var(--error); }
+.group-danger-zone .ui-muted { margin-bottom: 12px; }

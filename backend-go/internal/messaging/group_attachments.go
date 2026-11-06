@@ -22,6 +22,9 @@ func (t *Service) ValidateGroupAttachment(wire domain.MessagePayload, remoteIP s
 		return fmt.Errorf("invalid group file offer")
 	}
 	g, ok := t.Groups.GetGroupRecord(e.GroupID)
+	if ok && (domain.GroupState(g) != "active" || g.Hidden || e.Revision != g.Group.Revision) {
+		return fmt.Errorf("group is inactive or its membership changed")
+	}
 	if !ok || g.SelfID != e.RecipientID || e.ActorID == g.SelfID || t.Security == nil && !t.groupSenderMatches(e.ActorID, net.JoinHostPort(remoteIP, strconv.Itoa(wire.TCPPort))) {
 		return fmt.Errorf("file is not addressed to a known group member")
 	}

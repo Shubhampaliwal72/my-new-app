@@ -42,6 +42,9 @@ func (s *Service) SaveSchedule(job domain.ScheduledMessage) (domain.ScheduledMes
 		if !exists {
 			return job, fmt.Errorf("group not found")
 		}
+		if record.Hidden || domain.GroupState(record) != "active" {
+			return job, fmt.Errorf("choose an active group for this schedule")
+		}
 		if s.Security != nil && record.PendingApproval {
 			return job, fmt.Errorf("accept this group invitation first")
 		}
@@ -138,6 +141,11 @@ func (s *Service) scheduleTick(ctx context.Context, now time.Time) {
 			}
 			record, exists := groups.GetGroupRecord(strings.TrimPrefix(job.Target, "group:"))
 			if !exists {
+				continue
+			}
+			if record.Hidden || domain.GroupState(record) != "active" {
+				job.Status, job.LastError = "cancelled", "The group is no longer active on this device."
+				_ = repo.PutScheduled(job)
 				continue
 			}
 			if s.Security != nil {

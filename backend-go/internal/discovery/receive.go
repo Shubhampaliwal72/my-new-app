@@ -69,6 +69,7 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string, sourcePort 
 
 	// domain.Peer is ONLINE (learned from HELLO or REPLY)
 	dispName := strings.TrimSpace(packet.DisplayName)
+	nameIsFallback := dispName == ""
 	if dispName == "" {
 		dispName = strings.TrimSpace(packet.Hostname)
 	}
@@ -77,6 +78,7 @@ func (u *Manager) HandleIncomingPacket(data []byte, senderIP string, sourcePort 
 	}
 
 	peer := &domain.Peer{
+		NameIsFallback:  nameIsFallback,
 		ID:              peerID,
 		DisplayName:     dispName,
 		IPAddress:       peerIP,

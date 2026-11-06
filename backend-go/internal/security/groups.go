@@ -17,8 +17,8 @@ func groupBytes(g domain.Group) []byte {
 	return append([]byte("lymora-group-membership-v1\x00"), data...)
 }
 
-// Membership is immutable in this release. Future administration needs a
-// separate signed revision protocol; a member cannot rewrite the owner list.
+// Only the original owner can sign membership revisions. Existing pinned
+// device identities are retained when members are offline.
 func (m *Manager) SignGroup(g *domain.Group, self string) error {
 	if g.OwnerID != self {
 		return fmt.Errorf("only the original local group creator can secure this group")
@@ -26,6 +26,9 @@ func (m *Manager) SignGroup(g *domain.Group, self string) error {
 	for i := range g.Members {
 		if g.Members[i].ID == self {
 			g.Members[i].DeviceID = m.Identity.ID
+			continue
+		}
+		if g.Members[i].DeviceID != "" {
 			continue
 		}
 		id, err := m.DeviceFor(g.Members[i].ID)
@@ -51,11 +54,11 @@ func (m *Manager) ValidateGroup(g domain.Group) error {
 	}
 	seen := make(map[string]bool)
 	owner := false
-	if len(g.Members) < 2 || len(g.Members) > domain.MaxGroupMembers {
+	if len(g.Members) < 1 || len(g.Members) > domain.MaxGroupMembers {
 		return fmt.Errorf("invalid secure group size")
 	}
 	for _, member := range g.Members {
-		if member.DeviceID == "" || seen[member.DeviceID] {
+		if member.DeviceID == "" || seen[member.DeviceID] || member.JoinedRevision > g.Revision {
 			return fmt.Errorf("invalid group device identities")
 		}
 		seen[member.DeviceID] = true
@@ -69,6 +72,9 @@ func (m *Manager) ValidateGroup(g domain.Group) error {
 	return nil
 }
 func (m *Manager) GroupReady(g domain.Group) error {
+	if g.ClosedAt > 0 {
+		return fmt.Errorf("this group is closed")
+	}
 	if err := m.ValidateGroup(g); err != nil {
 		return err
 	}

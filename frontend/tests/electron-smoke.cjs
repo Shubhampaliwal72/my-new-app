@@ -157,6 +157,10 @@ app.whenReady().then(async()=>{
   if(!process.env.LYMORA_RENDERER_URL&&initialConnections!==1)throw new Error('Packaged renderer opened duplicate connections');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
+  if(process.env.LYMORA_GROUP_MANAGEMENT_ONLY){
+    await require('./group-management-smoke.cjs')({win,evaluate,waitFor,checks,groupFixture,capture,output,profile});
+    await finish();return;
+  }
   if(process.env.LYMORA_NOTIFICATIONS_UI_ONLY){
     await require('./notifications-ui-smoke.cjs')({evaluate,waitFor,checks,capture,output,getCalls:()=>({notificationTests,notificationSettingsOpened})});
     await finish();return;

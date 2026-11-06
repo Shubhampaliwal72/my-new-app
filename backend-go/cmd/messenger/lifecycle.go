@@ -15,8 +15,9 @@ func (e *engine) initializeProfile() string {
 		e.store.Profile.DisplayName = e.cfg.DisplayName
 	}
 	if e.cfg.DeviceName != "" {
+		usingHostname := e.store.Profile.DisplayName == "" || e.store.Profile.DisplayName == e.store.Profile.Hostname
 		e.store.Profile.Hostname = e.cfg.DeviceName
-		if e.cfg.DisplayName == "" {
+		if e.cfg.DisplayName == "" && usingHostname {
 			e.store.Profile.DisplayName = e.cfg.DeviceName
 		}
 	}

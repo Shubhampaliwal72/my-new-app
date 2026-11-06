@@ -19,6 +19,16 @@ test('group message merges retain independent delivery acknowledgements and stab
   assert.equal(merged.length, 1); assert.equal(merged[0].status, 'DELIVERED'); assert.equal(merged[0].deliveries.peer, 'DELIVERED');
   assert.equal(readGroupMessage({ ...message, outgoing: 'yes' }), null);
 });
+test('group management views retain inactive history and validate revisions and owner membership',()=>{
+ const one={...group,revision:2,state:'removed',selfId:'peer',members:[group.members[0]]};
+ assert.equal(readGroup(one)?.state,'removed');
+ assert.equal(readGroup({...one,state:'active'}),null);
+ assert.equal(readGroup({...one,state:'closed'})?.members.length,1);
+ assert.equal(readGroup({...one,revision:-1}),null);
+ assert.equal(readGroup({...one,revision:Number.MAX_SAFE_INTEGER+1}),null);
+ assert.equal(readGroup({...one,state:'invented'}),null);
+ assert.equal(readGroup({...one,ownerId:'outsider'}),null);
+});
 test('tooltips prefer the right, flip left at the right edge, and use vertical space when needed', () => {
   const box = { width: 120, height: 30 }, viewport = { width: 600, height: 400 };
   const anchor = { left: 10, right: 50, top: 100, bottom: 140, width: 40, height: 40 };

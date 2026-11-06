@@ -85,7 +85,11 @@ banner. Privacy metadata is fetched when the optional settings panel opens.
 ## Groups, old history and queued work
 
 New group creation learns members' device keys automatically and retains the
-creator's signed immutable membership. A recipient still explicitly joins a
+creator's signed, versioned membership. Only that creator can sign a rename,
+member change or closure; authenticated members can leave. Older revisions and
+conflicting definitions cannot restore removed members or reopen closed groups.
+Offline management notices persist and retry until acknowledged (blocked or
+invalid destinations expose a retryable failure). A recipient still explicitly joins a
 group invitation; this is group membership consent, not device approval.
 Joining/sending can learn other members' keys automatically, but each must match
 the key in the owner's signed membership before being saved. A paired or
@@ -93,7 +97,7 @@ automatically learned member cannot impersonate another member.
 
 Old groups retain history. Their original creator still enables the signed
 membership format, and recipients accept the resulting group invitation.
-Unsigned legacy history is never retroactively authenticated. Mutable roles,
+Unsigned legacy history is never retroactively authenticated. Delegated admin roles,
 remote message editing/deletion, shared polls and group ratchets are not added.
 
 The first new key uses the selected/current conversation address. This preserves

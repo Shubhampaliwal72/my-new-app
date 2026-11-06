@@ -37,6 +37,22 @@ func (h *Router) group(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := parts[0]
+	if len(parts) == 2 && parts[1] == "manage" {
+		if !post(w, r) {
+			return
+		}
+		var req domain.ManageGroupRequest
+		if !decode(w, r, &req) {
+			return
+		}
+		group, err := h.Service.ManageGroup(id, req)
+		if err != nil {
+			groupError(w, err)
+			return
+		}
+		respond(w, group)
+		return
+	}
 	if len(parts) == 2 && (parts[1] == "secure" || parts[1] == "accept") {
 		if !post(w, r) {
 			return

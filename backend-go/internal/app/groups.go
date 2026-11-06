@@ -9,6 +9,9 @@ func (s *Service) GroupList() []domain.GroupView {
 	groups := []domain.GroupView{}
 	if repo, ok := s.Store.(domain.GroupRepository); ok {
 		for _, record := range repo.ListGroupRecords() {
+			if record.Hidden {
+				continue
+			}
 			groups = append(groups, domain.GroupSummary(record))
 		}
 	}
@@ -21,7 +24,7 @@ func (s *Service) GroupHistory(id string) ([]domain.LocalGroupMessageView, error
 		return repo.LocalGroupHistory(id)
 	}
 	if repo, ok := s.Store.(domain.GroupRepository); ok {
-		if group, exists := repo.GetGroupRecord(id); exists {
+		if group, exists := repo.GetGroupRecord(id); exists && !group.Hidden {
 			views := []domain.LocalGroupMessageView{}
 			for _, message := range group.Messages {
 				views = append(views, domain.LocalGroupMessageView{GroupMessage: message})
@@ -30,6 +33,15 @@ func (s *Service) GroupHistory(id string) ([]domain.LocalGroupMessageView, error
 		}
 	}
 	return nil, fmt.Errorf("group not found")
+}
+
+func (s *Service) ManageGroup(id string, req domain.ManageGroupRequest) (domain.GroupView, error) {
+	if actions, ok := s.Sender.(interface {
+		ManageGroup(string, domain.ManageGroupRequest) (domain.GroupView, error)
+	}); ok {
+		return actions.ManageGroup(id, req)
+	}
+	return domain.GroupView{}, fmt.Errorf("group management unavailable")
 }
 func (s *Service) CreateGroup(req domain.CreateGroupRequest) (domain.GroupView, error) {
 	if actions, ok := s.Sender.(domain.GroupActions); ok {

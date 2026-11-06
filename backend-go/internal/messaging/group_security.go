@@ -61,17 +61,34 @@ func (t *Service) AcceptSecureGroup(id string) error {
 }
 func (t *Service) secureInvitation(wire domain.MessagePayload, g domain.GroupRecord, exists bool) error {
 	e := wire.GroupEnvelope
-	if e.Definition == nil || e.ActorID != e.Definition.OwnerID || wire.AuthenticatedDeviceID != e.Definition.OwnerDeviceID {
+	if e.Definition == nil || e.ActorID != e.Definition.OwnerID || wire.AuthenticatedDeviceID != e.Definition.OwnerDeviceID || e.Revision != e.Definition.Revision {
 		return fmt.Errorf("group invitation owner is not authenticated")
 	}
 	if err := t.Security.GroupActor(*e.Definition, *e, wire.AuthenticatedDeviceID); err != nil {
 		return err
 	}
 	if exists && g.Group.SecurityVersion == 1 {
-		if !reflect.DeepEqual(g.Group, *e.Definition) || g.SelfID != e.RecipientID {
+		if !sameGroupOwner(g.Group, *e.Definition) || g.SelfID != e.RecipientID || e.Revision != e.Definition.Revision {
 			return fmt.Errorf("signed group membership conflict")
 		}
-		return nil
+		if e.Definition.Revision < g.Group.Revision {
+			return nil
+		}
+		if e.Definition.Revision == g.Group.Revision {
+			if !reflect.DeepEqual(g.Group, *e.Definition) {
+				return fmt.Errorf("signed group membership conflict")
+			}
+			return nil
+		}
+		if g.Group.ClosedAt > 0 {
+			return fmt.Errorf("a closed group cannot be reopened")
+		}
+		wasActive := domain.GroupState(g) == "active"
+		g.Group = domain.CopyGroup(*e.Definition)
+		if !wasActive {
+			g.PendingApproval, g.LeftAt, g.Hidden = true, 0, false
+		}
+		return t.commitGroupState(g, nil)
 	}
 	record := domain.GroupRecord{Group: domain.CopyGroup(*e.Definition), SelfID: e.RecipientID, PendingApproval: true}
 	if err := t.saveSecureGroup(record); err != nil {

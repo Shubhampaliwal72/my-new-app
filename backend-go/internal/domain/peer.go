@@ -2,6 +2,7 @@ package domain
 
 // Peer represents a discovered LAN node
 type Peer struct {
+	NameIsFallback   bool     `json:"nameIsFallback,omitempty"`
 	SecurityProtocol int      `json:"securityProtocol,omitempty"`
 	DeviceID         string   `json:"deviceId,omitempty"`
 	Aliases          []string `json:"aliases,omitempty"`
