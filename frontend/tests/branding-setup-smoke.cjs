@@ -34,7 +34,10 @@ module.exports={
   },
   async logos({evaluate,waitFor,checks}){
     const info=await evaluate(()=>{const mark=document.querySelector('.ui-app-header .brand-mark'),header=document.querySelector('.ui-app-header');return{box:mark.getBoundingClientRect().toJSON(),headerHeight:header.getBoundingClientRect().height,dark:mark.querySelector('.brand-on-dark').getAttribute('src'),light:mark.querySelector('.brand-on-light').getAttribute('src'),label:mark.getAttribute('aria-label'),name:header.querySelector('.ui-brand-name').textContent,tagline:header.querySelector('.ui-brand-tagline').textContent}});
-    if(info.box.width!==32||info.box.height!==32||info.headerHeight!==54||!info.dark.includes('mark-dark')||!info.light.includes('mark-light')||!info.label||info.name!=='Lymora'||info.tagline!=='LAN Messenger')throw new Error('Compact header branding is incorrect: '+JSON.stringify(info));
+    // Vite can deduplicate byte-identical original theme marks into one asset.
+    const sameMarks=fs.readFileSync(path.resolve(__dirname,'../src/assets/brand/mark-dark.png')).equals(fs.readFileSync(path.resolve(__dirname,'../src/assets/brand/mark-light.png')));
+    const originalLight=info.light.includes('mark-light')||(sameMarks&&info.light===info.dark);
+    if(info.box.width!==32||info.box.height!==32||info.headerHeight!==54||!info.dark.includes('mark-dark')||!originalLight||!info.label||info.name!=='Lymora'||info.tagline!=='LAN Messenger')throw new Error('Compact header branding is incorrect: '+JSON.stringify(info));
     await waitFor(()=>evaluate(()=>[...document.querySelectorAll('.ui-app-header .brand-mark img')].filter(el=>getComputedStyle(el).display!=='none').length===1),'header shows exactly one theme-specific symbol');
     const stacked=await evaluate(()=>{const name=document.querySelector('.ui-brand-name').getBoundingClientRect(),tagline=document.querySelector('.ui-brand-tagline').getBoundingClientRect();return tagline.top>=name.bottom&&Math.abs(tagline.left-name.left)<1});
     if(!stacked)throw new Error('LAN Messenger is not aligned beneath Lymora');

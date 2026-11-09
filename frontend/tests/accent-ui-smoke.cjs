@@ -12,7 +12,7 @@ module.exports = async function verifyAccentUI({ evaluate, waitFor, checks, capt
     await evaluate(()=>{const input=document.querySelector('[aria-label="Custom accent color"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'#00ff00');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));});
     await waitFor(()=>evaluate(()=>document.documentElement.dataset.accent==='#00FF00'&&document.querySelector('.accent-custom').dataset.selected==='true'),mode+' native color input applies a custom accent');
     const colors=await evaluate(()=>{const style=getComputedStyle(document.documentElement);return {primary:style.getPropertyValue('--button-primary').trim(),text:style.getPropertyValue('--button-primary-text').trim(),message:style.getPropertyValue('--message-outgoing').trim()}});
-    if(colors.primary.toUpperCase()==='#00FF00'||colors.message.toUpperCase()==='#00FF00'||colors.text!=='#FFFFFF')throw new Error('Bright custom color did not adapt for readable text: '+JSON.stringify(colors));
+    if(colors.primary.toUpperCase()==='#00FF00'||colors.message.toUpperCase()==='#00FF00'||!/^#(?:fff|ffffff)$/i.test(colors.text))throw new Error('Bright custom color did not adapt for readable text: '+JSON.stringify(colors));
     checks.push(mode+' bright custom accent is adapted for white text');
     await evaluate(()=>document.querySelector('.accent-options button').click());
     await waitFor(()=>evaluate(()=>document.documentElement.dataset.accent==='orange'&&!document.documentElement.style.getPropertyValue('--accent')&&!document.documentElement.style.getPropertyValue('--message-outgoing')),mode+' orange restores the original theme');

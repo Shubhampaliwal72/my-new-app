@@ -1,0 +1,46 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
+const {UpdateController}=require('../dist/updates');
+function fixture(supported=true) {
+  const updater=new EventEmitter(),calls=[],notifications=[];
+  updater.checkForUpdates=async()=>{calls.push('check');updater.emit('update-available',{version:'1.0.2'});};
+  updater.downloadUpdate=async()=>{calls.push('download');updater.emit('download-progress',{percent:43});updater.emit('update-downloaded',{version:'1.0.2'});return ['verified-installer.exe'];};
+  updater.quitAndInstall=(...args)=>calls.push(['install',...args]);
+  const controller=new UpdateController(updater,'1.0.1',supported,version=>notifications.push(version),async()=>calls.push('backend-stopped'));
+  return {updater,calls,notifications,controller};
+}
+test('checking never downloads or installs; duplicate calls share one operation and banner',async()=>{
+  const {controller,updater,calls,notifications}=fixture();
+  const a=controller.check(),b=controller.check();assert.equal(a,b);await a;
+  assert.deepEqual(calls,['check']);assert.deepEqual(notifications,['1.0.2']);
+  updater.emit('update-available',{version:'1.0.2'});assert.equal(notifications.length,1);
+  assert.equal(controller.snapshot().phase,'available');
+  assert.equal(updater.autoDownload,false);assert.equal(updater.autoInstallOnAppQuit,false);
+  assert.equal(updater.allowPrerelease,false);assert.equal(updater.allowDowngrade,false);
+});
+test('download progress persists across subscribers; restart explicitly stops backend before launching installer once',async()=>{
+  const {controller,calls}=fixture(),states=[];controller.subscribe(state=>states.push(state));
+  await controller.check();const a=controller.download(),b=controller.download();assert.equal(a,b);await a;
+  assert(states.some(state=>state.phase==='downloading'&&state.percent===43));
+  assert.equal(controller.snapshot().phase,'downloaded');assert(!calls.some(Array.isArray));
+  const install=controller.install();assert.equal(install,controller.install());await install;
+  assert.deepEqual(calls,['check','download','backend-stopped',['install',false,true]]);
+});
+test('no installer can run before a verified download; unsupported builds do no network work',async()=>{
+  for(const supported of [true,false]) {const {controller,calls}=fixture(supported);await controller.install();await controller.download();assert.deepEqual(calls,[]);}
+  const {controller,calls}=fixture(false);await controller.check();assert.equal(controller.snapshot().phase,'unsupported');assert.deepEqual(calls,[]);
+});
+test('offline and failed-download recovery do not claim success or install corrupt files',async()=>{
+  const {controller,updater,calls}=fixture();
+  updater.checkForUpdates=async()=>{throw Error('offline')};await controller.check();assert.equal(controller.snapshot().phase,'error');
+  updater.emit('update-available',{version:'1.0.2'});
+  updater.downloadUpdate=async()=>{updater.emit('error',Error('sha512 checksum mismatch'));throw Error('checksum mismatch')};
+  await controller.download();await controller.install();assert.equal(controller.snapshot().phase,'error');assert.deepEqual(calls,[]);
+  updater.downloadUpdate=async()=>{updater.emit('update-downloaded',{version:'1.0.2'});return ['verified.exe'];};
+  await controller.download();assert.equal(controller.snapshot().phase,'downloaded');
+});
+test('latest-version result and notification failures leave in-app state usable',async()=>{
+  const {controller,updater}=fixture();updater.checkForUpdates=async()=>updater.emit('update-not-available',{version:'1.0.1'});
+  await controller.check();assert.equal(controller.snapshot().phase,'idle');assert.equal(controller.snapshot().version,null);assert(controller.snapshot().checkedAt);
+  const isolated=new UpdateController(updater,'1.0.1',true,()=>{throw Error('Windows suppressed the banner')},async()=>{});
+  updater.emit('update-available',{version:'1.0.2'});assert.equal(isolated.snapshot().phase,'available');
+});

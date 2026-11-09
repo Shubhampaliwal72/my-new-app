@@ -7,6 +7,20 @@ import type { ElectronAPI, NotificationPayload } from '../../shared/electron-api
  * Keeps Node.js APIs isolated from web context (Security Best Practice).
  */
 const electronAPI: ElectronAPI = {
+  getUpdateState: () => ipcRenderer.invoke('get-update-state'),
+  checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('download-update'),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  onUpdateState: callback => {
+    const listener = (_event: unknown, state: import('../../shared/app-update').AppUpdateState) => callback(state);
+    ipcRenderer.on('update-state', listener);
+    return () => ipcRenderer.removeListener('update-state', listener);
+  },
+  onOpenUpdates: callback => {
+    const listener = () => callback();
+    ipcRenderer.on('open-updates', listener);
+    return () => ipcRenderer.removeListener('open-updates', listener);
+  },
   getBackendEndpoint: () => ipcRenderer.invoke('get-backend-endpoint'),
   getAppBuildInfo: () => ipcRenderer.invoke('get-app-build-info'),
   getSetupStatus: () => ipcRenderer.invoke('get-setup-status'),

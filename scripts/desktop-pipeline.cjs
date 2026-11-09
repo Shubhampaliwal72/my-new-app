@@ -74,10 +74,11 @@ function verifyOutput(workspace, output, info, target) {
     const files = [path.join(output, installers[0]), path.join(unpacked, `${productName}.exe`)];
     for (const [index, file] of files.entries()) {
       const env = { ...process.env, LYMORA_VERIFY_EXE: file };
-      const expression = '[System.Diagnostics.FileVersionInfo]::GetVersionInfo($env:LYMORA_VERIFY_EXE) | Select-Object FileVersion,ProductVersion | ConvertTo-Json -Compress';
+      const expression = '[System.Diagnostics.FileVersionInfo]::GetVersionInfo($env:LYMORA_VERIFY_EXE) | Select-Object FileVersion,ProductVersion,FileDescription | ConvertTo-Json -Compress';
       const versions = JSON.parse(cp.execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', expression], { env, encoding: 'utf8', windowsHide: true }));
       const productVersion = index === 0 ? info.version : info.windowsVersion;
       if (versions.FileVersion !== info.windowsVersion || versions.ProductVersion !== productVersion) throw new Error(`Incorrect Windows version resources in ${file}: ${JSON.stringify(versions)}`);
+      if (index === 1 && versions.FileDescription !== productName) throw new Error(`Unexpected Task Manager name: ${versions.FileDescription}`);
     }
   }
   if (target !== 'dir' && platform !== 'win') {

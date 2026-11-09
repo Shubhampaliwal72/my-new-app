@@ -1,7 +1,7 @@
 {
   "name": "lymoralan-desktop",
-  "version": "1.0.0",
-  "description": "Secure, serverless peer-to-peer desktop LAN messenger by lymora.in",
+  "version": "1.0.1",
+  "description": "Lymora LAN",
   "author": "Lymora LAN Team",
   "private": true,
   "main": "dist/main.js",
@@ -88,9 +88,17 @@
         "deb"
       ],
       "category": "Network"
-    }
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Shubhampaliwal72",
+      "repo": "lymora-website",
+      "releaseType": "release"
+    },
+    "electronUpdaterCompatibility": ">=6.8.12"
   },
   "dependencies": {
+    "electron-updater": "6.8.12",
     "ws": "^8.22.0"
   },
   "devDependencies": {

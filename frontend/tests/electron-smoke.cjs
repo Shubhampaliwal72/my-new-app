@@ -130,6 +130,20 @@ app.whenReady().then(async()=>{
     const chrome=windowChromeOptions(process.platform,theme);if(chrome.titleBarOverlay)win.setTitleBarOverlay(chrome.titleBarOverlay);
   });
   ipcMain.handle('get-backend-endpoint',()=>({httpPort:fixturePort,tcpPort:8889,discoveryPort:8888,pid:process.pid}));
+  const {UpdateController}=require('../../electron/dist/updates');
+  const {EventEmitter}=require('node:events');
+  const updateEngine=new EventEmitter(),updateCalls=[];
+  let releaseDownload,acceptInstall=false;
+  updateEngine.checkForUpdates=async()=>{updateCalls.push('check');updateEngine.emit('update-available',{version:'1.0.2'});};
+  updateEngine.downloadUpdate=()=>new Promise(resolve=>{updateCalls.push('download');releaseDownload=()=>{updateEngine.emit('update-downloaded',{version:'1.0.2'});resolve(['test-only.exe']);};});
+  updateEngine.quitAndInstall=()=>updateCalls.push('install');
+  const updateController=new UpdateController(updateEngine,require('../../electron/package.json').version,true,()=>{},async()=>updateCalls.push('prepare'));
+  updateController.subscribe(state=>win?.webContents.send('update-state',state));
+  ipcMain.handle('get-update-state',()=>updateController.snapshot());
+  ipcMain.handle('check-for-updates',()=>updateController.check());
+  ipcMain.handle('download-update',()=>updateController.download());
+  ipcMain.handle('install-update',()=>acceptInstall?updateController.install():updateController.snapshot());
+  const updateFixture={progress:()=>updateEngine.emit('download-progress',{percent:42}),finish:()=>releaseDownload(),accept:()=>{acceptInstall=true;},calls:updateCalls};
   ipcMain.handle('get-app-build-info',()=>({version:require('../../electron/package.json').version,buildNumber:null,buildLabel:null,channel:'unpackaged',builtAt:null,commit:null}));
   ipcMain.handle('get-setup-status',()=>({...setupPreferences}));
   ipcMain.handle('save-setup-draft',(_event,request)=>{setupPreferences={...setupPreferences,...request,completed:false};return {...setupPreferences}});
@@ -157,6 +171,10 @@ app.whenReady().then(async()=>{
   if(!process.env.LYMORA_RENDERER_URL&&initialConnections!==1)throw new Error('Packaged renderer opened duplicate connections');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('textarea')),'conversation opens');
+  if(process.env.LYMORA_UPDATES_UI_ONLY){
+    await require('./updates-ui-smoke.cjs')({win,evaluate,waitFor,checks,capture,output,fixture:updateFixture});
+    await finish();return;
+  }
   if(process.env.LYMORA_GROUP_MANAGEMENT_ONLY){
     await require('./group-management-smoke.cjs')({win,evaluate,waitFor,checks,groupFixture,capture,output,profile});
     await finish();return;
@@ -217,7 +235,7 @@ app.whenReady().then(async()=>{
   fs.writeFileSync(path.join(output,'dark.png'),(await capture()).toPNG());
   await evaluate(()=>document.querySelector('[aria-label="Switch to Light Mode"]').click());
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Switch to Dark Mode"]')),'light theme renders');
-  if(!await evaluate(()=>document.documentElement.dataset.theme==='light'&&getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()==='#FAF9F7'))throw new Error('Light CSS tokens did not follow the theme preference');
+  if(!await evaluate(()=>document.documentElement.dataset.theme==='light'&&getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toUpperCase()==='#FAF9F7'))throw new Error('Light CSS tokens did not follow the theme preference');
   checks.push('light theme preference and runtime CSS tokens agree');
   const themeMutation=await evaluate(async()=>{
     const root=document.documentElement;root.style.setProperty('--composer-send-bg','#4c1d95');

@@ -20,6 +20,8 @@ import {waitForReady} from './backendStartup';
 import {loadDeviceIdentity} from './deviceIdentity';
 import {previousBackends,stopConfirmedPrevious} from './previousBackend';
 import type {BackendEndpoint} from '../../shared/backend-endpoint';
+import { autoUpdater } from 'electron-updater';
+import { UpdateController } from './updates';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
@@ -28,6 +30,10 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let windowTheme: 'light' | 'dark' = 'dark';
 let closeActionPreference: 'minimize' | 'quit' = 'minimize';
+let updates: UpdateController | null = null;
+let updateStartupTimer: ReturnType<typeof setTimeout> | null = null;
+let updateInterval: ReturnType<typeof setInterval> | null = null;
+let updateConfirmation: Promise<import('../../shared/app-update').AppUpdateState> | null = null;
 
 const APP_CONFIG = JSON.parse(fs.readFileSync(app.isPackaged ? path.join(process.resourcesPath,'app-config.json') : path.resolve(__dirname,'../../backend-go/app-config.json'),'utf8'));
 const LAUNCH_LOG_PATH = path.join(app.getPath('appData'),APP_CONFIG.name,'launch.log');
@@ -824,6 +830,16 @@ if (!gotTheLock) {
     const handle = (channel: string, listener: (...args: any[]) => any) => ipcMain.handle(channel,(event,...args)=>{trusted(event);return listener(event,...args)});
     const on = (channel: string, listener: (...args: any[]) => any) => ipcMain.on(channel,(event,...args)=>{try{trusted(event);listener(event,...args)}catch{writeLaunchLog('[Electron] Rejected IPC event: '+channel)}});
     const chosenDirectories = new Set<string>();
+    handle('get-update-state', () => updates!.snapshot());
+    handle('check-for-updates', () => updates!.check());
+    handle('download-update', () => updates!.download());
+    handle('install-update', () => {
+      if (updateConfirmation) return updateConfirmation;
+      if (updates!.snapshot().phase !== 'downloaded') return updates!.snapshot();
+      updateConfirmation = dialog.showMessageBox(mainWindow!, {type: 'question', title: 'Update Lymora LAN', message: 'Restart and install the update?', detail: 'Finish sending messages and files before restarting. Your conversations and settings will be kept.', buttons: ['Not now', 'Restart and install'], defaultId: 0, cancelId: 0, noLink: true})
+        .then(result => result.response === 1 ? updates!.install() : updates!.snapshot()).finally(() => { updateConfirmation = null; });
+      return updateConfirmation;
+    });
     const validateDirectory = (request: {downloadDirectory?: unknown}) => {
       const directory=request?.downloadDirectory;
       if(directory!==undefined && directory!==null && directory!==setupController.status().downloadDirectory && !chosenDirectories.has(directory as string))throw new Error('Choose the folder using the folder picker.');
@@ -838,7 +854,7 @@ if (!gotTheLock) {
     handle('get-backend-endpoint',async()=>{if(!setupController.status().lanAccess)throw new Error('Allow local-network access first.');if(!backendEndpoint||!backendProcess)await startAuthorizedBackend();if(!backendEndpoint)throw new Error('Messaging is still starting. Please try again.');return {...backendEndpoint}});
     handle('get-setup-status',event=>{trusted(event);return setupController.status()});
     handle('get-app-build-info',event=>{trusted(event);return readBuildInfo(app.getAppPath(),app.getVersion(),app.isPackaged)});
-    handle('complete-setup',async(event,request)=>{trusted(event);validateDirectory(request);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);return status});
+    handle('complete-setup',async(event,request)=>{trusted(event);validateDirectory(request);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);void updates?.check();return status});
     handle('set-notification-preference',(event,enabled)=>{trusted(event);return setupController.notifications(enabled)});
     let lastNotificationTest = 0;
     handle('test-desktop-notification',async()=>{
@@ -1421,6 +1437,31 @@ if (!gotTheLock) {
     Menu.setApplicationMenu(null);
     // Set AppUserModelId to match electron-builder appId for Windows desktop notifications
     app.setAppUserModelId('in.lymora.lan');
+    app.setName(APP_CONFIG.name);
+    const buildInfo = readBuildInfo(app.getAppPath(), app.getVersion(), app.isPackaged);
+    const updatesSupported = app.isPackaged && process.platform === 'win32' && buildInfo.channel === 'release' && !process.env.PORTABLE_EXECUTABLE_FILE && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'));
+    autoUpdater.logger = null;
+    updates = new UpdateController(autoUpdater, app.getVersion(), updatesSupported, version => {
+      if (!setupController.status().completed || !setupController.status().notifications || !Notification.isSupported()) return;
+      const notification = new Notification({title: 'Lymora update available', body: `Version ${version} is available. Open Lymora to review and download it.`, icon: getAppIcon()});
+      notification.on('click', async () => {
+        try {
+          await restoreAndFocusWindow();
+          const contents = mainWindow?.webContents;
+          if (contents?.isLoading()) contents.once('did-finish-load', () => contents.send('open-updates'));
+          else contents?.send('open-updates');
+        } catch { /* The update badge remains available when the window is reopened. */ }
+      });
+      notification.on('failed', () => {});
+      notification.show();
+    }, async () => {
+      isQuitting = true;
+      if (mainWsReconnect) clearTimeout(mainWsReconnect);
+      mainWs?.close(); mainWs = null;
+      await killBackendProcess();
+      quitCleanupFinished = true;
+    });
+    updates.subscribe(state => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-state', state); });
 
 
     // Requirement 3c: Reset connection pool when system resumes from sleep
@@ -1487,6 +1528,12 @@ if (!gotTheLock) {
     createTray();
 
     await createWindow();
+    if (updatesSupported) {
+      updateStartupTimer = setTimeout(() => { if (setupController.status().completed) void updates!.check(); }, 15000);
+      updateStartupTimer.unref();
+      updateInterval = setInterval(() => { if (setupController.status().completed) void updates!.check(); }, 6 * 60 * 60 * 1000);
+      updateInterval.unref();
+    }
     if(setupController.status().completed && setupController.status().lanAccess) {
       void startAuthorizedBackend().catch(error=>writeLaunchLog('[Electron] Authorized backend startup failed: '+String(error)));
     }
@@ -1518,6 +1565,8 @@ if (!gotTheLock) {
   });
 
   app.on('will-quit', () => {
+    if (updateStartupTimer) clearTimeout(updateStartupTimer);
+    if (updateInterval) clearInterval(updateInterval);
     killBackendProcess();
   });
 

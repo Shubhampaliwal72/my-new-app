@@ -1,5 +1,6 @@
 import { MessageSquare, Moon, RefreshCw, Sun } from 'lucide-react';
 import Brand from '../Brand';
+import UpdateIndicator from '../../features/updates/UpdateIndicator';
 import type { usePeers } from '../../features/contacts/usePeers';
 import type { usePreferences } from '../../features/settings/usePreferences';
 type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'setThemeMode'> & Pick<ReturnType<typeof usePeers>, 'handleRefreshDiscovery' | 'isRefreshing'>;
@@ -14,6 +15,7 @@ export default function AppHeader({ isLight, setThemeMode, handleRefreshDiscover
         </div>
       </div>
       <div className="ui-actions">
+        <UpdateIndicator/>
         <button
           className="ui-button"
           onClick={handleRefreshDiscovery}

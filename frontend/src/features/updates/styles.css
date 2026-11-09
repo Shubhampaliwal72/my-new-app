@@ -1,0 +1,8 @@
+.app-update-indicator.ui-button { color:var(--accent-text);border-color:var(--accent);background:var(--selected);font-size:12px;white-space:nowrap; }
+.app-updates { display:flex;flex-direction:column;gap:14px;min-width:0; }
+.app-update-heading { display:flex;align-items:center;gap:10px;color:var(--text-primary); }
+.app-update-heading svg { color:var(--accent); }
+.app-update-progress { display:flex;align-items:center;gap:12px; }
+.app-update-progress progress { flex:1;min-width:0;height:8px;accent-color:var(--accent); }
+.app-updates small { line-height:1.7; }
+@media(max-width:960px) { .app-update-indicator span { display:none; }.app-update-indicator.ui-button { padding:9px; } }

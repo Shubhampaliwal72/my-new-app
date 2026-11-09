@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppBuildInfo } from '../../../../shared/build-info';
 import metadata from '../../../package.json';
 import { electronBridge } from '../../integrations/electron/bridge';
+import UpdatesPanel from '../updates/UpdatesPanel';
 
 export default function AboutSection() {
   const [info, setInfo] = useState<AppBuildInfo | null>(electronBridge.getAppBuildInfo ? null : {
@@ -13,7 +14,7 @@ export default function AboutSection() {
     electronBridge.getAppBuildInfo?.().then(value => { if (active) setInfo(value); }).catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, []);
-  return <section aria-label="About Lymora LAN">
+  return <section className="app-updates" aria-label="About Lymora LAN">
     <h3>Lymora LAN</h3>
     <p className="ui-muted">Messaging for your local network.</p>
     {error ? <p role="alert" className="ui-error">Version information is unavailable. Reopen Settings to try again.</p> : !info ? <p role="status">Loading version…</p> : <>
@@ -21,5 +22,6 @@ export default function AboutSection() {
       <div className="ui-info-row"><span className="ui-muted">Build</span><span>{info.buildLabel ?? 'Unnumbered'}</span></div>
       <div className="ui-info-row"><span className="ui-muted">Channel</span><span>{info.channel === 'unpackaged' ? 'Unpackaged development' : info.channel === 'release' ? 'Release' : 'Development'}</span></div>
     </>}
+    <UpdatesPanel/>
   </section>;
 }

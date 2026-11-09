@@ -50,6 +50,12 @@ export interface NotificationPayload {
 }
 
 export interface ElectronAPI {
+  getUpdateState(): Promise<import('./app-update').AppUpdateState>;
+  checkForUpdates(): Promise<import('./app-update').AppUpdateState>;
+  downloadUpdate(): Promise<import('./app-update').AppUpdateState>;
+  installUpdate(): Promise<import('./app-update').AppUpdateState>;
+  onUpdateState(callback: (state: import('./app-update').AppUpdateState) => void): () => void;
+  onOpenUpdates(callback: () => void): () => void;
   getBackendEndpoint(): Promise<import('./backend-endpoint').BackendEndpoint>;
   getAppBuildInfo(): Promise<import('./build-info').AppBuildInfo>;
   getSetupStatus(): Promise<import('./setup').SetupStatus>;

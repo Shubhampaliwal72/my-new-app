@@ -7,7 +7,8 @@ const contextFile = process.env.LYMORA_BUILD_CONTEXT;
 if (!contextFile) throw new Error('Use npm run build:desktop (or npm run release) from the repository root. Direct packaging bypasses build allocation.');
 const { info, output } = JSON.parse(fs.readFileSync(contextFile, 'utf8'));
 if (metadata.version !== info.version || !Number.isInteger(info.buildNumber) || info.buildNumber < 1) throw new Error('Invalid or inconsistent packaging build context.');
-const filename = '${productName}-${version}-build.' + info.buildLabel + '-${arch}.${ext}';
+const artifactPrefix = info.channel === 'release' ? 'Lymora-LAN' : '${productName}';
+const filename = artifactPrefix + '-${version}-build.' + info.buildLabel + '-${arch}.${ext}';
 module.exports = {
   ...base,
   productName: app.name,
@@ -16,7 +17,7 @@ module.exports = {
   buildVersion: info.windowsVersion,
   artifactName: filename,
   extraMetadata: { productName: app.name, lymoraBuild: info },
-  nsis: { ...base.nsis, shortcutName: app.name, artifactName: filename.replace('${productName}-', '${productName}-Setup-') },
-  portable: { ...base.portable, artifactName: filename.replace('${productName}-', '${productName}-Portable-') },
+  nsis: { ...base.nsis, shortcutName: app.name, artifactName: filename.replace(artifactPrefix + '-', artifactPrefix + '-Setup-') },
+  portable: { ...base.portable, artifactName: filename.replace(artifactPrefix + '-', artifactPrefix + '-Portable-') },
   extraResources: [...base.extraResources.map(resource => resource.to === 'backend' && info.platform && info.platform !== 'win' ? { ...resource, filter: ['messenger-backend', 'build-manifest.json'] } : resource), { from: '../backend-go/app-config.json', to: 'app-config.json' }],
 };
