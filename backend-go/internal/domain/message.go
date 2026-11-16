@@ -2,6 +2,7 @@ package domain
 
 // MessagePayload represents a 1-to-1 message or receipt
 type MessagePayload struct {
+	PairingID                 string          `json:"pairingId,omitempty"`
 	DeviceID                  string          `json:"deviceId,omitempty"`
 	TargetDeviceID            string          `json:"targetDeviceId,omitempty"`
 	AuthenticatedDeviceID     string          `json:"-"`

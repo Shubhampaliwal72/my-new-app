@@ -1,6 +1,7 @@
 package domain
 
 type ScheduledMessage struct {
+	PairingID      string `json:"pairingId,omitempty"`
 	TargetDeviceID string `json:"targetDeviceId,omitempty"`
 	ID             string `json:"id"`
 	Target         string `json:"target"`

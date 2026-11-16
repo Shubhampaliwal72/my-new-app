@@ -29,6 +29,9 @@ func (m *Manager) SignGroup(g *domain.Group, self string) error {
 			continue
 		}
 		if g.Members[i].DeviceID != "" {
+			if !m.Trusted(g.Members[i].DeviceID) {
+				return m.pairingRequired(g.Members[i].ID)
+			}
 			continue
 		}
 		id, err := m.DeviceFor(g.Members[i].ID)
@@ -92,7 +95,16 @@ func (m *Manager) GroupBinding(g domain.Group) (string, error) {
 	if err := m.GroupReady(g); err != nil {
 		return "", err
 	}
-	hash := sha256.Sum256(groupBytes(g))
+	// A schedule also binds the locally reviewed pairing generations, so old
+	// schedules cannot silently resume after a peer is re-paired.
+	data := groupBytes(g)
+	for _, member := range g.Members {
+		if member.DeviceID != m.Identity.ID {
+			token, _ := m.ApprovalToken(member.DeviceID)
+			data = append(data, []byte(token)...)
+		}
+	}
+	hash := sha256.Sum256(data)
 	return "group-v1-" + hex.EncodeToString(hash[:]), nil
 }
 func (m *Manager) GroupActor(g domain.Group, e domain.GroupEnvelope, actor string) error {

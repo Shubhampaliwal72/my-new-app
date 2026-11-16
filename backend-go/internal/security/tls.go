@@ -25,10 +25,10 @@ func (m *Manager) tlsConfig(protocol, expected string) *tls.Config {
 			if id == m.Identity.ID {
 				return fmt.Errorf("cannot connect a device to itself")
 			}
-			if protocol == AutoProtocol && m.blockedTarget(id) {
+			if protocol == PairProtocol && m.blockedTarget(id) {
 				return domain.SecurityError{Code: "DEVICE_BLOCKED", Reason: "This device is blocked. Unblock it in Device privacy to resume messaging."}
 			}
-			if protocol == AutoProtocol && expected != "" && id != expected {
+			if expected != "" && id != expected {
 				return domain.SecurityError{Code: "DEVICE_KEY_CHANGED", Reason: "This device's saved connection changed. Reconnect the device, then retry your message."}
 			}
 			if protocol == DataProtocol && (id != expected && expected != "" || !m.Trusted(id)) {
@@ -56,10 +56,10 @@ func (m *Manager) Dial(target, address string, timeout time.Duration) (net.Conn,
 	if !ok {
 		return nil, domain.SecurityError{Reason: "The recipient's encryption key is not available yet."}
 	}
-	conn, err := m.client(address, AutoProtocol, contact.DeviceID, timeout)
+	conn, err := m.client(address, DataProtocol, contact.DeviceID, timeout)
 	if err != nil {
 		if hint := m.hint(contact.DeviceID); hint != "" && hint != address {
-			conn, err = m.client(hint, AutoProtocol, contact.DeviceID, timeout)
+			conn, err = m.client(hint, DataProtocol, contact.DeviceID, timeout)
 			if err == nil {
 				address = hint
 			}
@@ -68,10 +68,13 @@ func (m *Manager) Dial(target, address string, timeout time.Duration) (net.Conn,
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err = m.automaticExchange(conn, contact.Conversation, true, false); err != nil {
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+	var ready map[string]string
+	if readControl(conn, &ready) != nil || ready["ready"] != contact.DeviceID || writeControl(conn, map[string]string{"ready": m.Identity.ID}) != nil {
 		_ = conn.Close()
-		return nil, err
+		return nil, fmt.Errorf("peer did not admit the paired connection; review pairing on both PCs")
 	}
+	_ = conn.SetDeadline(time.Time{})
 	if err = m.recordEndpoint(contact.DeviceID, address); err != nil {
 		_ = conn.Close()
 		return nil, fmt.Errorf("could not save verified device route")
@@ -80,7 +83,7 @@ func (m *Manager) Dial(target, address string, timeout time.Duration) (net.Conn,
 }
 
 // Accept is the only production entry into the LAN application-frame reader.
-// Automatic TLS learns new keys before any application frames are admitted.
+// Only approved pinned keys enter application-frame processing.
 func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 	m.mu.Lock()
 	if m.closed {
@@ -102,7 +105,7 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 			return nil, fmt.Errorf("secure protocol required")
 		}
 		protocol := hello.SupportedProtos[0]
-		if protocol != DataProtocol && protocol != AutoProtocol && protocol != PairProtocol && protocol != ProbeProtocol {
+		if protocol != DataProtocol && protocol != PairProtocol && protocol != ProbeProtocol {
 			return nil, fmt.Errorf("unsupported secure protocol")
 		}
 		return m.tlsConfig(protocol, ""), nil
@@ -118,19 +121,6 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 		return nil, err
 	}
 	switch conn.ConnectionState().NegotiatedProtocol {
-	case AutoProtocol:
-		host, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
-		if !m.Trusted(DeviceID(key)) && !m.reserveAutomatic(host) {
-			return nil, fmt.Errorf("too many new device connections; retry shortly")
-		}
-		contact, controlOnly, err := m.automaticExchange(conn, "", false, false)
-		if err != nil {
-			return nil, err
-		}
-		if controlOnly {
-			return nil, fmt.Errorf("automatic device-key exchange completed")
-		}
-		return m.guard(conn, contact.DeviceID)
 	case PairProtocol:
 		m.receivePair(conn, key)
 		return nil, fmt.Errorf("pairing control completed")
@@ -139,7 +129,18 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 		_ = writeControl(conn, map[string]string{"name": m.Self().DisplayName})
 		return nil, fmt.Errorf("discovery control completed")
 	case DataProtocol:
-		return m.guard(conn, DeviceID(key))
+		guard, err := m.guard(conn, DeviceID(key))
+		if err != nil {
+			return nil, err
+		}
+		_ = guard.SetDeadline(time.Now().Add(3 * time.Second))
+		var ready map[string]string
+		if writeControl(guard, map[string]string{"ready": m.Identity.ID}) != nil || readControl(guard, &ready) != nil || ready["ready"] != DeviceID(key) {
+			_ = guard.Close()
+			return nil, fmt.Errorf("paired connection acknowledgement failed")
+		}
+		_ = guard.SetDeadline(time.Time{})
+		return guard, nil
 	}
 	return nil, fmt.Errorf("secure protocol required")
 }
@@ -154,7 +155,7 @@ func (m *Manager) guard(conn net.Conn, id string) (net.Conn, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	contact, ok := m.contacts[id]
-	if m.closed || !ok || contact.Revoked {
+	if m.closed || !ok || !approved(contact) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("device is not paired")
 	}

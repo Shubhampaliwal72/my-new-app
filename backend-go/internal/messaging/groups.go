@@ -56,6 +56,7 @@ func (t *Service) groupEnvelope(g domain.GroupRecord, member domain.GroupMember,
 		if conversation, ok := t.Security.Conversation(member.DeviceID); ok {
 			wire.TargetPeerID = conversation
 		}
+		wire.PairingID, _ = t.Security.ApprovalToken(member.DeviceID)
 	}
 	if message != nil && message.FileAttachment != nil {
 		file := *message.FileAttachment
@@ -231,6 +232,10 @@ func (t *Service) RetryGroupInvitations(id string) error {
 		}
 		if old, exists := g.Outbox[id]; exists && old.Status != "FAILED" {
 			legacy := t.Security != nil && (old.GroupEnvelope == nil || old.GroupEnvelope.Definition == nil || old.GroupEnvelope.Definition.SecurityVersion != 1)
+			if t.Security != nil {
+				token, _ := t.Security.ApprovalToken(member.DeviceID)
+				legacy = legacy || old.PairingID != token || token == ""
+			}
 			if !legacy {
 				continue
 			}

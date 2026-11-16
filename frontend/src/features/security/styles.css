@@ -1,4 +1,11 @@
 .security-dialog { max-width: 660px; }
+.pairing-comparison,.pairing-fingerprint{display:block;overflow-wrap:anywhere;word-break:break-word;font-family:ui-monospace,monospace;line-height:1.7}
+.pairing-comparison{padding:12px;background:var(--accent-soft);border:1px solid var(--border);border-radius:12px;font-size:1rem;letter-spacing:.04em}
+.pairing-confirm{display:flex;gap:10px;align-items:flex-start}
+.pairing-request-alert{position:fixed;bottom:20px;right:20px;z-index:40}
+.connection-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--accent-soft);color:var(--fg);font-size:.8rem}
+.connection-notice p{margin:0;max-width:60ch}
+.security-request select{max-width:100%;background:var(--surface);color:var(--fg);border:1px solid var(--border)}
 .security-dialog .ui-dialog-body { display: grid; gap: 18px; }
 .security-dialog h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .security-request { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg, 16px); margin-block: 12px; }

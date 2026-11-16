@@ -107,6 +107,9 @@ func secureWait(t *testing.T, condition func() bool) {
 }
 func pairFixtures(t *testing.T, a, b *secureFixture) {
 	t.Helper()
+	if a.e.security.Trusted(b.e.security.Identity.ID) && b.e.security.Trusted(a.e.security.Identity.ID) {
+		return
+	}
 	a.e.store.UpsertPeer(b.e.store.GetSelfPeer())
 	b.e.store.UpsertPeer(a.e.store.GetSelfPeer())
 	a.action(t, map[string]string{"action": "pair", "target": b.e.store.GetSelfPeer().ID})
@@ -134,4 +137,13 @@ func pairFixtures(t *testing.T, a, b *secureFixture) {
 		}
 		return ap && bp
 	})
+}
+
+func pairAllFixtures(t *testing.T, fixtures ...*secureFixture) {
+	t.Helper()
+	for i, a := range fixtures {
+		for _, b := range fixtures[i+1:] {
+			pairFixtures(t, a, b)
+		}
+	}
 }

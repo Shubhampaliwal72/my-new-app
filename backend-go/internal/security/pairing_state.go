@@ -18,6 +18,22 @@ func (m *Manager) Confirm(id, link string) error {
 	if !ok || s.State != "compare" || time.Now().UnixMilli() >= s.ExpiresAt {
 		return fmt.Errorf("pairing request expired or already handled")
 	}
+	if m.activePairs[s.DeviceID] != s {
+		return fmt.Errorf("pairing request replaced; review the current code")
+	}
+	if c, exists := m.contacts[s.DeviceID]; exists && c.Revoked {
+		return fmt.Errorf("unblock this device locally before pairing")
+	}
+	if link != s.Address && link != s.link {
+		c, exists := m.contacts[s.DeviceID]
+		permitted := exists && c.Conversation == link
+		for _, old := range m.contacts {
+			permitted = permitted || old.Revoked && old.Conversation == link
+		}
+		if !permitted {
+			return fmt.Errorf("choose this device's existing conversation or presented endpoint")
+		}
+	}
 	for _, c := range m.contacts {
 		if c.Conversation == link && c.DeviceID != s.DeviceID && !c.Revoked {
 			return fmt.Errorf("this conversation is connected to a different device; disconnect it in Device connections before connecting a replacement")
@@ -51,6 +67,15 @@ func (m *Manager) finishPair(s *Session, key ed25519.PublicKey) error {
 	if m.closed {
 		return fmt.Errorf("device security stopped")
 	}
+	if m.activePairs[s.DeviceID] != s {
+		return fmt.Errorf("pairing request replaced")
+	}
+	if c, exists := m.contacts[s.DeviceID]; exists && c.Revoked {
+		return fmt.Errorf("device is blocked")
+	}
+	if _, exists := m.contacts[s.DeviceID]; !exists && len(m.contacts) >= 4096 {
+		return fmt.Errorf("saved device limit reached")
+	}
 	if s.link == "" || time.Now().UnixMilli() >= s.ExpiresAt {
 		return fmt.Errorf("pairing expired")
 	}
@@ -66,10 +91,11 @@ func (m *Manager) finishPair(s *Session, key ed25519.PublicKey) error {
 	for id, c := range m.contacts {
 		if id != s.DeviceID && c.Conversation == s.link && c.Revoked {
 			c.Conversation = ""
+			c.Verification, c.PairingID, c.ApprovedAt = "reset", "", 0
 			m.contacts[id] = c
 		}
 	}
-	m.contacts[s.DeviceID] = Contact{DeviceID: s.DeviceID, PublicKey: base64.StdEncoding.EncodeToString(key), Fingerprint: Fingerprint(key), Name: s.Name, Conversation: s.link, Address: s.Address}
+	m.contacts[s.DeviceID] = Contact{DeviceID: s.DeviceID, PublicKey: base64.StdEncoding.EncodeToString(key), Fingerprint: Fingerprint(key), Name: s.Name, Conversation: s.link, Address: s.Address, Verification: "pending", PairingID: s.ID, ApprovedAt: time.Now().UnixMilli()}
 	if err := m.saveLocked(); err != nil {
 		m.contacts = previous
 		return fmt.Errorf("could not save device trust")

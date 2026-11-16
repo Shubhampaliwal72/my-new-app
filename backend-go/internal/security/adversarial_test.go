@@ -81,6 +81,10 @@ func TestTLSBytesDoNotExposeApplicationPayload(t *testing.T) {
 	if err = conn.Handshake(); err != nil {
 		t.Fatal(err)
 	}
+	var ready map[string]string
+	if readControl(conn, &ready) != nil || ready["ready"] != b.manager.Identity.ID || writeControl(conn, map[string]string{"ready": a.manager.Identity.ID}) != nil {
+		t.Fatal("paired connection acknowledgement failed")
+	}
 	incoming := <-b.data
 	defer incoming.Close()
 	secret := []byte("LYMORA-PRIVATE-CONTENT-" + strings.Repeat("sensitive-text-", 50))

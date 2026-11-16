@@ -53,6 +53,7 @@ func main() {
 		return
 	}
 	if err := e.secure(identity); err != nil {
+		_, _ = os.Stdout.WriteString("LYMORA_START_ERROR DEVICE_TRUST_UNREADABLE\n")
 		log.Println("[Security] Identity/trust state could not be opened; restore the original security files.")
 		close(e.store.PersistenceWriter.StopCh)
 		<-e.store.PersistenceWriter.DoneCh

@@ -125,6 +125,7 @@ func (s *Store) UpdateMessage(msg *domain.MessagePayload) {
 					if (stored.TargetDeviceID == "" || retrying) && msg.TargetDeviceID != "" {
 						stored.TargetDeviceID = msg.TargetDeviceID
 						stored.DeviceID = msg.DeviceID
+						stored.PairingID = msg.PairingID
 					}
 					if msg.CreatedAt > 0 {
 						stored.CreatedAt = msg.CreatedAt

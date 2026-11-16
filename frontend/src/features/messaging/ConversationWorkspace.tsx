@@ -1,5 +1,7 @@
 import {useNotify} from '../../components/ui/Notifications';
 import {useEffect,useState} from 'react';
+import {useDeviceSecurity,ConversationPairingNotice} from '../security/DeviceSecurityProvider';
+import {isPaired} from '../security/api';
 import ScheduledMessages from './ScheduledMessages';
 import MediaGallery from './MediaGallery';
 import type { usePeers } from '../contacts/usePeers';
@@ -54,10 +56,12 @@ export default function ConversationWorkspace({
   changeInputText,handleSendFile,fileUploadName,cancelFileUpload
 }: Props) {
   const notify=useNotify();
+  const security=useDeviceSecurity();
+  const paired=selectedPeerId==='self-station'||isPaired(security?.status?.contacts.find(c=>c.conversation===selectedPeerId||c.deviceId===selectedPeerId));
   useEffect(()=>{if(messageActionError)notify(messageActionError)},[messageActionError,notify]);
   const [galleryOpen,setGalleryOpen]=useState(false),[scheduleOpen,setScheduleOpen]=useState(false);
   return (<main className="conversation-workspace flex-1 h-full flex flex-col overflow-hidden relative">
-<FileDropZone key={selectedPeerId} disabled={!selectedPeerId||selectedPeerId==='self-station'} send={handleSendFile} cancel={cancelFileUpload} uploading={!!fileUploadName}>
+<FileDropZone key={selectedPeerId} disabled={!paired||!selectedPeerId||selectedPeerId==='self-station'} send={handleSendFile} cancel={cancelFileUpload} uploading={!!fileUploadName}>
     {/* Conversation header */}
     <ConversationHeader onSearch={onSearch} onSchedule={()=>setScheduleOpen(true)} onGallery={()=>setGalleryOpen(true)}
       isLight={isLight}
@@ -69,6 +73,7 @@ export default function ConversationWorkspace({
       favoritePeerIds={favoritePeerIds}
     />
 
+    {selectedPeerId&&<ConversationPairingNotice target={selectedPeerId}/>}
     {/* Conversation history */}
     <MessageList historyNavigation={focusedMessageId?<button className="ui-button" onClick={clearMessageFocus}>Return to latest messages</button>:undefined}
       conversationMessages={messages[selectedPeerId||'']||[]} onReply={handleReply} onJump={id=>focusMessage(selectedPeerId||'',id)}
@@ -88,7 +93,7 @@ export default function ConversationWorkspace({
 
 
     {/* Chat Input Dock */}
-    <MessageComposer
+    {paired&&<MessageComposer
       replyTo={replyTo} cancelReply={cancelReply}
       isLight={isLight}
       sendErrorNotice={sendErrorNotice}
@@ -100,7 +105,7 @@ export default function ConversationWorkspace({
       textareaRef={textareaRef}
       inputText={inputText}
       changeInputText={changeInputText}
-    />
+    />}
   {scheduleOpen&&selectedPeerId&&<ScheduledMessages target={selectedPeerId} initialBody={inputText} onScheduled={body=>{if(inputText===body)changeInputText('')}} close={()=>setScheduleOpen(false)}/>}
   {galleryOpen&&<MediaGallery messages={(messages[selectedPeerId||'']||[]).filter(message=>!message.deletedAt)} close={()=>setGalleryOpen(false)}/>}
   </FileDropZone></main>);

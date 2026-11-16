@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-const DataProtocol = "lymora-data/3"
-const PairProtocol = "lymora-pair/1"
+const DataProtocol = "lymora-data/4"
+const PairProtocol = "lymora-pair/2"
 const ProbeProtocol = "lymora-discovery/1"
 
 type Identity struct {

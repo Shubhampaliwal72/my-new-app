@@ -64,6 +64,12 @@ func (s *Service) SaveSchedule(job domain.ScheduledMessage) (domain.ScheduledMes
 			return job, err
 		}
 		job.TargetDeviceID = identity
+		if policy, ok := s.Security.(interface{ ApprovalToken(string) (string, error) }); ok {
+			job.PairingID, err = policy.ApprovalToken(job.Target)
+			if err != nil {
+				return job, err
+			}
+		}
 	}
 	if job.ID == "" {
 		b := make([]byte, 16)
@@ -172,7 +178,11 @@ func (s *Service) scheduleTick(ctx context.Context, now time.Time) {
 		} else {
 			if s.Security != nil {
 				identity, denied := s.securityTarget(job.Target)
-				if denied != nil || job.TargetDeviceID == "" || identity != job.TargetDeviceID {
+				reviewed := true
+				if policy, ok := s.Security.(interface{ ScheduleReviewed(string, string) bool }); ok {
+					reviewed = policy.ScheduleReviewed(job.Target, job.PairingID)
+				}
+				if denied != nil || !reviewed || job.TargetDeviceID == "" || identity != job.TargetDeviceID {
 					if job.LastError != "Paused: pair this device, then edit and save this schedule to confirm its recipient." {
 						job.LastError = "Paused: pair this device, then edit and save this schedule to confirm its recipient."
 						_ = repo.PutScheduled(job)

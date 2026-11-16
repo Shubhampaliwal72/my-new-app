@@ -12,6 +12,7 @@ import (
 
 func managedGroup(t *testing.T, a *secureFixture, members ...*secureFixture) domain.GroupView {
 	t.Helper()
+	pairAllFixtures(t, append([]*secureFixture{a}, members...)...)
 	ids := []string{}
 	for _, member := range members {
 		a.e.store.UpsertPeer(member.e.store.GetSelfPeer())
@@ -50,6 +51,7 @@ func waitRevision(t *testing.T, f *secureFixture, id string, revision uint64) do
 
 func TestAuthenticatedGroupManagementAndLocalDeletion(t *testing.T) {
 	a, b, c, d := securityFixture(t), securityFixture(t), securityFixture(t), securityFixture(t)
+	pairAllFixtures(t, a, b, c, d)
 	g := managedGroup(t, a, b, c)
 	if _, err := a.e.messages.SendGroupMessage(g.ID, domain.GroupSendRequest{ID: "before-change", Body: "Keep our history"}); err != nil {
 		t.Fatal(err)

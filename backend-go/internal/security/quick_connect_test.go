@@ -31,7 +31,7 @@ func TestQuickConnectRequiresRecipientAcceptanceThenRetainsPinnedTLS(t *testing.
 	if connectionAction(t, a.manager, map[string]string{"action": "connect", "target": b.self.ID}) != http.StatusOK {
 		t.Fatal("Connect action failed")
 	}
-	await(t, func() bool { return session(a.manager, "waiting") != nil && session(b.manager, "compare") != nil })
+	await(t, func() bool { return session(a.manager, "compare") != nil && session(b.manager, "compare") != nil })
 	if a.manager.Trusted(b.manager.Identity.ID) || b.manager.Trusted(a.manager.Identity.ID) {
 		t.Fatal("a connection request automatically trusted an unknown recipient")
 	}
@@ -40,6 +40,9 @@ func TestQuickConnectRequiresRecipientAcceptanceThenRetainsPinnedTLS(t *testing.
 		t.Fatal("messaging allowed before recipient acceptance")
 	}
 	request := session(b.manager, "compare")
+	if err := a.manager.Confirm(request.ID, b.self.ID); err != nil {
+		t.Fatal(err)
+	}
 	if connectionAction(t, b.manager, map[string]string{"action": "accept", "id": request.ID, "link": a.self.ID}) != http.StatusOK {
 		t.Fatal("Accept action failed")
 	}
@@ -93,7 +96,7 @@ func TestQuickConnectDeclineAndDuplicateClicksDoNotCreateTrust(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	await(t, func() bool { return session(a.manager, "waiting") != nil && session(b.manager, "compare") != nil })
+	await(t, func() bool { return session(a.manager, "compare") != nil && session(b.manager, "compare") != nil })
 	a.manager.mu.Lock()
 	count := len(a.manager.sessions)
 	a.manager.mu.Unlock()

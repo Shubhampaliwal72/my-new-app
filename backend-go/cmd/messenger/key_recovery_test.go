@@ -7,6 +7,7 @@ import (
 
 func TestReinstalledDeviceReconnectAndExplicitRetryDeliverBothWays(t *testing.T) {
 	a, previous := securityFixture(t), securityFixture(t)
+	pairFixtures(t, a, previous)
 	target, source := previous.e.store.GetSelfPeer().ID, a.e.store.GetSelfPeer().ID
 	a.e.store.UpsertPeer(previous.e.store.GetSelfPeer())
 	if _, err := a.e.messages.SendMessage("before-reinstall", target, "Keep original history", "text"); err != nil {
@@ -47,6 +48,7 @@ func TestReinstalledDeviceReconnectAndExplicitRetryDeliverBothWays(t *testing.T)
 	if len(replacement.e.store.GetMessages(source)) != 0 {
 		t.Fatal("reset automatically forwarded an old queued message")
 	}
+	pairFixtures(t, a, replacement)
 	if response := a.request(t, "POST", "/api/messages", request); response.Code != 200 {
 		t.Fatalf("explicit retry rejected after confirmed reset: %s", response.Body.String())
 	}

@@ -89,7 +89,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
           Not delivered
         </span>
         <span className="opacity-40">·</span>
-        {issue&&<><button type="button" className="message-reconnect" onClick={()=>openDeviceSecurity(selectedPeerId||msg.to)}>{issue==='changed'?'Reconnect device':'Device privacy'}</button><span className="opacity-40">·</span></>}
+        {issue&&<><button type="button" className="message-reconnect" onClick={()=>openDeviceSecurity(selectedPeerId||msg.to,issue==='changed')}>{issue==='changed'?'Reconnect device':'Device privacy'}</button><span className="opacity-40">·</span></>}
         <button
           type="button"
           onClick={() => handleRetryMessage(selectedPeerId || msg.to || '', msg)}

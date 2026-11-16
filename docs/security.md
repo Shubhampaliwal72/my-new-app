@@ -1,149 +1,68 @@
-# Lymora security — direct LAN messaging
+﻿# Lymora security — explicit device pairing
 
-Current policy, 2026-11-01: **select a nearby device and message directly**.
-Device approval, Connect/Accept requests, fingerprint checkboxes and the chat
-shield button are removed from the normal application interface. The user
-explicitly requested this change after the earlier pairing implementation.
+Current source policy (S02, owner approved 2026-11-16): **compare the code and approve on both PCs before messaging**. This supersedes the earlier automatic first-contact policy. It is not a published release or independent security certification.
 
-## What stays protected
+## What the application enforces
 
-- Messages, typing, delivery/read receipts and file/folder streams use TLS 1.3.
-  There is no plaintext fallback and no internet account or certificate service.
-- Each installation retains its Ed25519 device identity. Electron `safeStorage`
-  protects the private seed using Windows OS-backed storage. The seed reaches
-  the owned Go child through its private stdin pipe, never discovery, URLs,
-  command-line arguments, diagnostics or chat history.
-- The first encrypted connection learns the other device's public key
-  automatically. Subsequent connections must use that same key. An unexpected
-  replacement key cannot silently take over an existing saved conversation.
-- Local HTTP/WebSocket remain loopback-only, token-protected and origin/host
-  validated. Privileged IPC still validates the trusted application renderer.
-- Message recipients, sender identities, signed group membership, bounded
-  framing, attachment paths/checksums and existing history boundaries remain
-  enforced. A blocked key cannot restore its own access by reconnecting.
+- Windows installation identities and their OS-protected private seeds remain unchanged. Electron supplies the owned Go child through stdin, not renderer IPC, argv or environment variables.
+- LAN application connections require TLS 1.3 and an explicitly paired, non-blocked installation key. Unknown, legacy-unverified and pending devices cannot send messages, files, receipts, typing, group controls or remote-clear commands. Discovery exposes only its existing bounded metadata.
+- Both people compare the same 256-bit transcript code through an independently trusted channel and explicitly confirm. Codes bind keys, hello versions, nonces, initiator/responder roles and the pairing protocol. Merely requesting pairing does not approve either endpoint.
+- The backend persists a pending record after both signed confirmations, exchanges durable-store acknowledgements, then activates its approval. Half-completed records fail closed after restart. A dropped final exchange may require explicit re-pairing; this is not a claim of an atomic distributed commit.
+- Saved approval survives restart. Blocking closes active connections and persists. Unblocking an already paired key preserves that key's approval; unblocking a never-approved key does not grant approval. An old/reset key cannot regain access by initiating pairing.
+- Names, IPs, discovery and owner-signed group membership alone never approve a key. Group member acquisition uses the same pairing policy; existing group signatures and membership authorization remain. No group E2EE scheme or certification is introduced.
+- Local HTTP/WebSocket token/origin checks, IPC ownership validation, attachment paths/checksums, consent and existing receiver authorization remain in force.
 
-This is **trust on first use (TOFU)**, not independent verification of a person's
-identity. Any reachable nearby device can establish its first encrypted
-connection and message you while LAN access is enabled. Names/IPs/discovery do
-not authenticate a person. An active attacker on the first connection can
-impersonate a device; encryption alone does not prevent that. Use a network you
-trust. Discovery metadata remains visible on the LAN, and local history and
-downloaded files remain unencrypted on disk. Malware controlling an endpoint or
-the signed-in Windows user remains outside this protection.
+## Pairing UI
 
-## Automatic encrypted connections
+Open a conversation and choose **Review device**, or use **Settings → Privacy → Device privacy**. Request pairing, compare the displayed code on both PCs through a trusted channel, select the comparison checkbox, then confirm on each PC. The interface waits for the other person; one approval is insufficient. Incoming requests expose review, decline and block actions without silently stealing focus. Details show full fingerprints.
 
-1. Before an outgoing message is accepted, `DeviceFor` finds an existing saved
-   key or opens a short TLS connection using ALPN `lymora-direct/1`.
-2. Both endpoints prove possession of their Ed25519 certificate keys. Bounded
-   encrypted hello frames exchange display names, listening ports and nonces.
-   They are validated before a public key is saved. Certificates do not provide
-   independent human authentication on first use.
-3. Each side checks existing key/address bindings and block records, persists
-   any new public key atomically, and exchanges readiness acknowledgements.
-   Identity-only exchanges close without reaching the application-frame reader.
-4. Message/file connections use the same TLS protocol and a pinned expected
-   recipient key. Application frames are admitted only after the automatic
-   exchange, with the sender/recipient checks still enforced.
-5. Later launches reuse the saved keys. Discovery only suggests routes; a new
-   route must present the saved key. Existing accepted keys are preserved.
+The shared poller performs bounded, non-overlapping local requests and does not create another STOMP connection. Histories stay readable while sending is paused. The notice describes pairing state; it does not assert that a person's real-world identity has been independently certified or that an offline connection is currently active.
 
-The initial TLS dial/handshake has a two-second limit for key learning; the
-encrypted hello/readiness exchange has a separate three-second deadline.
-Inbound TLS capacity remains 32 operations. New identities are limited to five
-attempts per source per minute with 128 tracked sources and 4096 saved records.
-Known devices bypass the new-identity rate limit. File sizes have no new cap.
+## Protocol and compatibility
 
-Both PCs need an updated build supporting the direct-connection ALPN. Older
-approval-only builds cannot establish the new direct path. The old manual
-pairing protocol/API remain for compatibility and characterization; current
-messaging never depends on a pairing request, user confirmation or its timers.
+| Boundary | Current value |
+|---|---|
+| TLS | Exactly 1.3; no plaintext/TLS-1.2 fallback |
+| Pairing ALPN / hello | `lymora-pair/2`, hello version 2 |
+| Pairing domains | `lymora-pair-transcript-v2:lymora-pair/2`, `lymora-pair-confirm-v2` |
+| Application ALPN | `lymora-data/4` |
+| Discovery ALPN | Existing `lymora-discovery/1`, discovery controls only |
+| Message-envelope / readiness version | Existing version 3; no encoding downgrade or claim that the old ALPN is accepted |
+| Trust file | Same `data/trust-v1.json` filename, format version **2** |
+| History | Existing `data/messengerdb.json`, schema **3** |
 
-## Privacy controls and changed keys
+The application connection exchanges a bounded encrypted identity readiness acknowledgement before returning an admitted socket. Thus a TLS handshake alone is not reported as successful peer admission. Every actual application frame still passes the existing pinned-sender/recipient/version checks.
 
-**Settings → Privacy → Device privacy** is optional. It lists known devices and
-offers Block/Unblock. Blocking persists locally, closes active connections and
-stops later messages/files from that saved key. Unblocking permits that same
-saved key to communicate again, with no fresh approval workflow. Neither
-operation deletes chat history or recalls a delivered copy.
+Old `lymora-direct/1`, `lymora-data/3`, `lymora-pair/1` application paths are refused. Update both PCs together. There is no hidden automatic-trust compatibility option. The unchanged message-envelope version is distinct from the newly versioned TLS admission policy.
 
-If another PC deliberately replaces its identity, such as reinstalling after
-deleting all app data, its new key is rejected for the old conversation. Check
-with its owner, then use **Device key changed after reinstalling? → Review
-saved key reset** and confirm. Reset releases that conversation's old binding
-for a new first-use key, keeps history and leaves the old key blocked. It does
-not silently redirect messages already bound to the old key. A failed direct
-message now shows **Reconnect device**, which opens the matching reset controls
-without navigating through Settings. After confirming the reset, explicitly
-choose **Retry** to bind only that failed message to the new key. Automatic
-outbox retries retain their original recipient. Reset keys cannot be restored
-through Unblock.
+## Existing profile migration
 
-Opening ordinary chats does not poll device-security state or show a security
-banner. Privacy metadata is fetched when the optional settings panel opens.
+The v1 file did not record whether a saved key came from automatic learning or human approval. All v1 accepted records therefore become **legacy-unverified**; no old key is promoted by assumption.
 
-## Groups, old history and queued work
+1. Validate the complete original trust file and local device identity.
+2. Preserve its exact bytes in `trust-v1.json.before-explicit-pairing-v2.bak` with exclusive creation and checked write/sync/close. Never replace conflicting backup evidence.
+3. Keep all public keys, fingerprints, links and block/reset decisions. Write version 2 atomically. History, attachments and private identity are not migrated or deleted.
+4. On read, schema, backup or write failure, stop security startup instead of creating replacement empty trust. Electron gives copy-preserving recovery guidance.
+5. Re-approve the same retained key on both PCs. For a changed identity, explicitly reset the saved link, pair the replacement, and retry intentionally. Background retries cannot change recipient keys.
 
-New group creation learns members' device keys automatically and retains the
-creator's signed, versioned membership. Only that creator can sign a rename,
-member change or closure; authenticated members can leave. Older revisions and
-conflicting definitions cannot restore removed members or reopen closed groups.
-Offline management notices persist and retry until acknowledged (blocked or
-invalid destinations expose a retryable failure). A recipient still explicitly joins a
-group invitation; this is group membership consent, not device approval.
-Joining/sending can learn other members' keys automatically, but each must match
-the key in the owner's signed membership before being saved. A paired or
-automatically learned member cannot impersonate another member.
+Pending messages/group envelopes carry the locally reviewed pairing generation. Old work does not automatically resume after migration/re-pairing. Choose **Retry** after review. Direct schedules require edit/save to refresh the recipient approval; group schedule bindings include the reviewed member generations and require resaving if these change. Existing expirations and group delivery rules still apply. Pending legacy controls remain denied until the explicit applicable group action rebuilds/reviews them; they are not silently resent.
 
-Old groups retain history. Their original creator still enables the signed
-membership format, and recipients accept the resulting group invitation.
-Unsigned legacy history is never retroactively authenticated. Delegated admin roles,
-remote message editing/deletion, shared polls and group ratchets are not added.
+A v2 file is rejected by the old version-1 reader. Do not restore the old trust file as a compatibility bypass. Running an older executable with an intentionally restored older snapshot can restore its old policy; new code cannot control that executable. Any rollback needs a separate closed-app, copy-preserving review.
 
-The first new key uses the selected/current conversation address. This preserves
-local history without an approval dropdown, but does not prove who authored old
-records. Already pinned conversations cannot automatically move to a new key.
-Recipient-bound outbox jobs and schedules retain those bindings; blocked or
-changed keys cannot redirect them. Old unbound queued messages still require
-an explicit Retry, rather than silently sending historical drafts.
+## Local files and recovery
 
-`DEVICE_KEY_CHANGED` and `DEVICE_BLOCKED` are distinct local error codes, carried
-in failed-message history, WebSocket status events and HTTP errors. They drive
-the recovery action without falsely marking a discovered peer offline. Existing
-history with the older combined error text also gets the reconnect action;
-text matching affects presentation only and never changes trust.
+| Path beneath Electron userData | Purpose |
+|---|---|
+| `security/device-key-v1.json` | OS-encrypted private seed, unchanged |
+| `security/device-id-v1.txt` | Public identity marker, unchanged |
+| `data/trust-v1.json` | Version-2 public keys, verification metadata, links and block state |
+| `data/trust-v1.json.before-explicit-pairing-v2.bak` | Exact pre-migration trust snapshot |
+| `data/messengerdb.json` | Messages, local overlays, groups, jobs and reviewed-queue metadata |
 
-## Local files, startup and recovery
+Close the app and preserve the entire actual user-data directory, including Electron `Local State`, security files, trust/history backups and attachments before manual recovery. OS protection may require the original Windows user/machine. No portable plaintext seed export or automatic key regeneration is provided. See `history-recovery.md` for non-destructive history recovery; a damaged trust file must not be replaced by an empty file or hand-edited into an approved state.
 
-The existing userData layout and trust-file version remain unchanged:
+## Limits and verification
 
-| Path beneath userData | Purpose |
-| --- | --- |
-| `security/device-key-v1.json` | OS-encrypted private seed. |
-| `security/device-id-v1.txt` | Public identity marker detecting loss/replacement. |
-| `data/trust-v1.json` | Saved public keys, routes, conversations and block records. |
-| `data/messengerdb.json` | Existing local messages, profile, groups and jobs. |
-| `data/messengerdb.json.before-security-v1.bak` | Retained pre-security history backup. |
+History and downloaded files remain unencrypted at rest. Same-user malware, compromised endpoints and copies already received by another device are outside these protections. Blocking applies to a public-key identity, not every future key a hostile machine could generate; bounded request/rate controls remain necessary. Users must actually compare codes through a trusted channel; a checkbox cannot establish that a person did so honestly.
 
-Missing/corrupt protected keys still stop startup instead of silently replacing
-an identity. The owned-child PID/protocol/key readiness checks and parent-EOF
-shutdown remain. Back up the entire userData directory with the app closed,
-including Electron's `Local State`. OS-backed recovery may require the original
-Windows user/machine. Keeping app data through reinstall preserves keys; deleting
-it removes identity/history. There is no portable plaintext private-key export.
-
-## Implementation and verification
-
-`internal/security/automatic.go` owns automatic hello exchange, atomic key
-learning, expected signed-group-key checks and new-identity rate limits.
-`tls.go`, `store.go`, `control.go`, `groups.go` and production composition use it
-while preserving key binding and block/reset actions. The renderer removes the
-approval components, provider/poller and composer gate, and reuses the existing
-dialog, theme tokens and HTTP client for optional privacy controls. Onboarding,
-Help, README and the installer's security description reflect this policy.
-
-See [SECURITY_VERIFICATION.md](SECURITY_VERIFICATION.md) for measured test results
-and limits. Go tests cover actual loopback encryption and composed messaging;
-renderer tests use isolated API fixtures. Physical two-PC deployment, hostile
-LAN captures, power-loss recovery and independent security review remain checks
-outside those automated results. No security certification is claimed.
+See `feature-progress.md` for current automated results and `manual-multi-pc-test-plan.md` for remaining physical/packaged gates. Automated loopback and renderer fixtures do not prove real office LAN, OS toast, packaged upgrade, power-loss or independent cryptographic properties. Historical results in `SECURITY_VERIFICATION.md` are retained as earlier snapshots, not proof of the current S02 policy.

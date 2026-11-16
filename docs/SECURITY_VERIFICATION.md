@@ -1,5 +1,7 @@
 # Security foundation verification — 2026-10-31
 
+Historical snapshot. Current S02 source policy, migration and fresh test results are documented in `security.md` and `feature-progress.md`. Counts, branch state and earlier workflow statements below describe their dated checkpoint, not the current build.
+
 The source changes are on `dev`, uncommitted pending the user's decision. No release version was incremented, and no application/installer build was produced. Go test binaries and ignored native-test data are verification artifacts only.
 
 Environment: Windows/amd64, Go 1.25.6; actual native Electron 32.3.3 / Node 20.18.1. The module now requires Go 1.25 or later. Checks below used source TypeScript with `--noEmit`, source-transpiled test helpers and a Vite source server; no packaged output was regenerated.

@@ -41,7 +41,7 @@ function route(url,body={},method="GET"){
   if(pathname.startsWith('/api/peers'))return peers;
   if(pathname.startsWith('/api/diagnostics'))return {status:'ACTIVE',udpBound:false,tcpBound:false,ipAddress:profile.ipAddress,eventTimelines:[],clientObservations:[]};
   if(pathname==='/api/messages'){
-    securityFixture.remember(body.targetPeerId);
+    securityFixture.requirePaired(body.targetPeerId);
     const existing=messages.find(message=>message.id===body.id&&message.to===body.targetPeerId);
     if(existing){existing.status='SENDING';delete existing.errorMessage;delete existing.errorCode;return existing;}
     const message={...body,from:'me',to:body.targetPeerId,type:'text',outgoing:true,status:'SENDING',timestamp:Date.now()};

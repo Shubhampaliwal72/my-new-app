@@ -25,8 +25,13 @@ func TestSecureMessagingFilesTypingReceiptsAndRevocation(t *testing.T) {
 	if w.Code != 401 {
 		t.Fatal("security management bypassed local API token")
 	}
-	// The first send establishes encrypted device-key continuity automatically.
-	// No pairing or acceptance action is performed on either PC.
+	if _, err := a.e.messages.SendMessage("unapproved", bID, "must not send", "text"); err == nil {
+		t.Fatal("unknown device could send before pairing")
+	}
+	if len(a.e.store.GetMessages(bID)) != 0 || len(b.e.store.GetMessages(aID)) != 0 {
+		t.Fatal("denied send changed history")
+	}
+	pairFixtures(t, a, b)
 	for _, direction := range []struct {
 		sender, receiver   *secureFixture
 		target, source, id string
@@ -126,6 +131,7 @@ func TestSecureMessagingFilesTypingReceiptsAndRevocation(t *testing.T) {
 
 func TestSecureGroupsRequireSignedMembershipAndExplicitConsent(t *testing.T) {
 	a, b, c := securityFixture(t), securityFixture(t), securityFixture(t)
+	pairAllFixtures(t, a, b, c)
 	for _, peer := range []*secureFixture{b, c} {
 		a.e.store.UpsertPeer(peer.e.store.GetSelfPeer())
 	}

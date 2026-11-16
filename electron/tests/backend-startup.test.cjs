@@ -50,3 +50,8 @@ test('history startup failures explain non-destructive recovery instead of offer
     } finally { service.kill(); }
   }
 });
+
+test('failed trust migration reports copy-preserving recovery without suggesting a key reset',async()=>{
+ const service=child(`console.log('LYMORA_START_ERROR DEVICE_TRUST_UNREADABLE');setTimeout(()=>{},200);`);
+ try {await assert.rejects(waitForReady(service,2000),error=>{assert.match(error.message,/preserve a copy of the entire user-data folder/);assert.match(error.message,/do not reset device keys or downgrade/);return true})}finally{service.kill()}
+});

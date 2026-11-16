@@ -2,6 +2,17 @@
 
 Updated 2026-11-16. Baseline: [feature-audit.md](feature-audit.md), commit `36dc533`. The original external instructions and the complete baseline were read. No `featuresaudit.md` file exists in the inspected repository; the existing `docs/feature-audit.md` is the baseline used. It has not been re-audited or rewritten by this slice.
 
+## Current checkpoint
+
+| Task | Current state |
+|---|---|
+| F37 history-overwrite defect | Fixed/verified; committed `c5c26ff`. Broader F37 reliability remains partial. |
+| S01 / F01 installation identity | Existing implementation verified; committed `abbd11a`. |
+| S02 / F02 explicit device pairing | Implemented with automated verification; current changes await the owner's commit decision. |
+| S03 / F03 authenticated encrypted messaging review | Next task; NOT started. Requires the owner's next approval. |
+
+Existing search (F12), image gallery (F14) and all other working features are preserved. This is not a claim that every broader security feature is complete. E13/E14 physical Windows checks and the manual rollout matrix remain outstanding.
+
 ## Completed first: F37 history corruption/future-schema overwrite
 
 **The reproduced defect is resolved and verified.** F37 as an entire reliability/observability feature is now **PARTIAL**, not fully implemented: broader crash recovery, sensitive diagnostic redaction and scale/fault testing remain. No other feature was implemented, no existing trust behavior changed and no installed data was accessed or migrated.
@@ -119,3 +130,117 @@ The native harness's previously documented failure-exit weakness remains: both e
 Frontend/renderer/installer/full-Go verification from F37 is retained as baseline evidence, not represented as rerun for this test-and-documentation-only change. The unrelated versioning fixture failure remains tracked under F31/D01. Physical LAN, actual reinstall/upgrade, OS-account migration and independent cryptographic review remain manual gates. See `manual-multi-pc-test-plan.md` and existing `security.md` recovery guidance.
 
 **Next task:** S02 — Explicit Device Pairing (F02), beginning with its design and migration decisions. **WAITING FOR OWNER APPROVAL.** Before implementation, agree whether unknown devices must wait for mutual approval, how existing automatically learned keys remain visible/unverified without losing history, and mixed-version restrictions. Current trust behavior remains unchanged. No S02 implementation begins until that design is approved.
+
+## S02 — Explicit Device Pairing (F02): design prepared, awaiting approval
+
+S01 was committed locally on `main` as `abbd11a` (`test(security): verify installation identity lifecycle`) at the owner's request. Nothing was pushed. The owner approved proceeding to S02's design/migration review; the concrete policy changes still require approval before coding.
+
+**Previous/new implementation status:** PARTIAL → PARTIAL. **Current step:** design ready; runtime implementation approval pending. See [s02-pairing-design.md](s02-pairing-design.md) for the exact proposal, affected files, migration, UX, compatibility tradeoffs and acceptance tests.
+
+Inspected the active `internal/security/{pairing,pairing_state,automatic,manager,tls,store,control,groups,routing}.go`, local application policy, pairing/adversarial/automatic tests, and React `features/security/{api.ts,SecurityCenter.tsx}`. Existing mutual confirmation, comparison codes and protected actions will be reused. Missing behavior is production enforcement and UI: automatic learning remains active; old records do not say whether approval occurred; group member acquisition and direct guard-map checks need the same policy. No production file was changed in this design step.
+
+**Fresh verification:** `go test ./internal/security -count=1 -v -timeout=120s` passed all 20 existing tests using temporary identities and loopback fixtures. These tests prove current pairing foundations and existing automatic trust; they do not verify the proposed migration/policy. `git diff --check` passed. No installer, physical-PC, migration or new UI test is claimed for a documentation-only design.
+
+**Proposed choices requiring approval:** explicit mutual comparison/approval; all old v1 keys retained as legacy-unverified until reviewed; copy-preserving v2 trust migration; paused pre-migration pending work; coordinated peer upgrades with versioned TLS policy and no automatic-trust fallback. Message history stays schema 3, device identities remain stable and blocked keys remain blocked. Mixed-version restrictions and re-approval can interrupt office communication and therefore must be accepted explicitly.
+
+**Files changed in this step:** `docs/s02-pairing-design.md`, `docs/feature-progress.md`, and a pointer in `docs/security-threat-model.md`. S02 runtime remains unimplemented and no subsequent task has started. Next action is owner approval of the three concrete decisions at the end of the design; after approved S02 implementation/tests, stop before S03.
+
+## S02 — Explicit Device Pairing (F02): approved implementation
+
+The owner approved the three design/migration decisions and implementation on 2026-11-16, with a stop after testing to ask whether to commit or move on. The earlier design-only checkpoint above is historical. **Previous status: PARTIAL. New status: IMPLEMENTED at the automated source/fixture verification boundary; physical/packaged rollout remains unverified.** This completes S02 only, not the broader S03–S07 roadmap.
+
+### What now works
+
+- Unknown devices remain visible without becoming trusted. Both people compare the transcript code and confirm the current request; requesting or confirming on only one PC cannot admit messages/files. Decline, cancellation, timeout, block and explicit re-pair use the existing security engine.
+- A single shared UI poller exposes pending requests, full fingerprints and paired/legacy/blocked state through existing Privacy/Dialog/notification components. It neither adds another STOMP connection nor steals focus. Local history remains readable; the direct composer/file drop stay unavailable until backend approval. The comparison checkbox is tied to its request ID, so replacing a request cannot carry over consent.
+- Production no longer learns keys automatically. All Go admissions and group member acquisition require approved, non-blocked pinned keys. `lymora-direct/1`, old data/pairing ALPNs, plaintext and TLS 1.2 are refused. The new pairing ALPN is `lymora-pair/2`, hello version 2; application ALPN is `lymora-data/4`. Message envelope/readiness encoding remains version 3.
+- TLS application connections exchange bounded encrypted readiness acknowledgements before admission. A successful local TLS handshake alone does not claim that the other PC admitted the connection.
+- Existing `trust-v1.json` is validated, its exact v1 bytes backed up without replacement, then atomically migrated to format 2. Old keys/links/blocks remain, with old approvals marked legacy-unverified because their provenance is unknown. Unreadable/invalid/future files and failed backups/migration do not create empty replacement trust. A backup may not alias the original through a non-regular path.
+- Simultaneous attempts converge on one current peer transcript; stale failures cannot revoke a newer approval. Both signed confirmations are required before a pending durable record is created, and mutual-store acknowledgements precede local activation. Interrupted pending records lose approval on restart, preserving keys/links. Network interruption can require explicit re-pair; no distributed-commit guarantee is claimed.
+- Existing identity/history files and schema 3 remain. New outgoing messages/group envelopes carry the reviewed pairing generation; pre-migration/re-pair work stays denied until an explicit retry/review. Explicit retries persist the new generation without duplicating message IDs. Direct schedules require edit/save; group schedule bindings include member pairing generations. Existing expiry and recipient-key binding stay enforced.
+- Block/unblock and explicit saved-key reset retain their prior history-preserving behavior. Never-approved keys do not become approved by unblocking. Replacement keys need fresh pairing and an explicit retry; a background queue cannot silently retarget an old identity.
+- Onboarding/help/installer explanatory text and current security docs reflect pairing; no stronger E2EE or independent-security claim was introduced.
+
+### Exact files changed for S02
+
+| Files | Purpose |
+|---|---|
+| `backend-go/internal/security/identity.go` | Versioned ALPN policy |
+| `backend-go/internal/security/store.go` | Version-2 trust validation/migration, approved-only lookups, retained blocks/reset metadata |
+| `backend-go/internal/security/trust_policy.go` | Shared approval predicate, checked backup, request blocking, pending activation/abort, reviewed-generation checks |
+| `backend-go/internal/security/manager.go` | Per-peer active sessions and identity/generation-bound send/retry/receive gates |
+| `backend-go/internal/security/automatic.go` | Remove automatic trust; keep denied legacy identifier and expected paired-key lookup |
+| `backend-go/internal/security/tls.go` | Refuse old admission paths; paired TLS data readiness; guarded connection enforcement |
+| `backend-go/internal/security/pairing.go` | Version-2 transcript/hello; remove initiator auto-approval |
+| `backend-go/internal/security/pair_exchange.go` | Existing exchange extracted below the architecture line limit; peer arbitration, cancellation and activation ordering |
+| `backend-go/internal/security/pairing_state.go` | Current-session confirmation, explicit conversation linkage, blocked-key protection and pending persistence |
+| `backend-go/internal/security/control.go` | Protected pending-request block action |
+| `backend-go/internal/security/groups.go` | Pairing cannot be bypassed through signed group membership; schedule binding includes approved member generations |
+| `backend-go/internal/domain/message.go`, `backend-go/internal/domain/scheduled.go` | Optional persisted pairing-review generation; no new database or history schema migration |
+| `backend-go/internal/messaging/groups.go` | Stamp newly reviewed envelopes and explicit invitation retries |
+| `backend-go/internal/storage/messages.go` | Persist explicitly reviewed retry metadata with existing authorized status transition |
+| `backend-go/internal/app/scheduled.go` | Capture/recheck direct schedule approval; old jobs require explicit edit/save |
+| `backend-go/cmd/messenger/main.go`, `electron/src/backendStartup.ts` | Clear copy-preserving trust-startup failure feedback |
+| `backend-go/internal/security/trust_migration_test.go`, `backend-go/internal/security/trust_migration_windows_test.go` | Migration/restart/backup/blocked-request/stale-abort/retry and actual Windows read/rename-lock regressions |
+| `backend-go/internal/security/automatic_test.go`, `backend-go/internal/security/quick_connect_test.go`, `backend-go/internal/security/groups_test.go` | Replace old automatic-success expectations with explicit denial/approval checks; preserve the exercised key-continuity, group, cancellation and simultaneous-request scenarios |
+| `backend-go/internal/security/adversarial_test.go`, `backend-go/internal/security/security_test.go` | New data readiness and fixture lifecycle assertions; existing forged/replay/TLS/pinning cases retained |
+| `backend-go/cmd/messenger/security_fixture_test.go`, `backend-go/cmd/messenger/security_composition_test.go`, `backend-go/cmd/messenger/group_management_test.go`, `backend-go/cmd/messenger/key_recovery_test.go` | Explicitly pair protected production fixtures; prove unknown sends denied, existing messaging/groups/files work after approval, and replacement retry preserves history |
+| `electron/tests/backend-startup.test.cjs` | Trust-migration error guidance regression |
+| `frontend/src/features/security/api.ts` | Public verification/session types and explicit action refresh |
+| `frontend/src/features/security/DeviceSecurityProvider.tsx` | One bounded shared poller, incoming-request notice, conversation approval state |
+| `frontend/src/features/security/PairingRequests.tsx` | Request selection, comparison/fingerprint review, request-bound checkbox, confirm/decline/block/waiting UI |
+| `frontend/src/features/security/SecurityCenter.tsx` | Reuse shared Privacy Dialog for pairing, retained keys, block/reset and recovery |
+| `frontend/src/features/security/styles.css` | Theme-token styling/containment for codes, notices and requests |
+| `frontend/src/app/App.tsx` | Mount the shared provider only inside authorized first-run content |
+| `frontend/src/features/messaging/ConversationWorkspace.tsx`, `frontend/src/features/messaging/MessageBubble.tsx` | Readable history/pairing notice, sender/file-drop gate, explicit targeted reset intent |
+| `frontend/src/features/onboarding/NetworkStep.tsx`, `frontend/src/features/support/content.ts`, `electron/resources/license.txt` | Accurate offline pairing/privacy explanations |
+| `frontend/tests/security.test.ts`, `frontend/tests/onboarding.test.ts` | Pairing/legacy/checkbox/block/reset/status unit contracts |
+| `frontend/tests/security-fixture.cjs`, `frontend/tests/security-smoke.cjs`, `frontend/tests/electron-smoke.cjs` | Explicitly pre-paired general fixtures; unknown/waiting/replaced-transcript/mutual approval/reset/retry renderer scenarios without automatic fixture trust |
+| `README.md`, `docs/security.md`, `docs/security-threat-model.md`, `docs/s02-pairing-design.md`, `docs/manual-multi-pc-test-plan.md`, `docs/SECURITY_VERIFICATION.md`, `docs/feature-progress.md` | Current policy, recorded approval, verification boundaries, upgrade/recovery guidance and progress |
+
+No website, release version, installer distribution, key-storage format or deployment/DNS setting was changed. Local ignored development build artifacts were regenerated and staged so development launches use matching S02 code; no installed application/profile was launched or migrated. No S02 commit/push/publication has occurred.
+
+### S02 verification results
+
+All data-writing tests used disposable fixtures, loopback peers or isolated workspace profiles. Installed users' data was not used.
+
+| Command / check | Result |
+|---|---|
+| `go vet ./...`, `go build ./...` | PASS |
+| `go test -p 1 ./... -count=1 -timeout=180s` | PASS all packages, including existing history, messaging, file, group and security regressions |
+| Windows trust read-lock and rename-lock regressions | PASS; original bytes survive failed initialization/migration, recovery succeeds after releasing test handles |
+| `go test ./internal/security -run TestTrustBackupCannotAliasOriginalWithSymlink -count=1 -v` | PASS actual symlink regression, not skipped |
+| `go test ./internal/security -run 'TestSimultaneous\|TestQuickConnect\|TestRePairing\|TestPendingRequestBlock' -count=5 -timeout=120s` | PASS repeated concurrency/cancellation/approval tests |
+| `npm run lint`, `npm run typecheck:frontend-tests` | PASS |
+| `npm run test:frontend` | PASS 69/69 |
+| `npm run test:composer` | PASS |
+| `npm run build:frontend` | PASS |
+| `npm run test:desktop` | PASS 30/30, including Electron TypeScript compilation |
+| `node --test electron/tests/security.test.cjs` | PASS 8/8 identity lifecycle tests |
+| `node scripts/run-security-native.cjs` | PASS explicit Windows OS-storage assertions on two launches; isolated profile |
+| `npm run test:electron-renderer` | PASS; unknown peer, request-specific comparison consent, one-sided waiting, approval, block/reset/re-pair/retry and theme/dialog scenarios; renderer errors empty |
+| `npm run test:local-access` | PASS explicit `passed: true`; consent, credential-routing, upload, WebSocket and IPC boundary fixtures |
+| `npm run test:installer` | PASS 3/3 configuration/fixture tests; no installation performed |
+| `npm run build:backend`, `npm run stage:backend` | PASS current Windows development binary and matching source/binary hash manifest rebuilt/staged |
+| `npm run test:versioning` | Existing baseline failure remains: 17/18; fixture expects 1.0.0 while project version is 1.0.1 (`test/versioning.test.cjs:209`). Not changed as part of S02; tracked under F31/D01 |
+| `git diff --check` | PASS |
+
+During an earlier parallel verification run, the existing large-file streaming test exceeded its five-second deadline. No timeout or product code was changed to accommodate it: the isolated rerun passed in 0.55 seconds and subsequent serialized full Go runs passed. The final results above describe those completed runs, not a claim that every attempted run passed. Native harness output was checked explicitly because the previously documented failure-exit propagation weakness remains.
+
+### Manual validation and known limits
+
+- NOT VERIFIED: two physical PCs, packaged coordinated upgrades/reinstall, real office LAN/firewall combinations, OS-account transfer, power-loss/fsync fault injection or independent cryptographic review. Use `manual-multi-pc-test-plan.md` before rollout. The race detector was not run with this environment's `CGO_ENABLED=0` configuration.
+- Both PCs need compatible S02 builds and explicit re-approval of retained legacy keys. No automatic downgrade or trust fallback exists. Interrupted acknowledgements can leave different local approval states; the unapproved receiver still denies traffic and explicit re-pairing is the recovery path.
+- Old queued work remains paused until an applicable explicit retry/review. Old direct schedules require edit/save; group controls require the relevant explicit group action. This does not complete the broader F21 queue feature or S03 encrypted-messaging review.
+- No original identity/history bytes were reset. Migration tests cover failed reads, backup conflicts, non-regular paths and actual Windows sharing failures; they do not certify every filesystem or crash condition.
+
+### Running progress and next-task gate
+
+1. F37 reproduced history-overwrite defect: fixed and committed `c5c26ff`; broader F37 remains PARTIAL.
+2. S01 / F01 installation identity: existing feature verified and committed `abbd11a`.
+3. S02 / F02 explicit device pairing: IMPLEMENTED and tested as above; awaiting owner choice to commit or proceed. No S02 commit/push has occurred.
+4. S03 / F03 authenticated encrypted messaging: NOT STARTED. First inspect the existing transport, envelope authentication, replay/key-change handling and tests; report the remaining gap before changing functionality. Do not rebuild already working encryption or claim independent security certification.
+
+Current F01-F37 rollup: 4 implemented, 24 partial, 9 missing, 0 broken; the original audit remains the immutable baseline. This advances only F02 from partial to implemented after the earlier F37 defect fix. Existing F12 search and F14 gallery remain implemented.
+
+**STOP: S02 is complete at the documented verification boundary. Ask the owner whether to commit S02 or authorize the next task; do not start S03 automatically.**

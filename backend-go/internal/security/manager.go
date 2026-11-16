@@ -33,6 +33,7 @@ type Manager struct {
 	cancel      context.CancelFunc
 	pairWorkers sync.WaitGroup
 	requests    map[string]bool
+	activePairs map[string]*Session
 }
 type attempt struct {
 	since time.Time
@@ -46,6 +47,7 @@ func New(identity *Identity, directory string, self func() *domain.Peer, peers f
 	m := &Manager{Identity: identity, Self: self, Peers: peers, path: filepath.Join(directory, "trust-v1.json"), contacts: make(map[string]Contact), sessions: make(map[string]*Session), connections: make(map[*guardedConn]bool), attempts: make(map[string]attempt), hints: make(map[string]string), slots: make(chan struct{}, 32)}
 	m.raw = make(map[net.Conn]bool)
 	m.requests = make(map[string]bool)
+	m.activePairs = make(map[string]*Session)
 	m.context, m.cancel = context.WithCancel(context.Background())
 	if err := m.load(); err != nil {
 		m.cancel()
@@ -76,6 +78,10 @@ func (m *Manager) Bind(message *domain.MessagePayload, target string) error {
 	}
 	message.TargetDeviceID = id
 	message.DeviceID = m.Identity.ID
+	message.PairingID, err = m.ApprovalToken(id)
+	if err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -95,10 +101,17 @@ func (m *Manager) BindRetry(message *domain.MessagePayload, target string) error
 	if err := m.Bind(&copy, target); err != nil {
 		return err
 	}
-	message.DeviceID, message.TargetDeviceID = copy.DeviceID, copy.TargetDeviceID
+	message.DeviceID, message.TargetDeviceID, message.PairingID = copy.DeviceID, copy.TargetDeviceID, copy.PairingID
 	return nil
 }
 func (m *Manager) CheckBound(message *domain.MessagePayload, target string) error {
+	token, err := m.ApprovalToken(target)
+	if err != nil {
+		return err
+	}
+	if message.PairingID == "" || message.PairingID != token {
+		return domain.SecurityError{Code: "PAIRING_REQUIRED", Reason: "Review device pairing, then choose Retry explicitly; this queued item will not be sent automatically."}
+	}
 	if message.TargetDeviceID == "" {
 		return fmt.Errorf("older queued message paused; choose Retry to send it to the current device")
 	}

@@ -17,6 +17,9 @@ type Contact struct {
 	Conversation string `json:"conversation"`
 	Address      string `json:"address"`
 	Revoked      bool   `json:"revoked"`
+	Verification string `json:"verification"`
+	PairingID    string `json:"pairingId,omitempty"`
+	ApprovedAt   int64  `json:"approvedAt,omitempty"`
 }
 type trustFile struct {
 	Version  int                `json:"version"`
@@ -25,6 +28,13 @@ type trustFile struct {
 }
 
 func (m *Manager) load() error {
+	info, statErr := os.Lstat(m.path)
+	if statErr != nil && !os.IsNotExist(statErr) {
+		return statErr
+	}
+	if statErr == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("device trust must be a regular file")
+	}
 	data, err := os.ReadFile(m.path)
 	if os.IsNotExist(err) {
 		// The public identity marker survives a missing encrypted-key file; never
@@ -35,26 +45,51 @@ func (m *Manager) load() error {
 		return err
 	}
 	var file trustFile
-	if json.Unmarshal(data, &file) != nil || file.Version != 1 || file.DeviceID != m.Identity.ID || file.Contacts == nil {
+	if json.Unmarshal(data, &file) != nil || (file.Version != 1 && file.Version != 2) || file.DeviceID != m.Identity.ID || file.Contacts == nil {
 		return fmt.Errorf("device identity or trust store is damaged; restore its original files")
 	}
 	seen := make(map[string]bool)
 	for id, contact := range file.Contacts {
 		key, err := base64.StdEncoding.DecodeString(contact.PublicKey)
-		validLink := validAddress(contact.Conversation) || contact.Revoked && contact.Conversation == ""
+		validLink := validAddress(contact.Conversation) || contact.Conversation == "" && (contact.Revoked || file.Version == 2 && contact.Verification == "legacy-unverified")
 		if err != nil || len(key) != ed25519.PublicKeySize || id != contact.DeviceID || DeviceID(key) != id || Fingerprint(key) != contact.Fingerprint || !validLink || !validAddress(contact.Address) || contact.Conversation != "" && seen[contact.Conversation] {
 			return fmt.Errorf("invalid trusted device record")
 		}
 		seen[contact.Conversation] = true
+		if file.Version == 2 && !validVerification(contact) {
+			return fmt.Errorf("invalid device verification state")
+		}
 	}
 	m.contacts = file.Contacts
+	if file.Version == 1 {
+		if err := preserveTrustMigration(m.path, data); err != nil {
+			return err
+		}
+		for id, contact := range m.contacts {
+			contact.Verification, contact.PairingID, contact.ApprovedAt = "legacy-unverified", "", 0
+			m.contacts[id] = contact
+		}
+		return m.saveLocked()
+	}
+	// A process cannot resume a half-completed mutual acknowledgement.
+	changed := false
+	for id, contact := range m.contacts {
+		if contact.Verification == "pending" {
+			contact.Verification, contact.PairingID, contact.ApprovedAt = "legacy-unverified", "", 0
+			m.contacts[id] = contact
+			changed = true
+		}
+	}
+	if changed {
+		return m.saveLocked()
+	}
 	return nil
 }
 
 // Caller holds mu. Never publish a trust change until its durable replacement
 // succeeds. Only public keys and routing links go here, never the private seed.
 func (m *Manager) saveLocked() error {
-	data, err := json.MarshalIndent(trustFile{1, m.Identity.ID, m.contacts}, "", "  ")
+	data, err := json.MarshalIndent(trustFile{2, m.Identity.ID, m.contacts}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -88,7 +123,7 @@ func (m *Manager) contact(target string) (Contact, bool) {
 		return Contact{}, false
 	}
 	for _, contact := range m.contacts {
-		if (contact.DeviceID == target || contact.Conversation == target) && !contact.Revoked {
+		if (contact.DeviceID == target || contact.Conversation == target) && approved(contact) {
 			return contact, true
 		}
 	}
@@ -98,7 +133,7 @@ func (m *Manager) DeviceFor(target string) (string, error) {
 	if contact, ok := m.contact(target); ok {
 		return contact.DeviceID, nil
 	}
-	return m.learnDevice(target)
+	return "", m.pairingRequired(target)
 }
 func (m *Manager) Conversation(id string) (string, bool) {
 	contact, ok := m.contact(id)
@@ -124,13 +159,14 @@ func (m *Manager) setRevoked(id string, blocked, forget bool) error {
 		return fmt.Errorf("paired device not found")
 	}
 	old := contact
-	if !blocked && contact.Conversation == "" {
+	if !blocked && contact.Verification == "reset" {
 		m.mu.Unlock()
 		return fmt.Errorf("this saved key was reset; its old identity remains blocked")
 	}
 	contact.Revoked = blocked
 	if forget {
 		contact.Conversation = ""
+		contact.Verification, contact.PairingID, contact.ApprovedAt = "reset", "", 0
 	}
 	m.contacts[id] = contact
 	if err := m.saveLocked(); err != nil {

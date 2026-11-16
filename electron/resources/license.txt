@@ -32,11 +32,11 @@ that applicable law makes non-restrictable.
 
 4. LOCAL NETWORK AND SECURITY LIMITATIONS
 Nearby-device discovery is a routing convenience, not proof of identity or
-trust. Supported LAN connections use TLS 1.3 automatically, without device
-approval. The first encrypted connection saves the device key automatically;
-later connections check that saved key. Nearby devices can message you while
-LAN access is enabled. Use a network you trust. Encryption alone does not verify
-who controls a device on first contact or prevent first-contact impersonation.
+trust. Supported LAN connections require mutual device pairing and TLS 1.3.
+Compare the code through a trusted channel and approve it on both PCs before
+sharing messages or files. Existing saved keys require re-verification after
+this upgrade. Later connections check the approved key. Use a network you trust.
+Encryption and discovery alone do not verify who controls a device.
 A familiar device name is not proof of identity. Local chat history and
 downloaded files are not encrypted on disk by
 the application. Protect your computer independently. Compromised endpoints

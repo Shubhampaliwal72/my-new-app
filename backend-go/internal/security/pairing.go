@@ -24,6 +24,7 @@ type Session struct {
 	State       string `json:"state"`
 	Error       string `json:"error,omitempty"`
 	Outgoing    bool   `json:"outgoing"`
+	PublicKey   string `json:"-"`
 	link        string
 	decision    chan bool
 	done        chan struct{}
@@ -46,11 +47,11 @@ type confirmation struct {
 func (m *Manager) hello() (hello, error) {
 	nonce, err := randomID()
 	self := m.Self()
-	return hello{1, nonce, self.DisplayName, self.TCPPort}, err
+	return hello{2, nonce, self.DisplayName, self.TCPPort}, err
 }
 func validHello(h hello) bool {
 	b, err := hex.DecodeString(h.Nonce)
-	return h.Version == 1 && err == nil && len(b) == 32 && h.Port > 0 && h.Port <= 65535 && len(h.Name) > 0 && len(h.Name) <= 256
+	return h.Version == 2 && err == nil && len(b) == 32 && h.Port > 0 && h.Port <= 65535 && len(h.Name) > 0 && len(h.Name) <= 256
 }
 func comparison(initiator, responder hello, first, second ed25519.PublicKey) string {
 	data, _ := json.Marshal(struct {
@@ -59,7 +60,7 @@ func comparison(initiator, responder hello, first, second ed25519.PublicKey) str
 		Responder hello
 		First     string
 		Second    string
-	}{"lymora-pair-transcript-v1", initiator, responder, base64.StdEncoding.EncodeToString(first), base64.StdEncoding.EncodeToString(second)})
+	}{"lymora-pair-transcript-v2:" + PairProtocol, initiator, responder, base64.StdEncoding.EncodeToString(first), base64.StdEncoding.EncodeToString(second)})
 	hash := sha256.Sum256(data)
 	return hex.EncodeToString(hash[:])
 }
@@ -90,17 +91,15 @@ func (m *Manager) reserve(ip string) bool {
 	return row.count <= 5
 }
 func (m *Manager) StartPair(target string) error {
-	return m.startPair(target, false)
+	return m.startPair(target)
 }
 
-// StartConnect records the initiating user's Connect click. The receiving
-// device still needs an explicit acceptance before either side saves trust.
-// Optional fingerprint comparison remains available through StartPair.
+// Connect requests a comparison; it never implicitly approves the initiator.
 func (m *Manager) StartConnect(target string) error {
-	return m.startPair(target, true)
+	return m.StartPair(target)
 }
 
-func (m *Manager) startPair(target string, approve bool) error {
+func (m *Manager) startPair(target string) error {
 	if !validAddress(target) {
 		return fmt.Errorf("choose a discovered device address")
 	}
@@ -151,7 +150,7 @@ func (m *Manager) startPair(target string, approve bool) error {
 		if err != nil {
 			return
 		}
-		m.runPair(conn, key, remote, comparison(local, remote, m.Identity.key.Public().(ed25519.PublicKey), key), target, approve)
+		m.runPair(conn, key, remote, comparison(local, remote, m.Identity.key.Public().(ed25519.PublicKey), key), target)
 	}()
 	return nil
 }
@@ -173,83 +172,5 @@ func (m *Manager) receivePair(conn *tls.Conn, key ed25519.PublicKey) {
 		return
 	}
 	_ = conn.SetDeadline(time.Now().Add(2 * time.Minute))
-	m.runPair(conn, key, remote, comparison(remote, local, key, m.Identity.key.Public().(ed25519.PublicKey)), "", false)
-}
-func (m *Manager) runPair(conn net.Conn, key ed25519.PublicKey, remote hello, code, target string, approve bool) {
-	host, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
-	s := &Session{ID: code, DeviceID: DeviceID(key), Name: remote.Name, Address: net.JoinHostPort(host, fmt.Sprint(remote.Port)), Fingerprint: Fingerprint(key), Comparison: code, ExpiresAt: time.Now().Add(2 * time.Minute).UnixMilli(), State: "compare", link: target, decision: make(chan bool, 1), done: make(chan struct{}), conn: conn}
-	s.Outgoing = target != ""
-	m.mu.Lock()
-	if m.closed || len(m.sessions) >= 8 {
-		m.mu.Unlock()
-		return
-	}
-	m.sessions[s.ID] = s
-	m.mu.Unlock()
-	defer s.cancel()
-	remoteApproval := make(chan error, 1)
-	go func() {
-		var proof confirmation
-		err := readControl(conn, &proof)
-		signature, _ := base64.StdEncoding.DecodeString(proof.Signature)
-		if err == nil && !ed25519.Verify(key, []byte("lymora-pair-confirm-v1\x00"+code), signature) {
-			err = fmt.Errorf("invalid pairing confirmation")
-		}
-		remoteApproval <- err
-	}()
-	setState := func(state, detail string) { m.mu.Lock(); s.State = state; s.Error = detail; m.mu.Unlock() }
-	if approve {
-		if err := m.Confirm(s.ID, target); err != nil {
-			setState("failed", err.Error())
-			return
-		}
-	}
-	timer := time.NewTimer(time.Until(time.UnixMilli(s.ExpiresAt)))
-	defer timer.Stop()
-	select {
-	case <-s.decision:
-	case <-s.done:
-		setState("cancelled", "")
-		return
-	case <-timer.C:
-		setState("expired", "Connection request expired. Choose Connect to try again.")
-		return
-	}
-	proof := confirmation{base64.StdEncoding.EncodeToString(ed25519.Sign(m.Identity.key, []byte("lymora-pair-confirm-v1\x00"+code)))}
-	if writeControl(conn, proof) != nil {
-		setState("failed", "The other device disconnected. Choose Connect to try again.")
-		return
-	}
-	setState("waiting", "")
-	select {
-	case err := <-remoteApproval:
-		if err != nil {
-			setState("failed", "The request was declined, cancelled, or could not be verified.")
-			return
-		}
-	case <-s.done:
-		setState("cancelled", "")
-		return
-	case <-timer.C:
-		setState("expired", "The other PC did not accept in time. Choose Connect to try again.")
-		return
-	}
-	// Both signatures bind the full keys, nonces, role labels and protocol.
-	// Save before acknowledgement; any failed exchange requires explicit re-pair.
-	if err := m.finishPair(s, key); err != nil {
-		setState("failed", err.Error())
-		return
-	}
-	if writeControl(conn, map[string]string{"stored": code}) != nil {
-		setState("failed", "Connection interrupted. Choose Connect to try again.")
-		_ = m.Revoke(s.DeviceID)
-		return
-	}
-	var stored map[string]string
-	if readControl(conn, &stored) != nil || stored["stored"] != code {
-		setState("failed", "Connection interrupted. Choose Connect to try again.")
-		_ = m.Revoke(s.DeviceID)
-		return
-	}
-	setState("paired", "")
+	m.runPair(conn, key, remote, comparison(remote, local, key, m.Identity.key.Public().(ed25519.PublicKey)), "")
 }

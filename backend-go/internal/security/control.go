@@ -84,6 +84,8 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = m.Confirm(request.ID, request.Link)
 	case "cancel":
 		err = m.Cancel(request.ID)
+	case "block-request":
+		err = m.BlockRequest(request.ID)
 	case "revoke":
 		err = m.Revoke(request.ID)
 	case "unblock":

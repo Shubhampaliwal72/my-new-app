@@ -3,7 +3,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DevicePrivacyContent } from '../src/features/security/SecurityCenter';
-import type { SecurityStatus } from '../src/features/security/api';
+import {isPaired,type SecurityStatus} from '../src/features/security/api';
 import { readGroup } from '../src/features/groups/types';
 import {connectionIssue,responseErrorCode} from '../src/features/security/connectionIssue';
 import MessageBubble from '../src/features/messaging/MessageBubble';
@@ -12,15 +12,27 @@ import type {Message} from '../src/types/messenger';
 
 const render = (status: SecurityStatus, confirm = '') => renderToStaticMarkup(React.createElement(DevicePrivacyContent, { status, confirm, busy: false, setConfirm: () => {}, action: () => {} }));
 
-test('device privacy explains direct encrypted messaging without approval controls', () => {
+test('device privacy requires comparison and preserves existing history', () => {
   const html = render({ contacts: [] });
-  assert.match(html, /Choose a nearby device and start messaging/);
-  assert.match(html, /encrypted connections automatically/);
-  assert.match(html, /does not independently verify/);
-  assert.doesNotMatch(html, /Accept connection|Confirm match|Request pairing|type="checkbox"/);
+  assert.match(html, /Compare the pairing code and approve on both PCs/);
+  assert.match(html, /Previously saved keys need re-verification/);
+  assert.match(html, /Existing chats stay here/);
+  assert.doesNotMatch(html, /connections automatically|without device approval/);
 });
 
-test('blocking and explicit key reset remain available without a connection workflow', () => {
+test('pending comparison requires an explicit checkbox and never claims paired status',()=>{
+ const html=render({contacts:[],sessions:[{id:'a'.repeat(64),deviceId:'device-test',name:'Incoming Peer',address:'192.0.2.2:8889',fingerprint:'f'.repeat(64),comparison:'a'.repeat(64),expiresAt:Date.now()+120000,state:'compare',outgoing:false}]});
+ assert.match(html,/Pairing comparison code/);assert.match(html,/I compared the code on both PCs/);
+ assert.match(html,/<button[^>]*disabled=""[^>]*>Confirm matching code/);
+ assert.match(html,/Decline request/);assert.match(html,/Block requesting device/);
+ assert.doesNotMatch(html,/Paired · codes confirmed/);
+ const contact={deviceId:'saved',name:'Saved',fingerprint:'',conversation:'peer',address:'peer',revoked:false};
+ assert.equal(isPaired(contact),false);
+ assert.equal(isPaired({...contact,verification:'paired',approvedAt:1}),true);
+ assert.equal(isPaired({...contact,verification:'paired',approvedAt:1,revoked:true}),false);
+});
+
+test('blocking and explicit key reset remain available alongside pairing', () => {
   const contacts = [false, true].map((revoked, index) => ({ deviceId: 'device-' + index, revoked, name: 'Peer ' + index, fingerprint: '', conversation: '192.0.2.' + (index + 2) + ':8889', address: '', publicKey: '' }));
   const html = render({ contacts }, 'device-0');
   assert.match(html, />Block device<\/button>/);

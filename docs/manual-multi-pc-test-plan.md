@@ -15,4 +15,19 @@ Use an isolated development/test profile with copied fixtures and no real identi
 
 ## Separate release/security gates
 
-On two isolated Windows PCs verify offline direct/group text, files, receipts, retries, discovery/manual IP, restart, block/reconnect, tray and OS notifications. Check matching and mixed versions, port/firewall failure and sleep/network changes. Use test-only data and compare original/preserved files before any restoration. No installed profile migration, mandatory pairing change, installer release or new security claim is authorized by this test plan.
+On two isolated Windows PCs verify offline direct/group text, files, receipts, retries, discovery/manual IP, restart, block/reconnect, tray and OS notifications. Check matching and mixed versions, port/firewall failure and sleep/network changes. Use test-only data and compare original/preserved files before any restoration. This plan does not authorize installer publication, installed-data recovery or new security claims. S02 source implementation was separately approved by the owner.
+
+## Approved S02 implementation: manual rollout checks still required
+
+The owner approved the S02 source change. No physical or packaged upgrade test, or real-profile migration, is claimed here.
+
+Use two isolated Windows test profiles and the matching newly built Electron/Go application. Preserve closed-app fixture profiles before upgrade; do not corrupt or migrate installed user data as part of the test.
+
+1. Discover a device/open old history: messages remain readable but sending/files are unavailable until pairing. A request alone and one person's confirmation must not permit application traffic.
+2. Compare codes through an independently trusted channel, confirm both, then test direct/group text, files, typing, receipts and clear authorization. Restart: saved approvals remain, with no second prompt for the same key.
+3. Decline, let requests expire, block a requester, click repeatedly and request simultaneously from both PCs. Confirm one current comparison; replacing that comparison must clear the checkbox. A blocked key cannot pair itself back into access.
+4. Upgrade a copied v1 profile: compare original trust backup bytes; verify keys, links, history, attachments, schedules and group records remain. Saved keys require review. Old work must wait for explicit retry or schedule edit/save after pairing.
+5. Simulate replacement with a separate fixture identity. Without explicit reset/pairing, it must not receive old-key work. After pairing the replacement, an explicit retry must retain its original message ID and historical entries.
+6. Try an old automatic-trust peer and older ALPNs: refuse application traffic with update guidance. An old reader must not silently open version-2 trust. Do not downgrade real profiles to bypass the policy.
+7. With only fixture files, reproduce unreadable/migration-write failure, then release the lock: startup stops safely, original bytes persist and recovery succeeds. Abrupt power-loss/fsync fault injection remains a separate unverified gate.
+8. Check request notifications without focus stealing, comparison/fingerprint readability, keyboard-only confirmation/cancellation, focus restoration, small-window/zoom containment, both themes, reduced motion, tray/sleep/wake and real OS notifications. Renderer fixtures do not prove the OS/physical behaviors.

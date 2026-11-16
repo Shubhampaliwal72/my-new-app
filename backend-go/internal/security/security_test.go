@@ -94,6 +94,7 @@ func session(m *Manager, state string) *Session {
 }
 func pair(t *testing.T, a, b *fixture) {
 	t.Helper()
+	previouslyA, previouslyB := a.manager.Trusted(b.manager.Identity.ID), b.manager.Trusted(a.manager.Identity.ID)
 	if err := a.manager.StartPair(b.self.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -102,13 +103,13 @@ func pair(t *testing.T, a, b *fixture) {
 	if as.Comparison != bs.Comparison || len(as.Comparison) != 64 {
 		t.Fatal("full transcript fingerprints differ")
 	}
-	if a.manager.Trusted(b.manager.Identity.ID) || b.manager.Trusted(a.manager.Identity.ID) {
+	if a.manager.Trusted(b.manager.Identity.ID) && !previouslyA || b.manager.Trusted(a.manager.Identity.ID) && !previouslyB {
 		t.Fatal("discovery/request silently trusted a device")
 	}
 	if err := a.manager.Confirm(as.ID, b.self.ID); err != nil {
 		t.Fatal(err)
 	}
-	if a.manager.Trusted(b.manager.Identity.ID) {
+	if a.manager.Trusted(b.manager.Identity.ID) && !previouslyA {
 		t.Fatal("one-sided approval established trust")
 	}
 	if err := b.manager.Confirm(bs.ID, a.self.ID); err != nil {
@@ -117,9 +118,11 @@ func pair(t *testing.T, a, b *fixture) {
 	await(t, func() bool {
 		a.manager.mu.Lock()
 		ap := a.manager.sessions[as.ID].State == "paired"
+		ap = ap && !a.manager.requests[b.self.ID]
 		a.manager.mu.Unlock()
 		b.manager.mu.Lock()
 		bp := b.manager.sessions[bs.ID].State == "paired"
+		bp = bp && !b.manager.requests[a.self.ID]
 		b.manager.mu.Unlock()
 		return ap && bp
 	})
