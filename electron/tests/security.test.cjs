@@ -12,9 +12,12 @@ function fixture(t, available = true) {
     decryptString(data) { const decipher = crypto.createDecipheriv('aes-256-gcm', key, data.subarray(0, 12)); decipher.setAuthTag(data.subarray(-16)); return Buffer.concat([decipher.update(data.subarray(12, -16)), decipher.final()]).toString(); },
   };
   const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/deviceIdentity.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const module = { exports: {} };
-  new Function('require', 'module', 'exports', code)(name => name === 'electron' ? { safeStorage: storage } : require(name), module, module.exports);
-  return { directory, storage, load: module.exports.loadDeviceIdentity };
+  const reload = () => {
+    const module = { exports: {} };
+    new Function('require', 'module', 'exports', code)(name => name === 'electron' ? { safeStorage: storage } : require(name), module, module.exports);
+    return module.exports.loadDeviceIdentity;
+  };
+  return { directory, storage, load: reload(), reload };
 }
 test('protected identity is stable and private seed never appears in persisted files', t => {
   const { directory, load } = fixture(t), first = load(directory), second = load(directory);
@@ -48,4 +51,57 @@ test('Electron identity derivation matches the Go startup interoperability vecto
   const encryptedSeed = storage.encryptString(Buffer.alloc(32).toString('base64')).toString('base64');
   fs.writeFileSync(path.join(directory, 'security/device-key-v1.json'), JSON.stringify({ version: 1, encryptedSeed }));
   assert.equal(load(directory).deviceId, 'device-v1-60533dac8bad0176a6a226b1bfdc8eb3796960c9cc3819efa936764d543a8b18');
+});
+
+test('fresh identity modules reuse the retained profile without changing key, marker, trust or history', t => {
+  const { directory, load, reload } = fixture(t);
+  const first = load(directory);
+  fs.mkdirSync(path.join(directory, 'data'));
+  fs.writeFileSync(path.join(directory, 'data/trust-v1.json'), JSON.stringify({ version: 1, deviceId: first.deviceId, contacts: {} }));
+  fs.writeFileSync(path.join(directory, 'data/messengerdb.json'), '{"schemaVersion":3,"messages":{"peer":[{"id":"keep","body":"saved"}]}}');
+  const names = ['security/device-key-v1.json', 'security/device-id-v1.txt', 'data/trust-v1.json', 'data/messengerdb.json'];
+  const originals = names.map(name => fs.readFileSync(path.join(directory, name)));
+  for (let restart = 0; restart < 3; restart++) {
+    const reopened = reload()(directory);
+    assert.equal(reopened.deviceId, first.deviceId);
+    assert.equal(reopened.seed, first.seed);
+    names.forEach((name, index) => assert.deepEqual(fs.readFileSync(path.join(directory, name)), originals[index]));
+  }
+});
+
+test('invalid and future identity files fail closed with exact bytes preserved and recover after explicit restore', t => {
+  const { directory, storage, load } = fixture(t);
+  const first = load(directory);
+  const filename = path.join(directory, 'security/device-key-v1.json');
+  const marker = path.join(directory, 'security/device-id-v1.txt');
+  const original = fs.readFileSync(filename), markerBytes = fs.readFileSync(marker);
+  const shortSeed = storage.encryptString(Buffer.alloc(31).toString('base64')).toString('base64');
+  for (const invalid of ['{broken', 'null', '{"version":99,"futureOnly":"preserve"}', '{"version":1}', JSON.stringify({ version: 1, encryptedSeed: shortSeed })]) {
+    fs.writeFileSync(filename, invalid);
+    for (let restart = 0; restart < 2; restart++) {
+      assert.throws(() => load(directory), /could not unlock/);
+      assert.equal(fs.readFileSync(filename, 'utf8'), invalid);
+      assert.deepEqual(fs.readFileSync(marker), markerBytes);
+    }
+  }
+  // Deliberate restoration of this fixture's original encrypted key, not reset.
+  fs.writeFileSync(filename, original);
+  assert.equal(load(directory).deviceId, first.deviceId);
+});
+
+test('locked OS storage preserves an existing identity and missing marker is recovered from the same key', t => {
+  const { directory, storage, load } = fixture(t);
+  const first = load(directory);
+  const filename = path.join(directory, 'security/device-key-v1.json');
+  const marker = path.join(directory, 'security/device-id-v1.txt');
+  const original = fs.readFileSync(filename), markerBytes = fs.readFileSync(marker);
+  storage.isEncryptionAvailable = () => false;
+  assert.throws(() => load(directory), /Secure device-key storage is unavailable/);
+  assert.deepEqual(fs.readFileSync(filename), original);
+  assert.deepEqual(fs.readFileSync(marker), markerBytes);
+  storage.isEncryptionAvailable = () => true;
+  fs.unlinkSync(marker);
+  assert.equal(load(directory).deviceId, first.deviceId);
+  assert.deepEqual(fs.readFileSync(filename), original);
+  assert.deepEqual(fs.readFileSync(marker), markerBytes);
 });

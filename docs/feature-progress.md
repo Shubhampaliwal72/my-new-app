@@ -65,10 +65,57 @@ Every corruption/recovery fixture uses temporary files. The Windows test creates
 
 Not verified: physical two-PC/installed-upgrade pilot, actual packaged startup-error usability, power-loss/filesystem fault injection, independent security review or race detection (`CGO_ENABLED=0` baseline). No claim that F37 reconstructs previously lost data or protects against privileged external replacement while the service is already running. No commit, push, installer publication or installed-data recovery was performed.
 
-## Next stage — awaiting owner approval
+## Security proposal retained after F37 — not approved
 
 **No trust implementation started.** Review [feature-implementation-plan.md](feature-implementation-plan.md) and [security-threat-model.md](security-threat-model.md).
 
 Proposed small F02/F05/F07 batch: explicit first-contact request/approval and fingerprint comparison, using existing security APIs, Privacy UI and TLS/key continuity. Before coding, approve whether automatic trust should change, how existing TOFU pins remain visible/unverified without losing history, and the pending-device/mixed-version communication policy. Recommendation: retain contacts/history/keys, require explicit review for the new policy, and refuse unsafe fallback. No new group E2EE claim or custom crypto protocol.
 
 After approval, implement and verify only that agreed vertical slice, including restart, key mismatch, revoke/block, replay/concurrency, migration and mixed-version tests. F06 resource bounds, group cryptographic design and remaining F37 observability are separate future work.
+
+## S01 — Cryptographic Installation Identity (F01): verification complete
+
+The newly supplied **Complete Feature Implementation Master Prompt** starts with S01 and requires stopping after each task. This checkpoint verifies only S01; it does not authorize S02 or the earlier combined security proposal. The original instructions, current progress/threat/recovery documents and complete feature audit were read, and active production code inspected. F37 was already committed as `c5c26ff`; it was not reimplemented.
+
+**Previous status:** IMPLEMENTED in the baseline. **New status:** IMPLEMENTED, with fresh lifecycle verification. No missing production behavior requiring a safe implementation change was found in this slice; working identity code was preserved.
+
+### Plan and evidence
+
+Verify key continuity, protected storage, fail-closed loss/corruption handling and recovery without changing identity policy, protocol, JSON schemas, UI or profile paths. Add regression coverage for retained-profile reloads and exact-byte preservation; test Windows OS storage in an isolated profile and identity handoff/validation in Go.
+
+| Requirement | Active evidence and result |
+|---|---|
+| Stable installation identity | `electron/src/deviceIdentity.ts::loadDeviceIdentity` derives a device ID from the saved Ed25519 key. Existing Go `identity.go::DeviceID/NewIdentity` and the interoperability-vector tests agree. Fresh loader instances and two real Electron launches preserve the same identity. |
+| Protected private-key storage | `safeStorage` availability is checked before use; only an encrypted seed is saved under `security/device-key-v1.json`. Actual Windows encryption/decryption succeeded twice; the native test checked that the plaintext seed is absent from the persisted key JSON. This is OS/account protection, not protection from compromised same-user software. |
+| No silent key replacement | Missing key with retained marker/trust data, corrupted or unsupported key files, invalid seed length and marker mismatch stop loading. Regression tests confirm invalid-file and marker bytes remain unchanged after repeated failed loads. |
+| Safe recovery | Existing errors direct the user to restore original security files. Explicit fixture restoration reopens the same identity. A missing marker is rebuilt from the existing valid encrypted key without replacing that key. Existing guidance in `docs/security.md` requires preserving the entire closed-app profile including Electron `Local State`; no portable plaintext key export is introduced. |
+| Private Go handoff | `electron/src/main.ts` writes the startup identity to the owned child's stdin and clears its seed string. `cmd/messenger/security.go::readIdentity` validates and clears its input buffers. No identity seed is added to argv, environment, IPC responses or logs by this task. |
+| Changed identity detection | Marker comparison and Go trust-store device-ID validation reject mismatched identity. Existing protected startup checks bind readiness to the expected device ID. |
+| Reinstall expectations | Retained-profile reload fixtures preserve the key, marker, trust and history bytes. Existing NSIS configuration keeps application data on uninstall. Actual packaged uninstall/reinstall and recovery on another Windows account/machine remain NOT VERIFIED; configuration and fixture tests do not certify that workflow. |
+
+### Changes and preserved behavior
+
+Only these files changed in S01:
+
+- `electron/tests/security.test.cjs`: reuse the existing fixture through a fresh loader factory; add three lifecycle regression tests for retained-profile reloads, corrupt/future/invalid key files and explicit restore, and unavailable OS storage/missing-marker recovery. Existing five identity tests remain. All files belong to test-created temporary directories.
+- `docs/feature-progress.md`: this S01 checkpoint and next-task gate.
+
+No production UI/backend/storage changes, new security notice, trust migration, key rotation or protocol change. Existing automatic first-contact trust, message/file behavior, identities and installed history are preserved. The separate website was not touched. No commit, push, installation or publication occurred in this checkpoint.
+
+### Tests and limits
+
+| Command | Result |
+|---|---|
+| `node --test electron/tests/security.test.cjs` | PASS 8/8 (five existing plus three new lifecycle tests) |
+| `node electron/node_modules/typescript/bin/tsc --project electron/tsconfig.json` | PASS |
+| `node scripts/run-security-native.cjs` | PASS actual Windows safeStorage assertions on both launches, using a new workspace-isolated profile |
+| `go test ./internal/security ./cmd/messenger -run 'TestProtectedStartupIdentityAndParentEOF\|TestIdentityStoreRejectsReplacementAndNeverContainsSeed\|TestSecureMessagingFilesTypingReceiptsAndRevocation\|TestSecurityMigrationBacksUpHistoryWithoutRewriting' -count=1 -v -timeout=120s` | PASS all four selected tests, including real protected loopback message/file behavior |
+| `go vet ./internal/security ./cmd/messenger` | PASS |
+| `go build ./internal/security ./cmd/messenger` | PASS; no installer generated |
+| `git diff --check` | PASS |
+
+The native harness's previously documented failure-exit weakness remains: both explicit PASS outputs were inspected, rather than trusting exit code alone. Unit tests use a mock encrypted store; they are not evidence of real Windows protection by themselves. The separate native run supplies that OS evidence for this account/machine only. No private seed or real-user profile was printed or inspected.
+
+Frontend/renderer/installer/full-Go verification from F37 is retained as baseline evidence, not represented as rerun for this test-and-documentation-only change. The unrelated versioning fixture failure remains tracked under F31/D01. Physical LAN, actual reinstall/upgrade, OS-account migration and independent cryptographic review remain manual gates. See `manual-multi-pc-test-plan.md` and existing `security.md` recovery guidance.
+
+**Next task:** S02 — Explicit Device Pairing (F02), beginning with its design and migration decisions. **WAITING FOR OWNER APPROVAL.** Before implementation, agree whether unknown devices must wait for mutual approval, how existing automatically learned keys remain visible/unverified without losing history, and mixed-version restrictions. Current trust behavior remains unchanged. No S02 implementation begins until that design is approved.
