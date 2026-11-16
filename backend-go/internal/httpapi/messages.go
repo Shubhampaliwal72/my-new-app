@@ -52,6 +52,14 @@ func (h *Router) messages(w http.ResponseWriter, r *http.Request) {
 		respond(w, map[string]interface{}{"success": true, "scope": scope, "peerId": path})
 		return
 	}
+	if r.URL.Query().Get("sync") == "true" {
+		if store, ok := h.Service.Store.(interface {
+			ScopedHistory(string) domain.ScopedHistory
+		}); ok {
+			respond(w, store.ScopedHistory(path))
+			return
+		}
+	}
 	respond(w, h.Service.History(path))
 }
 func (h *Router) read(w http.ResponseWriter, r *http.Request, peer string) {

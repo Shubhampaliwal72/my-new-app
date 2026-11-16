@@ -50,6 +50,11 @@ func (e *engine) secure(identity *security.Identity) error {
 	if err != nil {
 		return err
 	}
+	if err := e.store.SetClearOwner(identity.ID); err != nil {
+		m.Close()
+		return err
+	}
+	m.ClearHandler = e.store.ReceiveClear
 	e.security = m
 	e.store.PeerRegistry.StrictIdentity = true
 	e.store.ProfileMu.Lock()

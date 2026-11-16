@@ -152,6 +152,9 @@ func (t *Service) HandleIncomingConnection(conn net.Conn) {
 		}
 
 		if msgType == "CLEAR_CHAT" {
+			if t.Security != nil {
+				return
+			} // Dedicated paired control channel only; never fall back.
 			canonicalPeerID := t.Learner.LearnTCP(remoteIP, msg)
 			if msg.AuthenticatedConversation != "" {
 				canonicalPeerID = msg.AuthenticatedConversation

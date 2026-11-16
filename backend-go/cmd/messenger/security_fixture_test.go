@@ -60,7 +60,14 @@ func securityFixture(t *testing.T, ports ...int) *secureFixture {
 	}
 	f := &secureFixture{e: e, handler: e.handler(ctx)}
 	var stop sync.Once
-	f.stopNetwork = func() { stop.Do(e.network.Stop) }
+	f.stopNetwork = func() {
+		stop.Do(func() {
+			e.network.Stop()
+			if e.stopClear != nil {
+				e.stopClear()
+			}
+		})
+	}
 	t.Cleanup(func() {
 		cancel()
 		f.stopNetwork()

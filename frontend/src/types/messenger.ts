@@ -64,6 +64,7 @@ export interface FileAttachment {id:string;name:string;size:number;type:string;s
 export interface LocalMessageEdit { body:string; revision:number; editedAt:number }
 
 export interface Message {
+ historyInstance?:string;
   localEdit?: LocalMessageEdit;
   deletedAt?: number;
   replyToMessageId?: string;

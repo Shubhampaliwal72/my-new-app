@@ -26,10 +26,11 @@ The shared poller performs bounded, non-overlapping local requests and does not 
 | Pairing ALPN / hello | `lymora-pair/2`, hello version 2 |
 | Pairing domains | `lymora-pair-transcript-v2:lymora-pair/2`, `lymora-pair-confirm-v2` |
 | Application ALPN | `lymora-data/4` |
+| Clear-control ALPN | `lymora-control/1`, clear request version 1, fixed prepare/commit scope only |
 | Discovery ALPN | Existing `lymora-discovery/1`, discovery controls only |
 | Message-envelope / readiness version | Existing version 3; no encoding downgrade or claim that the old ALPN is accepted |
 | Trust file | Same `data/trust-v1.json` filename, format version **2** |
-| History | Existing `data/messengerdb.json`, schema **3** |
+| History | Existing `data/messengerdb.json`, schema **4**, validated 0–3 migration with exact-byte backup |
 
 The application connection exchanges a bounded encrypted identity readiness acknowledgement before returning an admitted socket. Thus a TLS handshake alone is not reported as successful peer admission. Every actual application frame still passes the existing pinned-sender/recipient/version checks.
 
@@ -63,7 +64,11 @@ Close the app and preserve the entire actual user-data directory, including Elec
 
 ## Limits and verification
 
-S03 transport verification is recorded in [s03-direct-security-review.md](s03-direct-security-review.md). Automated tests actively reject modified TLS records and captured ciphertext replay within and across sessions. Retained direct messages and local tombstones deduplicate retries across history reload; this is not a permanent replay archive after a chat is cleared. Remote `CLEAR_CHAT` requests are authenticated and scoped to the paired sender, but their duplicate ring is in memory and bounded. Durable destructive-control replay protection after restart/eviction remains an approval-gated F03/X04 design item. Do not infer that a passing transport test establishes complete application-level replay protection.
+S03 transport verification is recorded in [s03-direct-security-review.md](s03-direct-security-review.md); the approved remaining clear-control fix is implemented in [S03 results](s03-durable-clear-results.md). Automated tests reject modified TLS records and captured ciphertext replay within/across sessions. Retained direct messages and tombstones deduplicate retries across history reload; this is not a permanent individual-message replay archive after intentional clear.
+
+Both-device Clear Chat now uses a dedicated approved control channel and durable per-direction ordering/outcomes. Non-destructive preparation captures exact receiver-owned message instances before final confirmation; commit cannot include later arrivals or a new row reusing an old public ID. Duplicate preparation never expands scope, duplicate commit returns the recorded result, and stale/wrong-context operations are refused after restart. Production legacy `CLEAR_CHAT` and blind clear APIs are denied; no legacy downgrade is attempted. Both PCs need updated clear support, while ordinary paired data retains its current transport.
+
+Pending/Confirmed/Not Confirmed describe actual local/peer acknowledgement state, not simultaneous deletion. Restart pauses unfinished work; retries require explicit action and retain scope. Schema 4 commits history and ledger together, with copy-preserving migration and fail-closed recovery. A missing history beside retained trust cannot silently reset the ledger. Recovery must not roll history back while keeping old remote-clear authorization; see [history recovery](history-recovery.md). These tests establish the documented scope only, not certification of all application-level replay or power-loss behavior.
 
 History and downloaded files remain unencrypted at rest. Same-user malware, compromised endpoints and copies already received by another device are outside these protections. Blocking applies to a public-key identity, not every future key a hostile machine could generate; bounded request/rate controls remain necessary. Users must actually compare codes through a trusted channel; a checkbox cannot establish that a person did so honestly.
 

@@ -7,9 +7,10 @@ import (
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"os"
+	"path/filepath"
 )
 
-const historySchemaVersion = 3
+const historySchemaVersion = 4
 
 type UnsupportedHistorySchemaError struct{ Version int }
 
@@ -25,7 +26,11 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 	defer func() { s.historyError = loadErr }()
 	info, err := os.Lstat(s.DataFile)
 	if os.IsNotExist(err) {
-		return nil // A missing history is the only valid empty first-run case.
+		if _, trustErr := os.Lstat(filepath.Join(filepath.Dir(s.DataFile), "trust-v1.json")); !os.IsNotExist(trustErr) {
+			return fmt.Errorf("history is missing beside retained trust; preserve profile and restore history")
+		}
+		s.Clear, err = newClearState()
+		return err
 	}
 	if err != nil {
 		return fmt.Errorf("inspect history: %w", err)
@@ -61,18 +66,14 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 	if version < 0 || version > historySchemaVersion {
 		return &UnsupportedHistorySchemaError{Version: version}
 	}
-	var dump struct {
-		LocalEdits      map[string]map[string]domain.LocalMessageEdit `json:"localEdits"`
-		DeletedMessages map[string]map[string]int64                   `json:"deletedMessages"`
-		SchemaVersion   int                                           `json:"schemaVersion"`
-		Scheduled       []domain.ScheduledMessage                     `json:"scheduled"`
-		Profile         domain.Profile                                `json:"profile"`
-		Peers           map[string]*domain.Peer                       `json:"peers"`
-		Messages        map[string][]*domain.MessagePayload           `json:"messages"`
-		Groups          []domain.GroupRecord                          `json:"groups"`
-	}
+	var dump historySnapshot
 	if err := json.Unmarshal(data, &dump); err != nil {
 		return fmt.Errorf("decode history: %w", err)
+	}
+	if version == 4 {
+		if err := validateClearState(&dump); err != nil {
+			return err
+		}
 	}
 	// Required backups must succeed before applying state or starting a writer.
 	for _, migration := range []struct {
@@ -83,6 +84,33 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 			if err := preserveHistoryBackup(s.DataFile+migration.suffix, data); err != nil {
 				return fmt.Errorf("preserve history migration backup: %w", err)
 			}
+		}
+	}
+	if version < 4 {
+		var err error
+		dump.Clear, err = newClearState()
+		if err != nil {
+			return err
+		}
+		if err = ensureSnapshotInstances(&dump); err != nil {
+			return err
+		}
+		if err = validateClearState(&dump); err != nil {
+			return err
+		}
+		if err = preserveExactClearBackup(s.DataFile+".before-durable-clear-v4.bak", data); err != nil {
+			return err
+		}
+		dump.SchemaVersion = 4
+		if err = s.writeSnapshot(&dump); err != nil {
+			return err
+		}
+	}
+	s.Clear = dump.Clear
+	for key, op := range s.Clear.Operations {
+		if op.State == "pending" || op.State == "preparing" {
+			op.State = "not-confirmed"
+			s.Clear.Operations[key] = op
 		}
 	}
 	s.LocalEdits = dump.LocalEdits

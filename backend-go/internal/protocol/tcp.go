@@ -40,9 +40,11 @@ func EncodeFrame(message interface{}) ([]byte, error) {
 	switch m := message.(type) {
 	case *domain.MessagePayload:
 		copy := *m
+		copy.HistoryInstance = ""
 		copy.ProtocolVersion = Version
 		message = copy
 	case domain.MessagePayload:
+		m.HistoryInstance = ""
 		m.ProtocolVersion = Version
 		message = m
 	}

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -52,7 +53,7 @@ func TestHistoryInvalidSnapshotsPreservedAcrossFailedRestarts(t *testing.T) {
 		{"scalar", "42", false},
 		{"typed-field-error", `{"schemaVersion":3,"messages":"private original data"}`, false},
 		{"future", `{"schemaVersion":99,"futureOnlyData":"must survive"}`, true},
-		{"future-changed-field-types", `{"schemaVersion":4,"messages":"new future format"}`, true},
+		{"future-changed-field-types", `{"schemaVersion":5,"messages":"new future format"}`, true},
 		{"negative", `{"schemaVersion":-1}`, true},
 		{"null-version", `{"schemaVersion":null}`, false},
 		{"string-version", `{"schemaVersion":"3"}`, false},
@@ -122,7 +123,7 @@ func TestHistoryMissingFileFirstRunAndRestart(t *testing.T) {
 }
 
 func TestHistorySupportedVersionsPreserveStateAndMigrationBackups(t *testing.T) {
-	for version := 0; version <= historySchemaVersion; version++ {
+	for version := 0; version <= 3; version++ {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			dir := t.TempDir()
 			versionField := ""
@@ -144,7 +145,11 @@ func TestHistorySupportedVersionsPreserveStateAndMigrationBackups(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertHistoryBytes(t, filename, original) // Loading alone is non-destructive.
+			assertHistoryBytes(t, filename+".before-durable-clear-v4.bak", original) // Approved v4 migration preserves exact original bytes.
+			var upgraded historySnapshot
+			if json.Unmarshal(readClearBytes(t, filename), &upgraded) != nil || upgraded.SchemaVersion != 4 || validateClearState(&upgraded) != nil {
+				t.Fatal("invalid v4 migration")
+			}
 			assertLoadedHistory(t, s)
 			for _, migration := range []struct {
 				version int

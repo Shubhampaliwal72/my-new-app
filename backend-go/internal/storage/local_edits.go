@@ -31,6 +31,9 @@ func (s *Store) localEditLocked(keys []string, id string) *domain.LocalMessageEd
 func (s *Store) LocalMessageHistory(peer string) []domain.LocalMessageView {
 	s.LocalActionsMu.RLock()
 	defer s.LocalActionsMu.RUnlock()
+	return s.localMessageHistory(peer)
+}
+func (s *Store) localMessageHistory(peer string) []domain.LocalMessageView {
 	list, keys := s.LocalHistory(peer), s.conversationKeys(peer)
 	var views []domain.LocalMessageView
 	s.Mu.RLock()

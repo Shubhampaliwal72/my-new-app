@@ -39,6 +39,9 @@ func (s *Service) ReadReceipt(peer, id string) {
 	}
 }
 func (s *Service) ClearMessages(peer, scope string) error {
+	if s.Security != nil {
+		return fmt.Errorf("review the fixed clear scope before confirming")
+	}
 	if scope == "everyone" {
 		if _, err := s.Sender.SendMessage("", peer, "clear", "CLEAR_CHAT"); err != nil {
 			return err

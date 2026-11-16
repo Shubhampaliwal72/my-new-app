@@ -1,10 +1,16 @@
 # Security model and implementation decisions
 
-This is a planning document following the F37 history-safety fix. It changes no runtime policy. Existing evidence is in [feature-audit.md](feature-audit.md); current behavior is documented in [security.md](security.md).
+This document records security decisions after F37. Existing audit evidence is in [feature-audit.md](feature-audit.md); current runtime behavior is in [security.md](security.md). Approval paragraphs below describe successive historical checkpoints; the current S03 decision is recorded immediately below.
+
+**Current S03 decision:** the owner explicitly approved all four durable-clear foundations and then the fixed-scope prepare/commit amendment. S03 is implemented with authenticated control-only admission, durable immutable scopes/order/outcomes, checked schema-4 migration and honest acknowledgement UI. See [exact changes/results/limits](s03-durable-clear-results.md). No S04 design or implementation is authorized by S03 approval; no push or release occurred.
 
 S01 identity verification is complete and committed as `abbd11a`. The owner approved the three choices in the [S02 pairing design](s02-pairing-design.md) on 2026-11-16. S02 is implemented in the current source; automated results and remaining manual gates are in `feature-progress.md`. No S03 or later roadmap task is authorized by that approval.
 
 **Current checkpoint:** the owner subsequently approved committing S02 (`a5decfe`) and starting S03. The [S03 review](s03-direct-security-review.md) adds transport/replay/file/reload tests and records the remaining durable destructive-control replay gap. F03 remains partial; new destructive-control wire/storage decisions and S04 remain approval-gated. The S02-only authorization described above is historical.
+
+The S03 verification checkpoint is now committed locally as `597dc13`. The owner approved preparing the [concrete durable-clear design](s03-durable-clear-design.md). Its four protocol, ordering, persistence/migration and UI decisions await implementation approval; the current runtime still uses the S02 policy and in-memory clear duplicate cache.
+
+Subsequently the owner approved those four foundations with stronger scope/newer-message safeguards and a mandatory preflight stop for significant changes. The [scope preflight](s03-clear-scope-preflight.md) found that the draft's first-delivery, application-time deletion cannot satisfy those safeguards. Fixed-scope prepare/commit with persisted message-instance identity needs amendment approval before production work. No runtime policy, schema or user data has changed.
 
 ## Assets and boundaries
 
@@ -23,7 +29,7 @@ S01 identity verification is complete and committed as `abbd11a`. The owner appr
 | Spoofed group administration | Signed creator revisions and membership checks | Review trust dependencies before role/key changes; no new group E2EE claim |
 | Hostile attachments/resource use | Existing path, checksum, decoder and interface guards | Agree explicit byte/count/disk bounds as a separate F06 slice; no silent cap in this patch |
 | Local history loss | F37 now fails closed on invalid/unreadable/future history | Preserve-copy recovery tests now; fault injection/durable archive design later |
-| Stale destructive-control replay | TLS records reject network replay; current clear-request duplicate ring is bounded and in memory | Review durable authenticated action ordering/idempotency and atomic persistence before changing clear-chat semantics; do not claim restart-safe control replay prevention |
+| Stale destructive-control replay | S03 fixed instance scopes and durable per-direction sequence/outcome ledger; legacy clear refused; scoped history/outcome committed together | Automated delayed/duplicate/out-of-order/restart/cache-eviction/crash/failure tests pass. Physical packaged/power-loss gates remain; intentional profile rollback and genuinely new authorized operations are separate threats |
 
 ## Recorded approval and remaining boundaries
 

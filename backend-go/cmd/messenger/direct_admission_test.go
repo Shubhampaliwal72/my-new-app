@@ -202,33 +202,20 @@ func (s observedAttachmentStore) SaveAttachment(meta domain.FileAttachment, sour
 	return saved, err
 }
 
-func TestClearRequestScopeAndDuplicateWithinLiveReceiver(t *testing.T) {
+func TestLegacyClearRequestIsRefusedWithoutChangingEitherConversation(t *testing.T) {
 	a, b := securityFixture(t), securityFixture(t)
 	pairFixtures(t, a, b)
-	actor, unrelated := a.e.store.GetSelfPeer().ID, "192.0.2.88:9001"
-	for _, target := range []string{actor, unrelated} {
-		b.e.store.AddMessage(target, &domain.MessagePayload{ID: "before-clear", Type: "text", Body: "keep correct scope"})
+	actor, other := a.e.store.GetSelfPeer().ID, "192.0.2.88:9001"
+	for _, target := range []string{actor, other} {
+		b.e.store.AddMessage(target, &domain.MessagePayload{ID: "keep", Type: "text", Body: "keep"})
 	}
 	conn := directSocket(t, a, b)
-	frame := directFrame(a, b, "one-clear-action")
-	frame.Type, frame.SenderPeerID = "CLEAR_CHAT", unrelated
-	reader := bufio.NewReader(conn)
-	send := func() {
-		writeDirectFrame(t, conn, frame)
-		ack, err := protocol.ReadFrame(reader)
-		if err != nil || protocol.ValidateACK(ack, frame.ID, "OK") != nil {
-			t.Fatalf("clear acknowledgement failed: %s %v", ack, err)
-		}
+	frame := directFrame(a, b, "old-clear")
+	frame.Type = "CLEAR_CHAT"
+	frame.SenderPeerID = other
+	writeDirectFrame(t, conn, frame)
+	requireDirectRefusal(t, conn)
+	if len(b.e.store.GetMessages(actor)) != 1 || len(b.e.store.GetMessages(other)) != 1 {
+		t.Fatal("legacy clear mutated history")
 	}
-	send()
-	if len(b.e.store.GetMessages(actor)) != 0 || len(b.e.store.GetMessages(unrelated)) != 1 {
-		t.Fatal("clear escaped the authenticated actor's conversation")
-	}
-	b.e.store.AddMessage(actor, &domain.MessagePayload{ID: "after-clear", Type: "text", Body: "new content"})
-	send()
-	if history := b.e.store.GetMessages(actor); len(history) != 1 || history[0].ID != "after-clear" {
-		t.Fatal("duplicate clear erased later content within the live cache")
-	}
-	// This verifies only the live duplicate cache. Persistence across restart
-	// or eviction requires a reviewed durable-control design (see S03 review).
 }

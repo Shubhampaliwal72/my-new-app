@@ -31,7 +31,7 @@ func (m *Manager) tlsConfig(protocol, expected string) *tls.Config {
 			if expected != "" && id != expected {
 				return domain.SecurityError{Code: "DEVICE_KEY_CHANGED", Reason: "This device's saved connection changed. Reconnect the device, then retry your message."}
 			}
-			if protocol == DataProtocol && (id != expected && expected != "" || !m.Trusted(id)) {
+			if (protocol == DataProtocol || protocol == ControlProtocol) && (id != expected && expected != "" || !m.Trusted(id)) {
 				return domain.SecurityError{Reason: "This device is blocked or its saved key is unavailable. Review Privacy settings."}
 			}
 			return nil
@@ -52,14 +52,17 @@ func (m *Manager) client(address, protocol, expected string, timeout time.Durati
 	return conn, nil
 }
 func (m *Manager) Dial(target, address string, timeout time.Duration) (net.Conn, error) {
+	return m.dialApproved(target, address, DataProtocol, timeout)
+}
+func (m *Manager) dialApproved(target, address, protocol string, timeout time.Duration) (net.Conn, error) {
 	contact, ok := m.contact(target)
 	if !ok {
 		return nil, domain.SecurityError{Reason: "The recipient's encryption key is not available yet."}
 	}
-	conn, err := m.client(address, DataProtocol, contact.DeviceID, timeout)
+	conn, err := m.client(address, protocol, contact.DeviceID, timeout)
 	if err != nil {
 		if hint := m.hint(contact.DeviceID); hint != "" && hint != address {
-			conn, err = m.client(hint, DataProtocol, contact.DeviceID, timeout)
+			conn, err = m.client(hint, protocol, contact.DeviceID, timeout)
 			if err == nil {
 				address = hint
 			}
@@ -90,6 +93,8 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 		m.mu.Unlock()
 		return nil, fmt.Errorf("device security stopped")
 	}
+	m.acceptWorkers.Add(1)
+	defer m.acceptWorkers.Done()
 	m.raw[raw] = true
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); delete(m.raw, raw); m.mu.Unlock() }()
@@ -105,7 +110,7 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 			return nil, fmt.Errorf("secure protocol required")
 		}
 		protocol := hello.SupportedProtos[0]
-		if protocol != DataProtocol && protocol != PairProtocol && protocol != ProbeProtocol {
+		if protocol != DataProtocol && protocol != PairProtocol && protocol != ProbeProtocol && protocol != ControlProtocol {
 			return nil, fmt.Errorf("unsupported secure protocol")
 		}
 		return m.tlsConfig(protocol, ""), nil
@@ -128,7 +133,7 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 		_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
 		_ = writeControl(conn, map[string]string{"name": m.Self().DisplayName})
 		return nil, fmt.Errorf("discovery control completed")
-	case DataProtocol:
+	case DataProtocol, ControlProtocol:
 		guard, err := m.guard(conn, DeviceID(key))
 		if err != nil {
 			return nil, err
@@ -140,6 +145,11 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 			return nil, fmt.Errorf("paired connection acknowledgement failed")
 		}
 		_ = guard.SetDeadline(time.Time{})
+		if conn.ConnectionState().NegotiatedProtocol == ControlProtocol {
+			m.serveClear(guard, DeviceID(key))
+			_ = guard.Close()
+			return nil, fmt.Errorf("control completed")
+		}
 		return guard, nil
 	}
 	return nil, fmt.Errorf("secure protocol required")

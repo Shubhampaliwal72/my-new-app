@@ -31,3 +31,17 @@ Use two isolated Windows test profiles and the matching newly built Electron/Go 
 6. Try an old automatic-trust peer and older ALPNs: refuse application traffic with update guidance. An old reader must not silently open version-2 trust. Do not downgrade real profiles to bypass the policy.
 7. With only fixture files, reproduce unreadable/migration-write failure, then release the lock: startup stops safely, original bytes persist and recovery succeeds. Abrupt power-loss/fsync fault injection remains a separate unverified gate.
 8. Check request notifications without focus stealing, comparison/fingerprint readability, keyboard-only confirmation/cancellation, focus restoration, small-window/zoom containment, both themes, reduced motion, tray/sleep/wake and real OS notifications. Renderer fixtures do not prove the OS/physical behaviors.
+
+## S03 durable Clear Chat — remaining manual gates
+
+Use only disposable copied test profiles on two Windows PCs. This list is NOT evidence that physical, packaged or power-loss checks passed. No installer release or installed-user migration is authorized.
+
+1. Upgrade a copied schema-3 profile with the same test identity/trust; compare the exact pre-v4 backup and verify messages, attachments, groups/settings and pairing remain. Reopen schema 4; no instances/scopes are regenerated. Test a post-F37 schema-3 reader against a copy and verify future-schema refusal without overwrite.
+2. Open Clear Chat: local-only defaults, preparation removes nothing, both-device confirmation waits for connected updated apps and shows both counts. Cancel/reopen and exercise keyboard focus, small windows, zoom and light/dark themes.
+3. Prepare A/B on both devices; send C before final confirmation, then delay first commit. Confirm A/B are cleared and C stays visible. Send another message with a test-only reused public ID: old-scope retry must preserve the new instance. Check another conversation and attachment files remain untouched.
+4. Interrupt after preparation, after local deletion, after receiver commit and before ACK. Restart both: no automatic destructive work; Not Confirmed is honest. Explicit same-operation retry gets the retained outcome, with no broader deletion. Expired unapplied scopes require new review.
+5. Deny/drop ACK, disconnect, revoke/block/re-pair, click repeatedly and attempt unsupported older peers. Never claim peer completion without ACK; legacy clear must not be tried. Verify ordinary paired messages/files and groups remain usable under the existing data policy.
+6. Hold only the fixture history with a real incompatible file handle, fill a disposable test volume or use an approved fault harness. Initialization/clear must fail safely. Preserve all snapshots before recovery; do not restore an older ledger into current pairing authorization. Abrupt-process tests do not replace controlled physical power-loss validation.
+7. After safe recovery, verify later message events, authoritative history refresh and delayed UI responses cannot restore cleared rows or hide newer ones. Verify tray shutdown joins network/control work before final writer exit.
+
+Follow `history-recovery.md` for non-destructive recovery. Hardware/filesystem durability, independent security review, race testing and an actual packaged S03 upgrade remain release gates beyond current automated evidence.

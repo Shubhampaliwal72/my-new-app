@@ -18,6 +18,9 @@ func (t *Service) acceptMessage(id, target, body, kind string, accepted time.Tim
 	if strings.TrimSpace(body) == "" || strings.TrimSpace(target) == "" {
 		return nil, fmt.Errorf("target and body are required")
 	}
+	if t.Security != nil && strings.EqualFold(kind, "CLEAR_CHAT") {
+		return nil, fmt.Errorf("review and confirm a fixed clear scope using the updated app")
+	}
 	if kind == "" {
 		kind = "text"
 	}

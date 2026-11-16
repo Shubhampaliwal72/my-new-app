@@ -19,6 +19,7 @@ import (
 )
 
 type engine struct {
+	stopClear    func()
 	security     *security.Manager
 	scheduleDone <-chan struct{}
 	cfg          config.Config
@@ -74,6 +75,7 @@ func (e *engine) handler(ctx context.Context) http.Handler {
 	if e.security != nil {
 		service.Security = e.security
 	}
+	e.stopClear = service.StopClear
 	service.Prober = transport.Prober{Security: e.security}
 	e.scheduleDone = service.RunSchedules(ctx)
 	return httpapi.New(service, e.cfg.LocalToken)

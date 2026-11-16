@@ -6,6 +6,7 @@
     "diagnosticId": "string:\u003cvolatile\u003e",
     "displayName": "string:Contract Station",
     "from": "string:\u003cvolatile\u003e",
+    "historyInstance": "string:\u003cvolatile\u003e",
     "id": "string:\u003cvolatile\u003e",
     "nextRetryTime": "number",
     "outgoing": true,

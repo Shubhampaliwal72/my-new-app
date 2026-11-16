@@ -6,7 +6,6 @@ import { errorMessage as describeError } from '../../types/guards';
 import type { Message, Peer } from "../../types/messenger";
 import { canTransitionStatus } from "../../types/messenger";
 import type { usePeers } from '../contacts/usePeers';
-import { clearConversation } from './messages';
 import { submitMessage } from './submitMessage';
 import {connectionIssue,responseErrorCode} from '../security/connectionIssue';
 import type { useConversations } from './useConversations';
@@ -176,16 +175,6 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId,messag
     dispatchSendMessage(peerId, msg.id, msg.body,msg.replyToMessageId);
   }, [dispatchSendMessage, setMessages,updateMessageStatus]);
 
-  const handleConfirmClearChat = useCallback(async (scope: 'me' | 'everyone') => {
-    if (!selectedPeerId) return;
-    const targetId = selectedPeerId;
-    stopTyping();
-
-    await messengerApi.clearConversation(targetId, scope);
-    setMessages(previous => clearConversation(previous, targetId));
-    setIsClearChatModalOpen(false);
-  }, [selectedPeerId, setMessages, stopTyping]);
-
   const handleSendMessage = (event?: React.FormEvent) => {
     event?.preventDefault();
     const replyId=replyTo?.id;
@@ -205,7 +194,6 @@ export function useMessageActions({ setMessages, setPeers, selectedPeerId,messag
     handleCancelMessage,
     handleDeleteMessage,
     handleRetryMessage,
-    handleConfirmClearChat,
     handleSendMessage
   };
 }

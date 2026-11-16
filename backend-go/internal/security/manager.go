@@ -15,25 +15,27 @@ import (
 )
 
 type Manager struct {
-	Identity    *Identity
-	Self        func() *domain.Peer
-	Peers       func() []*domain.Peer
-	OnVerified  func(Contact)
-	mu          sync.Mutex
-	path        string
-	contacts    map[string]Contact
-	sessions    map[string]*Session
-	connections map[*guardedConn]bool
-	attempts    map[string]attempt
-	hints       map[string]string
-	slots       chan struct{}
-	closed      bool
-	raw         map[net.Conn]bool
-	context     context.Context
-	cancel      context.CancelFunc
-	pairWorkers sync.WaitGroup
-	requests    map[string]bool
-	activePairs map[string]*Session
+	ClearHandler  func(domain.ClearContext, domain.ClearRequest) (domain.ClearReply, error)
+	acceptWorkers sync.WaitGroup
+	Identity      *Identity
+	Self          func() *domain.Peer
+	Peers         func() []*domain.Peer
+	OnVerified    func(Contact)
+	mu            sync.Mutex
+	path          string
+	contacts      map[string]Contact
+	sessions      map[string]*Session
+	connections   map[*guardedConn]bool
+	attempts      map[string]attempt
+	hints         map[string]string
+	slots         chan struct{}
+	closed        bool
+	raw           map[net.Conn]bool
+	context       context.Context
+	cancel        context.CancelFunc
+	pairWorkers   sync.WaitGroup
+	requests      map[string]bool
+	activePairs   map[string]*Session
 }
 type attempt struct {
 	since time.Time
@@ -152,4 +154,5 @@ func (m *Manager) Close() {
 		_ = conn.Close()
 	}
 	m.pairWorkers.Wait()
+	m.acceptWorkers.Wait()
 }

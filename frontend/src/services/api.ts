@@ -7,6 +7,8 @@ import { ensureUIEvent, markUIEvent, newDiagnosticID, reportObservation, startUI
 
 import type { BackendDiagnostics } from '../types/diagnostics';
 import { readMessage, readPeer } from '../types/guards';
+import {validClearBoundary} from '../features/messaging/clearHistory';
+import {isRecord} from '../types/guards';
 import { BackendHttpClient } from './httpClient';
 export { ApiError } from './httpClient';
 
@@ -269,10 +271,11 @@ export class MessengerApiClient {
    * Clears all messages with a peer.
    * scope: 'me' deletes locally; 'everyone' deletes locally and sends command to delete on peer's station.
    */
-  async clearConversation(peerId: string, scope: 'me' | 'everyone' = 'me'): Promise<void> {
-    await this.http.request<void>(`/api/messages/${encodeURIComponent(peerId)}?scope=${scope}`, {
-      method: 'DELETE',
-    });
+  async clearConversation(_peerId: string, _scope: 'me'|'everyone'='me'): Promise<void> { throw new Error('Prepare and confirm a fixed clear scope using the Clear conversation dialog.'); }
+  async getConversationState(peerId:string):Promise<{messages:MessagePayload[];epoch:string;through:string}> {
+    const value=await this.http.request<unknown>('/api/messages/'+encodeURIComponent(peerId)+'?sync=true');
+    if(!isRecord(value)||!Array.isArray(value.messages)||typeof value.epoch!=='string'||typeof value.through!=='string'||!validClearBoundary({epoch:value.epoch,through:value.through}))throw new Error('Invalid scoped history response');
+    return {messages:value.messages.map(readMessage).filter((m):m is MessagePayload=>m!==null),epoch:value.epoch,through:value.through};
   }
 
 

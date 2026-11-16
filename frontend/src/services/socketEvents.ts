@@ -16,7 +16,7 @@ export interface SocketEvents {
   message: MessagePayload;
   typing: TypingEventPayload;
   peers: Peer[];
-  messages_cleared: { peerId: string };
+  messages_cleared: { peerId: string;scoped?:boolean;epoch?:string;through?:string };
   groups: { groupId: string };
 }
 
@@ -35,7 +35,11 @@ export function readSocketEvent(name: SocketEventName, value: unknown): SocketEv
   }
   if (!isRecord(value)) return null;
   if (name === 'groups') return typeof value.groupId === 'string' && /^[a-f0-9]{32}$/.test(value.groupId) ? {groupId:value.groupId} : null;
-  if (name === 'messages_cleared') return typeof value.peerId === 'string' ? { peerId: value.peerId } : null;
+  if (name === 'messages_cleared') {
+ if(typeof value.peerId!=='string')return null;
+ if(value.scoped===true){if(typeof value.epoch!=='string'||!/^[a-f0-9]{32}$/.test(value.epoch)||typeof value.through!=='string'||!/^(0|[1-9][0-9]{0,19})$/.test(value.through))return null;return {peerId:value.peerId,scoped:true,epoch:value.epoch,through:value.through}}
+ return {peerId:value.peerId};
+ }
   const peerId = typeof value.peerId === 'string' ? value.peerId : typeof value.from === 'string' ? value.from : '';
   if (!peerId || typeof value.isTyping !== 'boolean') return null;
   return {

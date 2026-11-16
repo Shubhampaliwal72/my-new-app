@@ -69,7 +69,7 @@ func normalizeContract(value interface{}, key string) interface{} {
 		return "number"
 	case string:
 		switch key {
-		case "id", "diagnosticId", "ip", "ipAddress", "activeIp", "autoDetectedIp", "advertisedIp", "hostname", "name", "interfaceName", "broadcastInterface", "broadcastIP", "resolvedViaNetworkUtils", "lastSentTarget", "targetAddr", "peerId", "to", "from", "senderPeerId", "targetPeerId", "lastRecvIP", "localAddress", "remoteAddress":
+		case "historyInstance", "id", "diagnosticId", "ip", "ipAddress", "activeIp", "autoDetectedIp", "advertisedIp", "hostname", "name", "interfaceName", "broadcastInterface", "broadcastIP", "resolvedViaNetworkUtils", "lastSentTarget", "targetAddr", "peerId", "to", "from", "senderPeerId", "targetPeerId", "lastRecvIP", "localAddress", "remoteAddress":
 			return "string:<volatile>"
 		}
 		return "string:" + regexp.MustCompile(`127\.0\.0\.1:\d+`).ReplaceAllString(v, "127.0.0.1:<port>")

@@ -15,10 +15,11 @@ test('clear controls are excluded at the message boundary while text saying clea
 });
 
 test('clear dialog defaults to local-only scope and explains both-device delivery',()=>{
- const html=renderToStaticMarkup(React.createElement(ClearChatDialog,{selectedPeer:{id:'peer',displayName:'Alice',ipAddress:'192.0.2.2',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:0},setIsClearChatModalOpen:()=>{},handleConfirmClearChat:async()=>{}}));
+ const html=renderToStaticMarkup(React.createElement(ClearChatDialog,{selectedPeer:{id:'peer',displayName:'Alice',ipAddress:'192.0.2.2',tcpPort:8889,status:'ONLINE',lastSeenEpochMs:0},setIsClearChatModalOpen:()=>{}}));
  assert.match(html,/role="dialog"/);
  assert.match(html,/checked="" value="me"|value="me" checked=""/);
- assert.match(html,/Clear for me/);
- assert.match(html,/when connected/);
+ assert.match(html,/Preparing scope/);
+ assert.match(html,/disabled/);
+ assert.match(html,/while connected/);
  assert.doesNotMatch(html,/8889/);
 });

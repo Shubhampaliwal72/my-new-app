@@ -11,6 +11,7 @@ func cloneMessage(m *domain.MessagePayload) *domain.MessagePayload {
 		return nil
 	}
 	copy := *m
+	copy.HistoryInstance = ""
 	return &copy
 }
 
@@ -43,13 +44,27 @@ func (s *Store) InsertMemory(target string, msg *domain.MessagePayload) bool {
 			}
 		}
 	}
+	if !s.allocateInstanceLocked(target, msg.ID) {
+		return false
+	}
 	s.Messages[target] = append(s.Messages[target], cloneMessage(msg))
 	return true
 }
 
 func (s *Store) PublishStored(msg *domain.MessagePayload) {
+	s.Mu.RLock()
+	key := msg.TargetPeerID
+	if !msg.Outgoing {
+		key = msg.SenderPeerID
+	}
+	if key == "" {
+		key = msg.To
+	}
+	msg.HistoryInstance = s.Clear.Instances[key][msg.ID]
+	event := *msg // Owned local event; LAN encoding strips this local-only marker.
+	s.Mu.RUnlock()
 	s.Diagnostics.Lookup(msg).Mark("stored_in_memory", "memory insertion completed; ACK does not imply disk or UI delivery")
-	s.WSHub.BroadcastTopic("/topic/messages", cloneMessage(msg))
+	s.WSHub.BroadcastTopic("/topic/messages", &event)
 	s.NotifySave()
 }
 
@@ -91,7 +106,14 @@ func (s *Store) GetMessages(peerID string) []*domain.MessagePayload {
 	result := make([]*domain.MessagePayload, 0, len(list))
 	for _, m := range list {
 		if domain.IsConversationMessage(m) {
-			result = append(result, cloneMessage(m))
+			copy := cloneMessage(m)
+			for _, key := range keys {
+				if row := s.Clear.Instances[key][m.ID]; row != "" {
+					copy.HistoryInstance = row
+					break
+				}
+			}
+			result = append(result, copy)
 		}
 	}
 	return result
@@ -113,6 +135,7 @@ func (s *Store) UpdateMessage(msg *domain.MessagePayload) {
 		}
 		for _, stored := range list {
 			if stored.ID == msg.ID {
+				msg.HistoryInstance = s.Clear.Instances[key][msg.ID]
 				if domain.CanTransition(stored.Status, msg.Status) {
 					retrying := stored.Outgoing && stored.Status == domain.Failed && msg.Status == domain.Sending && stored.TargetPeerID == msg.TargetPeerID
 					stored.Status = msg.Status

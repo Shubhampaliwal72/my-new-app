@@ -90,6 +90,9 @@ func main() {
 	}
 	e.discovery.Stop()
 	e.network.Stop()
+	if e.stopClear != nil {
+		e.stopClear()
+	}
 	shutdown, stop := context.WithTimeout(context.Background(), 2*time.Second)
 	defer stop()
 	_ = server.Shutdown(shutdown)

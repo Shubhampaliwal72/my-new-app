@@ -13,6 +13,7 @@ const files=new Map(),scheduledJobs=[];
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
 const groupFixture=require('./groups-fixture.cjs')({peers,profile,broadcast});
 const securityFixture=require('./security-fixture.cjs')({peers});
+const clearFixture=require('./clear-fixture.cjs')({messages,broadcast,requirePaired:target=>securityFixture.requirePaired(target)});
 const ts=require('../../frontend/node_modules/typescript');
 function sourceModule(file){const result={};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('exports',code)(result);return result;}
 const {windowChromeOptions}=sourceModule('electron/src/windowChrome.ts');
@@ -20,6 +21,7 @@ let win,connections=0,fixturePort=0;
 let setupPreferences={...require('../../electron/dist/desktopPreferences.js').emptyPreferences(),startupSupported:true};
 function route(url,body={},method="GET"){
   const pathname=new URL(url,'http://localhost').pathname;
+  const clearResponse=clearFixture.route(url,body,method);if(clearResponse!==undefined)return clearResponse;
   const securityResponse=securityFixture.route(pathname,body,method);if(securityResponse!==undefined)return securityResponse;
   const groupResponse=groupFixture.route(pathname,body,method);if(groupResponse!==undefined)return groupResponse;
   if(pathname==='/api/search'){
@@ -45,7 +47,7 @@ function route(url,body={},method="GET"){
     const existing=messages.find(message=>message.id===body.id&&message.to===body.targetPeerId);
     if(existing){existing.status='SENDING';delete existing.errorMessage;delete existing.errorCode;return existing;}
     const message={...body,from:'me',to:body.targetPeerId,type:'text',outgoing:true,status:'SENDING',timestamp:Date.now()};
-    messages.push(message);return message;
+    clearFixture.mark(message);messages.push(message);return message;
   }
   if(pathname.endsWith('/read'))return {status:'OK'};
   if(pathname.startsWith('/api/messages/')&&method==='DELETE'){messages.length=0;return {status:'OK'};}
@@ -82,7 +84,9 @@ function writeFrame(socket,text){
   const data=Buffer.from(text),header=data.length<126?Buffer.from([0x81,data.length]):Buffer.from([0x81,126,data.length>>8,data.length&255]);
   socket.write(Buffer.concat([header,data]));
 }
-function broadcast(topic,payload){for(const socket of sockets)if(socket.topics.has(topic))writeFrame(socket,`MESSAGE\ndestination:${topic}\n\n${JSON.stringify(payload)}\0`);}
+function broadcast(topic,payload){
+ if(topic==='/topic/messages'&&!payload.groupId&&!['CLEAR_CHAT','TYPING','PING','PONG','READ_RECEIPT'].includes(payload.type)){clearFixture.mark(payload);if(!messages.some(m=>m.id===payload.id))messages.push(payload);}
+for(const socket of sockets)if(socket.topics.has(topic))writeFrame(socket,`MESSAGE\ndestination:${topic}\n\n${JSON.stringify(payload)}\0`);}
 server.on('upgrade',(request,socket)=>{
   const accept=crypto.createHash('sha1').update(request.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n');
@@ -276,13 +280,7 @@ app.whenReady().then(async()=>{
   if(ticks.read===ticks.delivered||!ticks.delivered||Number(ticks.opacity)!==1)throw new Error('Read and delivered ticks are visually indistinguishable');
   checks.push('delivered double ticks use a muted color and read ticks use a distinct highlight');
   fs.writeFileSync(path.join(output,'composer.png'),(await capture()).toPNG());
-  await evaluate(()=>document.querySelector('[aria-label="Clear conversation"]').click());
-  await waitFor(()=>evaluate(()=>!!document.querySelector('[role="dialog"]')),'clear conversation modal opens');
-  await evaluate(()=>document.querySelector('input[value="everyone"]').click());
-  await new Promise(resolve=>setTimeout(resolve,100));
-  fs.writeFileSync(path.join(output,'clear.png'),(await capture()).toPNG());
-  await evaluate(()=>[...document.querySelectorAll('[role="dialog"] button')].find(button=>button.textContent==='Clear for both devices')?.click());
-  await waitFor(()=>evaluate(()=>!document.querySelector('[role="dialog"]')&&!document.querySelector('main [aria-label="Sending"]')),'clear for both leaves no pending control bubble');
+  await require('./durable-clear-smoke.cjs')({evaluate,waitFor,checks,messages,broadcast,peers,profile,clearFixture});
   broadcast('/topic/messages',{...sent,id:'legacy-clear',type:'CLEAR_CHAT',body:'clear',status:'SENDING'});
   await new Promise(resolve=>setTimeout(resolve,150));
   if(await evaluate(()=>!!document.querySelector('main [aria-label="Sending"]')))throw new Error('Legacy clear control rendered as a pending chat');

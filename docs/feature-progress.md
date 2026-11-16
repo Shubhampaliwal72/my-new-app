@@ -9,9 +9,14 @@ Updated 2026-11-16. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 | F37 history-overwrite defect | Fixed/verified; committed `c5c26ff`. Broader F37 reliability remains partial. |
 | S01 / F01 installation identity | Existing implementation verified; committed `abbd11a`. |
 | S02 / F02 explicit device pairing | Implemented with automated verification; committed locally as `a5decfe` at the owner's request. Not pushed. |
-| S03 / F03 authenticated encrypted messaging review | Review/test checkpoint completed; F03 remains PARTIAL pending an approved durable destructive-control replay design. See `s03-direct-security-review.md`. |
+| S03 / F03 authenticated encrypted messaging | Transport verification committed `597dc13`; approved fixed-scope durable Clear Chat implemented and verified. Owner approved committing all S03 work and synchronizing `main`/`dev` at session close. Physical/packaged rollout gates remain; no installer/release. See `s03-durable-clear-results.md`. |
+| S04 / F04 secure group communication | NOT STARTED. Requires a separate evidence-based plan and owner approval. |
 
 Existing search (F12), image gallery (F14) and all other working features are preserved. This is not a claim that every broader security feature is complete. E13/E14 physical Windows checks and the manual rollout matrix remain outstanding.
+
+The sections below are dated checkpoints. Their old stop gates, schema values and test counts are historical; the final S03 record and linked results describe current source.
+
+**Session-close instruction:** the owner approved the S03 commit and updates to all existing desktop branches (`main` and `dev`), then explicitly requested stopping work for today. Earlier "uncommitted" and approval-pending notes below describe the pre-commit checkpoint. The commit containing this note is the S03 implementation checkpoint. Do not start S04 or any further implementation until the owner resumes work; no installer publication is authorized.
 
 ## Completed first: F37 history corruption/future-schema overwrite
 
@@ -284,3 +289,56 @@ Next S03 slice: review and approve concrete versioned destructive-control orderi
 Running list: **F37 defect fixed** (`c5c26ff`, broader F37 partial) → **S01 verified** (`abbd11a`) → **S02 implemented/committed** (`a5decfe`) → **S03 transport verified, control-replay design pending** → **S04 queued**.
 
 **STOP: report this tested checkpoint and ask whether to commit it and approve the next S03 design slice. Do not silently change destructive-control persistence/compatibility or proceed to S04.**
+
+## S03 — verification committed; concrete clear-control design prepared
+
+The owner approved committing the verification checkpoint and preparing the design. Local `main` now contains `597dc13` (`test(security): verify authenticated direct transport boundaries`); no push or release occurred. The prior stop gate is historical. **F03 remains PARTIAL → PARTIAL.**
+
+Read the real clear flow from confirmation UI through local API, transient sender lane, receiver cache and JSON writer. Existing queue acceptance is not a peer completion acknowledgement. Existing local-action/group commit patterns are useful but do not by themselves guarantee safe clear/rollback with concurrent message arrivals.
+
+Prepared [s03-durable-clear-design.md](s03-durable-clear-design.md) with concrete choices: a dedicated paired `lymora-control/1` channel, per-key/current-pairing durable sequence high-water state, strict stale/conflict handling, checked local expected revisions, atomic history/action commit in schema 4, exact-byte migration backup, no legacy clear fallback and honest pending/confirmed/uncertain UI states. Unfinished destructive work pauses after restart; messages/files stay on their current data channel. The proposal covers safe concurrency, bounded storage, missing-history recovery, rollback restrictions, approval scope, planned modules and regression/manual acceptance cases.
+
+**Files changed for this design-only step:** `docs/s03-durable-clear-design.md`, `docs/feature-progress.md`, `docs/security-threat-model.md`. No application functionality, private identity, trust format, history file, installed user data or website changed. No proposed schema/protocol is enabled yet. Tests from `597dc13` remain the verification evidence; no runtime-test rerun is claimed for documentation alone. `git diff --check` passed after drafting. Actual migration/fault/UI compatibility tests are acceptance requirements for the future implementation, not completed results.
+
+Running list: F37 defect fixed (`c5c26ff`, broader reliability partial); S01 identity verified (`abbd11a`); S02 pairing implemented (`a5decfe`); S03 transport verification committed (`597dc13`), durable clear design awaiting approval; S04 not started. Counts remain 4 implemented, 24 partial, 9 missing, 0 broken.
+
+**STOP: ask the owner to approve the four concrete choices in the design before production security/storage/compatibility changes. Their approval to prepare this design is not approval to migrate data or implement it.**
+
+## S03 — approved foundations; mandatory scope preflight stop
+
+The owner approved all four foundations, with explicit mandatory safeguards for delayed delivery, authorized message scope and preservation of newer messages, and required a stop if those safeguards need significant design changes. That condition applies: the previous draft clears the receiver's current content on the first accepted delivery, so a delayed fresh operation could remove messages received after confirmation. Operation counters prevent stale/duplicate actions but do not define a first operation's authorized message set.
+
+**Previous/new F03 status: PARTIAL → PARTIAL.** Prepared [s03-clear-scope-preflight.md](s03-clear-scope-preflight.md), proposing a non-destructive fixed-scope preparation before final confirmation and a commit bound to persisted local message-instance IDs, operation/identity/pairing context and scope digest. Duplicate preparation cannot expand a scope; delayed commits cannot include later messages. Existing local UI/event clearing must also become scope-aware. Offline/expired scope cannot silently become a future unbounded clear.
+
+**Files changed:** `docs/s03-clear-scope-preflight.md`, the status header of `docs/s03-durable-clear-design.md`, `docs/security-threat-model.md`, and `docs/feature-progress.md`. No production code or installed data changed. The exact-byte schema-4 backup/validation and checked atomic commit remain required; failure-injection/physical-power-loss limits are documented rather than claimed as tested. `git diff --check` passed. No runtime tests are claimed for this design-only preflight; previous verification remains commit `597dc13`.
+
+Running list unchanged: F37 defect fixed (`c5c26ff`); S01 verified (`abbd11a`); S02 implemented (`a5decfe`); S03 transport verified (`597dc13`), four foundations approved but fixed-scope amendment pending; S04 not started. No push or installer publication.
+
+**STOP requested by the owner: explain the significant scope change and obtain approval of the fixed-scope prepare/commit amendment before modifying production code.**
+
+## S03 — approved fixed-scope durable Clear Chat implemented
+
+The owner explicitly approved the fixed-scope amendment after the preflight stop and authorized implementation. That approval supersedes the previous pending gate. **Previous F03 status: PARTIAL. New status: IMPLEMENTED at the source/automated verification boundary.** No independent security certification, physical-PC rollout or packaged S03 upgrade is claimed. Full changes, exact file inventory, tests and limits: [s03-durable-clear-results.md](s03-durable-clear-results.md).
+
+- Preserved existing identity, mutual pairing/trust, offline TLS data/file/group flow, JSON architecture, attachments, settings and UI system. No Electron product source, website, release version or installer was changed.
+- Added dedicated authenticated `lymora-control/1` prepare/commit; refused legacy clear and blind API fallback. Persisted fixed local message-instance scopes, per-direction sequences and results. Delayed, replayed, duplicate/out-of-order requests cannot broaden scope to newer or reused-ID messages.
+- Added validated schema 4, checked exact-byte pre-migration backup, writer/startup failure guards and uncertain-replacement write blocking. Missing history with retained trust refuses an empty ledger. Restart retains applied outcomes and pauses unfinished outbound work.
+- Kept local-only default and theme/focus design. Both-device confirmation waits for scope preparation; Pending/Confirmed/Not Confirmed state follows actual peer acknowledgement. Authoritative local history/live-event reconciliation preserves newer messages.
+
+### Final automated results
+
+PASS: Go vet/build and all-package tests; injected write/sync/close/rename/final-barrier failures; actual Windows rename-sharing failure; abrupt subprocess exit after prepare/commit; local-event marker and concurrent/newer-message tests; real paired production control/local HTTP tests; no-fallback/legacy-refusal checks. An isolated old-code test at `597dc13` reproduces the original replay defect; the current regression passes. The actual archived schema-3 reader also refuses a v4 fixture without starting a writer or changing bytes. A 10,000-row fixture measured ~125 ms prepare+commit, ~39.97 MB total allocation and 3.32 MB prepared JSON; it is a local sample, not a scale guarantee.
+
+PASS: frontend lint/type checks, **75/75 frontend tests**, composer, production frontend build, **30/30 Electron desktop tests**, **8/8 identity tests**, explicit Windows OS-key-storage assertions on two isolated launches, renderer smoke with no renderer errors, local-access smoke, **3/3 installer fixture checks**, matching ignored development backend build/stage and existing archived build-014 metadata/preload check (**43 artifacts**). The archived build is not an S03 packaged upgrade. `git diff --check` passes.
+
+Existing unrelated failure: `npm run test:versioning` **17/18**, unchanged packaging-context fixture expects 1.0.0 while the application is 1.0.1 at `test/versioning.test.cjs:209`. One initial desktop maintenance timing assertion exceeded 100 ms during a busy run; the unchanged suite passed on rerun. No timeout was relaxed. Local logs are `.build/s03-*.log`; fixture output was checked explicitly instead of trusting the known native harness exit behavior alone.
+
+### Remaining and next approval gate
+
+NOT VERIFIED: physical two-PC behavior, packaged coordinated S03 upgrade/recovery UX, actual hardware power interruption, real office/firewall/tray/toast combinations, race detector (`CGO_ENABLED=0`) and independent cryptographic review. Read [manual test plan](manual-multi-pc-test-plan.md) and [recovery](history-recovery.md) before rollout. Old executables/intentional whole-profile rollback can undo their own safety policy; do not downgrade an upgraded profile or restore an older clear ledger into current pairing authorization. History/attachments remain unencrypted at rest; manifests and snapshot cloning scale with history. Broader quotas, observability and scale hardening remain separate tasks.
+
+Running list: **F37 defect fixed** `c5c26ff` (broader F37 partial) → **S01 verified** `abbd11a` → **S02 implemented** `a5decfe` → **S03 transport verified** `597dc13`, durable-clear implementation **uncommitted** → **S04 NOT STARTED**. Rollup: **5 implemented, 23 partial, 9 missing, 0 broken**; baseline audit is unchanged. No push, installer/release/publication or installed-user data access occurred.
+
+**Proposed next S04 plan, for approval:** inspect existing creator-signed group revisions, member pairing/recipient authorization, message/file fan-out and queue/restart behavior; map each secure-group requirement to evidence and retain working code; document concrete missing protections, compatibility, migration and test decisions before any cryptographic/trust change. Implement only an approved missing slice and stop again after its tests. This plan does not assume that existing transport encryption is group end-to-end encryption, and it does not authorize redesigning group security.
+
+**STOP: ask whether to commit S03 and obtain separate approval before starting S04. Do not push or publish.**

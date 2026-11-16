@@ -1,11 +1,7 @@
 package storage
 
 import (
-	"encoding/json"
 	"fmt"
-	"github.com/yourname/messenger-backend/internal/domain"
-	log "github.com/yourname/messenger-backend/internal/logging"
-	"os"
 	"sync"
 	"time"
 )
@@ -81,86 +77,21 @@ func (w *DBPersistenceWriter) flushAtomicLocked() error {
 	if w.Store.historyError != nil {
 		return fmt.Errorf("history persistence blocked after failed load: %w", w.Store.historyError)
 	}
-	w.Store.ProfileMu.RLock()
-	profileCopy := w.Store.Profile
-	w.Store.ProfileMu.RUnlock()
-	peersCopy := w.Store.PeerRegistry.Snapshot()
-	scheduledCopy := w.Store.ListScheduled()
-	groupsCopy := w.Store.ListGroupRecords()
-	w.Store.Mu.RLock()
-	localEditsCopy := make(map[string]map[string]domain.LocalMessageEdit, len(w.Store.LocalEdits))
-	for key, edits := range w.Store.LocalEdits {
-		localEditsCopy[key] = make(map[string]domain.LocalMessageEdit, len(edits))
-		for id, edit := range edits {
-			localEditsCopy[key][id] = edit
-		}
-	}
-	deletedCopy := make(map[string]map[string]int64, len(w.Store.DeletedMessages))
-	for key, ids := range w.Store.DeletedMessages {
-		deletedCopy[key] = make(map[string]int64, len(ids))
-		for id, at := range ids {
-			deletedCopy[key][id] = at
-		}
-	}
-	messagesCopy := make(map[string][]*domain.MessagePayload, len(w.Store.Messages))
-	for k, list := range w.Store.Messages {
-		listCopy := make([]*domain.MessagePayload, len(list))
-		for i, message := range list {
-			listCopy[i] = cloneMessage(message)
-		}
-		messagesCopy[k] = listCopy
-	}
-	w.Store.Mu.RUnlock()
-
-	dump := struct {
-		LocalEdits      map[string]map[string]domain.LocalMessageEdit `json:"localEdits,omitempty"`
-		DeletedMessages map[string]map[string]int64                   `json:"deletedMessages,omitempty"`
-		SchemaVersion   int                                           `json:"schemaVersion"`
-		Scheduled       []domain.ScheduledMessage                     `json:"scheduled,omitempty"`
-		Profile         domain.Profile                                `json:"profile"`
-		Peers           map[string]*domain.Peer                       `json:"peers"`
-		Messages        map[string][]*domain.MessagePayload           `json:"messages"`
-		Groups          []domain.GroupRecord                          `json:"groups,omitempty"`
-	}{
-		LocalEdits: localEditsCopy, DeletedMessages: deletedCopy, SchemaVersion: historySchemaVersion, Scheduled: scheduledCopy,
-		Profile:  profileCopy,
-		Peers:    peersCopy,
-		Messages: messagesCopy,
-		Groups:   groupsCopy,
-	}
-
-	data, err := json.MarshalIndent(dump, "", "  ")
-	if err != nil {
+	d := w.Store.snapshotHeader()
+	w.Store.Mu.Lock()
+	if err := w.Store.ensureInstancesLocked(); err != nil {
+		w.Store.Mu.Unlock()
 		return err
 	}
-
-	tmpFile := fmt.Sprintf("%s.tmp.%d", w.DataFile, time.Now().UnixNano())
-	defer os.Remove(tmpFile)
-	file, err := os.OpenFile(tmpFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
+	w.Store.snapshotBody(d)
+	w.Store.Mu.Unlock()
+	if err := w.Store.writeSnapshotTo(d, w.DataFile); err != nil {
 		return err
 	}
-	if _, err = file.Write(data); err == nil {
-		err = file.Sync()
-	}
-	closeErr := file.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	if err := os.Rename(tmpFile, w.DataFile); err != nil {
-		log.Printf("[Persistence] rename failed: %v", err)
-		_ = os.Remove(tmpFile)
-		return err
-	}
-	for _, list := range messagesCopy {
+	for _, list := range d.Messages {
 		for _, message := range list {
-			if message != nil {
-				if w.Store.Diagnostics != nil {
-					w.Store.Diagnostics.DiskFlushed(message)
-				}
+			if message != nil && w.Store.Diagnostics != nil {
+				w.Store.Diagnostics.DiskFlushed(message)
 			}
 		}
 	}

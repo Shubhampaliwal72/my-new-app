@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { messengerApi } from '../../services/api';
 import type { ConversationMessages } from '../../types/messenger';
 import type { usePeers } from '../contacts/usePeers';
-import { MESSAGE_STORAGE_KEY, markConversationRead, mergeHistory, readPersistedMessages, resolveConversation, unreadCounts, reconcilePeerConversations } from './messages';
+import { MESSAGE_STORAGE_KEY, markConversationRead, readPersistedMessages, resolveConversation, unreadCounts, reconcilePeerConversations } from './messages';
 import { peerForKey } from '../contacts/peerIdentity';
 import {readLocalEdit,isRecord} from '../../types/guards';
+import {authoritativeClearHistory} from './clearHistory';
 import {latestLocalEdit} from './localMessages';
 
 type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'> & {activeTab:'chats'|'diagnostics'|'groups'};
@@ -16,6 +17,7 @@ export function useConversations({ selfPeer, peers,activeTab }: Options) {
     catch { return {}; }
   });
 
+  const messagesRef=useRef(messages);messagesRef.current=messages;
   useEffect(()=>{
     const changed=(event:Event)=>{
       const detail=(event as CustomEvent<unknown>).detail;
@@ -63,10 +65,14 @@ export function useConversations({ selfPeer, peers,activeTab }: Options) {
       if (inFlight) return;
       inFlight = true;
       try {
-        const history = await messengerApi.getConversation(selectedPeerId);
-        if (!cancelled && history.length) setMessages(previous => {
+        const startKey=resolveConversation(messagesRef.current,selectedPeerId);
+        const started=messagesRef.current[startKey]||[];
+        const snapshot=await messengerApi.getConversationState(selectedPeerId);
+        const history=snapshot.messages;
+        if (!cancelled) setMessages(previous => {
           const key = resolveConversation(previous, selectedPeerId);
-          return { ...previous, [key]: mergeHistory(previous[key] || [], history) };
+          const next=authoritativeClearHistory(selectedPeerId,previous[key]||[],started,history,snapshot);
+          return next?{ ...previous, [key]: next }:previous;
         });
         if(!cancelled&&history.some(message=>!message.outgoing&&message.status!=='READ'))markLocalConversationAsRead(selectedPeerId);
       } catch { /* Preserve the conversation during a disconnection; the next sync retries. */ }
@@ -75,12 +81,14 @@ export function useConversations({ selfPeer, peers,activeTab }: Options) {
     void sync();
     window.addEventListener('lan_socket_reconnected', sync);
     window.addEventListener('focus', sync);
+    window.addEventListener('lan_history_scope_changed',sync);
     const interval = setInterval(sync, 2000);
     return () => {
       cancelled = true;
       clearInterval(interval);
       window.removeEventListener('lan_socket_reconnected', sync);
       window.removeEventListener('focus', sync);
+      window.removeEventListener('lan_history_scope_changed',sync);
     };
   }, [selectedPeerId,markLocalConversationAsRead]);
 

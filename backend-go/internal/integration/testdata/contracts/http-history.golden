@@ -3,6 +3,7 @@
     {
       "body": "string:contract history",
       "from": "string:\u003cvolatile\u003e",
+      "historyInstance": "string:\u003cvolatile\u003e",
       "id": "string:\u003cvolatile\u003e",
       "outgoing": false,
       "status": "string:DELIVERED",

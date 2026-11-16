@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { messengerApi } from '../../services/api';
 import { messengerSocket } from '../../services/stomp';
 import type { usePeers } from '../contacts/usePeers';
+import {registerClearBoundary,survivesClear} from './clearHistory';
 import { clearConversation, mergeMessage, messageConversation, resolveConversation, sameConversation } from './messages';
 import type { useConversations } from './useConversations';
 type Options = Pick<ReturnType<typeof usePeers>, 'myDisplayName' | 'myProfile' | 'peers' | 'setPeers'> & Pick<ReturnType<typeof useConversations>, 'selectedPeerId' | 'setMessages'> & {activeTab:'chats'|'diagnostics'|'groups'};
@@ -33,7 +34,7 @@ export function useMessagingEvents(options: Options) {
                 return;
             const { peers, selectedPeerId } = latest.current;
             const target = messageConversation(data, peers);
-            if (!target)
+            if (!target || !survivesClear(target,data))
                 return;
             const viewed = !data.outgoing && latest.current.activeTab==='chats' && document.visibilityState==='visible' && document.hasFocus() && !!selectedPeerId && sameConversation(target, selectedPeerId);
             // Keep side effects outside React's state updater, which StrictMode may replay.
@@ -47,7 +48,11 @@ export function useMessagingEvents(options: Options) {
             if (!data.outgoing)
                 clearTyping([data.senderPeerId, data.from, target].filter((key): key is string => !!key));
         });
-        const unsubscribeCleared = messengerSocket.on('messages_cleared', ({ peerId }) => {
+        const unsubscribeCleared = messengerSocket.on('messages_cleared', ({ peerId,scoped,epoch,through }) => {
+ if(scoped){
+ if(epoch&&through&&registerClearBoundary(peerId,{epoch,through}))setMessages(previous=>{const key=resolveConversation(previous,peerId);return {...previous,[key]:(previous[key]||[]).filter(m=>survivesClear(peerId,m))}});
+ window.dispatchEvent(new CustomEvent('lan_history_scope_changed',{detail:{peerId}}));return;
+ }
             setMessages(previous => clearConversation(previous, peerId));
         });
         const unsubscribePeers = messengerSocket.on('peers', incoming => {

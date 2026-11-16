@@ -30,6 +30,7 @@ func (t *Service) StoreIncoming(m domain.MessagePayload, remoteIP string, self *
 	if m.AuthenticatedConversation != "" {
 		canonical = m.AuthenticatedConversation
 	}
+	m.HistoryInstance = ""
 	m.DeletedAt = 0
 	m.EditedAt = 0
 	if len(m.ReplyToMessageID) > 200 {
