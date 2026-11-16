@@ -38,7 +38,11 @@ func securityFixture(t *testing.T, ports ...int) *secureFixture {
 		cfg.TCPPort = ports[0]
 	}
 	cfg.LocalToken = strings.Repeat("a", 64)
-	e := wire(ctx, cfg)
+	e, err := wire(ctx, cfg)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
 	seed := make([]byte, 32)
 	if _, err := rand.Read(seed); err != nil {
 		t.Fatal(err)

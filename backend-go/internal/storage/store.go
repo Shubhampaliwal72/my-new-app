@@ -30,6 +30,10 @@ type Options struct {
 	HopCapacity     int
 }
 type Store struct {
+	// Serialize loading against flushes. A failed reload blocks all subsequent
+	// writes until an explicit successful reload, even during writer shutdown.
+	historyMu       sync.Mutex
+	historyError    error
 	LocalActionsMu  sync.RWMutex
 	LocalEdits      map[string]map[string]domain.LocalMessageEdit
 	DeletedMessages map[string]map[string]int64

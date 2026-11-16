@@ -32,5 +32,9 @@ func newStore(directory string, hub *WSHub) *Store {
 	d := newDiagnosticLog()
 	hub.Diagnostics = d
 	hub.Bus.SetObserver(d)
-	return storage.New(directory, storage.Options{Publisher: hub.Bus, Observer: storageDiagnosticAdapter{d}, LocalIPv4: collectLocalIPv4, SelfCheck: netinfo.IsSelfPeer, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
+	store, err := storage.New(directory, storage.Options{Publisher: hub.Bus, Observer: storageDiagnosticAdapter{d}, LocalIPv4: collectLocalIPv4, SelfCheck: netinfo.IsSelfPeer, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
+	if err != nil {
+		panic(err) // Test fixture construction must never fall back to empty history.
+	}
+	return store
 }

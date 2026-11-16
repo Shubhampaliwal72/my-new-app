@@ -32,3 +32,21 @@ test('production readiness rejects an old plaintext binary or a mismatched devic
   const service=child(`console.log('LYMORA_READY '+JSON.stringify({httpPort:32451,tcpPort:32452,discoveryPort:8888,pid:process.pid,secureProtocol:3,deviceId:'${expected}'}));setTimeout(()=>{},200);`);
   const row=await waitForReady(service,2000,expected);assert.equal(row.deviceId,expected);service.kill();
 });
+
+test('history startup failures explain non-destructive recovery instead of offering an empty history',async()=>{
+  for (const [code, guidance] of [
+    ['HISTORY_UNREADABLE', /preserve a copy of the data folder/],
+    ['HISTORY_SCHEMA_UNSUPPORTED', /compatible Lymora version that created it/]
+  ]) {
+    const service=child(`console.log('LYMORA_START_ERROR ${code}');setTimeout(()=>{},200);`);
+    try {
+      await assert.rejects(waitForReady(service,2000), error => {
+        assert.match(error.message, /original history has not been changed/);
+        assert.match(error.message, guidance);
+        assert.match(error.message, /docs\/history-recovery\.md/);
+        assert.doesNotMatch(error.message, /Please try again|reset|delete/i);
+        return true;
+      });
+    } finally { service.kill(); }
+  }
+});

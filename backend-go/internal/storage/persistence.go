@@ -39,11 +39,16 @@ func (w *DBPersistenceWriter) Notify() {
 	}
 }
 
-// KNOWN-DEFECT: production shutdown neither stops nor joins this writer (fix in Step 3)
+// Production shutdown stops and joins the writer, including its final flush.
 func (w *DBPersistenceWriter) Loop() {
 	defer close(w.DoneCh)
 	var timer *time.Timer
 	var timerCh <-chan time.Time
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 
 	for {
 		select {
@@ -71,6 +76,11 @@ func (w *DBPersistenceWriter) FlushAtomic() error {
 	return w.flushAtomicLocked()
 }
 func (w *DBPersistenceWriter) flushAtomicLocked() error {
+	w.Store.historyMu.Lock()
+	defer w.Store.historyMu.Unlock()
+	if w.Store.historyError != nil {
+		return fmt.Errorf("history persistence blocked after failed load: %w", w.Store.historyError)
+	}
 	w.Store.ProfileMu.RLock()
 	profileCopy := w.Store.Profile
 	w.Store.ProfileMu.RUnlock()
@@ -112,7 +122,7 @@ func (w *DBPersistenceWriter) flushAtomicLocked() error {
 		Messages        map[string][]*domain.MessagePayload           `json:"messages"`
 		Groups          []domain.GroupRecord                          `json:"groups,omitempty"`
 	}{
-		LocalEdits: localEditsCopy, DeletedMessages: deletedCopy, SchemaVersion: 3, Scheduled: scheduledCopy,
+		LocalEdits: localEditsCopy, DeletedMessages: deletedCopy, SchemaVersion: historySchemaVersion, Scheduled: scheduledCopy,
 		Profile:  profileCopy,
 		Peers:    peersCopy,
 		Messages: messagesCopy,

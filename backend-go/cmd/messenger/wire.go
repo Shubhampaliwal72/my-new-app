@@ -31,17 +31,20 @@ type engine struct {
 	bus          *events.Bus
 }
 
-func wire(ctx context.Context, cfg config.Config) *engine {
+func wire(ctx context.Context, cfg config.Config) (*engine, error) {
 	d := diagnostics.New(diagnostics.Limits{Traces: config.TraceCapacity, Phases: config.TracePhaseCapacity, Errors: config.TraceErrorCapacity, Observations: config.ObservationCapacity, BodyBytes: config.ObservationBodyLimit, EventIDBytes: config.ObservationEventIDBytes, DetailBytes: config.ObservationDetailBytes})
 	bus := events.New()
 	bus.SetObserver(d)
+	store, err := storage.New(cfg.DataDir, storage.Options{Publisher: bus, Observer: storageObserver{d}, LocalIPv4: netinfo.CollectLocalIPv4, SelfCheck: netinfo.IsSelfPeer, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
+	if err != nil {
+		return nil, err
+	}
 	hub := wshub.New(ctx, bus)
 	hub.Diagnostics = d
-	store := storage.New(cfg.DataDir, storage.Options{Publisher: bus, Observer: storageObserver{d}, LocalIPv4: netinfo.CollectLocalIPv4, SelfCheck: netinfo.IsSelfPeer, InitialTCPPort: config.DefaultTCPPort, Debounce: config.PersistenceDebounce, ContentWindowMS: config.ContentDuplicateWindowMS, HistoryPage: config.DefaultHistoryPage, HopCapacity: config.HopCapacity})
 	u := discovery.New(ctx, cfg, store, d, bus, transport.Prober{})
 	u.Prewarmer = dynamicPrewarmer{store}
 	u.Strategies = discovery.Strategies{Broadcast: &discovery.BroadcastStrategy{Manager: u}, Sweep: &discovery.SweepStrategy{Manager: u}, Manual: &discovery.ManualStrategy{Manager: u}, Learn: &discovery.LearnFromTCP{Cfg: cfg, Store: store}}
-	return &engine{cfg: cfg, store: store, hub: hub, discovery: u, log: d, bus: bus}
+	return &engine{cfg: cfg, store: store, hub: hub, discovery: u, log: d, bus: bus}, nil
 }
 func (e *engine) wireMessaging() {
 	network := transport.New(e.cfg, e.store, e.log)

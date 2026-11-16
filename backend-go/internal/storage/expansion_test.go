@@ -30,7 +30,10 @@ func stopFeatureStore(s *storage.Store) {
 }
 func featureStore(t *testing.T, dir string) *storage.Store {
 	t.Helper()
-	s := storage.New(dir, storage.Options{Debounce: time.Hour, Publisher: featurePublisher{}, InitialTCPPort: 9001})
+	s, err := storage.New(dir, storage.Options{Debounce: time.Hour, Publisher: featurePublisher{}, InitialTCPPort: 9001})
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { stopFeatureStore(s) })
 	return s
 }

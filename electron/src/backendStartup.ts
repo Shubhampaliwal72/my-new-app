@@ -18,6 +18,8 @@ export function waitForReady(child: ChildProcess, timeoutMs = 15000, expectedDev
       while ((newline = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, newline).trim(); buffer = buffer.slice(newline + 1);
         if (line === 'LYMORA_START_ERROR DATA_IN_USE') { finish(new Error('Another Lymora window is using your chats. Close it, then try again.')); return; }
+        if (line === 'LYMORA_START_ERROR HISTORY_UNREADABLE') { finish(new Error('Lymora could not read or safely back up your saved history. The original history has not been changed. Close Lymora and preserve a copy of the data folder before restoring a known-good backup or correcting file access. Recovery steps: docs/history-recovery.md.')); return; }
+        if (line === 'LYMORA_START_ERROR HISTORY_SCHEMA_UNSUPPORTED') { finish(new Error('Your saved history uses a version this Lymora cannot open. The original history has not been changed. Use the compatible Lymora version that created it, or close Lymora and preserve the data folder before restoring a compatible backup. Recovery steps: docs/history-recovery.md.')); return; }
         if (!line.startsWith('LYMORA_READY ')) continue;
         try {
           const row = JSON.parse(line.slice('LYMORA_READY '.length)) as BackendEndpoint;

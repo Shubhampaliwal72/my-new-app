@@ -22,7 +22,10 @@ func Test3AHTTPAcceptsOnlyLoopback(t *testing.T) {
 	cfg.HTTPPort = port
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	e := wire(ctx, cfg)
+	e, err := wire(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.wireMessaging()
 	defer e.network.Stop()
 	defer func() { close(e.store.PersistenceWriter.StopCh); <-e.store.PersistenceWriter.DoneCh }()

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	appconfig "github.com/yourname/messenger-backend"
 	"github.com/yourname/messenger-backend/internal/config"
 	log "github.com/yourname/messenger-backend/internal/logging"
@@ -36,10 +37,21 @@ func main() {
 		return
 	}
 	if err := backupBeforeSecurity(cfg.DataDir); err != nil {
+		_, _ = os.Stdout.WriteString("LYMORA_START_ERROR HISTORY_UNREADABLE\n")
 		log.Println("[Security] History backup failed; startup cancelled.")
 		return
 	}
-	e := wire(ctx, cfg)
+	e, err := wire(ctx, cfg)
+	if err != nil {
+		code := "HISTORY_UNREADABLE"
+		var schemaErr *storage.UnsupportedHistorySchemaError
+		if errors.As(err, &schemaErr) {
+			code = "HISTORY_SCHEMA_UNSUPPORTED"
+		}
+		_, _ = os.Stdout.WriteString("LYMORA_START_ERROR " + code + "\n")
+		log.Println("[Storage] History could not be opened; original history preserved. See docs/history-recovery.md.")
+		return
+	}
 	if err := e.secure(identity); err != nil {
 		log.Println("[Security] Identity/trust state could not be opened; restore the original security files.")
 		close(e.store.PersistenceWriter.StopCh)

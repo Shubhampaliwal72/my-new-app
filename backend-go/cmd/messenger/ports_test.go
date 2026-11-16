@@ -23,7 +23,10 @@ func TestOccupiedHTTPAndMessagingPortsStartWithActualAdvertisedAddress(t *testin
 	cfg := config.New("port recovery", config.WithDataDir(t.TempDir()), config.WithPorts(httpOwner.Addr().(*net.TCPAddr).Port, 0, tcpOwner.Addr().(*net.TCPAddr).Port))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	e := wire(ctx, cfg)
+	e, err := wire(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.wireMessaging()
 	defer func() { e.network.Stop(); close(e.store.PersistenceWriter.StopCh); <-e.store.PersistenceWriter.DoneCh }()
 	if err := e.network.Start(); err != nil {
