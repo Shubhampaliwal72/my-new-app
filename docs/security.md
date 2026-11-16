@@ -63,6 +63,8 @@ Close the app and preserve the entire actual user-data directory, including Elec
 
 ## Limits and verification
 
+S03 transport verification is recorded in [s03-direct-security-review.md](s03-direct-security-review.md). Automated tests actively reject modified TLS records and captured ciphertext replay within and across sessions. Retained direct messages and local tombstones deduplicate retries across history reload; this is not a permanent replay archive after a chat is cleared. Remote `CLEAR_CHAT` requests are authenticated and scoped to the paired sender, but their duplicate ring is in memory and bounded. Durable destructive-control replay protection after restart/eviction remains an approval-gated F03/X04 design item. Do not infer that a passing transport test establishes complete application-level replay protection.
+
 History and downloaded files remain unencrypted at rest. Same-user malware, compromised endpoints and copies already received by another device are outside these protections. Blocking applies to a public-key identity, not every future key a hostile machine could generate; bounded request/rate controls remain necessary. Users must actually compare codes through a trusted channel; a checkbox cannot establish that a person did so honestly.
 
 See `feature-progress.md` for current automated results and `manual-multi-pc-test-plan.md` for remaining physical/packaged gates. Automated loopback and renderer fixtures do not prove real office LAN, OS toast, packaged upgrade, power-loss or independent cryptographic properties. Historical results in `SECURITY_VERIFICATION.md` are retained as earlier snapshots, not proof of the current S02 policy.

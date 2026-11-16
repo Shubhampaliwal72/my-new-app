@@ -8,8 +8,8 @@ Updated 2026-11-16. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 |---|---|
 | F37 history-overwrite defect | Fixed/verified; committed `c5c26ff`. Broader F37 reliability remains partial. |
 | S01 / F01 installation identity | Existing implementation verified; committed `abbd11a`. |
-| S02 / F02 explicit device pairing | Implemented with automated verification; current changes await the owner's commit decision. |
-| S03 / F03 authenticated encrypted messaging review | Next task; NOT started. Requires the owner's next approval. |
+| S02 / F02 explicit device pairing | Implemented with automated verification; committed locally as `a5decfe` at the owner's request. Not pushed. |
+| S03 / F03 authenticated encrypted messaging review | Review/test checkpoint completed; F03 remains PARTIAL pending an approved durable destructive-control replay design. See `s03-direct-security-review.md`. |
 
 Existing search (F12), image gallery (F14) and all other working features are preserved. This is not a claim that every broader security feature is complete. E13/E14 physical Windows checks and the manual rollout matrix remain outstanding.
 
@@ -244,3 +244,43 @@ During an earlier parallel verification run, the existing large-file streaming t
 Current F01-F37 rollup: 4 implemented, 24 partial, 9 missing, 0 broken; the original audit remains the immutable baseline. This advances only F02 from partial to implemented after the earlier F37 defect fix. Existing F12 search and F14 gallery remain implemented.
 
 **STOP: S02 is complete at the documented verification boundary. Ask the owner whether to commit S02 or authorize the next task; do not start S03 automatically.**
+
+## S03 / F03 — direct transport verification and remaining replay boundary
+
+The owner approved committing S02 and starting the next task on 2026-11-16. S02 is now local commit `a5decfe` (`feat(security): require explicit mutual device pairing`) on `main`; nothing was pushed. The S02 stop gate above is historical. No S04 task has started.
+
+**Previous status: PARTIAL. New status: PARTIAL.** Existing TLS 1.3, paired Ed25519 key verification, first-contact comparison, identity-change warnings/recovery, native offline transport, JSON persistence, UI and file streaming remain unchanged. Added seven top-level regression tests rather than rebuilding working encryption. No production security policy, wire/storage format or dependency was changed.
+
+### Files changed in this checkpoint
+
+| Exact path | Purpose |
+|---|---|
+| `backend-go/internal/security/record_integrity_test.go` | Below-TLS record mutation/replay rejection, actual errors rather than timeout-only acceptance, healthy subsequent sessions |
+| `backend-go/internal/security/data_admission_test.go` | Missing/legacy/ambiguous ALPN and absent client certificate refusal; saved approval reload, fresh TLS admission, retained conversation and revocation |
+| `backend-go/cmd/messenger/direct_admission_test.go` | Production frame ownership/version checks, duplicate re-ACK, checksum/truncation/cleanup and healthy file transfer, actor-scoped clear/live duplicate behavior |
+| `backend-go/internal/storage/direct_dedup_test.go` | Conversation-scoped retained-message/tombstone dedup after persistence reload |
+| `docs/s03-direct-security-review.md` | Evidence matrix, exact remaining application-control replay boundary and proposed next design scope |
+| `docs/security.md` | Document replay guarantees and limits without a stronger encryption claim |
+| `docs/security-threat-model.md` | Record S02 commit/S03 authorization and destructive-control replay review gate |
+| `docs/feature-progress.md` | This checkpoint and running task list |
+
+### Tests and results
+
+| Command | Result |
+|---|---|
+| `go vet ./...`, `go build ./...` | PASS |
+| `go test -p 1 ./... -count=1 -timeout=180s` | PASS all packages, including prior F37/S01/S02 and existing integration/security tests |
+| New TLS/admission/direct-message/file/storage tests with `-count=3` | PASS all six top-level tests and their subcases |
+| `go test ./cmd/messenger -run TestClearRequestScopeAndDuplicateWithinLiveReceiver -count=3 -v -timeout=30s` | PASS separately after that seventh test was added; the full run above preceded this final test addition |
+
+No frontend/Electron/installer product source changed, so the S02 verification evidence is retained without claiming it was rerun. Existing D01 version-fixture mismatch remains unchanged. Race detector not run (`CGO_ENABLED=0`). Physical LAN, packaged restart/upgrade, Windows real-profile migration and independent security review remain manual gates. Tests write only their generated temporary fixtures.
+
+### Remaining work and approval gate
+
+TLS ciphertext modification/replay fails, and retained direct messages/tombstones suppress retry duplicates across storage reload. However `CLEAR_CHAT` relies on an in-memory, bounded duplicate ring: there is no persisted destructive-action revision/ledger. It does not guarantee stale clear rejection after restart/eviction. This is source-verified; tests prove the narrower live-cache behavior and do not claim the cross-restart gap is fixed. See the full review for exact functions and the distinction between a network attacker and an approved endpoint resubmitting a control.
+
+Next S03 slice: review and approve concrete versioned destructive-control ordering/idempotency, atomic JSON persistence, data-preserving migration and mixed-version decisions before implementation. It overlaps the mandatory X04 review; it is not a new group protocol. S04 remains unstarted. Current feature counts stay 4 implemented, 24 partial, 9 missing, 0 broken.
+
+Running list: **F37 defect fixed** (`c5c26ff`, broader F37 partial) → **S01 verified** (`abbd11a`) → **S02 implemented/committed** (`a5decfe`) → **S03 transport verified, control-replay design pending** → **S04 queued**.
+
+**STOP: report this tested checkpoint and ask whether to commit it and approve the next S03 design slice. Do not silently change destructive-control persistence/compatibility or proceed to S04.**
