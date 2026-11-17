@@ -1,0 +1,16 @@
+[package]
+name = "lymora-mls-feasibility"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Research-only crate. Not a member of any Lymora production build.
+[dependencies]
+openmls = "=0.9.2"
+openmls_basic_credential = "=0.6.0"
+openmls_rust_crypto = "=0.6.0"
+openmls_traits = "=0.6.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tls_codec = { version = "0.5", features = ["derive", "serde", "mls"] }
+zeroize = "1.9"

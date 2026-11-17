@@ -4,13 +4,15 @@ Updated 2026-11-17. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 
 ## Current checkpoint
 
+**Latest authorization:** the owner approved committing the completed isolated MLS research locally on `dev`, then preparing a design-only follow-up. The commit containing this note records that research checkpoint. Production behavior, push/release and S05 implementation remain outside this step; earlier uncommitted notes below are historical.
+
 | Task | Current state |
 |---|---|
 | F37 history-overwrite defect | Fixed/verified; committed `c5c26ff`. Broader F37 reliability remains partial. |
 | S01 / F01 installation identity | Existing implementation verified; committed `abbd11a`. |
 | S02 / F02 explicit device pairing | Implemented/verified; commit `a5decfe`, included in yesterday's authorized push to both desktop branches. |
 | S03 / F03 authenticated encrypted messaging | Implemented/verified; commit `ec8f4a7` pushed to `main`/`dev` at the owner's request. Physical/packaged gates remain; no installer/release. See `s03-durable-clear-results.md`. |
-| S04 / F04 secure group communication | Existing transport/membership hardening implemented and tested on `dev`; owner approved committing it and preparing the next group-key design. F04 remains PARTIAL pending reviewed lifecycle decisions; see `s04-group-security-results.md`. |
+| S04 / F04 secure group communication | Existing hardening committed locally on `dev` as `a70c7c8`, not pushed. Approved isolated MLS feasibility completed: [report](s04-mls-feasibility-report.md), 16 Rust + 4 Go scenarios pass. No production MLS; F04 remains PARTIAL pending policy/storage/dependency decisions. |
 | S05 / F05 trust/security controls | NOT STARTED as a roadmap task; do not rebuild existing S02 controls or proceed automatically. |
 
 Existing search (F12), image gallery (F14) and all other working features are preserved. This is not a claim that every broader security feature is complete. E13/E14 physical Windows checks and the manual rollout matrix remain outstanding.
@@ -359,3 +361,33 @@ NOT VERIFIED: physical three-PC/offline removal/rejoin, office/firewall/tray beh
 Running list: **F37 defect fixed** `c5c26ff` (broader partial) → **S01 verified** `abbd11a` → **S02 implemented** `a5decfe` → **S03 implemented/pushed** `ec8f4a7` → **S04 existing-path hardening tested/uncommitted, group-key design pending** → **S05 not started**. Counts unchanged: **5 implemented, 23 partial, 9 missing, 0 broken**. Baseline audit unchanged. No installed-user data access, commit, push or publication in this S04 slice.
 
 **STOP:** report the tested slice, ask whether to commit it and approve the remaining S04 group-key design. Do not mark F04 fully complete or proceed to S05 automatically.
+
+## S04 hardening committed; group-key review prepared
+
+The owner approved committing the tested stage and preparing the next design. Local `dev` now contains **`a70c7c87ae970438e50d1009b83a6c329dbb3470`**, `fix(security): harden durable group state and reviewed retries`. No push, other-branch update, installer or release was performed. The preceding uncommitted/commit-approval notes are historical.
+
+Prepared [s04-group-key-design.md](s04-group-key-design.md). Recommendation: first qualify an established MLS provider in a disposable prototype; do not build a custom shared-key protocol. The proposal preserves existing identity/pairing/owner policy, offline operation and JSON history. It defines consent, removal/rejoin, old-epoch rejection, original-recipient retry, attachment coverage, coordinated upgrades and honest acknowledgement boundaries. Provider choice, Windows/Go integration and a safe secret-store/history commit protocol remain explicit gates, not implemented guarantees.
+
+Research found that OpenMLS is a Rust candidate with Windows support, while the inspected Cisco Go implementation is archived. No library was selected, installed or certified. Consumed key material cannot simply be retained in ordinary history backups while claiming forward secrecy. OS-protected storage does not by itself prevent whole-profile rollback. The prototype must prove crash recovery and account for provider-internal persistence and stale-key copies before a production design is approved.
+
+Documentation-only changes after the commit: this progress file, `s04-group-key-design.md`, `security-threat-model.md` and current stop/status notes in `s04-group-security-results.md`. The baseline audit and product source remain unchanged. Local links/source references and `git diff --check` are checked for this follow-up; runtime tests are not rerun or claimed anew for documentation. Existing S04 test evidence and manual limitations remain in the results document, including the unrelated versioning fixture failure (17/18).
+
+Running list: **F37 defect fixed** `c5c26ff` (broader partial) → **S01 verified** `abbd11a` → **S02 implemented** `a5decfe` → **S03 implemented/pushed** `ec8f4a7` → **S04 hardening committed locally** `a70c7c8`, **key qualification awaiting approval** → **S05 not started**. Counts remain **5 implemented, 23 partial, 9 missing, 0 broken**.
+
+**STOP:** request approval only for the disposable MLS qualification scope in the design. The original master instructions require a reviewed design before a new group encryption protocol. Preparing this proposal is not approval for production integration, a new runtime, schema/wire changes, migration, push or release. The new documentation remains uncommitted pending review.
+
+## S04 isolated MLS feasibility completed, no production integration
+
+The owner approved research/prototyping/testing only and explicitly prohibited production integration. Completed the standalone [prototype](../research/s04-mls/README.md) and [feasibility report](s04-mls-feasibility-report.md). OpenMLS 0.9.2 runs on Windows x64 under an owned Go 1.25 helper. Synthetic traffic works without an internet service, including over existing pairing/TLS APIs on loopback. No production code/build manifest, installed profile, identity, trust record, history, UI, wire format, schema or website changed. No commit, push, merge, installer or release in this research stage.
+
+**Demonstrated:** create/add/remove/rejoin, epoch/key rotation, state agreement, five missed updates followed by ordered catch-up, same-epoch reordering, duplicate rejection, excessive-gap refusal, tampered/group-confused traffic denial, explicit protected snapshot restart and a real helper process restart. Failed loads/save collisions preserve fixture bytes. One public MLS working-group key-package vector validates; this is not full conformance/interoperability certification.
+
+**Reproduced limits:** valid MLS membership alone does not enforce Lymora's original-owner or pairing policy; competing valid commits fork; a missing predecessor cannot be reconstructed from the newest update; old epoch messages are rejected; valid snapshot rollback and abrupt exit before checkpoint allow old messages to be accepted again. Windows DPAPI snapshots do not solve transactional history/outbox/key progress, anti-rollback or old-key deletion. Dependency advisories and an unmaintained build dependency remain recorded gates. Fresh-leaf signature feasibility does not constitute an implemented production credential protocol.
+
+**Verification:** Rust scenarios **16/16 PASS**, release measurement cases **2 PASS**, Go bridge scenarios **4/4 PASS**, Go vet, Rustfmt and Clippy (`-D warnings`) PASS. Existing production `go test -p 1 ./... -count=1 -timeout=180s` PASS all packages. Locked dependency inventory/advisory review completed with explicitly documented limits; no clean-audit claim. Local logs `.build/s04-mls-*`; exact results and release/debug timing distinction in the report. Frontend/Electron/installer tests were not rerun for unchanged product source/manifests; prior S04 evidence and the unrelated version fixture failure remain.
+
+Recommendation: retain current authenticated TLS groups for today's directly connected LAN users while reviewing whether application-layer group ratcheting is required. OpenMLS is a conditional candidate for further qualification, not approved for production. Positive offline/Windows performance supports a design-only follow-up if the owner wants MLS, but identity/owner binding, sequencing, crash-safe secret/history/outbox storage, files, dependencies, migration and independent validation must be resolved first.
+
+Running list: **F37 defect fixed** `c5c26ff` (broader partial) → **S01 verified** `abbd11a` → **S02 implemented** `a5decfe` → **S03 implemented/pushed** `ec8f4a7` → **S04 hardening committed locally** `a70c7c8` + **isolated MLS feasibility completed** → **S05 not started**. **F04 remains PARTIAL**; counts unchanged: **5 implemented, 23 partial, 9 missing, 0 broken**. Baseline audit unchanged.
+
+**STOP after report:** obtain the owner's decision before any production MLS design/integration, branch merge, push, release or S05 work. This research approval must not be interpreted as approval to migrate or enable encryption in existing groups.
