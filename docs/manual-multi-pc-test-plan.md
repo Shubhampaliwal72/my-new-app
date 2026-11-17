@@ -45,3 +45,15 @@ Use only disposable copied test profiles on two Windows PCs. This list is NOT ev
 7. After safe recovery, verify later message events, authoritative history refresh and delayed UI responses cannot restore cleared rows or hide newer ones. Verify tray shutdown joins network/control work before final writer exit.
 
 Follow `history-recovery.md` for non-destructive recovery. Hardware/filesystem durability, independent security review, race testing and an actual packaged S03 upgrade remain release gates beyond current automated evidence.
+
+## S04 existing group security — manual rollout gates
+
+Use three isolated Windows test profiles and copied fixture data. These checks are a plan, not evidence of physical-PC success. Do not migrate real user data, publish an installer or alter group cryptography under this checklist.
+
+1. Pair all devices explicitly, create a group, review/accept invitations and send text/files in both directions. Restart with the same test identities/history and verify owner signatures, local consent and per-member delivery remain.
+2. Inject a fixture-only group creation/consent/revision write failure: no success or invitation publication before the checked commit. Release the obstruction and retry safely; history, local edits, files and queued membership controls remain.
+3. Hold a message/control in FAILED state, mutually re-pair the same device keys, then observe no automatic old-generation resumption. Explicit Retry must keep original IDs/key/payload and recover. Block/reset/replace a member key and verify an old queued item cannot silently retarget it.
+4. Remove an offline member, apply the signed revision on a reachable peer, and test rejection of removed-member text/files there. Reconnect remaining peers and watch pending-update statuses converge. Do not infer that a peer still unaware of removal already enforces it, or that past copies/in-flight bytes can be recalled.
+5. Remove and explicitly re-invite a member: preserve local history, require fresh local consent, reject delayed pre-rejoin departures and old signed revisions. New members must not automatically receive old history. A different paired member must not replace the original signed owner.
+6. Verify creator rename/add/remove/close, member leave/decline and local deletion, both themes, keyboard/focus, small windows/zoom, tray shutdown and packaged upgrade behavior. Automated renderer fixtures cover UI, not real tray/office/firewall behavior.
+7. Preserve whole closed-app fixture profiles before recovery. Review group-key lifecycle and compatibility separately before introducing epoch keys or any stronger encryption claim. Hardware power loss, independent cryptographic review and race detection remain unverified gates.

@@ -7,42 +7,10 @@ import (
 	"strings"
 )
 
-// Lock order: LocalActionsMu -> FlushMu -> historyMu -> header locks -> Mu.
-// Mu stays owned through replacement: direct arrivals/status updates cannot
-// observe a tentative deletion or be overwritten by rollback. The candidate
-// never aliases live maps; a failed write leaves live history untouched.
 func (s *Store) clearTransaction(change func(*historySnapshot) (bool, error)) error {
-	if s.PersistenceWriter == nil {
-		return fmt.Errorf("durable clear storage unavailable")
-	}
-	s.LocalActionsMu.Lock()
-	defer s.LocalActionsMu.Unlock()
-	s.PersistenceWriter.FlushMu.Lock()
-	defer s.PersistenceWriter.FlushMu.Unlock()
-	s.historyMu.Lock()
-	defer s.historyMu.Unlock()
-	if s.historyError != nil {
-		return fmt.Errorf("history recovery required before clearing")
-	}
-	d := s.snapshotHeader()
-	s.Mu.Lock()
-	defer s.Mu.Unlock()
-	s.snapshotBody(d)
-	if err := ensureSnapshotInstances(d); err != nil {
-		return err
-	}
-	changed, err := change(d)
-	if err != nil || !changed {
-		return err
-	}
-	if err = validateClearState(d); err != nil {
-		return err
-	}
-	if err = s.writeSnapshotTo(d, s.PersistenceWriter.DataFile); err != nil {
-		return fmt.Errorf("could not commit clear state; no completion acknowledged: %w", err)
-	}
-	s.Messages, s.LocalEdits, s.Clear = d.Messages, d.LocalEdits, d.Clear
-	return nil
+	return s.historyTransaction(change, func(d *historySnapshot) {
+		s.Messages, s.LocalEdits, s.Clear = d.Messages, d.LocalEdits, d.Clear
+	})
 }
 
 func (s *Store) SetClearOwner(owner string) error {

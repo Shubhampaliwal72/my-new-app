@@ -125,8 +125,9 @@ func (t *Service) ManageGroup(id string, req domain.ManageGroupRequest) (domain.
 		var controls []*domain.MessagePayload
 		for _, wire := range g.Outbox {
 			if domain.DurableGroupControl(wire) && wire.Status == "FAILED" {
-				wire.Status, wire.ErrorMessage, wire.AttemptCount = "SENDING", "", 0
-				wire.NextRetryTime = time.Now().UnixMilli()
+				if err := t.reviewGroupRetry(wire); err != nil {
+					return domain.GroupView{}, err
+				}
 				controls = append(controls, wire)
 			}
 		}

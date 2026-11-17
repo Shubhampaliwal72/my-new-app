@@ -1,6 +1,6 @@
 # Desktop feature progress
 
-Updated 2026-11-16. Baseline: [feature-audit.md](feature-audit.md), commit `36dc533`. The original external instructions and the complete baseline were read. No `featuresaudit.md` file exists in the inspected repository; the existing `docs/feature-audit.md` is the baseline used. It has not been re-audited or rewritten by this slice.
+Updated 2026-11-17. Baseline: [feature-audit.md](feature-audit.md), commit `36dc533`. The original external instructions and the complete baseline were read. No `featuresaudit.md` file exists in the inspected repository; the existing `docs/feature-audit.md` is the baseline used. It has not been re-audited or rewritten by this slice.
 
 ## Current checkpoint
 
@@ -8,13 +8,14 @@ Updated 2026-11-16. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 |---|---|
 | F37 history-overwrite defect | Fixed/verified; committed `c5c26ff`. Broader F37 reliability remains partial. |
 | S01 / F01 installation identity | Existing implementation verified; committed `abbd11a`. |
-| S02 / F02 explicit device pairing | Implemented with automated verification; committed locally as `a5decfe` at the owner's request. Not pushed. |
-| S03 / F03 authenticated encrypted messaging | Transport verification committed `597dc13`; approved fixed-scope durable Clear Chat implemented and verified. Owner approved committing all S03 work and synchronizing `main`/`dev` at session close. Physical/packaged rollout gates remain; no installer/release. See `s03-durable-clear-results.md`. |
-| S04 / F04 secure group communication | NOT STARTED. Requires a separate evidence-based plan and owner approval. |
+| S02 / F02 explicit device pairing | Implemented/verified; commit `a5decfe`, included in yesterday's authorized push to both desktop branches. |
+| S03 / F03 authenticated encrypted messaging | Implemented/verified; commit `ec8f4a7` pushed to `main`/`dev` at the owner's request. Physical/packaged gates remain; no installer/release. See `s03-durable-clear-results.md`. |
+| S04 / F04 secure group communication | Existing transport/membership hardening implemented and tested on `dev`; owner approved committing it and preparing the next group-key design. F04 remains PARTIAL pending reviewed lifecycle decisions; see `s04-group-security-results.md`. |
+| S05 / F05 trust/security controls | NOT STARTED as a roadmap task; do not rebuild existing S02 controls or proceed automatically. |
 
 Existing search (F12), image gallery (F14) and all other working features are preserved. This is not a claim that every broader security feature is complete. E13/E14 physical Windows checks and the manual rollout matrix remain outstanding.
 
-The sections below are dated checkpoints. Their old stop gates, schema values and test counts are historical; the final S03 record and linked results describe current source.
+The sections below are dated checkpoints. Their old stop gates, schema values and test counts are historical; the latest S04 record and linked results describe current source. The owner resumed work and authorized S04 on 2026-11-17, superseding yesterday's session stop for this task only.
 
 **Session-close instruction:** the owner approved the S03 commit and updates to all existing desktop branches (`main` and `dev`), then explicitly requested stopping work for today. Earlier "uncommitted" and approval-pending notes below describe the pre-commit checkpoint. The commit containing this note is the S03 implementation checkpoint. Do not start S04 or any further implementation until the owner resumes work; no installer publication is authorized.
 
@@ -342,3 +343,19 @@ Running list: **F37 defect fixed** `c5c26ff` (broader F37 partial) → **S01 ver
 **Proposed next S04 plan, for approval:** inspect existing creator-signed group revisions, member pairing/recipient authorization, message/file fan-out and queue/restart behavior; map each secure-group requirement to evidence and retain working code; document concrete missing protections, compatibility, migration and test decisions before any cryptographic/trust change. Implement only an approved missing slice and stop again after its tests. This plan does not assume that existing transport encryption is group end-to-end encryption, and it does not authorize redesigning group security.
 
 **STOP: ask whether to commit S03 and obtain separate approval before starting S04. Do not push or publish.**
+
+## S04 / F04 — existing group-path hardening verified; key design remains
+
+Date: 2026-11-17. The owner resumed work after yesterday's authorized commit/push and requested S04 implementation. S03 is `ec8f4a7` on both remote branches. The [S04 plan](s04-group-security-plan.md) was written before production changes and reused baseline evidence. **Previous/new F04: PARTIAL → PARTIAL**; the tested hardening slice is complete, but shared group-key lifecycle and stronger cryptographic claims still require an approved design. Exact files, results and limits: [s04-group-security-results.md](s04-group-security-results.md).
+
+Preserved owner signatures, explicit pairing, signed revisions, original owner pinning, invitation consent, group messaging/files, administration, leave/removal/rejoin rules, offline controls and the UI. Fixed reproduced tentative consent/revision visibility and destructive rollback races using S03's extracted staged transaction. Creation/invitations now commit before dispatch; explicit message/control retry refreshes only approval for the original signed member key, saving the reviewed outbox first. Stale delivery results cannot restore old revision/key/pairing bindings. No new encryption/protocol/schema/trust policy, frontend redesign, installer or website change.
+
+PASS: Go vet/build and final all-package tests including S03; group signature-field tampering, actual paired TLS owner takeover/removal/file refusal, exact-byte I/O failures, restart recovery, concurrent message/ACK preservation, durable creation, real re-pair retries, blocked targets and stale worker results. Three pre-fix regressions failed as expected before their respective fixes and pass now. An initially failing new fixture needed the existing owned-copy empty-map normalization captured in its baseline; no timeouts were changed.
+
+PASS: frontend lint/type checks, 75/75 frontend tests, composer, production build; Electron 30/30 and identity 8/8; explicit Windows OS-storage assertions on two launches; general and dedicated group-management renderer runs with no renderer errors; local-access smoke; installer fixture checks 3/3; current ignored development backend build/stage/hash; 43 existing archived build-014 metadata/preload artifacts (not an S04 packaged upgrade). `git diff --check` passes. Existing unrelated versioning fixture remains 17/18 (expects 1.0.0 versus actual 1.0.1, `test/versioning.test.cjs:209`). Logs: `.build/s04-*.log`.
+
+NOT VERIFIED: physical three-PC/offline removal/rejoin, office/firewall/tray behavior, packaged S04 upgrade, real power loss, race detector (`CGO_ENABLED=0`) or independent security review. Offline peers cannot know unapplied revisions; past/in-flight content cannot be recalled globally. Current per-device TLS fan-out is not a shared epoch-key/ratchet implementation or certified group E2EE. Ordinary message ACK/disk semantics and at-rest plaintext limits remain. New group cryptography must follow a reviewed threat model, membership/key lifecycle, historical access, persistence/recovery and mixed-version design.
+
+Running list: **F37 defect fixed** `c5c26ff` (broader partial) → **S01 verified** `abbd11a` → **S02 implemented** `a5decfe` → **S03 implemented/pushed** `ec8f4a7` → **S04 existing-path hardening tested/uncommitted, group-key design pending** → **S05 not started**. Counts unchanged: **5 implemented, 23 partial, 9 missing, 0 broken**. Baseline audit unchanged. No installed-user data access, commit, push or publication in this S04 slice.
+
+**STOP:** report the tested slice, ask whether to commit it and approve the remaining S04 group-key design. Do not mark F04 fully complete or proceed to S05 automatically.

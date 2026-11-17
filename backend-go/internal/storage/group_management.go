@@ -1,29 +1,38 @@
 package storage
 
-import (
-	"fmt"
-	"github.com/yourname/messenger-backend/internal/domain"
-)
+import "github.com/yourname/messenger-backend/internal/domain"
 
 // Keep history and the latest delivery state while atomically committing a
 // membership revision and its durable notifications before acknowledging it.
 func (s *Store) CommitGroupState(record domain.GroupRecord, controls []*domain.MessagePayload) error {
-	if s.PersistenceWriter == nil {
-		return fmt.Errorf("group persistence unavailable")
-	}
-	s.LocalActionsMu.Lock()
-	defer s.LocalActionsMu.Unlock()
-	s.PersistenceWriter.FlushMu.Lock()
-	defer s.PersistenceWriter.FlushMu.Unlock()
-	s.Mu.Lock()
-	old, exists := s.Groups[record.Group.ID]
+	return s.historyTransaction(func(d *historySnapshot) (bool, error) {
+		record = domain.CopyGroupRecord(record)
+		index := -1
+		for i, old := range d.Groups {
+			if old.Group.ID == record.Group.ID {
+				index = i
+				record.Messages, record.Outbox = old.Messages, old.Outbox
+				break
+			}
+		}
+		prepareGroupCommit(d, &record, controls)
+		if index < 0 {
+			d.Groups = append(d.Groups, record)
+		} else {
+			d.Groups[index] = record
+		}
+		return true, nil
+	}, func(d *historySnapshot) {
+		s.Groups = make(map[string]domain.GroupRecord, len(d.Groups))
+		for _, group := range d.Groups {
+			s.Groups[group.Group.ID] = group
+		}
+		s.LocalEdits, s.DeletedMessages, s.Clear = d.LocalEdits, d.DeletedMessages, d.Clear
+	})
+}
+
+func prepareGroupCommit(d *historySnapshot, record *domain.GroupRecord, controls []*domain.MessagePayload) {
 	key := "group:" + record.Group.ID
-	oldEdits, hadEdits := s.LocalEdits[key]
-	oldDeleted, hadDeleted := s.DeletedMessages[key]
-	if exists {
-		copy := domain.CopyGroupRecord(old)
-		record.Messages, record.Outbox = copy.Messages, copy.Outbox
-	}
 	if record.Outbox == nil {
 		record.Outbox = make(map[string]*domain.MessagePayload)
 	}
@@ -36,7 +45,7 @@ func (s *Store) CommitGroupState(record domain.GroupRecord, controls []*domain.M
 			delete(record.Outbox, id)
 			continue
 		}
-		if e.Kind == "message" && domain.IsPending(wire.Status) && (domain.GroupState(record) != "active" || e.Revision != record.Group.Revision || !domain.GroupHasMember(record.Group, e.RecipientID)) {
+		if e.Kind == "message" && domain.IsPending(wire.Status) && (domain.GroupState(*record) != "active" || e.Revision != record.Group.Revision || !domain.GroupHasMember(record.Group, e.RecipientID)) {
 			wire.Status, wire.ErrorMessage = "FAILED", "Group membership changed before delivery. Review the group before retrying."
 			for i := range record.Messages {
 				if e.Message != nil && record.Messages[i].ID == e.Message.ID {
@@ -50,6 +59,7 @@ func (s *Store) CommitGroupState(record domain.GroupRecord, controls []*domain.M
 	}
 	for _, wire := range controls {
 		record.Outbox[wire.ID] = domain.CopyGroupPayload(wire)
+		applyGroupDelivery(record, wire)
 	}
 	if record.Hidden {
 		record.Messages = []domain.GroupMessage{}
@@ -58,29 +68,7 @@ func (s *Store) CommitGroupState(record domain.GroupRecord, controls []*domain.M
 				delete(record.Outbox, id)
 			}
 		}
-		delete(s.LocalEdits, key)
-		delete(s.DeletedMessages, key)
+		delete(d.LocalEdits, key)
+		delete(d.DeletedMessages, key)
 	}
-	if s.Groups == nil {
-		s.Groups = make(map[string]domain.GroupRecord)
-	}
-	s.Groups[record.Group.ID] = domain.CopyGroupRecord(record)
-	s.Mu.Unlock()
-	if err := s.PersistenceWriter.flushAtomicLocked(); err != nil {
-		s.Mu.Lock()
-		if exists {
-			s.Groups[record.Group.ID] = old
-		} else {
-			delete(s.Groups, record.Group.ID)
-		}
-		if hadEdits {
-			s.LocalEdits[key] = oldEdits
-		}
-		if hadDeleted {
-			s.DeletedMessages[key] = oldDeleted
-		}
-		s.Mu.Unlock()
-		return fmt.Errorf("could not save the group change; try again")
-	}
-	return nil
 }

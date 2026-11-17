@@ -90,32 +90,12 @@ func (s *Store) UpdateGroupDelivery(message *domain.MessagePayload) {
 	s.Mu.Lock()
 	g, exists := s.Groups[e.GroupID]
 	old, ok := g.Outbox[message.ID]
-	if !exists || !ok || !domain.CanTransition(old.Status, message.Status) {
+	if !exists || !ok || old.GroupEnvelope == nil || old.GroupEnvelope.Revision != e.Revision || old.TargetDeviceID != message.TargetDeviceID || old.PairingID != message.PairingID || !domain.CanTransition(old.Status, message.Status) {
 		s.Mu.Unlock()
 		return
 	}
 	g.Outbox[message.ID] = domain.CopyGroupPayload(message)
-	if e.Kind == "message" && e.Message != nil {
-		for i := range g.Messages {
-			m := &g.Messages[i]
-			if m.ID != e.Message.ID {
-				continue
-			}
-			m.Deliveries[e.RecipientID] = message.Status
-			all, pending := true, false
-			for _, status := range m.Deliveries {
-				all = all && status == "DELIVERED"
-				pending = pending || domain.IsPending(status)
-			}
-			if all {
-				m.Status = "DELIVERED"
-			} else if pending {
-				m.Status = "SENDING"
-			} else {
-				m.Status = "FAILED"
-			}
-		}
-	}
+	applyGroupDelivery(&g, message)
 	s.Groups[e.GroupID] = g
 	s.Mu.Unlock()
 	s.NotifySave()

@@ -103,16 +103,16 @@ func (t *Service) CreateGroup(req domain.CreateGroupRequest) (domain.GroupView, 
 	if err := validateGroupDefinition(g.Group); err != nil {
 		return domain.GroupView{}, err
 	}
-	if !t.Groups.PutGroupRecord(g) {
+	if _, exists := t.Groups.GetGroupRecord(id); exists {
 		return domain.GroupView{}, fmt.Errorf("could not create group")
 	}
 	var envelopes []*domain.MessagePayload
 	for _, member := range members[1:] {
 		envelopes = append(envelopes, t.groupEnvelope(g, member, "invite", nil))
 	}
-	t.Groups.QueueGroupEnvelopes(id, envelopes)
-	t.enqueueGroup(envelopes)
-	t.groupChanged(id)
+	if err := t.commitGroupState(g, envelopes); err != nil {
+		return domain.GroupView{}, err
+	}
 	stored, _ := t.Groups.GetGroupRecord(id)
 	return domain.GroupSummary(stored), nil
 }
@@ -153,31 +153,7 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 			if req.FileAttachment != nil && (old.FileAttachment == nil || *old.FileAttachment != *req.FileAttachment) {
 				return domain.GroupMessage{}, fmt.Errorf("message attachment conflicts with stored message")
 			}
-			var retry []*domain.MessagePayload
-			for _, envelope := range g.Outbox {
-				if envelope.GroupEnvelope.Kind == "message" && envelope.GroupEnvelope.Message.ID == req.ID && envelope.Status == "FAILED" {
-					if !domain.GroupHasMember(g.Group, envelope.GroupEnvelope.RecipientID) {
-						continue
-					}
-					envelope.GroupEnvelope.Revision = g.Group.Revision
-					envelope.Status = "SENDING"
-					envelope.ErrorMessage = ""
-					envelope.CreatedAt = time.Now().UnixMilli()
-					envelope.NextRetryTime = envelope.CreatedAt
-					envelope.AttemptCount = 0
-					t.Groups.UpdateGroupDelivery(envelope)
-					retry = append(retry, envelope)
-				}
-			}
-			t.enqueueGroup(retry)
-			t.groupChanged(id)
-			updated, _ := t.Groups.GetGroupRecord(id)
-			for _, m := range updated.Messages {
-				if m.ID == req.ID {
-					return m, nil
-				}
-			}
-			return old, nil
+			return t.retryGroupMessage(g, old)
 		}
 	}
 	if req.ReplyToMessageID != "" {
@@ -242,8 +218,8 @@ func (t *Service) RetryGroupInvitations(id string) error {
 		}
 		envelopes = append(envelopes, t.groupEnvelope(g, member, "invite", nil))
 	}
-	t.Groups.QueueGroupEnvelopes(id, envelopes)
-	t.enqueueGroup(envelopes)
-	t.groupChanged(id)
-	return nil
+	if len(envelopes) == 0 {
+		return nil
+	}
+	return t.commitGroupState(g, envelopes)
 }

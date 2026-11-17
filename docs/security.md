@@ -62,6 +62,14 @@ A v2 file is rejected by the old version-1 reader. Do not restore the old trust 
 
 Close the app and preserve the entire actual user-data directory, including Electron `Local State`, security files, trust/history backups and attachments before manual recovery. OS protection may require the original Windows user/machine. No portable plaintext seed export or automatic key regeneration is provided. See `history-recovery.md` for non-destructive history recovery; a damaged trust file must not be replaced by an empty file or hand-edited into an approved state.
 
+## Group security and S04 hardening
+
+Existing groups use owner-signed membership/revisions and direct per-recipient approved TLS connections. The original owner key is retained across revisions; another genuinely paired member cannot take it over. Join/rejoin requires local consent. Signed removals reject old membership traffic after the receiving device applies the revision; offline devices learn changes asynchronously. Already received content cannot be recalled.
+
+S04 now stages owner creation, consent, membership changes, invitations and explicit retry metadata through checked history replacement before publication/dispatch. A failed commit cannot expose tentative consent or roll back over a concurrent arrival/ACK. Post-replacement uncertainty retains the existing write-block/recovery guard. Explicit message/control retry refreshes only current approval for the original signed member key; background stale pairing tokens remain denied and no replacement key is silently substituted. Stale revision/key/pairing worker results cannot overwrite the reviewed outbox binding.
+
+History schema, wire protocol and trust policy did not change. There is no shared application group key, epoch distribution or ratchet; do not label this verified group E2EE or instantaneous global revocation. New group cryptography needs an explicitly reviewed design. See [S04 results](s04-group-security-results.md) for evidence, remaining design and manual gates.
+
 ## Limits and verification
 
 S03 transport verification is recorded in [s03-direct-security-review.md](s03-direct-security-review.md); the approved remaining clear-control fix is implemented in [S03 results](s03-durable-clear-results.md). Automated tests reject modified TLS records and captured ciphertext replay within/across sessions. Retained direct messages and tombstones deduplicate retries across history reload; this is not a permanent individual-message replay archive after intentional clear.
