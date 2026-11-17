@@ -4,7 +4,7 @@ Updated 2026-11-17. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 
 ## Current checkpoint
 
-**Latest authorization:** the owner approved committing the completed isolated MLS research locally on `dev`, then preparing a design-only follow-up. The commit containing this note records that research checkpoint. Production behavior, push/release and S05 implementation remain outside this step; earlier uncommitted notes below are historical.
+**Latest authorization:** the owner approved committing the completed architecture documentation and updating both existing desktop branches, `dev` and `main`, locally and on origin. The commit containing this note records that documentation checkpoint; final Git refs verify synchronization. The [architecture decision](s04-mls-architecture-decision.md) **defers production MLS**, preserving current TLS groups. The owner wants a website task before returning to the [S05 handoff](s05-trust-controls-handoff.md); S05 implementation is on hold. No production MLS or installer/release is authorized. Earlier uncommitted/no-push approval notes below are historical.
 
 | Task | Current state |
 |---|---|
@@ -12,8 +12,8 @@ Updated 2026-11-17. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 | S01 / F01 installation identity | Existing implementation verified; committed `abbd11a`. |
 | S02 / F02 explicit device pairing | Implemented/verified; commit `a5decfe`, included in yesterday's authorized push to both desktop branches. |
 | S03 / F03 authenticated encrypted messaging | Implemented/verified; commit `ec8f4a7` pushed to `main`/`dev` at the owner's request. Physical/packaged gates remain; no installer/release. See `s03-durable-clear-results.md`. |
-| S04 / F04 secure group communication | Existing hardening committed locally on `dev` as `a70c7c8`, not pushed. Approved isolated MLS feasibility completed: [report](s04-mls-feasibility-report.md), 16 Rust + 4 Go scenarios pass. No production MLS; F04 remains PARTIAL pending policy/storage/dependency decisions. |
-| S05 / F05 trust/security controls | NOT STARTED as a roadmap task; do not rebuild existing S02 controls or proceed automatically. |
+| S04 / F04 secure group communication | Hardening `a70c7c8`, isolated research `f976105` and the architecture-documentation checkpoint are included in the owner's authorized dev/main synchronization. Lifecycle review/design complete; production MLS DEFERRED. Current TLS groups preserved; F04 remains PARTIAL. |
+| S05 / F05 trust/security controls | [Scoped handoff](s05-trust-controls-handoff.md) prepared; implementation ON HOLD while the owner supplies the website task. Preserve S02 controls; do not proceed automatically. |
 
 Existing search (F12), image gallery (F14) and all other working features are preserved. This is not a claim that every broader security feature is complete. E13/E14 physical Windows checks and the manual rollout matrix remain outstanding.
 
@@ -391,3 +391,25 @@ Recommendation: retain current authenticated TLS groups for today's directly con
 Running list: **F37 defect fixed** `c5c26ff` (broader partial) → **S01 verified** `abbd11a` → **S02 implemented** `a5decfe` → **S03 implemented/pushed** `ec8f4a7` → **S04 hardening committed locally** `a70c7c8` + **isolated MLS feasibility completed** → **S05 not started**. **F04 remains PARTIAL**; counts unchanged: **5 implemented, 23 partial, 9 missing, 0 broken**. Baseline audit unchanged.
 
 **STOP after report:** obtain the owner's decision before any production MLS design/integration, branch merge, push, release or S05 work. This research approval must not be interpreted as approval to migrate or enable encryption in existing groups.
+
+## S04 architecture review complete; production MLS deferred
+
+The owner approved committing the previous research and a design-only follow-up. Research is now committed locally on `dev` as **`f9761057b5f6982870798aec73ed1ddc86f88072`**, `test(security): qualify isolated MLS group lifecycle prototype`. No push/main update/release. The prior notes about uncommitted research are historical; this new architecture documentation remains uncommitted for review.
+
+Prepared [s04-mls-architecture-decision.md](s04-mls-architecture-decision.md), covering all requested identity/pairing binding, original-owner privileges, deterministic ordering, offline recovery, atomic key/history/outbox state, compatibility, dependency/packaging gates, failure tests and migration/rollback rules. It distinguishes proposed invariants from implemented guarantees. A valid full-profile rollback cannot be prevented/detected reliably using rollbackable local counters and DPAPI alone; transactional persistence and secret erasure remain separate unproved gates. Estimated complexity is high, roughly 8–14 full-time engineer-weeks plus external review under stated assumptions, not a schedule or approved work budget.
+
+**Decision: defer production MLS and retain authenticated TLS groups.** This applies the owner's explicit condition for substantial complexity. No new provider, protocol, trust model, schema, file format, key store, UI or production messaging behavior was implemented. Existing device identities, pairing, messages, attachments and scopes remain untouched. F04 stays PARTIAL rather than pretending shared MLS keys or all security guarantees are implemented. S04's lifecycle review is recorded and further MLS engineering is deferred.
+
+Prepared [s05-trust-controls-handoff.md](s05-trust-controls-handoff.md). Existing code already includes known-device list/status, pending requests, comparison, block/reset and conversation pairing notices; do not rebuild them from the old audit. Proposed next small slice is read-only security-status presentation where inspection confirms a gap, using existing shared state and authenticated actions. S05 is next in the queue but not implemented because the owner also explicitly requires stopping after this design report before further implementation.
+
+Verification for this documentation-only step: local Markdown links and cited source paths, `git diff --check`, and product/research source comparison against `f976105`; no runtime test rerun claimed. Existing prototype evidence remains 16 Rust scenarios + 4 Go bridge checks, format/lint/vet and full production Go suite. Physical/packaged/power-loss/independent-review limits remain; the prior unrelated version fixture failure is unchanged. Only the previous research commit trimmed an extra trailing blank line in its new Cargo manifest before committing; no behavior changed.
+
+Running list: **F37 defect fixed** `c5c26ff` (broader partial) → **S01 verified** `abbd11a` → **S02 implemented** `a5decfe` → **S03 implemented/pushed** `ec8f4a7` → **S04 hardening** `a70c7c8` + **research** `f976105`, architecture complete, **production MLS deferred** → **S05 next, not implemented**. Counts unchanged: **5 implemented, 23 partial, 9 missing, 0 broken**. Baseline audit unchanged.
+
+**STOP:** report the deferral/design and request approval for the scoped S05 implementation. Do not continue MLS engineering, start S05 automatically, push, merge or publish a release.
+
+## Architecture checkpoint and branch synchronization authorized
+
+The owner subsequently requested committing this design documentation on the desktop repository and updating all its existing branches. Inspected local/remote branches: `dev` and `main`; fetched origin before synchronization and found no remote-only commits. Commit only reviewed documentation, then fast-forward `main` to `dev` and use normal non-force pushes for both branches. Verify local/remote commit equality and a clean working tree. Do not recreate branches or rewrite history.
+
+This authorization supersedes the earlier no-push gate only for this desktop branch update. It does not activate MLS, package/publish an installer, change installed data or start S05. Research remains outside production builds. The owner will provide a separate Lymora website task next, then return to S05. Website files were not changed by this desktop synchronization.

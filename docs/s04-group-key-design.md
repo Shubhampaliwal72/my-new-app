@@ -2,6 +2,8 @@
 
 **Latest status:** the owner approved isolated qualification only. The [feasibility report](s04-mls-feasibility-report.md) records completed Windows/OpenMLS and Go bridge experiments. Production integration remains unapproved and is not recommended until the documented policy, storage and dependency gates are resolved. The proposal below is the pre-prototype design record, not a description of enabled functionality.
 
+**Subsequent design decision:** research is committed as `f976105`; the separately approved [architecture review](s04-mls-architecture-decision.md) is complete. Production MLS is **DEFERRED** because complexity is substantial. Retain current authenticated TLS groups; proceed next to the documented S05 handoff only after the required implementation approval. Earlier approval requests below remain historical.
+
 Date: 2026-11-17. Code checkpoint: `a70c7c87ae970438e50d1009b83a6c329dbb3470` on local `dev`, not pushed. **Design only: no new protocol, dependency, key store or migration is enabled.** F04 remains PARTIAL; S05 has not started. The owner approved committing the tested hardening and preparing this proposal. Production cryptographic changes still require a reviewed design under the original implementation instructions.
 
 ## Recommendation and decision

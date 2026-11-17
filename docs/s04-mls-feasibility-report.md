@@ -4,6 +4,8 @@ Date: **2026-11-17**. Production checkpoint: **`a70c7c8` on local `dev`**. Owner
 
 **Commit checkpoint:** the owner subsequently approved committing this completed research and starting a design-only follow-up. The commit containing this note records the tested prototype and prior design documents; earlier uncommitted notes describe the pre-commit state. No push or production MLS is authorized.
 
+**Latest decision:** that research commit is `f976105`. The approved [architecture follow-up](s04-mls-architecture-decision.md) is complete and defers production MLS under the owner's complexity condition. This report preserves the original experiment results; no further integration is scheduled. [S05](s05-trust-controls-handoff.md) is queued next, implementation not started.
+
 ## Decision
 
 **MLS is technically feasible over offline LAN transport on this Windows/Go stack. It is not ready for production Lymora integration.** OpenMLS **0.9.2** is the best-supported candidate from this evaluation for further qualification, with a Go-owned native helper as the demonstrated bridge. This is a conditional research recommendation, not approval of that architecture or a claim that the helper is production-safe.
