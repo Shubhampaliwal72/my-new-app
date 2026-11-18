@@ -169,7 +169,7 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 	if errors.As(err, &unsupported) || errors.As(err, &denied) {
 		m.Status = "FAILED"
 		m.ErrorMessage = err.Error()
-		m.ErrorCode = domain.SecurityErrorCode(err)
+		m.ErrorCode = domain.DeliveryErrorCode(err)
 		t.Store.UpdateMessage(m)
 		t.Publisher.BroadcastTopic("/topic/messages", m)
 		return true, 0
@@ -179,6 +179,7 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 	m.NextRetryTime = time.Now().Add(delay).UnixMilli()
 	// A temporary network failure stays SENDING; only expiry presents a failure.
 	m.ErrorMessage = ""
+	m.ErrorCode = domain.DeliveryErrorCode(err)
 	t.Store.UpdateMessage(m)
 	trace.Failure(err)
 	return false, delay

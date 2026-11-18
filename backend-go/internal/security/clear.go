@@ -106,7 +106,7 @@ func (m *Manager) ExchangeClear(ctx domain.ClearContext, request domain.ClearReq
 	}
 	conn, err := m.dialApproved(ctx.Remote, c.Address, ControlProtocol, 3*time.Second)
 	if err != nil {
-		return reply, fmt.Errorf("both PCs need the updated clear control; no legacy fallback was attempted: %w", err)
+		return reply, fmt.Errorf("clear control was not confirmed; check compatible builds and pairing on both PCs; no legacy fallback was attempted: %w", err)
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))

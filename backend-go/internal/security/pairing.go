@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
 	"net"
 	"sync"
 	"time"
@@ -130,7 +131,11 @@ func (m *Manager) startPair(target string) error {
 		defer func() { m.mu.Lock(); delete(m.requests, target); m.mu.Unlock() }()
 		conn, err := m.client(target, PairProtocol, "", 5*time.Second)
 		if err != nil {
-			m.recordPairError(target, "Could not reach this device. Check that Lymora is open on both PCs, then try again.")
+			reason := "Could not reach this device. Check that Lymora is open on both PCs, then try again."
+			if domain.DeliveryErrorCode(err) == "SECURE_CONNECTION_FAILED" {
+				reason = "A secure pairing connection was not established. Check for compatible updated Lymora builds on both PCs, then start pairing again."
+			}
+			m.recordPairError(target, reason)
 			return
 		}
 		defer conn.Close()
@@ -144,6 +149,7 @@ func (m *Manager) startPair(target string) error {
 		}
 		var remote hello
 		if readControl(conn, &remote) != nil || !validHello(remote) {
+			m.recordPairError(target, "A compatible pairing reply was not received. Check for compatible updated Lymora builds on both PCs, then start pairing again. No device was approved.")
 			return
 		}
 		key, err := certificateKey(conn.ConnectionState())

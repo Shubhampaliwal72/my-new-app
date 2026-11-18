@@ -16,5 +16,8 @@ func retryWindowMS(m *domain.MessagePayload) int64 {
 }
 
 func retryFailure(m *domain.MessagePayload) string {
+	if guidance := domain.ConnectionGuidance(m.ErrorCode); guidance != "" {
+		return guidance
+	}
 	return fmt.Sprintf("Couldn't reach this device after %d seconds. Check that it is online, then choose Retry.", retryWindowMS(m)/1000)
 }

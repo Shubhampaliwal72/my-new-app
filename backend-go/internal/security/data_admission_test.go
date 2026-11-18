@@ -22,6 +22,12 @@ func TestDataAdmissionRefusesMissingOrLegacyProtocolAndCertificate(t *testing.T)
 		{"legacy-data", []string{"lymora-data/3"}, false},
 		{"legacy-automatic", []string{AutoProtocol}, false},
 		{"legacy-pairing", []string{"lymora-pair/1"}, false},
+		{"future-data", []string{"lymora-data/999"}, false},
+		{"future-pairing", []string{"lymora-pair/999"}, false},
+		{"future-control", []string{"lymora-control/999"}, false},
+		{"future-discovery", []string{"lymora-discovery/999"}, false},
+		{"unknown-capability", []string{"future-fast-files/1"}, false},
+		{"mixed-current-future", []string{DataProtocol, "lymora-data/999"}, false},
 		{"ambiguous-alpn", []string{DataProtocol, PairProtocol}, false},
 		{"missing-client-certificate", []string{DataProtocol}, true},
 	} {

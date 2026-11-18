@@ -29,10 +29,10 @@ func ACK(id, status string) []byte {
 func ValidateACK(data []byte, id, status string) error {
 	var ack Acknowledgement
 	if err := json.Unmarshal(data, &ack); err != nil {
-		return fmt.Errorf("invalid ACK JSON: %w", err)
+		return domain.ConnectionFailure{Code: "PROTOCOL_UNCONFIRMED", Reason: "invalid ACK JSON", Cause: err}
 	}
 	if ack.ProtocolVersion != Version || ack.Type != "ACK" || ack.ID != id || ack.Status != status {
-		return fmt.Errorf("unexpected ACK version/type/id/status: %+v", ack)
+		return domain.ConnectionFailure{Code: "PROTOCOL_UNCONFIRMED", Reason: fmt.Sprintf("unexpected ACK version/type/id/status: %+v", ack)}
 	}
 	return nil
 }
@@ -40,11 +40,11 @@ func EncodeFrame(message interface{}) ([]byte, error) {
 	switch m := message.(type) {
 	case *domain.MessagePayload:
 		copy := *m
-		copy.HistoryInstance = ""
+		copy.HistoryInstance, copy.ErrorCode, copy.ErrorMessage = "", "", ""
 		copy.ProtocolVersion = Version
 		message = copy
 	case domain.MessagePayload:
-		m.HistoryInstance = ""
+		m.HistoryInstance, m.ErrorCode, m.ErrorMessage = "", "", ""
 		m.ProtocolVersion = Version
 		message = m
 	}

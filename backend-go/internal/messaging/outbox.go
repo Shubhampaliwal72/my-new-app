@@ -66,6 +66,9 @@ func (obs *OutboxService) ProcessOutbox() {
 			if !domain.DurableGroupControl(envelope) && now-envelope.CreatedAt >= config.OutboxExpiryMS {
 				envelope.Status = "FAILED"
 				envelope.ErrorMessage = "Device did not receive this group event within 30 seconds. Retry when it is online."
+				if guidance := domain.ConnectionGuidance(envelope.ErrorCode); guidance != "" {
+					envelope.ErrorMessage = guidance
+				}
 				groups.UpdateGroupDelivery(envelope)
 				obs.Publisher.BroadcastTopic("/topic/groups", map[string]string{"groupId": envelope.GroupEnvelope.GroupID})
 			} else if envelope.NextRetryTime <= now {

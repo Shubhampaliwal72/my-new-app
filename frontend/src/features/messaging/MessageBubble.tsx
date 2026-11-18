@@ -79,7 +79,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
     {/* Per-message failed row with Not delivered, Retry, and Delete */}
     {msg.outgoing && msg.status === 'FAILED' && (
       <div className="message-failure">
-      {issue&&<p>{issue==='changed'?'This device’s saved connection changed. Reconnect it, then retry.':'This device is blocked. Review Device privacy to resume messaging.'}</p>}
+      {(issue||msg.errorMessage)&&<p>{issue?(issue==='changed'?'This device’s saved connection changed. Reconnect it, then retry.':'This device is blocked. Review Device privacy to resume messaging.'):msg.errorMessage}</p>}
       <div
         className={`flex items-center gap-1.5 mt-1 text-[11px] select-none font-sans ${'text-error'
           }`}

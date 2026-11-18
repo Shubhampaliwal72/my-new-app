@@ -27,6 +27,7 @@ func (t *Service) deliverGroup(envelope *domain.MessagePayload, trace *diagnosti
 	if err == nil {
 		envelope.Status = "DELIVERED"
 		envelope.ErrorMessage = ""
+		envelope.ErrorCode = ""
 		t.Groups.UpdateGroupDelivery(envelope)
 		t.groupChanged(envelope.GroupEnvelope.GroupID)
 		return true, 0
@@ -36,6 +37,7 @@ func (t *Service) deliverGroup(envelope *domain.MessagePayload, trace *diagnosti
 	if errors.As(err, &denied) {
 		envelope.Status = "FAILED"
 		envelope.ErrorMessage = err.Error()
+		envelope.ErrorCode = domain.DeliveryErrorCode(err)
 		t.Groups.UpdateGroupDelivery(envelope)
 		t.groupChanged(envelope.GroupEnvelope.GroupID)
 		return true, 0
@@ -43,6 +45,7 @@ func (t *Service) deliverGroup(envelope *domain.MessagePayload, trace *diagnosti
 	envelope.AttemptCount++
 	delay := t.Policy.Delay(envelope.AttemptCount)
 	envelope.NextRetryTime = time.Now().Add(delay).UnixMilli()
+	envelope.ErrorCode = domain.DeliveryErrorCode(err)
 	t.Groups.UpdateGroupDelivery(envelope)
 	return false, delay
 }

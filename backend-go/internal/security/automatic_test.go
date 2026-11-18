@@ -85,21 +85,25 @@ func TestSignedGroupMemberCannotBypassPairing(t *testing.T) {
 }
 func TestPairingRejectsUnsupportedHelloWithoutSavingKey(t *testing.T) {
 	a, b := newFixture(t), newFixture(t)
-	conn, err := a.manager.client(b.self.ID, PairProtocol, "", time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(time.Second))
-	if err = writeControl(conn, hello{Version: 999, Port: a.self.TCPPort}); err != nil {
-		t.Fatal(err)
-	}
-	var reply hello
-	if readControl(conn, &reply) == nil {
-		t.Fatal("invalid hello accepted")
-	}
-	if b.manager.Trusted(a.manager.Identity.ID) {
-		t.Fatal("malformed request saved trust")
+	for _, version := range []int{0, 1, 3, 999} {
+		conn, err := a.manager.client(b.self.ID, PairProtocol, "", time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.SetDeadline(time.Now().Add(time.Second))
+		if err = writeControl(conn, hello{Version: version, Port: a.self.TCPPort}); err != nil {
+			conn.Close()
+			t.Fatal(err)
+		}
+		var reply hello
+		err = readControl(conn, &reply)
+		conn.Close()
+		if err == nil {
+			t.Fatal("invalid hello accepted", version)
+		}
+		if b.manager.Trusted(a.manager.Identity.ID) {
+			t.Fatal("malformed request saved trust", version)
+		}
 	}
 }
 func TestSimultaneousRequestsConvergeWithoutImplicitApproval(t *testing.T) {

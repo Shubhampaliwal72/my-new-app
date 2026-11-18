@@ -19,7 +19,7 @@ func (m *Manager) tlsConfig(protocol, expected string) *tls.Config {
 				return err
 			}
 			if state.NegotiatedProtocol != protocol {
-				return fmt.Errorf("secure protocol mismatch; update both devices")
+				return domain.ConnectionFailure{Code: "SECURE_CONNECTION_FAILED", Reason: "secure protocol mismatch; update both devices"}
 			}
 			id := DeviceID(key)
 			if id == m.Identity.ID {
@@ -42,12 +42,12 @@ func (m *Manager) client(address, protocol, expected string, timeout time.Durati
 	defer cancel()
 	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	if err != nil {
-		return nil, err
+		return nil, domain.ConnectionFailure{Code: "CONNECTION_UNAVAILABLE", Reason: "could not reach the other PC", Cause: err}
 	}
 	conn := tls.Client(raw, m.tlsConfig(protocol, expected))
 	if err = conn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		return nil, fmt.Errorf("encrypted connection failed; check that both PCs are running the updated Lymora: %w", err)
+		return nil, domain.ConnectionFailure{Code: "SECURE_CONNECTION_FAILED", Reason: "encrypted connection failed; check compatible updated Lymora builds and pairing on both PCs", Cause: err}
 	}
 	return conn, nil
 }
@@ -75,7 +75,7 @@ func (m *Manager) dialApproved(target, address, protocol string, timeout time.Du
 	var ready map[string]string
 	if readControl(conn, &ready) != nil || ready["ready"] != contact.DeviceID || writeControl(conn, map[string]string{"ready": m.Identity.ID}) != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("peer did not admit the paired connection; review pairing on both PCs")
+		return nil, domain.ConnectionFailure{Code: "PAIRING_UNCONFIRMED", Reason: "peer did not admit the paired connection; review pairing on both PCs"}
 	}
 	_ = conn.SetDeadline(time.Time{})
 	if err = m.recordEndpoint(contact.DeviceID, address); err != nil {

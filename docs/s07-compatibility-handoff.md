@@ -1,6 +1,6 @@
 # S07 / F07 — proposed compatibility review after S06
 
-Prepared 2026-11-18. **Not implemented or independently approved.** Preserve current explicit pairing/TLS/current-key admission and schema-4 history safety. Do not introduce MLS, an automatic-trust option, silent fallback, new security rollout or real-profile migration from this handoff.
+Prepared 2026-11-18; subsequently approved by the owner after S06. The bounded review/guidance batch is implemented and tested, uncommitted: [results](s07-compatibility-results.md), [matrix](s07-compatibility-matrix.md). This original proposal is retained as scope history. Preserve current explicit pairing/TLS/current-key admission and schema-4 history safety. Do not introduce MLS, an automatic-trust option, silent fallback, new security rollout or real-profile migration from this handoff.
 
 ## Existing evidence to reuse
 

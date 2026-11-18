@@ -73,3 +73,17 @@ test('targeted reconnect reuses the privacy dialog and explains explicit retry w
  const blocked=renderToStaticMarkup(React.createElement(DevicePrivacyContent,{status:{contacts:[{...contacts[0],revoked:true}]},busy:false,confirm:'',setConfirm:()=>{},action:()=>{},target:contacts[0].conversation}));
  assert.match(blocked,/This device is blocked/);assert.match(blocked,/>Unblock device<\/button>/);
 });
+
+test('delivery recovery is visible without hover and never offers key reset for compatibility alone',()=>{
+ const base:Message={id:'failed-protocol',from:'me',to:'192.0.2.2:8889',body:'Keep my content',timestamp:1,outgoing:true,status:'FAILED'};
+ for(const [code,reason] of [['SECURE_CONNECTION_FAILED','A secure connection was not established. Check compatible updated builds and pairing, then choose Retry.'],['PROTOCOL_UNCONFIRMED','Delivery was not confirmed. Check compatible updated builds, then choose Retry.'],['CONNECTION_UNAVAILABLE','Could not reach this PC. Check the local network, then choose Retry.']]){
+  const msg={...base,errorCode:code,errorMessage:reason};
+  const props={msg,selectedPeerId:msg.to,handleCancelMessage:()=>{},handleRetryMessage:()=>{},handleDeleteMessage:()=>{}};
+  const markup=renderToStaticMarkup(React.createElement(MessageBubble,props));
+  assert.ok(markup.includes('<p>'+reason+'</p>'));
+  assert.match(markup,/Keep my content/);assert.match(markup,/>Retry<\/button>/);assert.match(markup,/>Delete<\/button>/);
+  assert.doesNotMatch(markup,/>Reconnect device<\/button>|>Device privacy<\/button>/);
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(MessageBubble,{...props,msg:{...msg,status:'DELIVERED'}})),/message-failure/);
+  assert.equal(connectionIssue(msg),null);
+ }
+});

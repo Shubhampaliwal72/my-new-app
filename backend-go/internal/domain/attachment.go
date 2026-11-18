@@ -12,7 +12,7 @@ const GroupFileOffer = "LYMORA_GROUP_FILE_V1"
 type FileUnsupportedError struct{}
 
 func (FileUnsupportedError) Error() string {
-	return "The other device needs the updated app to receive files."
+	return ConnectionGuidance("FILE_PROTOCOL_UNCONFIRMED")
 }
 
 type FileAttachment struct {

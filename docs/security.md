@@ -54,6 +54,8 @@ The application connection exchanges a bounded encrypted identity readiness ackn
 
 Old `lymora-direct/1`, `lymora-data/3`, `lymora-pair/1` application paths are refused. Update both PCs together. There is no hidden automatic-trust compatibility option. The unchanged message-envelope version is distinct from the newly versioned TLS admission policy.
 
+S07 preserves these gates and adds conservative local recovery information. TCP unavailable, secure handshake unconfirmed, paired admission unconfirmed and invalid ACK are separate diagnostic categories; none certifies a peer's software version or changes trust. Retry expiry retains the last attempt's category in the existing local errorCode; wire copies omit local diagnostics. Direct failed-message explanations are visible without hover. Existing key-change/block recovery keeps priority. See the [protocol matrix](s07-compatibility-matrix.md), [verification](s07-compatibility-results.md) and [office upgrade procedure](s07-office-upgrade.md). Physical mixed-version rollout remains unverified.
+
 ## Existing profile migration
 
 The v1 file did not record whether a saved key came from automatic learning or human approval. All v1 accepted records therefore become **legacy-unverified**; no old key is promoted by assumption.
