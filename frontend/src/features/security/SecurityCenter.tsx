@@ -5,22 +5,25 @@ import { securityAction, isPaired, type SecurityStatus } from './api';
 import {useNotify} from '../../components/ui/Notifications';
 import {useDeviceSecurity} from './DeviceSecurityProvider';
 import PairingRequests from './PairingRequests';
+import {contactMatchesTarget} from './securitySummary';
 
 export function DevicePrivacyContent({ status, busy, confirm, setConfirm, action, target, onReset }: {
  status: SecurityStatus; busy: boolean; confirm: string; setConfirm: (value: string) => void;
  action: (operation: () => Promise<unknown>) => void; target?: string; onReset?:()=>void;
 }) {
- const contacts=status.contacts.filter(c=>!target||c.conversation===target||c.address===target);
- const candidates=(status.candidates||[]).filter(peer=>peer.deviceId!==status.deviceId&&(!target||peer.id===target));
+ const contacts=status.contacts.filter(c=>!target||contactMatchesTarget(c,target));
+ const pairingTarget=contacts.find(c=>c.deviceId===target)?.address||target;
+ const candidates=(status.candidates||[]).filter(peer=>peer.deviceId!==status.deviceId&&(!target||peer.id===pairingTarget));
  return <>
   {target&&contacts.some(c=>c.revoked)&&<p>This device is blocked. Review its saved key before pairing a replacement.</p>}
   <p>Compare the pairing code and approve on both PCs before sharing messages or files. Existing chats stay here.</p>
   <p className="ui-muted">Previously saved keys need re-verification. Update Lymora on both PCs; older automatic connections cannot be used.</p>
-  <PairingRequests status={status} busy={busy} action={action}/>
+  <PairingRequests status={status} busy={busy} action={action} target={target}/>
   <section><h3>Known devices</h3>{!contacts.length&&<p className="ui-muted">No approved key for this conversation yet.</p>}
    {contacts.map(contact=><article key={contact.deviceId} className="security-request">
     <strong>{contact.name}</strong><span className="ui-muted">{contact.revoked?'Blocked':isPaired(contact)?'Paired · codes confirmed':'Needs re-verification'}</span>
     <details><summary>Device fingerprint</summary><code className="pairing-fingerprint">{contact.fingerprint}</code></details>
+    {isPaired(contact)&&<p className="ui-muted">Codes confirmed on this PC: {new Date(contact.approvedAt!).toLocaleString()}. This saved approval does not confirm an active connection.</p>}
     {contact.revoked?<button className="ui-button" disabled={busy||contact.verification==='reset'} onClick={()=>action(()=>securityAction('unblock',{id:contact.deviceId}))}>Unblock device</button>:<>
      {!isPaired(contact)&&<button className="ui-button" disabled={busy} onClick={()=>action(()=>securityAction('pair',{target:contact.address}))}>Pair device</button>}
      <button className="ui-button" disabled={busy} onClick={()=>action(()=>securityAction('revoke',{id:contact.deviceId}))}>Block device</button>
@@ -31,7 +34,7 @@ export function DevicePrivacyContent({ status, busy, confirm, setConfirm, action
    </article>)}
   </section>
   <section><h3>Nearby devices</h3>{candidates.map(peer=><article key={peer.id} className="security-request"><strong>{peer.displayName}</strong><span className="ui-muted">{peer.id}</span><button className="ui-button" disabled={busy||contacts.some(c=>(c.conversation===peer.id||c.address===peer.id)&&isPaired(c))} onClick={()=>action(()=>securityAction('pair',{target:peer.id}))}>Pair device</button></article>)}
-   {target&&!candidates.some(p=>p.id===target)&&<button className="ui-button" disabled={busy} onClick={()=>action(()=>securityAction('pair',{target}))}>Request pairing for this device</button>}
+   {pairingTarget&&!candidates.some(p=>p.id===pairingTarget)&&<button className="ui-button" disabled={busy} onClick={()=>action(()=>securityAction('pair',{target:pairingTarget}))}>Request pairing for this device</button>}
   </section>
   <details className="ui-advanced"><summary>How pairing works</summary><p>Both people compare the same code through a trusted channel and approve the current request. Later connections check the saved key. Blocking preserves your history. Local history is not encrypted on disk.</p>{status.fingerprint&&<><p>Your device fingerprint</p><code className="pairing-fingerprint">{status.fingerprint}</code></>}</details>
  </>;

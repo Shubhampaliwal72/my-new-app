@@ -1,12 +1,13 @@
 import {useState} from 'react';
 import {securityAction,type SecurityStatus} from './api';
 
-export default function PairingRequests({status,busy,action}:{status:SecurityStatus;busy:boolean;action:(operation:()=>Promise<unknown>)=>void}){
- const sessions=(status.sessions||[]).filter(s=>['compare','confirming','waiting'].includes(s.state));
+export default function PairingRequests({status,busy,action,target}:{status:SecurityStatus;busy:boolean;action:(operation:()=>Promise<unknown>)=>void;target?:string}){
+ const matching=(status.sessions||[]).filter(s=>!target||s.address===target||s.deviceId===target||status.contacts.some(c=>c.deviceId===s.deviceId&&(c.conversation===target||c.address===target)));
+ const sessions=matching.filter(s=>['compare','confirming','waiting'].includes(s.state)&&s.expiresAt>Date.now());
  const [selected,setSelected]=useState(''),[comparedId,setComparedId]=useState('');
  const current=sessions.find(s=>s.id===selected)||sessions[0];
  const compared=!!current&&comparedId===current.id;
- if(!current){const issue=(status.sessions||[]).filter(s=>s.state==='failed'||s.state==='expired').sort((a,b)=>b.expiresAt-a.expiresAt)[0];return issue?<details><summary>Recent pairing issue</summary><p>{issue.error||'Pairing ended. Request pairing again when both PCs are ready.'}</p></details>:null}
+ if(!current){const issue=matching.filter(s=>s.state==='failed'||s.state==='expired'||['compare','confirming','waiting'].includes(s.state)&&s.expiresAt<=Date.now()).sort((a,b)=>b.expiresAt-a.expiresAt)[0];return issue?<details><summary>Recent pairing issue</summary><p>{issue.error||'Pairing ended. Request pairing again when both PCs are ready.'}</p></details>:null}
  const contact=status.contacts.find(c=>c.deviceId===current.deviceId);
  const link=contact?.conversation||current.address;
  return <section aria-label="Pairing requests"><h3>Pairing requests ({sessions.length})</h3>

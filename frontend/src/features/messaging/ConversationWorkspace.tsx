@@ -73,7 +73,7 @@ export default function ConversationWorkspace({
       favoritePeerIds={favoritePeerIds}
     />
 
-    {selectedPeerId&&<ConversationPairingNotice target={selectedPeerId}/>}
+    {selectedPeerId&&<ConversationPairingNotice target={selectedPeerId} empty={!(messages[selectedPeerId]||[]).some(message=>!message.deletedAt)}/>}
     {/* Conversation history */}
     <MessageList historyNavigation={focusedMessageId?<button className="ui-button" onClick={clearMessageFocus}>Return to latest messages</button>:undefined}
       conversationMessages={messages[selectedPeerId||'']||[]} onReply={handleReply} onJump={id=>focusMessage(selectedPeerId||'',id)}

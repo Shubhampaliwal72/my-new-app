@@ -1,5 +1,7 @@
 # S05 handoff after MLS deferral
 
+**2026-11-18 update:** owner approval supersedes this historical waiting gate. The scoped implementation is complete; see [S05 results](s05-trust-controls-results.md) and the latest [progress checkpoint](feature-progress.md). The proposal below is retained as the pre-implementation design, not the current task status.
+
 Date: 2026-11-17. **Queued next, not implemented.** The owner approved S04 architecture documentation and instructed deferral of production MLS if complexity is substantial. The [decision](s04-mls-architecture-decision.md) applies that condition. The owner also explicitly required stopping after the design report before further implementation; this handoff prepares that next approval, not an automatic S05 change.
 
 ## Preserve existing S02/S03/S04 behavior

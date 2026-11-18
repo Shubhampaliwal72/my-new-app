@@ -1,7 +1,7 @@
 ﻿// UI fixture only: general smoke peers start explicitly pre-paired. Security
 // scenarios clear them and exercise approval. Real TLS/migration is tested in Go.
 module.exports = function securityFixture({peers}) {
- const contacts=[],sessions=[];let sequence=0;
+ const contacts=[],sessions=[];let sequence=0,readGate=null,unavailable=false;
  const remember=target=>{
   const peer=peers.find(p=>p.id===target);
   if(peer&&!contacts.some(c=>c.conversation===target&&!c.revoked))contacts.push({deviceId:'device-'+(++sequence),name:peer.displayName,conversation:target,address:target,fingerprint:'f'.repeat(64),revoked:false,verification:'paired',approvedAt:Date.now()});
@@ -9,6 +9,17 @@ module.exports = function securityFixture({peers}) {
  peers.forEach(peer=>remember(peer.id));
  return {
   contacts,sessions,target:peers[0].id,
+  setUnavailable(value){unavailable=value},
+  holdNextRead(){
+   let release;const promise=new Promise(resolve=>{release=resolve});
+   const gate={promise,release,started:false};readGate=gate;return gate;
+  },
+  async read(){
+   if(unavailable)throw new Error('Fixture service unavailable');
+   const snapshot=structuredClone({deviceId:'self',fingerprint:'e'.repeat(64),contacts,sessions,candidates:peers});
+   const gate=readGate;if(gate){readGate=null;gate.started=true;await gate.promise}
+   return snapshot;
+  },
   forget(){contacts.length=0;sessions.length=0},
   seedApproved(){peers.forEach(peer=>remember(peer.id))},
   replaceRequest(){const old=sessions.find(s=>s.state==='compare');if(!old)throw new Error('No comparison to replace');old.state='cancelled';sessions.push({...old,id:(++sequence).toString(16).padStart(64,'0'),comparison:'b'.repeat(64),state:'compare',expiresAt:Date.now()+120000})},

@@ -18,6 +18,14 @@ Open a conversation and choose **Review device**, or use **Settings → Privacy 
 
 The shared poller performs bounded, non-overlapping local requests and does not create another STOMP connection. Histories stay readable while sending is paused. The notice describes pairing state; it does not assert that a person's real-world identity has been independently certified or that an offline connection is currently active.
 
+## S05 security-status presentation
+
+The conversation header's **Paired key** action reports saved mutual code approval, separately from online/offline presence. It does not certify a currently open TLS session, a person's identity, or disk encryption. Unknown/loading/unavailable, pending, expired/failed, legacy, blocked and reset states have different labels. A paired explanation appears for an empty conversation; other chats retain the compact header action while warnings remain visible. These are UI notices, never fake messages persisted into history.
+
+Device privacy shows the saved approval time and fingerprint. Requests opened from a conversation or group member are scoped to that target; the general Privacy entry still lists all requests. Refreshes remain one bounded poller. After a successful security action, cached approval is invalidated, an older in-flight result is discarded, and a queued refresh checks the new state. Backend admission remains authoritative.
+
+Group settings explain creator-signed membership and show each remote member's saved pairing against its exact signed device ID. A newly paired key at the same address is not the old signed member. Reviewing a member closes the group dialog before opening the shared Device privacy dialog. No group-wide secure badge or MLS/E2EE claim is added; membership, pairing, delivery and knowledge of offline changes remain separate.
+
 ## Protocol and compatibility
 
 | Boundary | Current value |

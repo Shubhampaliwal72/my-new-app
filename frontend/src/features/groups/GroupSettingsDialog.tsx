@@ -9,6 +9,8 @@ import {peerForKey} from '../contacts/peerIdentity';
 import {groupsApi} from './api';
 import {groupState,groupStateLabel,type Group,type GroupChange} from './types';
 import GroupMemberPicker from './GroupMemberPicker';
+import GroupSecurityDetails from '../security/GroupSecurityDetails';
+import {openDeviceSecurity} from '../security/api';
 
 type Confirmation={title:string;description:string;label:string;change:GroupChange};
 type Props={group:Group;peers:Peer[];close:()=>void;reload:()=>Promise<void>;manage:(id:string,change:GroupChange)=>Promise<void>};
@@ -52,6 +54,7 @@ export default function GroupSettingsDialog({group,peers,close,reload,manage}:Pr
      return <div className="group-member-row" key={member.id}><span className="ui-avatar" aria-hidden="true">{getInitials(displayName)}</span><div><strong>{displayName}{self?' (You)':''}</strong><Presence online={self||peer?.status==='ONLINE'} self={self}/>{!self&&invitation&&<small className={invitation==='FAILED'?'text-error':'text-muted'}>{invitation==='DELIVERED'?'Invitation delivered':invitation==='FAILED'?'Invitation not delivered':'Sending invitation…'}</small>}</div>{member.id===group.ownerId?<span className="group-creator"><Crown size={13}/>Creator</span>:canManage&&<button className="ui-icon-button text-error" disabled={busy} aria-label={`Remove ${displayName} from group`} data-tooltip="Remove member" onClick={()=>{setError('');setConfirmation({title:`Remove ${displayName}?`,description:'This device will no longer be a member. The change reaches offline devices when they reconnect. Existing local history is kept.',label:'Remove member',change:{action:'remove',revision,memberId:member.id}})}}><UserMinus size={17}/></button>}</div>;
     })}</div>
    </section>
+   <GroupSecurityDetails group={group} review={target=>{close();openDeviceSecurity(target)}}/>
    {(pending>0||failed>0)&&<div className="group-sync-status" role="status"><p>{pending>0?`Changes waiting for ${pending} device${pending===1?'':'s'}. They will sync when reachable.`:`Updates could not reach ${failed} device${failed===1?'':'s'}.`}</p>{failed>0&&<button className="ui-button" disabled={busy} onClick={()=>void execute({action:'retry',revision})}><RefreshCw size={14}/>Retry group changes</button>}</div>}
    {canManage&&Object.values(group.invitations).some(status=>status==='FAILED')&&<button className="ui-button" disabled={busy} onClick={()=>void retryInvites()}><RefreshCw size={15}/>Resend failed invitations</button>}
    <section className="group-settings-section group-danger-zone"><h3>Group controls</h3>{canManage?<><p className="ui-muted">As creator, you manage members and can close this group for everyone. Histories remain on each PC.</p><button className="ui-button ui-danger" disabled={busy} onClick={()=>confirm('close')}><Trash2 size={15}/>Close group for everyone</button></>:!owner&&(state==='active'||state==='invited')?<button className="ui-button ui-danger" disabled={busy} onClick={()=>confirm('leave')}><LogOut size={15}/>{state==='invited'?'Decline invitation':'Leave group'}</button>:null}

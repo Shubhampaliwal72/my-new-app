@@ -1,4 +1,5 @@
 import ConversationTools from './ConversationTools';
+import ConversationSecurity from '../security/ConversationSecurity';
 import { Star, Trash2 } from "lucide-react";
 import Presence from '../../components/ui/Presence';
 import { getInitials } from '../../components/IdentityCard';
@@ -26,6 +27,7 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
       <div>
         <div className="conversation-title">
           <span>{selectedPeer.id === 'self-station' ? `${selectedPeer.displayName} (You)` : selectedPeer.displayName}</span>
+          <ConversationSecurity target={selectedPeer.id}/>
         </div>
         {selectedPeer && (typingPeers.has(selectedPeer.id) || typingPeers.has(selectedPeer.displayName) || typingPeers.has(selectedPeer.ipAddress) || (selectedPeer.id === 'self-station' && isLocallyTypingRef.current)) ? (
           <div className="conversation-typing">

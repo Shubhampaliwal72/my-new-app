@@ -8,7 +8,7 @@ const http = new BackendHttpClient();
 export const securityStatus = () => http.request<SecurityStatus>('/api/security', {}, 1800);
 export const securityAction = async (action: string, values: { id?: string; target?: string; link?: string } = {}) => {
  const result=await http.request('/api/security', { method: 'POST', body: JSON.stringify({ action, ...values }) });
- window.dispatchEvent(new Event('lymora:security-refresh'));return result;
+ window.dispatchEvent(new CustomEvent('lymora:security-refresh',{detail:{changed:true}}));return result;
 };
 export const groupSecurityAction = (id: string, action: 'secure' | 'accept') => http.request('/api/groups/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
 export function openDeviceSecurity(target?: string, reset=false) { window.dispatchEvent(new CustomEvent('lymora:security', { detail: {target,reset} })); }

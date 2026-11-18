@@ -160,7 +160,7 @@ app.whenReady().then(async()=>{
   ipcMain.handle('open-notification-settings',()=>{notificationSettingsOpened++;});
   ipcMain.handle('revoke-network-access',()=>{setupPreferences={...setupPreferences,completed:false,lanAccess:false}});
   ipcMain.on('quit-setup',()=>{});
-  ipcMain.handle('invoke-backend',(_event,{path:routePath,body,method})=>{requests.push(routePath);try{return {ok:true,status:200,data:route(routePath,body,method)}}catch(error){return {ok:false,status:400,data:{errorMessage:error.message}}}});
+  ipcMain.handle('invoke-backend',async(_event,{path:routePath,body,method})=>{requests.push(routePath);try{return {ok:true,status:200,data:routePath==='/api/security'&&method==='GET'?await securityFixture.read():route(routePath,body,method)}}catch(error){return {ok:false,status:400,data:{errorMessage:error.message}}}});
   for(const [name,value]of Object.entries({'get-local-ip':profile.ipAddress,'get-hostname':profile.hostname,'get-all-adapters':[{name:'Test adapter',ip:profile.ipAddress}],'get-network-interfaces':{},'get-pending-chat':null,'ping-backend':{ok:true},'get-backend-status':{isProcessRunning:true},'get-process-metrics':null,'get-diagnostics':{scope:'test-host'}}))ipcMain.handle(name,()=>value);
   win=new BrowserWindow({...windowChromeOptions(process.platform),show:false,width:1200,height:800,webPreferences:{preload:isolatedPreload,contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,offscreen:true}});
   win.webContents.on('console-message',(_event,level,message)=>{if(level>=3)errors.push(message);});
@@ -189,6 +189,10 @@ app.whenReady().then(async()=>{
   }
   if(process.env.LYMORA_SECURITY_RECOVERY_ONLY){
     await require('./security-smoke.cjs')({win,evaluate,waitFor,checks,securityFixture,messages,broadcast,capture,output});
+    await finish();return;
+  }
+  if(process.env.LYMORA_S05_ONLY){
+    await require('./trust-controls-smoke.cjs')({win,evaluate,waitFor,checks,securityFixture,groupFixture,peers,profile,broadcast,capture,output});
     await finish();return;
   }
   await require('./composer-layout-smoke.cjs')({win,evaluate,waitFor,checks});

@@ -1,10 +1,10 @@
 # Desktop feature progress
 
-Updated 2026-11-17. Baseline: [feature-audit.md](feature-audit.md), commit `36dc533`. The original external instructions and the complete baseline were read. No `featuresaudit.md` file exists in the inspected repository; the existing `docs/feature-audit.md` is the baseline used. It has not been re-audited or rewritten by this slice.
+Updated 2026-11-18. Baseline: [feature-audit.md](feature-audit.md), commit `36dc533`. The original external instructions and the complete baseline were read. No `featuresaudit.md` file exists in the inspected repository; the existing `docs/feature-audit.md` is the baseline used. It has not been re-audited or rewritten by this slice.
 
 ## Current checkpoint
 
-**Latest authorization:** the owner approved committing the completed architecture documentation and updating both existing desktop branches, `dev` and `main`, locally and on origin. The commit containing this note records that documentation checkpoint; final Git refs verify synchronization. The [architecture decision](s04-mls-architecture-decision.md) **defers production MLS**, preserving current TLS groups. The owner wants a website task before returning to the [S05 handoff](s05-trust-controls-handoff.md); S05 implementation is on hold. No production MLS or installer/release is authorized. Earlier uncommitted/no-push approval notes below are historical.
+**Latest authorization (2026-11-18):** the owner resumed desktop work and approved S05 implementation/testing after the website task. **S05 is implemented and automated verification passes**, with physical/packaged gates still outstanding. See [S05 results](s05-trust-controls-results.md). The earlier S04 architecture checkpoint was committed/pushed as `1de718a`; the [architecture decision](s04-mls-architecture-decision.md) still **defers production MLS**. No installed profile, trust policy, protocol or schema was changed. This S05 work is uncommitted; no push, installer or release. [S06](s06-attachment-protection-plan.md) is the next proposed task, not implemented. Historical stop/approval notes below are superseded only for S05.
 
 | Task | Current state |
 |---|---|
@@ -13,11 +13,12 @@ Updated 2026-11-17. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 | S02 / F02 explicit device pairing | Implemented/verified; commit `a5decfe`, included in yesterday's authorized push to both desktop branches. |
 | S03 / F03 authenticated encrypted messaging | Implemented/verified; commit `ec8f4a7` pushed to `main`/`dev` at the owner's request. Physical/packaged gates remain; no installer/release. See `s03-durable-clear-results.md`. |
 | S04 / F04 secure group communication | Hardening `a70c7c8`, isolated research `f976105` and the architecture-documentation checkpoint are included in the owner's authorized dev/main synchronization. Lifecycle review/design complete; production MLS DEFERRED. Current TLS groups preserved; F04 remains PARTIAL. |
-| S05 / F05 trust/security controls | [Scoped handoff](s05-trust-controls-handoff.md) prepared; implementation ON HOLD while the owner supplies the website task. Preserve S02 controls; do not proceed automatically. |
+| S05 / F05 trust/security controls | IMPLEMENTED in source and verified: existing pairing/privacy actions retained; header status, exact-key group details, scoped requests and refresh-race protection added. [Results](s05-trust-controls-results.md). Uncommitted; physical/packaged checks remain. |
+| S06 / F06 local interfaces/attachments | PARTIAL; existing controls preserved. [Next plan](s06-attachment-protection-plan.md) prepared. Resource policy/implementation needs next-task approval. |
 
 Existing search (F12), image gallery (F14) and all other working features are preserved. This is not a claim that every broader security feature is complete. E13/E14 physical Windows checks and the manual rollout matrix remain outstanding.
 
-The sections below are dated checkpoints. Their old stop gates, schema values and test counts are historical; the latest S04 record and linked results describe current source. The owner resumed work and authorized S04 on 2026-11-17, superseding yesterday's session stop for this task only.
+The sections below are dated checkpoints. Their old stop gates, schema values and test counts are historical; the latest S05 record and linked results describe current source. The owner resumed S04 on 2026-11-17 and S05 on 2026-11-18. Earlier session-close instructions do not block this newly authorized work.
 
 **Session-close instruction:** the owner approved the S03 commit and updates to all existing desktop branches (`main` and `dev`), then explicitly requested stopping work for today. Earlier "uncommitted" and approval-pending notes below describe the pre-commit checkpoint. The commit containing this note is the S03 implementation checkpoint. Do not start S04 or any further implementation until the owner resumes work; no installer publication is authorized.
 
@@ -413,3 +414,17 @@ Running list: **F37 defect fixed** `c5c26ff` (broader partial) → **S01 verifie
 The owner subsequently requested committing this design documentation on the desktop repository and updating all its existing branches. Inspected local/remote branches: `dev` and `main`; fetched origin before synchronization and found no remote-only commits. Commit only reviewed documentation, then fast-forward `main` to `dev` and use normal non-force pushes for both branches. Verify local/remote commit equality and a clean working tree. Do not recreate branches or rewrite history.
 
 This authorization supersedes the earlier no-push gate only for this desktop branch update. It does not activate MLS, package/publish an installer, change installed data or start S05. Research remains outside production builds. The owner will provide a separate Lymora website task next, then return to S05. Website files were not changed by this desktop synchronization.
+
+## S05 / F05 — trust/security controls implemented and verified
+
+2026-11-18: the owner resumed S05 after the website work. **F05 PARTIAL → IMPLEMENTED in source with automated verification; physical/packaged validation remains.** Preserved S02 known-device/request/comparison/block/unblock/reset controls instead of rebuilding them. Added a compact saved-pairing header action and actual-state notices, targeted Device privacy requests/approval time, and exact signed-member key summaries in existing group settings. Saved approval, online presence, membership and delivery are distinct; no live-session/E2EE claim or group-wide secure badge. Empty conversations show the paired explanation; other chats keep the header action while warnings remain.
+
+Fixed a shared poller race: after a successful local security action, invalidate cached approval and old in-flight responses, then execute the queued refresh. The new held-response renderer regression confirms a pre-block snapshot cannot restore the paired badge/composer. No new endpoint, poller, schema, cryptography, trust policy, dependency, persisted security message or data migration. Group-to-device details use one dialog at a time. Actual files, tests and boundaries: [S05 results](s05-trust-controls-results.md).
+
+PASS: Go vet/build and all-package tests; frontend lint/test types, **81/81 frontend tests** (75 existing + six new groups), composer and production build; Electron **30/30**, identity **8/8**, actual Windows key-storage assertions on two isolated launches, local-access smoke; dedicated S05/full general/group-management renderer scenarios all `errors:[]`; installer fixtures **3/3**, existing archived build/preload metadata **43 artifacts**. Diff/document links pass. The existing versioning fixture remains **17/18**, unchanged `test/versioning.test.cjs:209` mismatch, 1.0.0 vs application 1.0.1. Logs: `.build/s05-*.log`.
+
+NOT VERIFIED: physical two/three-PC, packaged S05 upgrade, real power loss, tray/toasts/sleep/firewall combinations, race detector and independent review. Isolated Windows fixture profiles only; no installed profiles/keys/trust/history accessed, website edit, installer creation or release.
+
+Running list: **F37 defect fixed** (`c5c26ff`, broader partial) → **S01 verified** `abbd11a` → **S02 implemented** `a5decfe` → **S03 implemented** `ec8f4a7` → **S04 existing-path hardening/research/design** (`a70c7c8`, `f976105`, `1de718a`), production MLS **DEFERRED**, F04 partial → **S05 implemented/verified, uncommitted** → **S06 next, not implemented**. Current target counts **6 implemented, 22 partial, 9 missing, 0 broken**. Existing-feature baseline remains **12 implemented / 4 partial**; baseline audit untouched.
+
+Prepared [S06 attachment/resource protection plan](s06-attachment-protection-plan.md). The owner requested one-task verification checkpoints; request commit/next-task approval, including new resource policy defaults, before coding S06. Do not push or publish without permission.

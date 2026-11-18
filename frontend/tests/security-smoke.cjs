@@ -31,7 +31,7 @@
  await evaluate(()=>document.querySelector('textarea').focus());await win.webContents.insertText('Paired test message');
  await evaluate(()=>document.querySelector('[aria-label="Send message"]').click());
  await waitFor(()=>evaluate(()=>[...document.querySelectorAll('.ui-message-bubble')].some(el=>el.textContent.includes('Paired test message'))),'paired message uses the existing send flow');
- await evaluate(()=>document.querySelector('.connection-notice button').click());
+ await evaluate(()=>document.querySelector('.conversation-security').click());
  await waitFor(()=>evaluate(()=>!!document.querySelector('.security-dialog')),'paired details remain accessible');
  await evaluate(()=>[...document.querySelectorAll('.security-dialog button')].find(b=>b.textContent==='Block device').click());
  await waitFor(()=>evaluate(()=>document.querySelector('.security-dialog')?.textContent.includes('Unblock device')),'blocking remains available');

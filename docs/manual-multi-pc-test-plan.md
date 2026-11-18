@@ -57,3 +57,14 @@ Use three isolated Windows test profiles and copied fixture data. These checks a
 5. Remove and explicitly re-invite a member: preserve local history, require fresh local consent, reject delayed pre-rejoin departures and old signed revisions. New members must not automatically receive old history. A different paired member must not replace the original signed owner.
 6. Verify creator rename/add/remove/close, member leave/decline and local deletion, both themes, keyboard/focus, small windows/zoom, tray shutdown and packaged upgrade behavior. Automated renderer fixtures cover UI, not real tray/office/firewall behavior.
 7. Preserve whole closed-app fixture profiles before recovery. Review group-key lifecycle and compatibility separately before introducing epoch keys or any stronger encryption claim. Hardware power loss, independent cryptographic review and race detection remain unverified gates.
+
+## S05 trust controls — remaining manual validation
+
+Use two/three isolated Windows test profiles and a matching newly built application. Automated fixtures passed; this checklist does not claim physical or packaged S05 success. Do not change installed user profiles to perform these tests.
+
+1. Open unpaired, legacy, pending, expired/failed and blocked conversations. The header and notice must explain the actual state; history stays readable and existing backend send restrictions apply. Compare codes/approve on both PCs, restart and confirm saved approval/fingerprint/time persist without a new identity.
+2. Turn the paired peer offline. Header saved-key approval remains separate from Offline presence; no UI claims an active TLS connection or delivery. Pairing actions/reviews should not create another socket or hide the history.
+3. Block/unblock/reset in Device privacy while status refreshes. Observe no stale paired badge after a committed block. Use only fixture identity replacement; failed-message recovery must preserve history/old-key evidence and require reviewed re-pairing plus explicit retry.
+4. Switch conversations while requests are pending; each header/dialog must target the right saved key and code. Use general Privacy to review all requests. Replaced transcripts must clear the comparison checkbox; expired requests must not retain active approval controls.
+5. Open group security details: creator-signed revision, exact member-key status, invitation/pairing/delivery distinctions, and local-storage limits must be clear. Pair a fixture replacement at the same address; this must not approve the previous signed member. Device review should leave exactly one dialog/focus trap.
+6. Test keyboard-only opening/closing, focus return, long names/fingerprints, narrow window/125% zoom, both themes, reduced motion, tray/sleep/network return and packaged upgrade from copied fixture data. Test local-service failure/recovery without bypassing backend trust. Real OS/physical results remain NOT VERIFIED until executed.
