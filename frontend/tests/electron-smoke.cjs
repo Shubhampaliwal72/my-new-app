@@ -203,6 +203,10 @@ app.whenReady().then(async()=>{
     await require('./compatibility-smoke.cjs')({win,evaluate,waitFor,checks,messages,broadcast,peers,capture,output});
     await finish();return;
   }
+  if(process.env.LYMORA_M01_ONLY){
+    await require('./reply-navigation-smoke.cjs')({win,evaluate,waitFor,checks,messages,broadcast,groupFixture,peers,profile,capture,output});
+    await finish();return;
+  }
   await require('./composer-layout-smoke.cjs')({win,evaluate,waitFor,checks});
   if(process.env.LYMORA_PEER_REGRESSION==='duplicates'){
     const count=await evaluate(()=>document.querySelectorAll('[role="button"][aria-label="Renderer Peer 2"]').length);

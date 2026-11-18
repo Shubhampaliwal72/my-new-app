@@ -7,6 +7,7 @@ import type { useMessageActions } from './useMessageActions';
 import AttachmentCard from './AttachmentCard';
 import {connectionIssue} from '../security/connectionIssue';
 import {openDeviceSecurity} from '../security/api';
+import ReplyQuote from './ReplyQuote';
 
 type Props = Pick<ReturnType<typeof useMessageActions>, 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeerId'> & { msg: Message; animate?: boolean;reply?:Message;onReply?:()=>void;onJump?:(id:string)=>void };
@@ -29,7 +30,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
         }`}
     >
 <div className="message-top-actions">{onReply&&<MessageActions body={messageText(msg)} reply={onReply} remove={()=>handleDeleteMessage(selectedPeerId||msg.to,msg.id)} local={{target:selectedPeerId||msg.to,message:msg}}/>}</div>
-      {msg.replyToMessageId&&<button type="button" className="reply-quote" disabled={!reply||!onJump} aria-label="Open original message" onClick={()=>onJump?.(msg.replyToMessageId!)}><strong>{reply?(reply.outgoing?'You':reply.from):'Original message unavailable'}</strong><span>{reply?.fileAttachment?.name||(reply?messageText(reply).slice(0,180):'')||'It may have been removed from this device.'}</span></button>}
+      {msg.replyToMessageId&&<ReplyQuote original={reply?{name:reply.outgoing?'You':reply.from,preview:reply.fileAttachment?.name||messageText(reply).slice(0,180)}:undefined} onJump={onJump?()=>onJump(msg.replyToMessageId!):undefined}/>}
       {msg.fileAttachment?<AttachmentCard file={msg.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap font-sans">{messageText(msg)}</p>}
       {msg.localEdit&&msg.localEdit.body!==msg.body&&<span className="local-edit-label" data-tooltip="Only your local copy was edited. Other people see the original.">Edited for me</span>}
 

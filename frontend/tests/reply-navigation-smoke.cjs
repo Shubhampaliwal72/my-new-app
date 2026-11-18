@@ -1,0 +1,94 @@
+// Actual renderer/preload, disposable HTTP/STOMP history. No real profiles or LAN peers.
+module.exports=async({win,evaluate,waitFor,checks,messages,broadcast,groupFixture,peers,profile,capture,output})=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const group=groupFixture.route('/api/groups',{name:'Reply navigation',members:[peers[0].id]},'POST');
+ const other=groupFixture.route('/api/groups',{name:'Other context',members:[]},'POST');
+ const history=groupFixture.histories.get(group.id),otherHistory=groupFixture.histories.get(other.id);
+ for(let index=0;index<160;index++)history.push({id:'m01-'+index,groupId:group.id,senderId:profile.id,senderName:'You',body:index===12?'Unique searchable original':'Original content '+index,timestamp:index+1,outgoing:true,read:true,status:'DELIVERED',deliveries:{[peers[0].id]:'DELIVERED'}});
+ const first=history[0],middle=history[80],last=history[159];
+ first.id='original-"quoted]';first.localEdit={body:'Locally corrected original',revision:1,editedAt:1};first.replyToMessageId=middle.id;
+ last.replyToMessageId=first.id;history[85].replyToMessageId=middle.id;
+ history[5].deletedAt=1;history[5].body='';history[157].replyToMessageId=history[5].id;
+ history[158].replyToMessageId='missing-original';
+ history[2].fileAttachment={id:'a'.repeat(32),name:'Quoted attachment.txt',size:0,type:'text/plain',sha256:'b'.repeat(64)};
+ history[156].replyToMessageId=history[2].id;
+ history[155].replyToMessageId='foreign-original';
+ history.push({...history[1],id:'foreign-original',groupId:other.id,body:'FOREIGN CONTENT MUST STAY OUT'});
+ otherHistory.push({...history[1],id:first.id,groupId:other.id,body:'Different group with matching ID'});
+ await evaluate(()=>document.querySelector('[aria-label="Groups"]').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Open group Reply navigation"]')),'M01 group fixture loads');
+ await evaluate(()=>document.querySelector('[aria-label="Open group Reply navigation"]').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[data-group-message="m01-159"] .reply-quote')),'latest group reply quotes an older original');
+ if(await evaluate(id=>!!document.querySelector('[data-group-message="'+CSS.escape(id)+'"]'),first.id))throw new Error('Original was already in the latest page');
+ for(const id of ['m01-155','m01-157','m01-158'])if(!await evaluate(id=>document.querySelector('[data-group-message="'+id+'"] .reply-quote')?.disabled,id))throw new Error('Unavailable original remained actionable: '+id);
+ if(!await evaluate(()=>document.querySelector('[data-group-message="m01-156"] .reply-quote')?.textContent.includes('Quoted attachment.txt')))throw new Error('Attachment quote lost its filename');
+ if(await evaluate(()=>document.querySelector('.group-message-list').textContent.includes('FOREIGN CONTENT')))throw new Error('Foreign group history leaked into the workspace');
+ await evaluate(()=>document.querySelector('[aria-label="Group message"]').focus());await win.webContents.insertText('Keep my unsent group draft');
+ win.webContents.debugger.attach('1.3');
+ await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+ const enter=async()=>{
+  await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});
+  await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ };
+ const quote=async(id,keyboard=false)=>{
+  await evaluate((id,keyboard)=>{const button=document.querySelector('[data-group-message="'+CSS.escape(id)+'"] .reply-quote');button.scrollIntoView({block:'center',behavior:'instant'});if(keyboard)button.focus();else button.click()},id,keyboard);
+  if(keyboard)await enter();
+ };
+ const focused=id=>waitFor(()=>evaluate(id=>document.activeElement?.dataset.groupMessage===id&&document.querySelectorAll('[data-search-match="true"]').length===1,id),'original focused: '+id);
+ await quote(last.id,true);await focused(first.id);
+ if(!await evaluate(()=>document.querySelector('[data-search-match="true"]').textContent.includes('Locally corrected original')))throw new Error('Jump did not preserve local display text');
+ await quote(first.id);await focused(middle.id);
+ await quote('m01-85',true);await focused(middle.id);
+ await quote('m01-85',true);await focused(middle.id);
+ checks.push('M01: keyboard and repeated group jumps reveal originals outside 60 messages, follow chained replies and keep exactly one highlight');
+ await evaluate(()=>document.querySelector('[aria-label="Group message"]').focus());
+ const top=await evaluate(()=>document.querySelector('.group-message-list').scrollTop);
+ groupFixture.incoming(group.id,'Incoming while reading original');
+ await waitFor(()=>history.some(row=>row.body==='Incoming while reading original'&&row.read),'incoming message refresh completes during focused context');
+ if(!await evaluate(()=>document.activeElement?.getAttribute('aria-label')==='Group message'&&document.querySelector('[aria-label="Group message"]').value==='Keep my unsent group draft'))throw new Error('Refresh stole focus or cleared composer draft');
+ if(Math.abs(await evaluate(()=>document.querySelector('.group-message-list').scrollTop)-top)>1)throw new Error('Incoming message moved the focused reading window');
+ const latest=async()=>{
+  await evaluate(()=>[...document.querySelectorAll('.group-message-list button')].find(button=>button.textContent==='Return to latest messages').click());
+  await waitFor(()=>evaluate(()=>{const el=document.querySelector('.group-message-list');return !document.querySelector('[data-search-match="true"]')&&el.scrollHeight-el.clientHeight-el.scrollTop<2}),'return to latest clears highlight and reaches bottom');
+  if(!await evaluate(()=>document.activeElement?.getAttribute('aria-label')==='Group message'))throw new Error('Return to latest lost keyboard focus');
+ };
+ await latest();
+ const anchor=await evaluate(()=>{const el=document.querySelector('.group-message-list');el.scrollTop=0;const row=el.querySelector('[data-group-message]');return {id:row.dataset.groupMessage,top:row.getBoundingClientRect().top}});
+ await evaluate(()=>document.querySelector('.group-load-older').click());
+ await waitFor(()=>evaluate(()=>document.querySelectorAll('[data-group-message]').length===120),'load earlier expands the existing group history page');
+ if(Math.abs(await evaluate(id=>document.querySelector('[data-group-message="'+CSS.escape(id)+'"]').getBoundingClientRect().top,anchor.id)-anchor.top)>2)throw new Error('Load earlier lost reading position');
+ await quote(last.id);await focused(first.id);
+ await evaluate(()=>document.querySelector('[aria-label="Open group Other context"]').click());
+ await waitFor(()=>evaluate(()=>document.querySelector('.group-message-list')?.textContent.includes('Different group with matching ID')),'switch group loads its own matching-ID message');
+ if(await evaluate(()=>!!document.querySelector('[data-search-match="true"]')))throw new Error('Quote focus leaked across groups');
+ await evaluate(()=>document.querySelector('[aria-label="Open group Reply navigation"]').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[data-group-message="m01-159"]')),'returning to group starts at its latest page');
+ await evaluate(()=>document.querySelector('[aria-label="Search group messages"]').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[role="dialog"] input[placeholder="Words or attachment names"]')),'group search opens');
+ await evaluate(()=>document.querySelector('[role="dialog"] input[placeholder]').focus());await win.webContents.insertText('Unique searchable original');
+ await evaluate(()=>document.querySelector('[role="dialog"] button[type="submit"]').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('.search-result')),'group original appears in search');
+ await evaluate(()=>document.querySelector('.search-result').click());await focused('m01-12');await latest();
+ checks.push('M01: incoming refresh preserves draft/focus/scroll; earlier paging preserves position; group switching is scoped; search and return-to-latest still work');
+ await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+ for(const theme of ['dark','light']){
+  await evaluate(value=>{document.documentElement.dataset.theme=value;document.documentElement.classList.toggle('dark',value==='dark')},theme);
+  win.setSize(900,800);
+  await quote(last.id,true);await focused(first.id);
+  if(!await evaluate(()=>{const el=document.querySelector('[data-search-match="true"]'),r=el.getBoundingClientRect(),s=document.querySelector('.group-message-list').getBoundingClientRect();return r.left>=s.left&&r.right<=s.right+1&&r.top>=s.top-1&&r.bottom<=s.bottom+1}))throw new Error('Original focus clips in '+theme);
+  fs.writeFileSync(path.join(output,'m01-group-original-'+theme+'.png'),(await capture()).toPNG());
+  await latest();
+ }
+ await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[]});
+ // The shared quote component must retain the existing direct-message action too.
+ await evaluate(()=>document.querySelector('[aria-label="Chats"]').click());
+ await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
+ const direct={id:'m01-direct-original',to:profile.id,from:peers[0].displayName,senderPeerId:peers[0].id,body:'Direct original',type:'text',outgoing:false,status:'DELIVERED',timestamp:Date.now()-1000};
+ broadcast('/topic/messages',direct);broadcast('/topic/messages',{...direct,id:'m01-direct-reply',to:peers[0].id,from:profile.displayName,body:'Direct reply',outgoing:true,replyToMessageId:direct.id,timestamp:Date.now()});
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[data-message-id="m01-direct-reply"] .reply-quote')),'existing direct quote still renders');
+ if(await evaluate(()=>document.querySelector('[data-message-id="m01-direct-reply"] .reply-quote').disabled))throw new Error('Direct fixture original was not routed into its conversation');
+ await evaluate(()=>document.querySelector('[data-message-id="m01-direct-reply"] .reply-quote').click());
+ await waitFor(()=>evaluate(()=>document.activeElement?.dataset.messageId==='m01-direct-original'),'existing direct jump still focuses its original');
+ win.webContents.debugger.detach();
+ checks.push('M01: both themes at 900px, reduced-motion group navigation and existing direct quote-to-original behavior pass');
+};

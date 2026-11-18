@@ -89,3 +89,12 @@ Use disposable/copied Windows profiles, approved test artifacts and the [office 
 3. Distinguish closed/unreachable PC, reachable incompatible/failed TLS peer, one-sided pairing, blocked/changed key, invalid ACK, and successful reconnect. Failed direct explanations must be visible in both themes, wrap within the window, keep original IDs/content, and clear after explicit retry/success. A generic handshake failure must not assert an exact remote version/cause.
 4. Restart with pending/expired direct and group envelopes. Confirm last-attempt categories survive without changing delivery status/expiry policy. Review old queued bindings explicitly; never silently retarget signed members or replay destructive clears. Group UI retains existing aggregate delivery status; new causes live in envelope diagnostics.
 5. Pilot closed-app profile backups/migration using copies, then confirm original public fingerprints, trust records, messages, attachments/settings and clear ledgers. Corrupt/future data must stop startup without replacement. Keep failed copies and use recovery documentation; do not strip schema fields, restore old clear counters or create empty trust to bypass refusal.
+
+## M01 reply navigation — remaining manual validation
+
+Use disposable paired Windows profiles and approved test builds. Source/renderer tests passed; these physical/packaged/assistive-technology cases are not certified.
+
+1. Send direct/group text and attachment replies between PCs, restart and click/keyboard-activate the quotes. Originals outside the latest 60 rows must open within their own conversation; a repeated ID in another group must not become the target.
+2. Read an older group original, type a draft, receive new traffic and reconnect. The focused window, draft and keyboard focus must remain stable. Check Load earlier, search/quote chaining and Return to latest; the latter reaches the bottom and restores composer focus, or history focus when read-only.
+3. Locally edit/delete only fixture originals, refresh and restart. Quotes show the retained local text or attachment name; deleted/missing originals remain unavailable without exposing deleted/foreign content. Confirm existing read-only/removed/closed group gating.
+4. Check actual screen readers, keyboard order, zoom/multiple monitors, both themes/reduced motion and very large histories. The existing group API still loads full history into memory; bounded rendering is not proof of virtualization or broad scale support.
