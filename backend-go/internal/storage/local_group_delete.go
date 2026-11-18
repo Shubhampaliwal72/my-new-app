@@ -3,67 +3,50 @@ package storage
 import (
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
-	"sort"
 	"time"
 )
 
+// Local removal, its private overlay, and shared-edit cancellation commit as one
+// candidate. Existing base-delivery envelopes remain: this is not remote recall.
 func (s *Store) DeleteLocalGroupMessage(id, messageID string) error {
-	if s.PersistenceWriter == nil {
-		return fmt.Errorf("local history storage unavailable")
-	}
-	s.LocalActionsMu.Lock()
-	defer s.LocalActionsMu.Unlock()
-	s.PersistenceWriter.FlushMu.Lock()
-	defer s.PersistenceWriter.FlushMu.Unlock()
-	s.Mu.Lock()
-	record, ok := s.Groups[id]
-	if !ok {
-		s.Mu.Unlock()
-		return fmt.Errorf("group not found")
-	}
-	key := "group:" + id
-	if s.DeletedMessages[key][messageID] > 0 {
-		s.Mu.Unlock()
-		return nil
-	}
-	index := -1
-	var removed domain.GroupMessage
-	for i, message := range record.Messages {
-		if message.ID == messageID {
-			index = i
-			removed = domain.CopyGroupMessage(message)
-			break
+	return s.historyTransaction(func(d *historySnapshot) (bool, error) {
+		key := "group:" + id
+		if d.DeletedMessages[key][messageID] > 0 {
+			return false, nil
 		}
-	}
-	if index < 0 {
-		s.Mu.Unlock()
-		return fmt.Errorf("message not found in this group")
-	}
-	// Leave delivery envelopes alone: deleting a local copy is not a remote recall.
-	record.Messages = append(record.Messages[:index:index], record.Messages[index+1:]...)
-	s.Groups[id] = record
-	if s.DeletedMessages == nil {
-		s.DeletedMessages = make(map[string]map[string]int64)
-	}
-	if s.DeletedMessages[key] == nil {
-		s.DeletedMessages[key] = make(map[string]int64)
-	}
-	s.DeletedMessages[key][messageID] = time.Now().UnixMilli()
-	previousEdit, hadEdit := s.LocalEdits[key][messageID]
-	delete(s.LocalEdits[key], messageID)
-	s.Mu.Unlock()
-	if err := s.PersistenceWriter.flushAtomicLocked(); err != nil {
-		s.Mu.Lock()
-		current := s.Groups[id]
-		current.Messages = append(current.Messages, removed)
-		sort.SliceStable(current.Messages, func(i, j int) bool { return current.Messages[i].Timestamp < current.Messages[j].Timestamp })
-		s.Groups[id] = current
-		delete(s.DeletedMessages[key], messageID)
-		if hadEdit {
-			s.LocalEdits[key][messageID] = previousEdit
+		for i, g := range d.Groups {
+			if g.Group.ID != id {
+				continue
+			}
+			found := false
+			keep := make([]domain.GroupMessage, 0, len(g.Messages))
+			for _, m := range g.Messages {
+				if m.ID == messageID {
+					found = true
+					invalidateSharedOriginal(d.SharedEdits, m.EditProvenance)
+				} else {
+					keep = append(keep, m)
+				}
+			}
+			if !found {
+				return false, fmt.Errorf("message not found in this group")
+			}
+			g.Messages = keep
+			d.Groups[i] = g
+			if d.DeletedMessages[key] == nil {
+				d.DeletedMessages[key] = map[string]int64{}
+			}
+			d.DeletedMessages[key][messageID] = time.Now().UnixMilli()
+			delete(d.LocalEdits[key], messageID)
+			return true, nil
 		}
-		s.Mu.Unlock()
-		return fmt.Errorf("could not remove the local copy; your history was kept")
-	}
-	return nil
+		return false, fmt.Errorf("group not found")
+	}, func(d *historySnapshot) {
+		s.Groups = make(map[string]domain.GroupRecord, len(d.Groups))
+		for _, g := range d.Groups {
+			s.Groups[g.Group.ID] = g
+		}
+		s.DeletedMessages = d.DeletedMessages
+		s.LocalEdits = d.LocalEdits
+	})
 }

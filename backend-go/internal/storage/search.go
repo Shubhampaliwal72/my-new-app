@@ -20,7 +20,7 @@ func (s *Store) searchSnapshot() []domain.SearchResult {
 	for peer, list := range s.Messages {
 		for _, message := range list {
 			if domain.IsConversationMessage(message) {
-				documents = append(documents, domain.SearchResult{ConversationID: peer, Title: peer, Message: domain.LocalMessageView{MessagePayload: *cloneMessage(message), LocalEdit: s.localEditLocked([]string{peer}, message.ID)}})
+				documents = append(documents, domain.SearchResult{ConversationID: peer, Title: peer, Message: domain.LocalMessageView{MessagePayload: *cloneMessage(message), LocalEdit: s.localEditLocked([]string{peer}, message.ID), SharedEdit: s.directSharedViewLocked(peer, message)}})
 			}
 		}
 	}
@@ -39,11 +39,12 @@ func (s *Store) searchSnapshot() []domain.SearchResult {
 			s.Mu.RLock()
 			deleted := s.DeletedMessages["group:"+record.Group.ID][m.ID] > 0
 			edit := s.localEditLocked([]string{"group:" + record.Group.ID}, m.ID)
+			shared := s.groupSharedViewLocked(m)
 			s.Mu.RUnlock()
 			if deleted {
 				continue
 			}
-			documents = append(documents, domain.SearchResult{ConversationID: record.Group.ID, Group: true, Title: record.Group.Name, Message: domain.LocalMessageView{MessagePayload: domain.MessagePayload{FileAttachment: m.FileAttachment, ID: m.ID, GroupID: m.GroupID, Body: m.Body, From: m.SenderName, SenderPeerID: m.SenderID, To: m.GroupID, Timestamp: m.Timestamp, Outgoing: m.Outgoing, Status: m.Status}, LocalEdit: edit}})
+			documents = append(documents, domain.SearchResult{ConversationID: record.Group.ID, Group: true, Title: record.Group.Name, Message: domain.LocalMessageView{MessagePayload: domain.MessagePayload{FileAttachment: m.FileAttachment, ID: m.ID, GroupID: m.GroupID, Body: m.Body, From: m.SenderName, SenderPeerID: m.SenderID, To: m.GroupID, Timestamp: m.Timestamp, Outgoing: m.Outgoing, Status: m.Status}, LocalEdit: edit, SharedEdit: shared}})
 		}
 	}
 	sort.Slice(documents, func(i, j int) bool {

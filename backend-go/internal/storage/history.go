@@ -41,42 +41,8 @@ func (s *Store) GetMessagesPaged(peerID string, beforeSeq uint64, beforeTimestam
 }
 
 func (s *Store) DeleteMessage(peerID, messageID string) bool {
-	keys := map[string]bool{peerID: true}
-	if peer, ok := s.PeerRegistry.Lookup(peerID); ok {
-		keys[peer.ID] = true
-		for _, alias := range peer.Aliases {
-			keys[alias] = true
-		}
-	}
-	s.Mu.Lock()
-	deleted := false
-	if s.DeletedMessages == nil {
-		s.DeletedMessages = make(map[string]map[string]int64)
-	}
-	for key := range keys {
-		list := s.Messages[key]
-		keep := make([]*domain.MessagePayload, 0, len(list))
-		for _, message := range list {
-			if message.ID == messageID {
-				deleted = true
-				if s.DeletedMessages[key] == nil {
-					s.DeletedMessages[key] = make(map[string]int64)
-				}
-				s.DeletedMessages[key][messageID] = time.Now().UnixMilli()
-				delete(s.LocalEdits[key], messageID)
-			} else {
-				keep = append(keep, message)
-			}
-		}
-		if len(list) > 0 {
-			s.Messages[key] = keep
-		}
-	}
-	s.Mu.Unlock()
-	if deleted {
-		s.NotifySave()
-	}
-	return deleted
+	changed, err := s.deleteDirectMessage(peerID, messageID)
+	return changed && err == nil
 }
 
 func (s *Store) RetryMessage(peerID, messageID string) (*domain.MessagePayload, error) {
@@ -183,6 +149,9 @@ func (s *Store) ClearMessages(targetPeerID string) {
 	for k := range s.Messages {
 		kClean := strings.Split(k, ":")[0]
 		if targets[k] || targets[kClean] {
+			for _, m := range s.Messages[k] {
+				invalidateSharedOriginal(s.SharedEdits, m.EditProvenance)
+			}
 			delete(s.Messages, k)
 			delete(s.LocalEdits, k)
 		}

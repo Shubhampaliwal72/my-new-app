@@ -15,6 +15,7 @@ import (
 )
 
 type Manager struct {
+	EditHandler   func(domain.ClearContext, domain.EditRequest) (domain.EditReply, error)
 	ClearHandler  func(domain.ClearContext, domain.ClearRequest) (domain.ClearReply, error)
 	acceptWorkers sync.WaitGroup
 	Identity      *Identity
@@ -127,6 +128,10 @@ func (m *Manager) CheckIncoming(conn net.Conn, message *domain.MessagePayload) e
 	contact, _ := m.contact(guard.device)
 	message.AuthenticatedDeviceID = guard.device
 	message.AuthenticatedConversation = contact.Conversation
+	message.EditProvenance = nil
+	if message.GroupEnvelope != nil && message.GroupEnvelope.Message != nil {
+		message.GroupEnvelope.Message.EditProvenance = nil
+	}
 	m.incomingEndpoint(conn, message.TCPPort, guard.device)
 	return nil
 }

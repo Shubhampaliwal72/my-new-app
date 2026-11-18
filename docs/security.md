@@ -56,6 +56,8 @@ Old `lymora-direct/1`, `lymora-data/3`, `lymora-pair/1` application paths are re
 
 S07 preserves these gates and adds conservative local recovery information. TCP unavailable, secure handshake unconfirmed, paired admission unconfirmed and invalid ACK are separate diagnostic categories; none certifies a peer's software version or changes trust. Retry expiry retains the last attempt's category in the existing local errorCode; wire copies omit local diagnostics. Direct failed-message explanations are visible without hover. Existing key-change/block recovery keeps priority. See the [protocol matrix](s07-compatibility-matrix.md), [verification](s07-compatibility-results.md) and [office upgrade procedure](s07-office-upgrade.md). Physical mixed-version rollout remains unverified.
 
+Shared author editing remains unimplemented. Existing Edit for me changes only a private local overlay. The [M02 design proposal](m02-shared-edit-design.md) describes a possible dedicated edit purpose, original provenance and schema-5 state; these are **not active protocols or security guarantees** and require explicit implementation approval. See its [planned tests](m02-shared-edit-verification-plan.md). Current TLS/trust/history behavior above is preserved.
+
 ## Existing profile migration
 
 The v1 file did not record whether a saved key came from automatic learning or human approval. All v1 accepted records therefore become **legacy-unverified**; no old key is promoted by assumption.
@@ -101,3 +103,9 @@ Pending/Confirmed/Not Confirmed describe actual local/peer acknowledgement state
 History and downloaded files remain unencrypted at rest. Same-user malware, compromised endpoints and copies already received by another device are outside these protections. Blocking applies to a public-key identity, not every future key a hostile machine could generate; bounded request/rate controls remain necessary. Users must actually compare codes through a trusted channel; a checkbox cannot establish that a person did so honestly.
 
 See `feature-progress.md` for current automated results and `manual-multi-pc-test-plan.md` for remaining physical/packaged gates. Automated loopback and renderer fixtures do not prove real office LAN, OS toast, packaged upgrade, power-loss or independent cryptographic properties. Historical results in `SECURITY_VERIFICATION.md` are retained as earlier snapshots, not proof of the current S02 policy.
+
+## M02 author-edit development checkpoint
+
+The owner approved and this source implements a separate `lymora-edit/1` pinned TLS purpose, schema-5 durable edit state and author-only edits to verified new originals. It preserves private corrections, original raw text, existing cryptographic identities/pairing and signed group membership. Direct/group scope, join generations, current owner trust and pairing gate delivery; old/unprovable originals remain local-edit-only. No plaintext/data-channel fallback or MLS was added. Older history readers refuse schema 5; migration preserves exact source bytes in an exclusive backup.
+
+[Exact implementation, executed tests, rollback and manual limits](m02-shared-edit-results.md). This supersedes the earlier M02 design-only note for current development source, not the historical S04 checkpoint. No installer or production rollout is certified. Offline revocation is asynchronous; restored/cloned profiles, compromised endpoints and author equivocation remain limits. Stop for the owner before commit, push, release or M03.

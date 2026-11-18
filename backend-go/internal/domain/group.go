@@ -24,6 +24,8 @@ type Group struct {
 	Members         []GroupMember `json:"members"`
 }
 type GroupMessage struct {
+	EditOrigin       *EditOrigin       `json:"editOrigin,omitempty"`
+	EditProvenance   *EditOriginal     `json:"editProvenance,omitempty"`
 	FileAttachment   *FileAttachment   `json:"fileAttachment,omitempty"`
 	ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
 	EditedAt         int64             `json:"editedAt,omitempty"`
@@ -137,6 +139,11 @@ type GroupReceiver interface {
 
 func CopyGroup(g Group) Group { g.Members = append([]GroupMember(nil), g.Members...); return g }
 func CopyGroupMessage(m GroupMessage) GroupMessage {
+	m.EditProvenance = CopyEditOriginal(m.EditProvenance)
+	if m.EditOrigin != nil {
+		o := *m.EditOrigin
+		m.EditOrigin = &o
+	}
 	if m.FileAttachment != nil {
 		file := *m.FileAttachment
 		m.FileAttachment = &file

@@ -43,7 +43,7 @@ func TestClearV4MigrationExactBackupFailureAndRecovery(t *testing.T) {
 			defer stopClearStore(s)
 			data := readClearBytes(t, path)
 			var d historySnapshot
-			if json.Unmarshal(data, &d) != nil || d.SchemaVersion != 4 || validateClearState(&d) != nil || d.Messages["peer"][0].Body != "original" {
+			if json.Unmarshal(data, &d) != nil || d.SchemaVersion != historySchemaVersion || validateClearState(&d) != nil || d.Messages["peer"][0].Body != "original" {
 				t.Fatal("invalid migration")
 			}
 			if !bytes.Equal(readClearBytes(t, path+".before-durable-clear-v4.bak"), original) {
@@ -68,7 +68,7 @@ func TestClearV4InvalidStateAndConflictingBackupNeverOverwritten(t *testing.T) {
 		func(v map[string]interface{}) {
 			v["clearState"].(map[string]interface{})["operations"] = map[string]interface{}{"in:bad": map[string]interface{}{"state": "applied"}}
 		},
-		func(v map[string]interface{}) { v["schemaVersion"] = 5 },
+		func(v map[string]interface{}) { v["schemaVersion"] = historySchemaVersion + 1 },
 	} {
 		var data map[string]interface{}
 		_ = json.Unmarshal(valid, &data)

@@ -13,6 +13,8 @@ import FileDropZone from '../messaging/FileDropZone';
 import {useFileSharing} from '../messaging/useFileSharing';
 import AttachmentCard from '../messaging/AttachmentCard';
 import ReplyQuote from '../messaging/ReplyQuote';
+import SharedEditStatus from '../messaging/SharedEditStatus';
+import {sharedText} from '../messaging/sharedEdits';
 import {useGroupMessageWindow} from './useGroupMessageWindow';
 import type { Group, GroupMessage } from './types';
 import {groupState,groupStateLabel} from './types';
@@ -50,7 +52,8 @@ function GroupBubble({ message, retry,reply,onReply,onJump,highlighted,target,re
 <div className="message-top-actions"><MessageActions body={messageText(message)} reply={onReply} remove={remove} local={{target,message}}/></div>
 {message.replyToMessageId&&<ReplyQuote original={reply?{name:reply.senderName,preview:reply.fileAttachment?.name||messageText(reply).slice(0,180)}:undefined} onJump={()=>onJump(message.replyToMessageId!)}/>}
     {!message.outgoing && <strong className="group-sender">{message.senderName}</strong>}<>{message.fileAttachment?<AttachmentCard file={message.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap">{messageText(message)}</p>}</>
-    {message.localEdit&&message.localEdit.body!==message.body&&<span className="local-edit-label" data-tooltip="Only your local copy was edited. Other members see the original.">Edited for me</span>}
+    <SharedEditStatus edit={message.sharedEdit}/>
+    {message.localEdit&&message.localEdit.body!==sharedText(message)&&<span className="local-edit-label" data-tooltip="Only your local copy was edited. Other members see shared author text.">Edited for me</span>}
     <div className="ui-message-meta group-message-meta"><time>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{message.outgoing && <span className={message.status === 'FAILED' ? 'text-error' : 'ui-delivery-delivered'} data-tooltip={message.status === 'DELIVERED' ? 'Delivered to every group member; this does not mean everyone has read it' : 'Each device acknowledges delivery independently'}>{message.status === 'DELIVERED' ? <CheckCheck size={15} /> : message.status === 'FAILED' ? <AlertCircle size={15} /> : <Clock size={15} />}{delivered}/{statuses.length} delivered</span>}</div>
     {message.outgoing && message.status === 'FAILED' && <div className="group-message-failure"><span>{message.errorMessage || `Not delivered to ${statuses.length - delivered} member${statuses.length - delivered === 1 ? '' : 's'}`}</span><button onClick={retry}>Retry</button></div>}
   </div></div>;

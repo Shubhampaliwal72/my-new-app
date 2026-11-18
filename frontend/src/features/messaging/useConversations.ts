@@ -7,6 +7,7 @@ import { peerForKey } from '../contacts/peerIdentity';
 import {readLocalEdit,isRecord} from '../../types/guards';
 import {authoritativeClearHistory} from './clearHistory';
 import {latestLocalEdit} from './localMessages';
+import {messengerSocket} from '../../services/stomp';
 
 type Options = Pick<ReturnType<typeof usePeers>, 'selfPeer' | 'peers'> & {activeTab:'chats'|'diagnostics'|'groups'};
 
@@ -79,12 +80,14 @@ export function useConversations({ selfPeer, peers,activeTab }: Options) {
       finally { inFlight = false; }
     };
     void sync();
+    const unsubscribeEdits=messengerSocket.on('messages_edited',sync);
     window.addEventListener('lan_socket_reconnected', sync);
     window.addEventListener('focus', sync);
     window.addEventListener('lan_history_scope_changed',sync);
     const interval = setInterval(sync, 2000);
     return () => {
       cancelled = true;
+      unsubscribeEdits();
       clearInterval(interval);
       window.removeEventListener('lan_socket_reconnected', sync);
       window.removeEventListener('focus', sync);

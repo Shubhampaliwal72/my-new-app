@@ -39,7 +39,7 @@ func (s *Store) localMessageHistory(peer string) []domain.LocalMessageView {
 	s.Mu.RLock()
 	defer s.Mu.RUnlock()
 	for _, message := range list {
-		views = append(views, domain.LocalMessageView{MessagePayload: *message, LocalEdit: s.localEditLocked(keys, message.ID)})
+		views = append(views, domain.LocalMessageView{MessagePayload: *message, LocalEdit: s.localEditLocked(keys, message.ID), SharedEdit: s.directSharedViewLocked(peer, message)})
 	}
 	return views
 }
@@ -56,7 +56,7 @@ func (s *Store) LocalGroupHistory(id string) ([]domain.LocalGroupMessageView, er
 	views := []domain.LocalGroupMessageView{}
 	key := "group:" + id
 	for _, message := range record.Messages {
-		views = append(views, domain.LocalGroupMessageView{GroupMessage: domain.CopyGroupMessage(message), LocalEdit: s.localEditLocked([]string{key}, message.ID)})
+		views = append(views, domain.LocalGroupMessageView{GroupMessage: domain.CopyGroupMessage(message), LocalEdit: s.localEditLocked([]string{key}, message.ID), SharedEdit: s.groupSharedViewLocked(message)})
 	}
 	for messageID, at := range s.DeletedMessages[key] {
 		views = append(views, domain.LocalGroupMessageView{GroupMessage: domain.GroupMessage{ID: messageID, GroupID: id, SenderID: record.SelfID, SenderName: "Local", Body: "", Timestamp: at, Outgoing: true, Status: "DELIVERED"}, DeletedAt: at})

@@ -46,6 +46,10 @@ func (t *Service) StoreIncoming(m domain.MessagePayload, remoteIP string, self *
 	m.SenderPeerID = canonical
 	m.TargetPeerID = ""
 	m.To = fmt.Sprintf("%s:%d", self.IPAddress, self.TCPPort)
+	m.EditProvenance = nil
+	if t.Security != nil {
+		directEditProvenance(&m, m.AuthenticatedDeviceID, t.Security.Identity.ID)
+	}
 	inserted := t.Store.InsertMemory(canonical, &m)
 	trace.Mark("memory_insert_completed", "ID-only dedup and owned memory insertion completed before ACK")
 	return m, inserted

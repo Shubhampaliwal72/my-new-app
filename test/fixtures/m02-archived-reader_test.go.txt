@@ -1,0 +1,50 @@
+package integration
+
+// This file is copied into an untouched archived Go source tree by
+// scripts/verify-m02-compatibility.cjs. It exercises that tree's real decoders,
+// queue persistence and history initialization, not a simulated old struct.
+import (
+ "bytes"
+ "encoding/json"
+ "os"
+ "path/filepath"
+ "testing"
+ "time"
+
+ "github.com/yourname/messenger-backend/internal/domain"
+ "github.com/yourname/messenger-backend/internal/protocol"
+ "github.com/yourname/messenger-backend/internal/storage"
+)
+
+func TestM02ArchivedOptionalOrigin(t *testing.T) {
+ for _, kind := range []string{"text", "READ_RECEIPT", "TYPING", "PROBE"} {
+  raw := []byte(`{"id":"compat-original","type":"`+kind+`","body":"original","timestamp":123,"outgoing":true,"to":"peer","targetPeerId":"peer","status":"SENDING","replyToMessageId":"quoted","editOrigin":{"version":1,"nonce":"0123456789abcdef0123456789abcdef"},"fileAttachment":{"id":"attachment"},"groupEnvelope":{"groupId":"g","kind":"message","message":{"id":"gm","body":"group body","replyToMessageId":"gq","editOrigin":{"version":1,"nonce":"0123456789abcdef0123456789abcdef"}}}}`)
+  m, err := protocol.DecodeFrame(raw)
+  if err != nil || m.ID != "compat-original" || m.Body != "original" || m.Type != kind || m.ReplyToMessageID != "quoted" || m.FileAttachment.ID != "attachment" || m.GroupEnvelope.Message.Body != "group body" || m.GroupEnvelope.Message.ReplyToMessageID != "gq" { t.Fatalf("archived decode %s: %+v %v",kind,m,err) }
+  encoded, err := protocol.EncodeFrame(&m)
+  if err != nil { t.Fatal(err) }
+  round, err := protocol.DecodeFrame(encoded)
+  if err != nil || round.ID != m.ID || round.Body != m.Body || round.ProtocolVersion != protocol.Version { t.Fatalf("retry encoding: %+v %v",round,err) }
+ }
+ dir:=t.TempDir()
+ s,err:=storage.New(dir,storage.Options{Debounce:time.Hour});if err!=nil{t.Fatal(err)}
+ s.Mu.Lock()
+ s.Messages["peer"]=[]*domain.MessagePayload{{ID:"queued",Type:"text",Body:"queued body",To:"peer",TargetPeerID:"peer",Timestamp:123,CreatedAt:123,Outgoing:true,Status:"SENDING",ReplyToMessageID:"quoted"}}
+ s.Mu.Unlock()
+ if err=s.PersistenceWriter.FlushAtomic();err!=nil{t.Fatal(err)}
+ close(s.PersistenceWriter.StopCh); <-s.PersistenceWriter.DoneCh
+ s,err=storage.New(dir,storage.Options{Debounce:time.Hour});if err!=nil{t.Fatal(err)}
+ defer func(){close(s.PersistenceWriter.StopCh); <-s.PersistenceWriter.DoneCh}()
+ rows:=s.GetMessages("peer");if len(rows)!=1||rows[0].Body!="queued body"||rows[0].ReplyToMessageID!="quoted"||rows[0].Status!="SENDING"{t.Fatalf("archived queue restart: %+v",rows)}
+}
+
+func TestM02ArchivedFutureSchemaNeverWrites(t *testing.T) {
+ dir:=t.TempDir();file:=filepath.Join(dir,"messengerdb.json")
+ raw,_:=json.Marshal(map[string]interface{}{"schemaVersion":5,"messages":map[string]interface{}{},"sharedEdits":map[string]interface{}{"version":1}})
+ if err:=os.WriteFile(file,raw,0600);err!=nil{t.Fatal(err)}
+ for attempt:=0;attempt<2;attempt++{
+  s,err:=storage.New(dir,storage.Options{})
+  if err==nil||s!=nil{t.Fatalf("archived reader admitted schema5: %v",err)}
+  after,_:=os.ReadFile(file);if !bytes.Equal(raw,after){t.Fatal("archived reader changed future history")}
+ }
+}

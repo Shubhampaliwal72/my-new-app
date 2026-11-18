@@ -153,6 +153,10 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 	m.Status = "DELIVERED"
 	m.Read = false
 	m.Deliveries = nil
+	m.EditProvenance = nil
+	if t.Security != nil {
+		groupEditProvenance(&m, g.Group, wire.AuthenticatedDeviceID)
+	}
 	if t.Groups.InsertGroupMessage(e.GroupID, m, nil) {
 		t.groupChanged(e.GroupID)
 		t.Publisher.BroadcastTopic("/topic/messages", &domain.MessagePayload{ID: m.ID, Type: "text", GroupID: g.Group.ID, GroupName: g.Group.Name, From: m.SenderName, DisplayName: m.SenderName, SenderPeerID: remote, To: g.SelfID, Body: m.Body, Timestamp: m.Timestamp, Outgoing: false, Status: "DELIVERED"})

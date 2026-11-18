@@ -39,6 +39,9 @@ func (s *Store) writeSnapshotTo(d *historySnapshot, path string) error {
 		return nil
 	}
 	if err = fault("write"); err == nil {
+		if shortErr := fault("short-write"); shortErr != nil {
+			return fmt.Errorf("short history write: %w", shortErr)
+		}
 		var n int
 		n, err = f.Write(data)
 		if err == nil && n != len(data) {

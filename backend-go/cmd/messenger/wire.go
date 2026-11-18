@@ -19,6 +19,8 @@ import (
 )
 
 type engine struct {
+	context      context.Context
+	stopEdits    func()
 	stopClear    func()
 	security     *security.Manager
 	scheduleDone <-chan struct{}
@@ -45,7 +47,7 @@ func wire(ctx context.Context, cfg config.Config) (*engine, error) {
 	u := discovery.New(ctx, cfg, store, d, bus, transport.Prober{})
 	u.Prewarmer = dynamicPrewarmer{store}
 	u.Strategies = discovery.Strategies{Broadcast: &discovery.BroadcastStrategy{Manager: u}, Sweep: &discovery.SweepStrategy{Manager: u}, Manual: &discovery.ManualStrategy{Manager: u}, Learn: &discovery.LearnFromTCP{Cfg: cfg, Store: store}}
-	return &engine{cfg: cfg, store: store, hub: hub, discovery: u, log: d, bus: bus}, nil
+	return &engine{context: ctx, cfg: cfg, store: store, hub: hub, discovery: u, log: d, bus: bus}, nil
 }
 func (e *engine) wireMessaging() {
 	network := transport.New(e.cfg, e.store, e.log)
@@ -68,6 +70,9 @@ func (e *engine) wireMessaging() {
 	e.store.Outbox = service.Outbox
 	e.network = network
 	e.messages = service
+	if e.security != nil {
+		e.security.EditHandler = service.ReceiveSharedEdit
+	}
 }
 func (e *engine) handler(ctx context.Context) http.Handler {
 	collector := &diagnostics.Collector{Ports: diagnostics.Ports{HTTPPort: e.cfg.HTTPPort, TCPPort: e.cfg.TCPPort, DiscoveryPort: e.cfg.DiscoveryPort}, Store: e.store, Discovery: e.discovery, Pool: e.network.Pool, Transport: e.network, Hub: e.hub, Log: e.log, Adapters: netinfo.GetAllAdapters}
@@ -75,7 +80,10 @@ func (e *engine) handler(ctx context.Context) http.Handler {
 	if e.security != nil {
 		service.Security = e.security
 	}
-	e.stopClear = service.StopClear
+	if e.stopEdits == nil {
+		e.stopEdits = e.messages.RunSharedEdits(ctx)
+	}
+	e.stopClear = func() { service.StopClear(); e.stopEdits() }
 	service.Prober = transport.Prober{Security: e.security}
 	e.scheduleDone = service.RunSchedules(ctx)
 	return httpapi.New(service, e.cfg.LocalToken)

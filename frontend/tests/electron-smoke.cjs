@@ -12,6 +12,7 @@ const profile={id:'192.0.2.1:8889',displayName:'Renderer Test',hostname:'TEST-LO
 const files=new Map(),scheduledJobs=[];
 const sockets=new Set(),messages=[],requests=[],checks=[],errors=[];
 const groupFixture=require('./groups-fixture.cjs')({peers,profile,broadcast});
+const sharedFixture=require('./shared-edits-fixture.cjs')({messages,groupFixture,broadcast});
 const securityFixture=require('./security-fixture.cjs')({peers});
 const clearFixture=require('./clear-fixture.cjs')({messages,broadcast,requirePaired:target=>securityFixture.requirePaired(target)});
 const ts=require('../../frontend/node_modules/typescript');
@@ -21,6 +22,7 @@ let win,connections=0,fixturePort=0;
 let setupPreferences={...require('../../electron/dist/desktopPreferences.js').emptyPreferences(),startupSupported:true};
 function route(url,body={},method="GET"){
   const pathname=new URL(url,'http://localhost').pathname;
+  const sharedResponse=sharedFixture.route(pathname,body,method);if(sharedResponse!==undefined)return sharedResponse;
   const clearResponse=clearFixture.route(url,body,method);if(clearResponse!==undefined)return clearResponse;
   const securityResponse=securityFixture.route(pathname,body,method);if(securityResponse!==undefined)return securityResponse;
   const groupResponse=groupFixture.route(pathname,body,method);if(groupResponse!==undefined)return groupResponse;
@@ -170,7 +172,7 @@ app.whenReady().then(async()=>{
   await require('./branding-setup-smoke.cjs').setup({win,evaluate,waitFor,checks,requests,sockets,capture,output});
   await require('./branding-setup-smoke.cjs').logos({evaluate,waitFor,checks});
   await waitFor(()=>evaluate(()=>!!document.querySelector('[role="button"][aria-label="Renderer Peer 2"]')),'preload, IPC and peer list render');
-  await waitFor(()=>[...sockets].some(socket=>socket.topics.size===5),'one STOMP subscription per topic');
+  await waitFor(()=>[...sockets].some(socket=>socket.topics.size===6),'one STOMP subscription per topic');
   const initialConnections=connections; // React development StrictMode can mount the connection effect twice.
   if(!process.env.LYMORA_RENDERER_URL&&initialConnections!==1)throw new Error('Packaged renderer opened duplicate connections');
   await evaluate(()=>document.querySelector('[aria-label="Renderer Peer 2"]').click());
@@ -205,6 +207,10 @@ app.whenReady().then(async()=>{
   }
   if(process.env.LYMORA_M01_ONLY){
     await require('./reply-navigation-smoke.cjs')({win,evaluate,waitFor,checks,messages,broadcast,groupFixture,peers,profile,capture,output});
+    await finish();return;
+  }
+  if(process.env.LYMORA_M02_ONLY){
+    await require('./shared-edits-smoke.cjs')({win,evaluate,waitFor,checks,messages,broadcast,groupFixture,sharedFixture,peers,profile,capture,output});
     await finish();return;
   }
   await require('./composer-layout-smoke.cjs')({win,evaluate,waitFor,checks});
@@ -341,12 +347,12 @@ app.whenReady().then(async()=>{
   checks.push('technical diagnostics remain collapsed');
   fs.writeFileSync(path.join(output,'network.png'),(await capture()).toPNG());
   win.setSize(960,640);await waitFor(()=>evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'resizing keeps the application within the window');
-  if(connections!==initialConnections||[...sockets].filter(socket=>socket.topics.size===5).length!==1)throw new Error(`UI changes replaced or duplicated the active socket; started ${initialConnections}, got ${connections}`);
+  if(connections!==initialConnections||[...sockets].filter(socket=>socket.topics.size===6).length!==1)throw new Error(`UI changes replaced or duplicated the active socket; started ${initialConnections}, got ${connections}`);
   checks.push('UI changes preserve the single socket');
   const reloaded=new Promise(resolve=>win.webContents.once('did-finish-load',resolve));
   win.webContents.reload();await reloaded;
   await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Chats"]')&&!document.querySelector('#setup-title')),'completed setup stays complete after renderer reload');
-  await waitFor(()=>connections>initialConnections&&[...sockets].filter(socket=>socket.topics.size===5).length===1,'renderer reload leaves one active replacement socket');
+  await waitFor(()=>connections>initialConnections&&[...sockets].filter(socket=>socket.topics.size===6).length===1,'renderer reload leaves one active replacement socket');
   await waitFor(()=>evaluate(()=>document.documentElement.dataset.accent==='blue'&&localStorage.getItem('lan_accent')==='blue'),'selected accent survives renderer reload');
   const NodeWebSocket=require(process.env.LYMORA_SMOKE_WS_PACKAGE||path.join(root,'electron/node_modules/ws'));
   const client=new NodeWebSocket(`ws://127.0.0.1:${fixturePort}/ws`);

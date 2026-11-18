@@ -18,12 +18,14 @@ export interface SocketEvents {
   peers: Peer[];
   messages_cleared: { peerId: string;scoped?:boolean;epoch?:string;through?:string };
   groups: { groupId: string };
+  messages_edited: {peerId:string};
 }
 
 export const TOPICS = {
   message: '/topic/messages', peers: '/topic/peers',
   typing: '/topic/typing', messages_cleared: '/topic/messages/cleared',
   groups: '/topic/groups',
+  messages_edited:'/topic/messages/edited',
 } satisfies Record<keyof SocketEvents, string>;
 export type SocketEventName = keyof SocketEvents;
 
@@ -34,6 +36,7 @@ export function readSocketEvent(name: SocketEventName, value: unknown): SocketEv
     return value.map(readPeer).filter((peer): peer is Peer => peer !== null);
   }
   if (!isRecord(value)) return null;
+  if(name==='messages_edited')return typeof value.peerId==='string'?{peerId:value.peerId}:null;
   if (name === 'groups') return typeof value.groupId === 'string' && /^[a-f0-9]{32}$/.test(value.groupId) ? {groupId:value.groupId} : null;
   if (name === 'messages_cleared') {
  if(typeof value.peerId!=='string')return null;

@@ -54,11 +54,12 @@ export function useGroups(activeTab: ActiveTab, setActiveTab: (tab: ActiveTab) =
       refresh();
     };
     const unsubscribe = messengerSocket.on('groups', refresh);
+    const unsubscribeEdits=messengerSocket.on('messages_edited',refresh);
     window.addEventListener('focus', refresh); window.addEventListener('lan_socket_reconnected', refresh);
     window.addEventListener('lan_local_history_changed',localChanged);
     const periodic = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 5000);
     void reload();
-    return () => { mounted.current = false; clearTimeout(timer); clearInterval(periodic); unsubscribe(); window.removeEventListener('focus', refresh); window.removeEventListener('lan_socket_reconnected', refresh);window.removeEventListener('lan_local_history_changed',localChanged); };
+    return () => { mounted.current = false; clearTimeout(timer); clearInterval(periodic); unsubscribe();unsubscribeEdits(); window.removeEventListener('focus', refresh); window.removeEventListener('lan_socket_reconnected', refresh);window.removeEventListener('lan_local_history_changed',localChanged); };
   }, [reload, routeGroup]);
   useEffect(() => { void reload(); }, [selectedId, activeTab, reload]);
   const create = async (name: string, members: string[]) => {

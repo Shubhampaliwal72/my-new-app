@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SimpleStompClient } from '../src/services/stomp';
+import {TOPICS} from '../src/services/socketEvents';
 
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
@@ -24,7 +25,8 @@ test('actual STOMP client subscribes once, validates events, and cleans up acros
   const first=FakeWebSocket.instances.at(-1)!;
   first.open();first.receive('CONNECTED\n\n\0');
   assert.equal(first.sent.filter(frame=>frame.includes('destination:/topic/typing')).length,1);
-  assert.equal(first.sent.filter(frame=>frame.startsWith('SUBSCRIBE')).length,5);
+  assert.equal(first.sent.filter(frame=>frame.startsWith('SUBSCRIBE')).length,Object.keys(TOPICS).length);
+  assert.equal(first.sent.filter(frame=>frame.includes('destination:/topic/messages/edited')).length,1);
   const frame=(body:unknown)=>`MESSAGE\ndestination:/topic/typing\n\n${JSON.stringify(body)}\0`;
   first.receive('\n'+frame({peerId:'peer',isTyping:true})+frame({peerId:'peer',isTyping:false}));
   assert.deepEqual(typings,[true,false]);

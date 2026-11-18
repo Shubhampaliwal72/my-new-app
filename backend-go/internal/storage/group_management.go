@@ -58,6 +58,13 @@ func prepareGroupCommit(d *historySnapshot, record *domain.GroupRecord, controls
 		}
 	}
 	for _, wire := range controls {
+		if e := wire.GroupEnvelope; e != nil && e.Kind == "message" && e.Message != nil {
+			for _, original := range record.Messages {
+				if original.ID == e.Message.ID && original.EditProvenance != nil && original.EditProvenance.Group != nil && original.EditProvenance.Group.Revision != e.Revision {
+					invalidateSharedOriginal(d.SharedEdits, original.EditProvenance)
+				}
+			}
+		}
 		record.Outbox[wire.ID] = domain.CopyGroupPayload(wire)
 		applyGroupDelivery(record, wire)
 	}

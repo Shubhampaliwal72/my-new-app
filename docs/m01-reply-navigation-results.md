@@ -1,6 +1,6 @@
 # M01 / F08 — reply and original navigation results
 
-2026-11-18. Owner approved starting M01 after S07 commit **`9c92b03201a630a92b2f831de484ef226e561209`** on local desktop `dev`. M01 is implemented/tested, **uncommitted**. No push, main update, release/installer, website work, installed-profile access or M02 implementation.
+2026-11-18. Owner approved starting M01 after S07 commit **`9c92b03201a630a92b2f831de484ef226e561209`** on local desktop `dev`, then approved its tested commit **`792cc1f906f20adbe81484a21c3159fb0010338e`**, `feat(messaging): navigate group replies to original messages`. No push, main update, release/installer, website work, installed-profile access or M02 implementation. Original uncommitted/approval notes below are historical; the subsequent authorization is for M02 design preparation only.
 
 **F08 PARTIAL → IMPLEMENTED at the source/automated-fixture boundary.** Existing direct/group reply IDs, send validation, persistence, local edits/deletions and direct jump behavior were reused. The missing group quote action is now implemented. Broader physical/packaged/screen-reader and large-scale qualification remain manual. Target rollup: **7 implemented / 21 partial / 9 missing / 0 broken**; existing-feature baseline stays 12 implemented / 4 partial. The baseline audit remains unchanged.
 

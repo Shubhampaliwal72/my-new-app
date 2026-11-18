@@ -50,6 +50,7 @@ func (s *Store) InsertGroupMessage(id string, message domain.GroupMessage, envel
 		}
 	}
 	g.Messages = append(g.Messages, domain.CopyGroupMessage(message))
+	s.captureSharedOriginalLocked("group:"+id, message.EditProvenance)
 	if g.Outbox == nil {
 		g.Outbox = make(map[string]*domain.MessagePayload)
 	}

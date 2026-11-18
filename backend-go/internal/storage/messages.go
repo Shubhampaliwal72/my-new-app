@@ -11,6 +11,11 @@ func cloneMessage(m *domain.MessagePayload) *domain.MessagePayload {
 		return nil
 	}
 	copy := *m
+	copy.EditProvenance = domain.CopyEditOriginal(m.EditProvenance)
+	if m.EditOrigin != nil {
+		o := *m.EditOrigin
+		copy.EditOrigin = &o
+	}
 	copy.HistoryInstance = ""
 	return &copy
 }
@@ -48,6 +53,7 @@ func (s *Store) InsertMemory(target string, msg *domain.MessagePayload) bool {
 		return false
 	}
 	s.Messages[target] = append(s.Messages[target], cloneMessage(msg))
+	s.captureSharedOriginalLocked(target, msg.EditProvenance)
 	return true
 }
 

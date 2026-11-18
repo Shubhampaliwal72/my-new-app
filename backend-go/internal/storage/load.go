@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 )
 
-const historySchemaVersion = 4
+const historySchemaVersion = 5
 
 type UnsupportedHistorySchemaError struct{ Version int }
 
@@ -30,6 +30,7 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 			return fmt.Errorf("history is missing beside retained trust; preserve profile and restore history")
 		}
 		s.Clear, err = newClearState()
+		s.SharedEdits = domain.CopySharedEdits(nil)
 		return err
 	}
 	if err != nil {
@@ -70,7 +71,7 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 	if err := json.Unmarshal(data, &dump); err != nil {
 		return fmt.Errorf("decode history: %w", err)
 	}
-	if version == 4 {
+	if version >= 4 {
 		if err := validateClearState(&dump); err != nil {
 			return err
 		}
@@ -101,11 +102,41 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 		if err = preserveExactClearBackup(s.DataFile+".before-durable-clear-v4.bak", data); err != nil {
 			return err
 		}
-		dump.SchemaVersion = 4
-		if err = s.writeSnapshot(&dump); err != nil {
+	}
+	if version < 5 {
+		// Historical records have no authenticated edit provenance. Never infer it.
+		for _, list := range dump.Messages {
+			for _, m := range list {
+				if m != nil {
+					m.EditProvenance = nil
+				}
+			}
+		}
+		for i := range dump.Groups {
+			for j := range dump.Groups[i].Messages {
+				dump.Groups[i].Messages[j].EditProvenance = nil
+			}
+		}
+		dump.SharedEdits = domain.CopySharedEdits(nil)
+		if err := validateSharedState(&dump); err != nil {
+			return err
+		}
+		if err := preserveExactClearBackup(s.DataFile+".before-shared-edits-v5.bak", data); err != nil {
+			return err
+		}
+		dump.SchemaVersion = 5
+		if err := s.writeSnapshot(&dump); err != nil {
+			return err
+		}
+	} else {
+		if err := hydrateSharedEvidence(&dump); err != nil {
+			return err
+		}
+		if err := validateSharedState(&dump); err != nil {
 			return err
 		}
 	}
+	s.SharedEdits = dump.SharedEdits
 	s.Clear = dump.Clear
 	for key, op := range s.Clear.Operations {
 		if op.State == "pending" || op.State == "preparing" {

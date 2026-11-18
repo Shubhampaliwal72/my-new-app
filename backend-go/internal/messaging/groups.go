@@ -168,6 +168,14 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 	message := domain.GroupMessage{ReplyToMessageID: req.ReplyToMessageID, ID: req.ID, GroupID: id, SenderID: g.SelfID, SenderName: t.Store.GetSelfPeer().DisplayName, Body: req.Body, Timestamp: time.Now().UnixMilli(), Outgoing: true, Read: true, Status: "SENDING", Deliveries: make(map[string]string)}
 	var envelopes []*domain.MessagePayload
 	message.FileAttachment = req.FileAttachment
+	if t.Security != nil && message.FileAttachment == nil {
+		var err error
+		message.EditOrigin, err = domain.NewEditOrigin()
+		if err != nil {
+			return domain.GroupMessage{}, err
+		}
+		groupEditProvenance(&message, g.Group, t.Security.Identity.ID)
+	}
 	for _, member := range g.Group.Members {
 		if member.ID != g.SelfID {
 			message.Deliveries[member.ID] = "SENDING"

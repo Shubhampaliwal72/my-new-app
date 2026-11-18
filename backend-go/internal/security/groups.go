@@ -5,16 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 
 	"github.com/yourname/messenger-backend/internal/domain"
 )
 
 func groupBytes(g domain.Group) []byte {
-	g.Signature = ""
-	data, _ := json.Marshal(g)
-	return append([]byte("lymora-group-membership-v1\x00"), data...)
+	return domain.GroupSigningBytes(g)
 }
 
 // Only the original owner can sign membership revisions. Existing pinned
@@ -47,10 +44,8 @@ func (m *Manager) SignGroup(g *domain.Group, self string) error {
 	return m.ValidateGroup(*g)
 }
 func (m *Manager) ValidateGroup(g domain.Group) error {
-	key, err := base64.StdEncoding.DecodeString(g.OwnerPublicKey)
-	signature, _ := base64.StdEncoding.DecodeString(g.Signature)
-	if err != nil || len(key) != ed25519.PublicKeySize || g.SecurityVersion != 1 || DeviceID(key) != g.OwnerDeviceID || !ed25519.Verify(key, groupBytes(g), signature) {
-		return fmt.Errorf("group membership is not signed by its owner")
+	if err := domain.VerifyGroupEvidence(g); err != nil {
+		return err
 	}
 	if g.OwnerDeviceID != m.Identity.ID && !m.Trusted(g.OwnerDeviceID) {
 		return fmt.Errorf("the group owner's saved key is unavailable or blocked")

@@ -24,6 +24,9 @@ func (s *Service) DeleteLocalMessage(peer, id string) error {
 		return nil
 	}
 	store, ok := s.Store.(interface{ DeleteMessage(string, string) bool })
+	if durable, ok := s.Store.(interface{ DeleteLocalDirectMessage(string, string) error }); ok {
+		return durable.DeleteLocalDirectMessage(peer, id)
+	}
 	if !ok {
 		return fmt.Errorf("local deletion unavailable")
 	}

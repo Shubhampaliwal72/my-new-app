@@ -2,6 +2,8 @@ package domain
 
 // MessagePayload represents a 1-to-1 message or receipt
 type MessagePayload struct {
+	EditOrigin                *EditOrigin     `json:"editOrigin,omitempty"`
+	EditProvenance            *EditOriginal   `json:"editProvenance,omitempty"`
 	HistoryInstance           string          `json:"historyInstance,omitempty"`
 	PairingID                 string          `json:"pairingId,omitempty"`
 	DeviceID                  string          `json:"deviceId,omitempty"`

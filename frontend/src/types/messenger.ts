@@ -62,10 +62,12 @@ export function canTransitionStatus(
 
 export interface FileAttachment {id:string;name:string;size:number;type:string;sha256:string}
 export interface LocalMessageEdit { body:string; revision:number; editedAt:number }
+export interface SharedMessageEdit { original:string;eligible:boolean;body:string;revision:string;editedAt:number;confirmed:number;intended:number;excluded:number;state:'original'|'received'|'pending'|'confirmed'|'not-confirmed'|'paused' }
 
 export interface Message {
  historyInstance?:string;
   localEdit?: LocalMessageEdit;
+  sharedEdit?: SharedMessageEdit;
   deletedAt?: number;
   replyToMessageId?: string;
   editedAt?: number;

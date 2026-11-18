@@ -3,6 +3,7 @@ import type { ConversationMessages, Message, Peer } from '../../types/messenger'
 import { canTransitionStatus } from '../../types/messenger';
 import { peerForKey } from '../contacts/peerIdentity';
 import {latestLocalEdit} from './localMessages';
+import {latestSharedEdit} from './sharedEdits';
 
 export const MESSAGE_STORAGE_KEY = 'lan_messenger_persisted_messages';
 
@@ -49,10 +50,11 @@ export function mergeMessage(list: Message[], incoming: Message): Message[] {
   const current = list[index];
   const status = canTransitionStatus(current.status, incoming.status) ? incoming.status : current.status;
   const next = [...list];
-  if(current.deletedAt||incoming.deletedAt){next[index]={...current,...incoming,status,deletedAt:Math.max(current.deletedAt||0,incoming.deletedAt||0),body:'',fileAttachment:undefined};return next;}
+  if(current.deletedAt||incoming.deletedAt){next[index]={...current,...incoming,status,deletedAt:Math.max(current.deletedAt||0,incoming.deletedAt||0),body:'',fileAttachment:undefined,sharedEdit:undefined,localEdit:undefined};return next;}
   next[index] = {
     ...current, ...incoming, status,
     localEdit:latestLocalEdit(current.localEdit,incoming.localEdit),
+    sharedEdit:latestSharedEdit(current.sharedEdit,incoming.sharedEdit),
     errorMessage: status === 'FAILED' ? incoming.errorMessage || current.errorMessage : undefined,
     errorCode: status === 'FAILED' ? incoming.errorCode || current.errorCode : undefined
   };

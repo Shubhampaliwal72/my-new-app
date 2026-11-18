@@ -94,6 +94,13 @@ func (t *Service) acceptMessage(id, target, body, kind string, accepted time.Tim
 		copy := *attachments[0]
 		m.FileAttachment = &copy
 	}
+	if t.Security != nil && m.Type == "text" && m.FileAttachment == nil {
+		m.EditOrigin, err = domain.NewEditOrigin()
+		if err != nil {
+			return nil, err
+		}
+		directEditProvenance(m, m.DeviceID, m.TargetDeviceID)
+	}
 	if strings.EqualFold(kind, "CLEAR_CHAT") {
 		if !t.Network.EnqueueMessage(m, trace) {
 			return nil, fmt.Errorf("conversation command queue is busy")

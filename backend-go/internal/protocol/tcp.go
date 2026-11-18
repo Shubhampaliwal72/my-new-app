@@ -42,10 +42,12 @@ func EncodeFrame(message interface{}) ([]byte, error) {
 		copy := *m
 		copy.HistoryInstance, copy.ErrorCode, copy.ErrorMessage = "", "", ""
 		copy.ProtocolVersion = Version
+		stripEditPrivate(&copy)
 		message = copy
 	case domain.MessagePayload:
 		m.HistoryInstance, m.ErrorCode, m.ErrorMessage = "", "", ""
 		m.ProtocolVersion = Version
+		stripEditPrivate(&m)
 		message = m
 	}
 	data, err := json.Marshal(message)
@@ -53,6 +55,17 @@ func EncodeFrame(message interface{}) ([]byte, error) {
 		return nil, err
 	}
 	return append(data, '\n'), nil
+}
+
+func stripEditPrivate(m *domain.MessagePayload) {
+	m.EditProvenance = nil
+	if m.GroupEnvelope != nil && m.GroupEnvelope.Message != nil {
+		e := *m.GroupEnvelope
+		message := *e.Message
+		message.EditProvenance = nil
+		e.Message = &message
+		m.GroupEnvelope = &e
+	}
 }
 func DecodeFrame(data []byte) (domain.MessagePayload, error) {
 	var m domain.MessagePayload

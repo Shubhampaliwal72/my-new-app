@@ -1,0 +1,53 @@
+'use strict';
+module.exports=async({win,evaluate,waitFor,checks,messages,broadcast,groupFixture,sharedFixture,peers,profile,capture,output})=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const view={original:'a'.repeat(64),eligible:true,body:'Original shared text',revision:'0',editedAt:0,intended:1,confirmed:0,excluded:0,state:'original'};
+ const message={id:'m02-original',to:peers[0].id,from:profile.displayName,body:'Original shared text',type:'text',timestamp:Date.now(),outgoing:true,status:'DELIVERED',sharedEdit:{...view},localEdit:{body:'Private correction',revision:1,editedAt:1}};
+ broadcast('/topic/messages',message);
+ await waitFor(()=>evaluate(()=>document.querySelector('[data-message-id="m02-original"]')?.textContent.includes('Private correction')),'M02 private message visible');
+ const open=async(selector)=>{
+  await evaluate(selector=>document.querySelector(selector+' .message-action-trigger').click(),selector);
+  await waitFor(()=>evaluate(()=>[...document.querySelectorAll('[role="menuitem"]')].some(b=>b.textContent==='Edit for everyone')),'shared action appears');
+  await evaluate(()=>[...document.querySelectorAll('[role="menuitem"]')].find(b=>b.textContent==='Edit for everyone').click());
+  await waitFor(()=>evaluate(()=>!!document.querySelector('#shared-message-editor textarea')),'shared editor opens');
+ };
+ const replace=async(body)=>{await evaluate(()=>{const el=document.querySelector('#shared-message-editor textarea');el.focus();el.select()});await win.webContents.insertText(body)};
+ const save=()=>evaluate(()=>document.querySelector('[form="shared-message-editor"]').click());
+ await open('[data-message-id="m02-original"]');
+ if(await evaluate(()=>document.querySelector('#shared-message-editor textarea').value)!=='Original shared text')throw Error('Private correction entered shared editor');
+ await replace('Shared revision one');await save();
+ await waitFor(()=>evaluate(()=>!document.querySelector('#shared-message-editor')&&document.querySelector('[data-message-id="m02-original"] [data-shared-edit-state="pending"]')),'durable queue response shows pending');
+ if(!await evaluate(()=>document.querySelector('[data-message-id="m02-original"]').textContent.includes('Private correction')))throw Error('Shared edit erased private correction');
+ message.sharedEdit={...message.sharedEdit,state:'confirmed',confirmed:1};broadcast('/topic/messages',message);
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[data-message-id="m02-original"] [data-shared-edit-state="confirmed"]')),'exact revision confirms');
+ await open('[data-message-id="m02-original"]');
+ if(await evaluate(()=>document.querySelector('#shared-message-editor textarea').value)!=='Shared revision one')throw Error('Editor lost author revision');
+ await replace('Keep this unsaved draft');sharedFixture.failNext=true;await save();
+ await waitFor(()=>evaluate(()=>document.querySelector('#shared-message-editor [role="alert"]')?.textContent.includes('keep your draft')),'CAS conflict shown');
+ if(await evaluate(()=>document.querySelector('#shared-message-editor textarea').value)!=='Keep this unsaved draft')throw Error('Conflict discarded draft');
+ await evaluate(()=>[...document.querySelectorAll('[role="dialog"] button')].find(b=>b.textContent==='Cancel').click());
+ checks.push('M02: distinct shared action; private text stays private; pending/confirmed indicators and CAS conflict preserve draft');
+ message.sharedEdit={...message.sharedEdit,revision:'2',body:'Reviewed text',confirmed:0,state:'paused'};broadcast('/topic/messages',message);
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[data-message-id="m02-original"] [data-shared-edit-state="paused"]')),'paused current revision shown');
+ await open('[data-message-id="m02-original"]');
+ if(!await evaluate(()=>{const b=document.querySelector('[form="shared-message-editor"]');return !b.disabled&&b.textContent==='Review and retry edit'}))throw Error('Paused intent cannot be explicitly reviewed without changing its text');
+ await save();
+ await waitFor(()=>message.sharedEdit.revision==='3'&&evaluate(()=>!document.querySelector('#shared-message-editor')),'reviewed same-text intent uses a new revision');
+ checks.push('M02: paused edits require explicit review and can queue a new revision without an artificial text change');
+ const group=groupFixture.route('/api/groups',{name:'Shared edits',members:[peers[0].id]},'POST');
+ const history=groupFixture.histories.get(group.id);history.push({id:'m02-group-original',groupId:group.id,senderId:profile.id,senderName:profile.displayName,body:'Original shared text',timestamp:Date.now(),outgoing:true,read:true,status:'DELIVERED',deliveries:{[peers[0].id]:'DELIVERED'},sharedEdit:{...view,excluded:1}});
+ broadcast('/topic/groups',{groupId:group.id});
+ await evaluate(()=>document.querySelector('[aria-label="Groups"]').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Open group Shared edits"]')),'shared group appears');
+ await evaluate(()=>document.querySelector('[aria-label="Open group Shared edits"]').click());
+ await waitFor(()=>evaluate(()=>!!document.querySelector('[data-group-message="m02-group-original"]')),'group original visible');
+ await open('[data-group-message="m02-group-original"]');
+ if(!await evaluate(()=>document.querySelector('[role="dialog"]').textContent.includes('excluded')))throw Error('Excluded original recipients hidden');
+ await replace('Group author update');await save();
+ await waitFor(()=>evaluate(()=>document.querySelector('[data-group-message="m02-group-original"]')?.textContent.includes('Group author update')),'group shared text updates');
+ for(const theme of ['dark','light']){
+  await evaluate(theme=>{document.documentElement.dataset.theme=theme;document.documentElement.classList.toggle('dark',theme==='dark')},theme);win.setSize(900,800);
+  fs.writeFileSync(path.join(output,'m02-shared-edit-'+theme+'.png'),(await capture()).toPNG());
+ }
+ checks.push('M02: group shared edit, excluded audience note and existing layout in dark/light at 900px');
+};

@@ -53,7 +53,7 @@ func TestHistoryInvalidSnapshotsPreservedAcrossFailedRestarts(t *testing.T) {
 		{"scalar", "42", false},
 		{"typed-field-error", `{"schemaVersion":3,"messages":"private original data"}`, false},
 		{"future", `{"schemaVersion":99,"futureOnlyData":"must survive"}`, true},
-		{"future-changed-field-types", `{"schemaVersion":5,"messages":"new future format"}`, true},
+		{"future-changed-field-types", `{"schemaVersion":6,"messages":"new future format"}`, true},
 		{"negative", `{"schemaVersion":-1}`, true},
 		{"null-version", `{"schemaVersion":null}`, false},
 		{"string-version", `{"schemaVersion":"3"}`, false},
@@ -147,7 +147,7 @@ func TestHistorySupportedVersionsPreserveStateAndMigrationBackups(t *testing.T) 
 			}
 			assertHistoryBytes(t, filename+".before-durable-clear-v4.bak", original) // Approved v4 migration preserves exact original bytes.
 			var upgraded historySnapshot
-			if json.Unmarshal(readClearBytes(t, filename), &upgraded) != nil || upgraded.SchemaVersion != 4 || validateClearState(&upgraded) != nil {
+			if json.Unmarshal(readClearBytes(t, filename), &upgraded) != nil || upgraded.SchemaVersion != historySchemaVersion || validateClearState(&upgraded) != nil {
 				t.Fatal("invalid v4 migration")
 			}
 			assertLoadedHistory(t, s)

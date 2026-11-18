@@ -1,4 +1,4 @@
-import type { LocalMessageEdit, MessagePayload, MessageStatus, Peer } from './messenger';
+import type { SharedMessageEdit,LocalMessageEdit, MessagePayload, MessageStatus, Peer } from './messenger';
 import type { NetworkAdapter, NetworkState } from './network';
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -27,6 +27,13 @@ export function readLocalEdit(value:unknown):LocalMessageEdit|undefined {
   return isRecord(value)&&typeof value.body==='string'&&value.body.length<=80000&&typeof value.revision==='number'&&Number.isSafeInteger(value.revision)&&value.revision>0&&typeof value.editedAt==='number'&&Number.isFinite(value.editedAt)&&value.editedAt>0?{body:value.body,revision:value.revision,editedAt:value.editedAt}:undefined;
 }
 
+export function readSharedEdit(value:unknown):SharedMessageEdit|undefined {
+ if(!isRecord(value)||typeof value.original!=='string'||!/^[a-f0-9]{64}$/.test(value.original)||typeof value.revision!=='string'||!/^(0|[1-9][0-9]{0,19})$/.test(value.revision)||BigInt(value.revision)>18446744073709551615n||typeof value.body!=='string'||value.body.length>80000||typeof value.eligible!=='boolean'||typeof value.editedAt!=='number'||!Number.isFinite(value.editedAt))return;
+ if(!['original','received','pending','confirmed','not-confirmed','paused'].includes(String(value.state)))return;
+ const counts=[value.confirmed,value.intended,value.excluded];if(!counts.every(n=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=31)||Number(value.confirmed)>Number(value.intended))return;
+ return {original:value.original,revision:value.revision,body:value.body,eligible:value.eligible,editedAt:value.editedAt,confirmed:Number(value.confirmed),intended:Number(value.intended),excluded:Number(value.excluded),state:value.state as SharedMessageEdit['state']};
+}
+
 export function readMessage(value: unknown): MessagePayload | null {
   if (!isRecord(value) || typeof value.id !== 'string' || !value.id ||
     typeof value.body !== 'string' || typeof value.from !== 'string' ||
@@ -37,6 +44,7 @@ export function readMessage(value: unknown): MessagePayload | null {
     id: value.id,
  historyInstance:typeof value.historyInstance==='string'&&/^[a-f0-9]{32}-[1-9][0-9]{0,19}$/.test(value.historyInstance)?value.historyInstance:undefined,
     localEdit:readLocalEdit(value.localEdit),
+    sharedEdit:value.deletedAt?undefined:readSharedEdit(value.sharedEdit),
     replyToMessageId:typeof value.replyToMessageId==='string'&&value.replyToMessageId.length<=200?value.replyToMessageId:undefined,
     editedAt:optionalNumber(value.editedAt),
     deletedAt:optionalNumber(value.deletedAt),

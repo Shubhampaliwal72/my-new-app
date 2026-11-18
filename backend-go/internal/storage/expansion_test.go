@@ -181,7 +181,7 @@ func TestExpansionFailedScheduleSaveRollsBackAndMigrationKeepsHistory(t *testing
 	data, _ := os.ReadFile(s.DataFile)
 	var dump map[string]interface{}
 	_ = json.Unmarshal(data, &dump)
-	if dump["schemaVersion"] != float64(4) {
+	if dump["schemaVersion"] != float64(5) {
 		t.Fatal("missing migration version")
 	}
 }

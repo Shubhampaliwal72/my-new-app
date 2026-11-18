@@ -6,6 +6,7 @@ import (
 )
 
 type historySnapshot struct {
+	SharedEdits     *domain.SharedEditState                       `json:"sharedEdits"`
 	SchemaVersion   int                                           `json:"schemaVersion"`
 	Clear           *domain.ClearState                            `json:"clearState"`
 	LocalEdits      map[string]map[string]domain.LocalMessageEdit `json:"localEdits,omitempty"`
@@ -26,6 +27,7 @@ func (s *Store) snapshotHeader() *historySnapshot {
 
 // Caller owns Store.Mu. No live maps or message pointers escape into a candidate.
 func (s *Store) snapshotBody(d *historySnapshot) {
+	d.SharedEdits = domain.CopySharedEdits(s.SharedEdits)
 	d.Clear = copyClearState(s.Clear)
 	d.LocalEdits = make(map[string]map[string]domain.LocalMessageEdit, len(s.LocalEdits))
 	for key, edits := range s.LocalEdits {
