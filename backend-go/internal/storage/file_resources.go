@@ -1,0 +1,184 @@
+package storage
+
+import (
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/yourname/messenger-backend/internal/domain"
+)
+
+type fileBudget struct {
+	mu       sync.Mutex
+	active   int
+	peers    map[string]bool
+	reserved map[string]uint64
+	space    func(string) (string, uint64, error)
+}
+type fileJob struct {
+	store                    *Store
+	owner, volume, directory string
+	outstanding              uint64
+	prepared                 bool
+	claimed                  bool
+	size                     int64
+	closed                   bool
+	temporary                []*os.File
+	workspace                string
+}
+type fileJobReader struct {
+	io.Reader
+	job *fileJob
+}
+type fileBudgetWriter struct {
+	io.Writer
+	job      *fileJob
+	prepared bool
+}
+
+// Owner is an authenticated device ID for LAN receives, empty for local work.
+func (s *Store) BeginFileJob(owner string) (domain.FileJob, error) {
+	b := &s.fileBudget
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.active >= domain.FileJobLimit || owner != "" && b.peers[owner] {
+		return nil, domain.FileResourceError{Kind: "busy", Reason: "File transfers are busy. Wait for a current transfer to finish, then retry."}
+	}
+	dir := filepath.Join(filepath.Dir(s.DataFile), "attachments")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	volume, free, err := s.fileSpace(dir)
+	if err != nil {
+		return nil, domain.FileResourceError{Kind: "disk", Reason: "Available storage could not be checked. Check the attachment drive and retry."}
+	}
+	if free < domain.FileDiskReserve || b.reserved[volume] > free-domain.FileDiskReserve {
+		return nil, domain.FileResourceError{Kind: "disk", Reason: "Not enough available storage. Keep at least 256 MiB free on the attachment drive and retry."}
+	}
+	if b.peers == nil {
+		b.peers = make(map[string]bool)
+		b.reserved = make(map[string]uint64)
+	}
+	b.active++
+	if owner != "" {
+		b.peers[owner] = true
+	}
+	return &fileJob{store: s, owner: owner, volume: volume, directory: dir}, nil
+}
+func (s *Store) fileSpace(dir string) (string, uint64, error) {
+	if s.Options.FileSpace != nil {
+		return s.Options.FileSpace(dir)
+	}
+	if s.fileBudget.space == nil {
+		s.fileBudget.space = nativeFileSpaceProbe()
+	}
+	return s.fileBudget.space(dir)
+}
+func (j *fileJob) reserve(n int64) error {
+	b := &j.store.fileBudget
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if j.closed || n < 0 {
+		return fmt.Errorf("file operation is closed or has an invalid size")
+	}
+	volume, free, err := j.store.fileSpace(j.directory)
+	if err != nil || volume != j.volume {
+		return domain.FileResourceError{Kind: "disk", Reason: "Available storage changed or could not be checked. Check the attachment drive and retry."}
+	}
+	needed := uint64(n)
+	if free < domain.FileDiskReserve || b.reserved[volume] > free-domain.FileDiskReserve || needed > free-domain.FileDiskReserve-b.reserved[volume] || needed > math.MaxUint64-b.reserved[volume] {
+		return domain.FileResourceError{Kind: "disk", Reason: "Not enough available storage for this file and active transfers. Free space on the attachment drive, then retry."}
+	}
+	b.reserved[volume] += needed
+	j.outstanding += needed
+	return nil
+}
+func (j *fileJob) consume(n uint64) {
+	b := &j.store.fileBudget
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n > j.outstanding {
+		n = j.outstanding
+	}
+	j.outstanding -= n
+	b.reserved[j.volume] -= n
+}
+func (j *fileJob) Prepare(size int64) error {
+	if j.prepared {
+		return fmt.Errorf("file size was already prepared")
+	}
+	// Bound and reserve sidecar/publication overhead too, including empty files.
+	if size < 0 || size > math.MaxInt64-4096 {
+		return fmt.Errorf("invalid file size")
+	}
+	if err := j.reserve(size + 4096); err != nil {
+		return err
+	}
+	j.prepared = true
+	j.size = size
+	return nil
+}
+func (j *fileJob) Reader(r io.Reader) io.Reader { return fileJobReader{r, j} }
+func (j *fileJob) Writer(w io.Writer) io.Writer { return fileBudgetWriter{w, j, false} }
+func (w fileBudgetWriter) Write(data []byte) (int, error) {
+	if !w.prepared {
+		if err := w.job.reserve(int64(len(data))); err != nil {
+			return 0, err
+		}
+	}
+	if fault := w.job.store.Options.FileIOFault; fault != nil {
+		if err := fault("write"); err != nil {
+			return 0, err
+		}
+	}
+	n, err := w.Writer.Write(data)
+	w.job.consume(uint64(n))
+	return n, err
+}
+func (j *fileJob) TempFile() (*os.File, error) {
+	if j.closed {
+		return nil, fmt.Errorf("file operation is closed")
+	}
+	if j.workspace == "" {
+		dir, err := os.MkdirTemp(j.directory, ".transfer-*")
+		if err != nil {
+			return nil, err
+		}
+		j.workspace = dir
+	}
+	file, err := os.CreateTemp(j.workspace, "part-*")
+	if err == nil {
+		j.temporary = append(j.temporary, file)
+	}
+	return file, err
+}
+func (j *fileJob) Close() error {
+	b := &j.store.fileBudget
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if j.closed {
+		return nil
+	}
+	j.closed = true
+	b.active--
+	delete(b.peers, j.owner)
+	b.reserved[j.volume] -= j.outstanding
+	j.outstanding = 0
+	// Remove only paths created by this job. Never recursively sweep stale folders.
+	var result error
+	for _, file := range j.temporary {
+		file.Close()
+		if err := os.Remove(file.Name()); err != nil && !os.IsNotExist(err) {
+			result = err
+		}
+	}
+	if j.workspace != "" {
+		if err := os.Remove(j.workspace); err != nil && !os.IsNotExist(err) {
+			result = err
+		}
+	}
+	return result
+}

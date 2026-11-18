@@ -51,6 +51,28 @@ func (s *Store) SaveAttachment(meta domain.FileAttachment, source io.Reader) (do
 	if err := meta.Validate(); err != nil {
 		return meta, err
 	}
+	var job *fileJob
+	if prepared, ok := source.(fileJobReader); ok {
+		job = prepared.job
+		if job.store != s || job.closed || job.claimed {
+			return meta, fmt.Errorf("invalid file resource reservation")
+		}
+	} else {
+		lease, err := s.BeginFileJob("")
+		if err != nil {
+			return meta, err
+		}
+		job = lease.(*fileJob)
+		defer job.Close()
+	}
+	if job.prepared {
+		if job.size != meta.Size {
+			return meta, fmt.Errorf("file size differs from its reservation")
+		}
+	} else if err := job.Prepare(meta.Size); err != nil {
+		return meta, err
+	}
+	job.claimed = true
 	meta.Name = filepath.Base(strings.ReplaceAll(meta.Name, "\\", "/"))
 	if meta.Name == "." || meta.Name == "/" {
 		return meta, fmt.Errorf("invalid filename")
@@ -68,7 +90,7 @@ func (s *Store) SaveAttachment(meta domain.FileAttachment, source io.Reader) (do
 	}
 	defer func() { temporary.Close(); os.Remove(temporary.Name()) }()
 	hash := sha256.New()
-	if _, err = io.CopyN(io.MultiWriter(temporary, hash), source, meta.Size); err != nil {
+	if _, err = io.CopyN(io.MultiWriter(fileBudgetWriter{Writer: temporary, job: job, prepared: true}, hash), source, meta.Size); err != nil {
 		return meta, fmt.Errorf("incomplete file: %w", err)
 	}
 	checksum := hex.EncodeToString(hash.Sum(nil))
@@ -82,12 +104,24 @@ func (s *Store) SaveAttachment(meta domain.FileAttachment, source io.Reader) (do
 	if err = temporary.Close(); err != nil {
 		return meta, err
 	}
+	s.attachmentMu.Lock()
+	defer s.attachmentMu.Unlock()
 	if existing, file, openErr := s.OpenAttachment(meta.ID); openErr == nil {
 		file.Close()
 		if existing.SHA256 == meta.SHA256 && existing.Size == meta.Size {
 			return existing, nil
 		}
 		return meta, fmt.Errorf("attachment ID already exists")
+	}
+	for _, path := range []string{name, name + ".json"} {
+		if _, err := os.Lstat(path); err == nil || !os.IsNotExist(err) {
+			return meta, fmt.Errorf("attachment files already exist or cannot be checked; preserve them and review storage before retrying")
+		}
+	}
+	if fault := s.Options.FileIOFault; fault != nil {
+		if err := fault("publish"); err != nil {
+			return meta, err
+		}
 	}
 	if err = os.Rename(temporary.Name(), name); err != nil {
 		return meta, err

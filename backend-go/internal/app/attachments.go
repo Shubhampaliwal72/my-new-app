@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -44,6 +45,13 @@ func (s *Service) QueueAttachment(id, target, fileID string) (*domain.MessagePay
 	return sender.SendAttachment(id, target, meta)
 }
 func (s *Service) UploadAttachment(id, target, name, kind string, size int64, body io.Reader) (*domain.MessagePayload, error) {
+	return s.UploadAttachmentContext(context.Background(), id, target, name, kind, size, body)
+}
+
+func (s *Service) UploadAttachmentContext(ctx context.Context, id, target, name, kind string, size int64, body io.Reader) (*domain.MessagePayload, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if target == "" {
 		return nil, fmt.Errorf("select a device first")
 	}
@@ -57,6 +65,9 @@ func (s *Service) UploadAttachment(id, target, name, kind string, size int64, bo
 	}
 	meta, err := repository.SaveAttachment(domain.FileAttachment{ID: hex.EncodeToString(random), Name: name, Type: kind, Size: size}, body)
 	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	return s.QueueAttachment(id, target, meta.ID)

@@ -195,6 +195,10 @@ app.whenReady().then(async()=>{
     await require('./trust-controls-smoke.cjs')({win,evaluate,waitFor,checks,securityFixture,groupFixture,peers,profile,broadcast,capture,output});
     await finish();return;
   }
+  if(process.env.LYMORA_S06_ONLY){
+    await require('./file-protection-smoke.cjs')({evaluate,waitFor,checks,messages,files,capture,output});
+    await finish();return;
+  }
   await require('./composer-layout-smoke.cjs')({win,evaluate,waitFor,checks});
   if(process.env.LYMORA_PEER_REGRESSION==='duplicates'){
     const count=await evaluate(()=>document.querySelectorAll('[role="button"][aria-label="Renderer Peer 2"]').length);

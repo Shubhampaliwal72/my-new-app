@@ -1,5 +1,7 @@
 # Next task: S06 / F06 — local interfaces and attachments
 
+**2026-11-18 checkpoint:** the owner approved this plan and committing S05. S05 is committed locally as `137ab7a`; the selected S06 batch is implemented/tested, uncommitted. See [S06 results](s06-attachment-protection-results.md) for exact behavior and broader F06 limits. The proposal below is retained as the pre-implementation plan; its old waiting gate is historical. S07 is not authorized by this plan.
+
 Prepared 2026-11-18 after S05. **Proposal only; not implemented.** Follow the owner's task-by-task checkpoint before starting this feature. Preserve current offline architecture, TLS/pairing, history, file protocol and large-file support. Do not restore the obsolete 25 MiB cap.
 
 ## Reused evidence and concrete remaining gaps

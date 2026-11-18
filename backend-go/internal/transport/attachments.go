@@ -54,7 +54,7 @@ func (t *Service) sendAttachment(address string, wire domain.MessagePayload, tra
 	reader := bufio.NewReader(conn)
 	line, err := protocol.ReadFrame(reader)
 	if err != nil {
-		return err
+		return fmt.Errorf("the other PC did not accept this file; check its storage, active transfers and pairing, then retry: %w", err)
 	}
 	if err = protocol.ValidateACK(line, wire.ID, "READY"); err != nil {
 		return domain.FileUnsupportedError{}
@@ -100,11 +100,30 @@ func (t *Service) receiveAttachment(conn net.Conn, reader *bufio.Reader, msg dom
 			return err
 		}
 	}
+	resources, ok := t.Store.(domain.FileResourceStore)
+	if !ok {
+		return fmt.Errorf("file resource protection unavailable")
+	}
+	owner := msg.AuthenticatedDeviceID
+	if t.Security != nil && owner == "" {
+		return fmt.Errorf("authenticated file sender required")
+	}
+	if owner == "" {
+		owner = "fixture:" + remoteIP
+	}
+	job, err := resources.BeginFileJob(owner)
+	if err != nil {
+		return err
+	}
+	defer job.Close()
+	if err := job.Prepare(meta.Size); err != nil {
+		return err
+	}
 	_ = conn.SetDeadline(time.Now().Add(fileDeadline))
 	if _, err := conn.Write(protocol.ACK(msg.ID, "READY")); err != nil {
 		return err
 	}
-	saved, err := t.Files.SaveAttachment(meta, io.LimitReader(fileActivityReader{conn, reader}, meta.Size))
+	saved, err := t.Files.SaveAttachment(meta, job.Reader(io.LimitReader(fileActivityReader{conn, reader}, meta.Size)))
 	if err != nil {
 		return err
 	}

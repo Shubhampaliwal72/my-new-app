@@ -1,3 +1,4 @@
 {
-  "name": "Lymora LAN"
+  "name": "Lymora LAN",
+  "attachmentLimits": { "folderFiles": 10000, "pathSegments": 32 }
 }

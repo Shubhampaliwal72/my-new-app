@@ -1,11 +1,12 @@
 import {backendAddress} from './backendFetch';
 import {readMessage} from '../types/guards';
 import type {FileAttachment,MessagePayload} from '../types/messenger';
-import {isFolder,type AttachmentSelection,type TransferProgress} from '../features/messaging/fileQueue';
+import {isFolder,validateSelection,type AttachmentSelection,type TransferProgress} from '../features/messaging/fileQueue';
 
 /** XHR streams File/FormData and reports local upload progress without buffering file bytes. */
 export function uploadFile(selection:AttachmentSelection,target:string,id:string,signal?:AbortSignal,progress?:(value:TransferProgress)=>void):Promise<MessagePayload>{
  return new Promise((resolve,reject)=>{
+  const problem=validateSelection(selection);if(problem){reject(new Error(problem));return}
   const folder=isFolder(selection),params=new URLSearchParams({target,id,name:selection.name});
   const request=new XMLHttpRequest();
   request.open('POST',backendAddress('/api/files'+(folder?'/folder':'')+'?'+params));

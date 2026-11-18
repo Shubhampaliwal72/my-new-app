@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/domain"
 	"io"
 	"mime"
 	"net/http"
@@ -12,36 +13,64 @@ func (h *Router) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 	if !post(w, r) {
 		return
 	}
+	job, err := h.Service.BeginFileJob()
+	if err != nil {
+		fileError(w, err)
+		return
+	}
+	defer job.Close()
+	body := domain.ContextReader{Context: r.Context(), Source: r.Body}
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		if r.ContentLength < 0 {
 			http.Error(w, "File size is required", http.StatusLengthRequired)
 			return
 		}
-		message, err := h.Service.UploadAttachment(r.URL.Query().Get("id"), r.URL.Query().Get("target"), r.URL.Query().Get("name"), r.Header.Get("Content-Type"), r.ContentLength, r.Body)
+		message, err := h.Service.UploadAttachmentContext(r.Context(), r.URL.Query().Get("id"), r.URL.Query().Get("target"), r.URL.Query().Get("name"), r.Header.Get("Content-Type"), r.ContentLength, job.Reader(body))
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			fileError(w, err)
 			return
 		}
 		respond(w, message)
 		return
 	}
-	// Compatibility with existing clients; file parts spill to disk, not RAM.
-	if err := r.ParseMultipartForm(1024 * 1024); err != nil {
-		http.Error(w, "Could not read file. Check available storage and retry.", http.StatusBadRequest)
+	// Stream the compatibility form through the same owned disk budget. Never
+	// allow ParseMultipartForm to spool arbitrary extra parts in the OS temp dir.
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{body, r.Body}
+	reader, err := r.MultipartReader()
+	if err != nil {
+		fileError(w, fmt.Errorf("could not read file form"))
 		return
 	}
-	if r.MultipartForm != nil {
-		defer r.MultipartForm.RemoveAll()
-	}
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		http.Error(w, "A file is required", http.StatusBadRequest)
+	part, err := reader.NextPart()
+	if err != nil || part.FormName() != "file" || part.FileName() == "" {
+		fileError(w, fmt.Errorf("a single file part is required"))
 		return
 	}
-	defer file.Close()
-	message, err := h.Service.UploadAttachment(r.URL.Query().Get("id"), r.URL.Query().Get("target"), header.Filename, header.Header.Get("Content-Type"), header.Size, file)
+	file, err := job.TempFile()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		fileError(w, err)
+		return
+	}
+	name, kind := part.FileName(), part.Header.Get("Content-Type")
+	size, err := io.Copy(job.Writer(file), part)
+	if err != nil {
+		fileError(w, err)
+		return
+	}
+	if _, err = reader.NextPart(); err != io.EOF {
+		fileError(w, fmt.Errorf("send one file per upload"))
+		return
+	}
+	if _, err = file.Seek(0, io.SeekStart); err != nil {
+		fileError(w, err)
+		return
+	}
+	message, err := h.Service.UploadAttachmentContext(r.Context(), r.URL.Query().Get("id"), r.URL.Query().Get("target"), name, kind, size, job.Reader(domain.ContextReader{Context: r.Context(), Source: file}))
+	if err != nil {
+		fileError(w, err)
 		return
 	}
 	respond(w, message)

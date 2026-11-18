@@ -19,6 +19,8 @@ type PoolLifecycle interface {
 type RetryTrigger interface{ Trigger() }
 type Prewarmer interface{ Prewarm(string) }
 type Options struct {
+	FileSpace       func(string) (string, uint64, error)
+	FileIOFault     func(string) error
 	HistoryIOFault  func(string) error
 	SelfCheck       func(domain.Profile, string, int, map[string]struct{}) bool
 	Publisher       Publisher
@@ -31,7 +33,9 @@ type Options struct {
 	HopCapacity     int
 }
 type Store struct {
-	Clear *domain.ClearState
+	fileBudget   fileBudget
+	attachmentMu sync.Mutex
+	Clear        *domain.ClearState
 	// Serialize loading against flushes. A failed reload blocks all subsequent
 	// writes until an explicit successful reload, even during writer shutdown.
 	historyMu       sync.Mutex

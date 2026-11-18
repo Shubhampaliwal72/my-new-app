@@ -1,0 +1,272 @@
+package storage
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/yourname/messenger-backend/internal/domain"
+)
+
+func resourceStore(t *testing.T, space uint64) *Store {
+	t.Helper()
+	s, err := New(t.TempDir(), Options{Debounce: time.Hour, FileSpace: func(string) (string, uint64, error) { return "volume", space, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopHistoryWriter(t, s) })
+	return s
+}
+func TestFileJobAdmissionReservationAndRelease(t *testing.T) {
+	s := resourceStore(t, domain.FileDiskReserve+1024*1024)
+	var jobs []domain.FileJob
+	for _, owner := range []string{"a", "b", "c", "d"} {
+		j, err := s.BeginFileJob(owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, j)
+	}
+	if _, err := s.BeginFileJob("e"); err == nil {
+		t.Fatal("global admission not bounded")
+	}
+	jobs[3].Close()
+	jobs[3].Close()
+	if _, err := s.BeginFileJob("a"); err == nil {
+		t.Fatal("same authenticated sender admitted twice")
+	}
+	if err := jobs[0].Prepare(700 * 1024); err != nil {
+		t.Fatal(err)
+	}
+	if err := jobs[1].Prepare(400 * 1024); err == nil {
+		t.Fatal("concurrent future disk demand ignored")
+	}
+	jobs[0].Close()
+	if err := jobs[2].Prepare(700 * 1024); err != nil {
+		t.Fatal("reservation not released", err)
+	}
+	for _, j := range jobs {
+		j.Close()
+	}
+	if s.fileBudget.active != 0 || s.fileBudget.reserved["volume"] != 0 {
+		t.Fatal("job or disk reservation leaked")
+	}
+}
+func TestConcurrentFileBudgetDoesNotOverbook(t *testing.T) {
+	s := resourceStore(t, domain.FileDiskReserve+1024*1024)
+	var jobs []domain.FileJob
+	for i := 0; i < 4; i++ {
+		job, err := s.BeginFileJob(string(rune('a' + i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, job)
+	}
+	var wg sync.WaitGroup
+	var accepted atomic.Int32
+	for _, job := range jobs {
+		wg.Add(1)
+		go func(j domain.FileJob) {
+			defer wg.Done()
+			if j.Prepare(400*1024) == nil {
+				accepted.Add(1)
+			}
+		}(job)
+	}
+	wg.Wait()
+	if accepted.Load() != 2 {
+		t.Fatalf("over/underbooked budget: %d", accepted.Load())
+	}
+	for _, j := range jobs {
+		j.Close()
+	}
+	if s.fileBudget.reserved["volume"] != 0 {
+		t.Fatal("reservation leaked")
+	}
+}
+func TestFileSpaceFailureAndOwnedCleanup(t *testing.T) {
+	s := resourceStore(t, domain.FileDiskReserve-1)
+	if _, err := s.BeginFileJob(""); err == nil {
+		t.Fatal("low disk admitted")
+	}
+	s.Options.FileSpace = func(string) (string, uint64, error) { return "", 0, errors.New("unavailable") }
+	if _, err := s.BeginFileJob(""); err == nil {
+		t.Fatal("unknown disk admitted")
+	}
+	s.Options.FileSpace = func(string) (string, uint64, error) { return "volume", domain.FileDiskReserve + 65536, nil }
+	lease, err := s.BeginFileJob("peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := lease.(*fileJob)
+	file, err := j.TempFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.Join(j.workspace, "unrelated-preserve")
+	os.WriteFile(sentinel, []byte("keep"), 0600)
+	if _, err = j.Writer(file).Write(make([]byte, 1024)); err != nil {
+		t.Fatal(err)
+	}
+	if j.outstanding != 0 {
+		t.Fatal("written bytes still counted as future demand")
+	}
+	if err = j.Prepare(1 << 62); err == nil {
+		t.Fatal("overflow/huge reservation accepted")
+	}
+	j.Close()
+	if _, err = os.Stat(file.Name()); !os.IsNotExist(err) {
+		t.Fatal("own temporary file retained", err)
+	}
+	if data, err := os.ReadFile(sentinel); err != nil || string(data) != "keep" {
+		t.Fatal("unrelated file removed")
+	}
+	if _, err = j.TempFile(); err == nil {
+		t.Fatal("closed job created a file")
+	}
+}
+func TestAttachmentFailureCleanupAndNoOverwrite(t *testing.T) {
+	s := resourceStore(t, domain.FileDiskReserve+8*1024*1024)
+	meta := domain.FileAttachment{ID: strings.Repeat("a", 32), Name: "keep.txt", Size: 4}
+	saved, err := s.SaveAttachment(meta, strings.NewReader("keep"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	filePath, _ := s.attachmentPath(meta.ID)
+	before, _ := os.ReadFile(filePath + ".json")
+	if _, err = s.SaveAttachment(meta, strings.NewReader("evil")); err == nil {
+		t.Fatal("existing attachment overwritten")
+	}
+	if data, _ := os.ReadFile(filePath); string(data) != "keep" {
+		t.Fatal("existing file changed")
+	}
+	if data, _ := os.ReadFile(filePath + ".json"); !bytes.Equal(data, before) {
+		t.Fatal("existing metadata changed")
+	}
+	for _, fault := range []string{"read", "write", "publish"} {
+		t.Run(fault, func(t *testing.T) {
+			bad := saved
+			bad.ID = strings.Repeat("b", 32)
+			bad.SHA256 = ""
+			s.Options.FileIOFault = func(stage string) error {
+				if stage == fault {
+					return errors.New("injected " + fault)
+				}
+				return nil
+			}
+			var source io.Reader = strings.NewReader("keep")
+			if fault == "read" {
+				source = strings.NewReader("k")
+			}
+			if _, err := s.SaveAttachment(bad, source); err == nil {
+				t.Fatal("failed transfer accepted")
+			}
+			dir := filepath.Join(filepath.Dir(s.DataFile), "attachments")
+			entries, _ := os.ReadDir(dir)
+			for _, entry := range entries {
+				if strings.HasPrefix(entry.Name(), ".incoming-") {
+					t.Fatal("own incomplete file leaked")
+				}
+			}
+			if s.fileBudget.active != 0 || s.fileBudget.reserved["volume"] != 0 {
+				t.Fatal("failed transfer leaked quota")
+			}
+		})
+	}
+	s.Options.FileIOFault = nil
+	// An incomplete/invalid pre-existing publication is evidence, not permission to replace it.
+	partial := strings.Repeat("c", 32)
+	path, _ := s.attachmentPath(partial)
+	os.WriteFile(path, []byte("original"), 0600)
+	meta.ID = partial
+	if _, err = s.SaveAttachment(meta, strings.NewReader("keep")); err == nil {
+		t.Fatal("ambiguous file silently replaced")
+	}
+	if data, _ := os.ReadFile(path); string(data) != "original" {
+		t.Fatal("partial original lost")
+	}
+}
+func TestRestartPreservesOrphansAndStartsFreshAdmission(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir, Options{Debounce: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.BeginFileJob("peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := job.TempFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.WriteString("interrupted bytes")
+	file.Close()
+	stopHistoryWriter(t, s) // Simulate a retained workspace after a process interruption.
+	next, err := New(dir, Options{Debounce: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopHistoryWriter(t, next)
+	lease, err := next.BeginFileJob("peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	if data, err := os.ReadFile(file.Name()); err != nil || string(data) != "interrupted bytes" {
+		t.Fatal("restart deleted ambiguous retained data")
+	}
+	job.Close()
+}
+func TestNativeAvailableSpaceUsesOwnedDirectory(t *testing.T) {
+	key, _, err := nativeFileSpace(t.TempDir())
+	if err != nil || key == "" {
+		t.Fatalf("native volume/free-space query failed: %q %v", key, err)
+	}
+}
+
+type resourceWriterFunc func([]byte) (int, error)
+
+func (f resourceWriterFunc) Write(p []byte) (int, error) { return f(p) }
+
+func TestUnknownSizeDiskGrowthAndLargeReservations(t *testing.T) {
+	s := resourceStore(t, domain.FileDiskReserve+8192)
+	available := domain.FileDiskReserve + 8192
+	s.Options.FileSpace = func(string) (string, uint64, error) { return "volume", available, nil }
+	job, err := s.BeginFileJob("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := job.TempFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := job.Writer(resourceWriterFunc(func(p []byte) (int, error) { n, err := file.Write(p); available -= uint64(n); return n, err }))
+	if _, err = writer.Write(make([]byte, 8192)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = writer.Write([]byte{1}); err == nil {
+		t.Fatal("growing archive crossed the disk reserve")
+	}
+	stat, _ := file.Stat()
+	if stat.Size() != 8192 {
+		t.Fatal("rejected bytes reached the temporary file")
+	}
+	job.Close()
+	s.Options.FileSpace = func(string) (string, uint64, error) { return "volume", domain.FileDiskReserve + 16*1024*1024*1024, nil }
+	job, err = s.BeginFileJob("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer job.Close()
+	if err = job.Prepare(8 * 1024 * 1024 * 1024); err != nil {
+		t.Fatal("large file incorrectly capped", err)
+	}
+}

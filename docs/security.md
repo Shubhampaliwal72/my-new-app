@@ -26,6 +26,16 @@ Device privacy shows the saved approval time and fingerprint. Requests opened fr
 
 Group settings explain creator-signed membership and show each remote member's saved pairing against its exact signed device ID. A newly paired key at the same address is not the old signed member. Reviewing a member closes the group dialog before opening the shared Device privacy dialog. No group-wide secure badge or MLS/E2EE claim is added; membership, pairing, delivery and knowledge of offline changes remain separate.
 
+## S06 attachment admission and storage limits
+
+File ingestion is limited to four active preparation/receive jobs, with one incoming job per authenticated device. Before READY, a known incoming attachment reserves its size plus publication overhead against available disk and other outstanding writes, preserving a 256 MiB free-space reserve. Unknown-size folder/compatibility uploads check their writes through the same budget on the attachment volume. A disk query failure refuses the operation; there is no automatic insecure or unbudgeted fallback.
+
+Folder/archive paths are validated, with 10,000 files and 32 segments maximum. Frontend enumeration/review shares its total file budget across dropped folders and limits directory visits too. Stop reading/cancel prevents partial review data from being submitted; already queued sends may still complete as explained by existing UI. Oversized/malformed, busy or low-storage uploads return actionable errors through existing review/notifications without changing the message ID for retry. There is no restored 25 MiB cap.
+
+These process-local limits are not a guarantee against other processes filling disk, all resource exhaustion or compromised endpoints. A paired sender can occupy its allowed file job; broad traffic-rate/fairness and retention policy remain separate. No new wire status conveys precise remote disk details: an early sender-side refusal gives retry guidance, while the receiving PC's local diagnostics retain its actual error.
+
+Normal failure cleanup removes only the temporary paths created by that job. Restart never sweeps ambiguous interrupted work or replaces an existing incomplete attachment pair. Preserve the profile and review retained work before manual storage cleanup. Fully saved files from a last-byte cancellation may remain unqueued; data inventory/retention is separate work. No history migration, trust reset, automatic orphan deletion or release occurs. See [S06 results](s06-attachment-protection-results.md).
+
 ## Protocol and compatibility
 
 | Boundary | Current value |
