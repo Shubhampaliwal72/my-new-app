@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -21,7 +22,10 @@ import (
 	"github.com/yourname/messenger-backend/internal/storage"
 )
 
-type resourceSender struct{ queued int }
+type resourceSender struct {
+	queued int
+	meta   *domain.FileAttachment
+}
 
 func (*resourceSender) SendMessage(string, string, string, string) (*domain.MessagePayload, error) {
 	return nil, errors.New("not used")
@@ -31,6 +35,7 @@ func (*resourceSender) SendMessageObserved(string, string, string, string, strin
 }
 func (s *resourceSender) SendAttachment(id, target string, meta domain.FileAttachment) (*domain.MessagePayload, error) {
 	s.queued++
+	s.meta = &meta
 	return &domain.MessagePayload{ID: id, TargetPeerID: target, FileAttachment: &meta}, nil
 }
 
@@ -118,6 +123,59 @@ func TestFolderAuthoritativeBoundsAndCleanup(t *testing.T) {
 			noResourceTemps(t, store)
 		})
 	}
+}
+
+func TestFolderUploadPreservesEmptyDirectoriesInZip(t *testing.T) {
+	store, sender, handler := resourceHTTP(t)
+	body := &bytes.Buffer{}
+	form := multipart.NewWriter(body)
+	if err := form.WriteField("directory", "Root/empty/nested"); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.WriteField("path", "Root/readme.txt"); err != nil {
+		t.Fatal(err)
+	}
+	part, err := form.CreateFormFile("file", "readme.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = io.WriteString(part, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	if err = form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/files/folder?target=peer&id=empty-dir&name=Root", body)
+	request.Header.Set("Content-Type", form.FormDataContentType())
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || sender.queued != 1 || sender.meta == nil {
+		t.Fatalf("folder upload failed: %d %s", response.Code, response.Body.String())
+	}
+	_, file, err := store.OpenAttachment(sender.meta.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	archiveBytes, err := io.ReadAll(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, err := zip.NewReader(bytes.NewReader(archiveBytes), int64(len(archiveBytes)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, entry := range archive.File {
+		seen[entry.Name] = entry.FileInfo().IsDir()
+	}
+	if !seen["Root/empty/nested/"] {
+		t.Fatalf("empty directory or file missing from ZIP: %#v", seen)
+	}
+	if isDirectory, exists := seen["Root/readme.txt"]; !exists || isDirectory {
+		t.Fatalf("file missing or marked as a directory in ZIP: %#v", seen)
+	}
+	noResourceTemps(t, store)
 }
 func TestHTTPDiskBusyCancellationAndMultipartRefusal(t *testing.T) {
 	store, sender, handler := resourceHTTP(t)

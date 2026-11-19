@@ -119,11 +119,27 @@ func (t *Service) receiveAttachment(conn net.Conn, reader *bufio.Reader, msg dom
 	if err := job.Prepare(meta.Size); err != nil {
 		return err
 	}
+	conversation := msg.AuthenticatedConversation
+	if msg.GroupEnvelope != nil {
+		conversation = "group:" + msg.GroupEnvelope.GroupID
+	} else if conversation == "" {
+		if t.Learner != nil {
+			conversation = t.Learner.LearnTCP(remoteIP, msg)
+		}
+		if conversation == "" {
+			conversation = fmt.Sprintf("%s:%d", remoteIP, msg.TCPPort)
+		}
+	}
+	active, err := t.registerInboundFile(conn, msg, conversation)
+	if err != nil {
+		return fmt.Errorf("could not start incoming transfer tracking: %w", err)
+	}
+	defer t.unregisterInboundFile(active)
 	_ = conn.SetDeadline(time.Now().Add(fileDeadline))
 	if _, err := conn.Write(protocol.ACK(msg.ID, "READY")); err != nil {
 		return err
 	}
-	saved, err := t.Files.SaveAttachment(meta, job.Reader(io.LimitReader(fileActivityReader{conn, reader}, meta.Size)))
+	saved, err := t.Files.SaveAttachment(meta, job.Reader(io.LimitReader(inboundProgressReader{reader: fileActivityReader{conn, reader}, active: active}, meta.Size)))
 	if err != nil {
 		return err
 	}

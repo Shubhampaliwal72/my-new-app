@@ -80,6 +80,10 @@ type Observer interface {
 type WebSocket interface {
 	HandleWebSocket(http.ResponseWriter, *http.Request)
 }
+type InboundFileTransfers interface {
+	InboundFileTransfers(string) []domain.InboundFileTransfer
+	CancelInboundFileTransfer(string, string) bool
+}
 type Service struct {
 	clearMu        sync.Mutex
 	clearRequestMu sync.Mutex
@@ -102,4 +106,5 @@ type Service struct {
 	Collector      Snapshot
 	Log            Observer
 	WebSocket      WebSocket
+	InboundFiles   InboundFileTransfers
 }

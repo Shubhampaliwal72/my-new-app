@@ -1,7 +1,7 @@
 import {FILE_LIMITS,folderPathProblem} from './filePolicy';
 
 export type FolderEntry={file:File;path:string};
-export type FolderUpload={name:string;entries:FolderEntry[]};
+export type FolderUpload={name:string;entries:FolderEntry[];emptyDirectories?:string[]};
 export type AttachmentSelection=File|FolderUpload;
 export type TransferProgress={phase:'uploading'|'preparing'|'sending';percent?:number};
 export function isFolder(value:AttachmentSelection):value is FolderUpload {return 'entries' in value}
@@ -18,13 +18,17 @@ export function validateQueuedFiles(files:readonly Pick<File,'name'|'size'>[],_e
 export function validateSelection(selection:AttachmentSelection):string|null {
  if(!isFolder(selection))return validateQueuedFiles([selection]);
  if(selection.entries.length>FILE_LIMITS.folderFiles)return `Folders can contain at most ${FILE_LIMITS.folderFiles} files. Split this folder before sending.`;
- const seen=new Set<string>();let total=0;
+ const directories=selection.emptyDirectories||[];
+ if(directories.length>FILE_LIMITS.folderFiles)return `Folders can contain at most ${FILE_LIMITS.folderFiles} directories. Choose a smaller folder.`;
+ const seen=new Map<string,'file'|'directory'>();let total=0;
  for(const entry of selection.entries){
   const issue=folderPathProblem(entry.path);if(issue)return issue;
-  const key=entry.path.toLowerCase();if(seen.has(key))return 'The folder contains duplicate file paths.';seen.add(key);
+  const key=entry.path.toLowerCase();if(seen.has(key))return 'The folder contains duplicate or conflicting paths.';seen.set(key,'file');
   total+=entry.file.size;if(!Number.isSafeInteger(total))return 'The selected folder size could not be read.';
  }
- return validateQueuedFiles(selection.entries.map(entry=>entry.file));
+ for(const path of directories){const issue=folderPathProblem(path);if(issue)return issue;const key=path.toLowerCase();if(seen.has(key))return 'The folder contains duplicate or conflicting paths.';seen.set(key,'directory')}
+ for(const [path,kind] of seen){if(kind!=='file')continue;for(const other of seen.keys())if(other.startsWith(path+'/'))return 'A file path conflicts with a nested folder path.'}
+ return selection.entries.length?validateQueuedFiles(selection.entries.map(entry=>entry.file)):null;
 }
 export function folderFromFiles(files:File[]):FolderUpload {
  const entries=files.map(file=>({file,path:file.webkitRelativePath||file.name}));
@@ -34,24 +38,28 @@ export function folderFromFiles(files:File[]):FolderUpload {
 // Chromium supplies directory entries for Explorer drops. readEntries returns batches.
 export async function readDroppedSelections(items:DataTransferItem[],fallback:File[],signal?:AbortSignal):Promise<AttachmentSelection[]> {
  const result:AttachmentSelection[]=[];
- let totalFiles=0,directories=0;
+ let totalFiles=0,totalDirectories=0;
  const countFile=()=>{if(++totalFiles>FILE_LIMITS.folderFiles)throw new Error(`Review at most ${FILE_LIMITS.folderFiles} files at a time. Split this selection before sending.`)};
+ const countDirectory=()=>{if(++totalDirectories>FILE_LIMITS.folderFiles)throw new Error(`Review folders with at most ${FILE_LIMITS.folderFiles} directories. Choose a smaller folder.`)};
  for(const item of items.filter(item=>item.kind==='file')){
   signal?.throwIfAborted();
   const entry=item.webkitGetAsEntry?.();
   if(entry?.isDirectory){
-   const entries:FolderEntry[]=[];
-   const visit=async(node:FileSystemEntry,relative:string):Promise<void>=>{
+   const entries:FolderEntry[]=[],emptyDirectories:string[]=[];
+   const visit=async(node:FileSystemEntry,relative:string):Promise<boolean>=>{
     signal?.throwIfAborted();
     const problem=folderPathProblem(relative);if(problem)throw new Error(problem);
-    if(node.isFile){countFile();const file=await new Promise<File>((resolve,reject)=>(node as FileSystemFileEntry).file(resolve,reject));signal?.throwIfAborted();entries.push({file,path:relative});return}
-    if(++directories>FILE_LIMITS.folderFiles)throw new Error(`Review folders with at most ${FILE_LIMITS.folderFiles} directories. Choose a smaller folder.`);
+    if(node.isFile){countFile();const file=await new Promise<File>((resolve,reject)=>(node as FileSystemFileEntry).file(resolve,reject));signal?.throwIfAborted();entries.push({file,path:relative});return true}
+    countDirectory();
     if(typeof (node as FileSystemDirectoryEntry).createReader!=='function')throw new Error('Could not read this folder. Use the folder picker to try again.');
     const reader=(node as FileSystemDirectoryEntry).createReader();
-    for(;;){const batch=await new Promise<FileSystemEntry[]>((resolve,reject)=>reader.readEntries(resolve,reject));signal?.throwIfAborted();if(!batch.length)break;for(const child of batch)await visit(child,relative+'/'+child.name)}
+    let containsEntries=false;
+    for(;;){const batch=await new Promise<FileSystemEntry[]>((resolve,reject)=>reader.readEntries(resolve,reject));signal?.throwIfAborted();if(!batch.length)break;for(const child of batch)containsEntries=(await visit(child,relative+'/'+child.name))||containsEntries}
+    if(!containsEntries)emptyDirectories.push(relative);
+    return true;
    };
-   await visit(entry,entry.name);if(!entries.length)throw new Error('The folder '+entry.name+' contains no readable files.');
-   result.push({name:entry.name,entries});
+   await visit(entry,entry.name);if(!entries.length&&!emptyDirectories.length)throw new Error('The folder '+entry.name+' contains no readable files or folders.');
+   result.push({name:entry.name,entries,emptyDirectories});
   }else{const file=item.getAsFile();if(file){countFile();result.push(file)}}
  }
  signal?.throwIfAborted();

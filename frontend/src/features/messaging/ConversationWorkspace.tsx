@@ -61,7 +61,7 @@ export default function ConversationWorkspace({
   useEffect(()=>{if(messageActionError)notify(messageActionError)},[messageActionError,notify]);
   const [galleryOpen,setGalleryOpen]=useState(false),[scheduleOpen,setScheduleOpen]=useState(false);
   return (<main className="conversation-workspace flex-1 h-full flex flex-col overflow-hidden relative">
-<FileDropZone key={selectedPeerId} disabled={!paired||!selectedPeerId||selectedPeerId==='self-station'} send={handleSendFile} cancel={cancelFileUpload} uploading={!!fileUploadName}>
+<FileDropZone key={selectedPeerId} conversationId={selectedPeerId||''} disabled={!paired||!selectedPeerId||selectedPeerId==='self-station'} send={handleSendFile} cancel={cancelFileUpload} uploading={!!fileUploadName}>
     {/* Conversation header */}
     <ConversationHeader onSearch={onSearch} onSchedule={()=>setScheduleOpen(true)} onGallery={()=>setGalleryOpen(true)}
       isLight={isLight}

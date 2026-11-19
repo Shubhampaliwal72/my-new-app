@@ -2,11 +2,14 @@ package httpapi
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
-	"github.com/yourname/messenger-backend/internal/domain"
 	"io"
+	"io/fs"
 	"net/http"
 	"strings"
+
+	"github.com/yourname/messenger-backend/internal/domain"
 )
 
 // Folder entries are streamed into a ZIP on disk and never extracted here.
@@ -36,8 +39,8 @@ func (h *Router) uploadFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	archive := zip.NewWriter(job.Writer(file))
-	seen := make(map[string]bool)
-	count := 0
+	seen := make(map[string]string)
+	files, directories := 0, 0
 	fail := func(err error) {
 		fileError(w, fmt.Errorf("Folder could not be prepared: %w", err))
 	}
@@ -50,7 +53,29 @@ func (h *Router) uploadFolder(w http.ResponseWriter, r *http.Request) {
 			fail(err)
 			return
 		}
-		if count >= domain.FolderFileLimit {
+		if part.FormName() == "directory" {
+			if directories >= domain.FolderFileLimit {
+				part.Close()
+				fail(domain.FileResourceError{Kind: "limit", Reason: fmt.Sprintf("Folders can contain at most %d directories. Choose a smaller folder.", domain.FolderFileLimit)})
+				return
+			}
+			raw, readErr := io.ReadAll(io.LimitReader(part, 4097))
+			part.Close()
+			relative := string(raw)
+			if readErr != nil || len(raw) > 4096 || domain.ValidateFolderPath(relative) != nil || trackFolderArchivePath(seen, relative, "directory") != nil {
+				fail(fmt.Errorf("invalid or duplicate folder directory"))
+				return
+			}
+			header := &zip.FileHeader{Name: relative + "/", Method: zip.Store}
+			header.SetMode(fs.ModeDir | 0700)
+			if _, createErr := archive.CreateHeader(header); createErr != nil {
+				fail(createErr)
+				return
+			}
+			directories++
+			continue
+		}
+		if files >= domain.FolderFileLimit {
 			fail(domain.FileResourceError{Kind: "limit", Reason: fmt.Sprintf("Folders can contain at most %d files. Split this folder before sending.", domain.FolderFileLimit)})
 			return
 		}
@@ -64,12 +89,11 @@ func (h *Router) uploadFolder(w http.ResponseWriter, r *http.Request) {
 			fail(pathErr)
 			return
 		}
-		if err != nil || seen[strings.ToLower(relative)] {
+		if err != nil || trackFolderArchivePath(seen, relative, "file") != nil {
 			fail(fmt.Errorf("invalid or duplicate folder entry"))
 			return
 		}
 		part.Close()
-		seen[strings.ToLower(relative)] = true
 		part, err = reader.NextPart()
 		if err != nil || part.FormName() != "file" {
 			fail(fmt.Errorf("missing file contents"))
@@ -86,10 +110,10 @@ func (h *Router) uploadFolder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		part.Close()
-		count++
+		files++
 	}
-	if count == 0 {
-		fail(fmt.Errorf("this folder contains no readable files"))
+	if files == 0 && directories == 0 {
+		fail(fmt.Errorf("this folder contains no readable files or folders"))
 		return
 	}
 	if err = archive.Close(); err != nil {
@@ -115,6 +139,35 @@ func (h *Router) uploadFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, message)
+}
+
+// trackFolderArchivePath rejects duplicate/case-colliding entries and file
+// paths that would become an ancestor of another ZIP entry during extraction.
+func trackFolderArchivePath(seen map[string]string, name, kind string) error {
+	key := strings.ToLower(name)
+	if _, exists := seen[key]; exists {
+		return errors.New("duplicate folder path")
+	}
+	for parent := key; ; {
+		separator := strings.LastIndexByte(parent, '/')
+		if separator < 0 {
+			break
+		}
+		parent = parent[:separator]
+		if seen[parent] == "file" {
+			return errors.New("file path conflicts with nested folder")
+		}
+	}
+	if kind == "file" {
+		prefix := key + "/"
+		for existing := range seen {
+			if strings.HasPrefix(existing, prefix) {
+				return errors.New("file path conflicts with nested folder")
+			}
+		}
+	}
+	seen[key] = kind
+	return nil
 }
 
 func validArchivePath(name string) bool {

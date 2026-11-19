@@ -1,6 +1,8 @@
 package transport
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
@@ -51,9 +53,105 @@ type Service struct {
 	Learner        PeerLearner
 	Controls       ControlHandler
 	Outbox         Stopper
+	inboundMu      sync.Mutex
+	inboundFiles   map[string]*activeInboundFile
 }
 
 func New(cfg config.Config, store PeerStore, log *diagnostics.Log) *Service {
 	files, _ := store.(domain.AttachmentRepository)
-	return &Service{Cfg: cfg, Store: store, Diagnostics: log, StopChan: make(chan struct{}), Files: files}
+	return &Service{Cfg: cfg, Store: store, Diagnostics: log, StopChan: make(chan struct{}), Files: files, inboundFiles: make(map[string]*activeInboundFile)}
+}
+
+type activeInboundFile struct {
+	transfer  domain.InboundFileTransfer
+	conn      net.Conn
+	mu        sync.Mutex
+	received  int64
+	cancelled bool
+}
+
+func (t *Service) registerInboundFile(conn net.Conn, msg domain.MessagePayload, conversation string) (*activeInboundFile, error) {
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return nil, err
+	}
+	active := &activeInboundFile{conn: conn, transfer: domain.InboundFileTransfer{
+		ID: hex.EncodeToString(random[:]), MessageID: msg.ID, ConversationID: conversation,
+		SenderName: msg.DisplayName, FileName: msg.FileAttachment.Name, TotalBytes: msg.FileAttachment.Size,
+	}}
+	t.inboundMu.Lock()
+	if t.inboundFiles == nil {
+		t.inboundFiles = make(map[string]*activeInboundFile)
+	}
+	t.inboundFiles[active.transfer.ID] = active
+	t.inboundMu.Unlock()
+	return active, nil
+}
+
+func (t *Service) InboundFileTransfers(conversation string) []domain.InboundFileTransfer {
+	t.inboundMu.Lock()
+	defer t.inboundMu.Unlock()
+	rows := make([]domain.InboundFileTransfer, 0, len(t.inboundFiles))
+	for _, active := range t.inboundFiles {
+		if active.transfer.ConversationID != conversation {
+			continue
+		}
+		row := active.transfer
+		active.mu.Lock()
+		row.ReceivedBytes = active.received
+		active.mu.Unlock()
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func (t *Service) CancelInboundFileTransfer(id, conversation string) bool {
+	t.inboundMu.Lock()
+	defer t.inboundMu.Unlock()
+	active := t.inboundFiles[id]
+	if active == nil || active.transfer.ConversationID != conversation {
+		return false
+	}
+	active.mu.Lock()
+	// Once every announced byte arrived, storage verification/finalization is
+	// underway; closing the socket cannot safely promise that the file was stopped.
+	if active.cancelled || active.received >= active.transfer.TotalBytes {
+		active.mu.Unlock()
+		return false
+	}
+	active.cancelled = true
+	active.mu.Unlock()
+	_ = active.conn.Close()
+	return true
+}
+
+func (t *Service) unregisterInboundFile(active *activeInboundFile) {
+	t.inboundMu.Lock()
+	delete(t.inboundFiles, active.transfer.ID)
+	t.inboundMu.Unlock()
+}
+
+type inboundProgressReader struct {
+	reader interface{ Read([]byte) (int, error) }
+	active *activeInboundFile
+}
+
+func (r inboundProgressReader) Read(p []byte) (int, error) {
+	r.active.mu.Lock()
+	cancelled := r.active.cancelled
+	r.active.mu.Unlock()
+	if cancelled {
+		return 0, net.ErrClosed
+	}
+	n, err := r.reader.Read(p)
+	if n > 0 {
+		r.active.mu.Lock()
+		if r.active.cancelled {
+			r.active.mu.Unlock()
+			return 0, net.ErrClosed
+		}
+		r.active.received += int64(n)
+		r.active.mu.Unlock()
+	}
+	return n, err
 }

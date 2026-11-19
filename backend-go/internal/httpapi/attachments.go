@@ -9,6 +9,45 @@ import (
 	"strings"
 )
 
+func (h *Router) inboundFileTransfers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if h.Service.InboundFiles == nil {
+		respond(w, []domain.InboundFileTransfer{})
+		return
+	}
+	conversation := r.URL.Query().Get("conversation")
+	if conversation == "" || len(conversation) > 512 {
+		http.Error(w, "A valid conversation is required", http.StatusBadRequest)
+		return
+	}
+	respond(w, h.Service.InboundFiles.InboundFileTransfers(conversation))
+}
+
+func (h *Router) inboundFileTransfer(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if h.Service.InboundFiles == nil {
+		http.NotFound(w, r)
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/api/files/transfers/")
+	conversation := r.URL.Query().Get("conversation")
+	if id == "" || strings.Contains(id, "/") || conversation == "" || len(conversation) > 512 {
+		http.Error(w, "Invalid active transfer", http.StatusBadRequest)
+		return
+	}
+	if !h.Service.InboundFiles.CancelInboundFileTransfer(id, conversation) {
+		http.NotFound(w, r)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Router) uploadAttachment(w http.ResponseWriter, r *http.Request) {
 	if !post(w, r) {
 		return

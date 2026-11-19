@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {FILE_LIMITS,folderPathProblem} from '../src/features/messaging/filePolicy';
 import {readDroppedSelections,validateSelection,validateQueuedFiles,type FolderUpload} from '../src/features/messaging/fileQueue';
-import {uploadFile} from '../src/services/fileTransfer';
+import {folderFormData,uploadFile} from '../src/services/fileTransfer';
 
 const file=new File(['data'],'note.txt');
-const folder=(paths:string[]):FolderUpload=>({name:'Root',entries:paths.map(path=>({file,path}))});
+const folder=(paths:string[],emptyDirectories:string[]=[]):FolderUpload=>({name:'Root',entries:paths.map(path=>({file,path})),emptyDirectories});
 
 test('folder review bounds actual files, paths, duplicates and queue metadata',()=>{
  assert.equal(folderPathProblem(Array(32).fill('d').join('/')),null);
@@ -17,6 +17,9 @@ test('folder review bounds actual files, paths, duplicates and queue metadata',(
  assert.match(validateSelection(folder(Array.from({length:10001},(_,n)=>'Root/'+n)))!,/10000 files/);
  assert.match(validateQueuedFiles([{name:'a',size:1}],10000)!,/10000 files/);
  assert.equal(validateQueuedFiles([{name:'large.bin',size:8*1024*1024*1024}]),null);
+ assert.equal(validateSelection(folder([],['Root/empty'])),null);
+ assert.match(validateSelection(folder(['Root/empty'],['Root/empty']))!,/conflicting/);
+ assert.match(validateSelection(folder(['Root/a'],['Root/a/empty']))!,/conflicts with a nested folder/);
 });
 
 function directory(name:string,children:FileSystemEntry[]):FileSystemEntry {
@@ -45,6 +48,23 @@ test('cancelling folder reads prevents late callbacks from adding a partial sele
  await new Promise(resolve=>setTimeout(resolve,0));controller.abort();finish!(file);
  await assert.rejects(pending,error=>error instanceof DOMException&&error.name==='AbortError');
  assert.equal((await readDroppedSelections([item(directory('Root',[leaf('ready')]))],[])).length,1);
+});
+
+test('Explorer folder review retains empty directories, including an empty root',async()=>{
+ const emptyChild=directory('empty',[]);
+ const found=await readDroppedSelections([item(directory('Root',[emptyChild,leaf('note.txt')]))],[]);
+ assert.equal(found.length,1);
+ assert.deepEqual((found[0] as FolderUpload).emptyDirectories,['Root/empty']);
+ const root=await readDroppedSelections([item(directory('EmptyRoot',[]))],[]);
+ assert.deepEqual((root[0] as FolderUpload).emptyDirectories,['EmptyRoot']);
+ assert.equal(validateSelection(root[0]),null);
+});
+
+test('folder multipart manifest transmits empty directories and file paths separately',()=>{
+ const form=folderFormData(folder(['Root/note.txt'],['Root/empty/nested']));
+ assert.deepEqual(form.getAll('directory'),['Root/empty/nested']);
+ assert.deepEqual(form.getAll('path'),['Root/note.txt']);
+ assert.equal((form.get('file') as File).name,'note.txt');
 });
 
 test('invalid programmatic upload is rejected before constructing an HTTP request',async()=>{

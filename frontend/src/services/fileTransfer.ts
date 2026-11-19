@@ -1,7 +1,14 @@
 import {backendAddress} from './backendFetch';
 import {readMessage} from '../types/guards';
 import type {FileAttachment,MessagePayload} from '../types/messenger';
-import {isFolder,validateSelection,type AttachmentSelection,type TransferProgress} from '../features/messaging/fileQueue';
+import {isFolder,validateSelection,type AttachmentSelection,type FolderUpload,type TransferProgress} from '../features/messaging/fileQueue';
+
+export function folderFormData(selection:FolderUpload):FormData {
+ const form=new FormData();
+ for(const directory of selection.emptyDirectories||[])form.append('directory',directory);
+ for(const entry of selection.entries){form.append('path',entry.path);form.append('file',entry.file)}
+ return form;
+}
 
 /** XHR streams File/FormData and reports local upload progress without buffering file bytes. */
 export function uploadFile(selection:AttachmentSelection,target:string,id:string,signal?:AbortSignal,progress?:(value:TransferProgress)=>void):Promise<MessagePayload>{
@@ -24,8 +31,7 @@ export function uploadFile(selection:AttachmentSelection,target:string,id:string
   if(signal?.aborted){reject(new DOMException('Upload cancelled','AbortError'));return}
   signal?.addEventListener('abort',abort,{once:true});progress?.({phase:'uploading',percent:0});
   if(folder){
-   const form=new FormData();for(const entry of selection.entries){form.append('path',entry.path);form.append('file',entry.file)}
-   request.send(form);
+   request.send(folderFormData(selection));
   }else{request.setRequestHeader('Content-Type',selection.type||'application/octet-stream');request.send(selection)}
  });
 }
