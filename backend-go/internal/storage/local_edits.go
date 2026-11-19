@@ -37,9 +37,14 @@ func (s *Store) localMessageHistory(peer string) []domain.LocalMessageView {
 	list, keys := s.LocalHistory(peer), s.conversationKeys(peer)
 	var views []domain.LocalMessageView
 	s.Mu.RLock()
-	defer s.Mu.RUnlock()
 	for _, message := range list {
 		views = append(views, domain.LocalMessageView{MessagePayload: *message, LocalEdit: s.localEditLocked(keys, message.ID), SharedEdit: s.directSharedViewLocked(peer, message), SharedDelete: s.directDeleteViewLocked(message)})
+	}
+	s.Mu.RUnlock()
+	for i := range views {
+		views[i].Reactions = s.ReactionViews(peer, views[i].ID)
+		_, _, err := s.ReactionEvidence(peer, views[i].ID)
+		views[i].ReactionEligible = err == nil
 	}
 	return views
 }
@@ -48,9 +53,9 @@ func (s *Store) LocalGroupHistory(id string) ([]domain.LocalGroupMessageView, er
 	s.LocalActionsMu.RLock()
 	defer s.LocalActionsMu.RUnlock()
 	s.Mu.RLock()
-	defer s.Mu.RUnlock()
 	record, ok := s.Groups[id]
 	if !ok || record.Hidden {
+		s.Mu.RUnlock()
 		return nil, fmt.Errorf("group not found")
 	}
 	views := []domain.LocalGroupMessageView{}
@@ -60,6 +65,14 @@ func (s *Store) LocalGroupHistory(id string) ([]domain.LocalGroupMessageView, er
 	}
 	for messageID, at := range s.DeletedMessages[key] {
 		views = append(views, domain.LocalGroupMessageView{GroupMessage: domain.GroupMessage{ID: messageID, GroupID: id, SenderID: record.SelfID, SenderName: "Local", Body: "", Timestamp: at, Outgoing: true, Status: "DELIVERED"}, DeletedAt: at})
+	}
+	s.Mu.RUnlock()
+	for i := range views {
+		if views[i].DeletedAt == 0 {
+			views[i].Reactions = s.ReactionViews(key, views[i].ID)
+			_, _, err := s.ReactionEvidence(key, views[i].ID)
+			views[i].ReactionEligible = err == nil
+		}
 	}
 	return views, nil
 }

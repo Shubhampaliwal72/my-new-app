@@ -1,5 +1,5 @@
 import { isRecord, isMessageStatus, readMessage, readLocalEdit, readSharedEdit, readSharedDelete } from '../../types/guards';
-import type { MessageStatus, FileAttachment, LocalMessageEdit,SharedMessageDelete } from '../../types/messenger';
+import type { MessageStatus, FileAttachment, LocalMessageEdit,SharedMessageDelete,MessageReaction } from '../../types/messenger';
 import {latestSharedDelete,latestSharedEdit} from '../messaging/sharedEdits';
 import {latestLocalEdit} from '../messaging/localMessages';
 
@@ -10,7 +10,7 @@ export type GroupAction='rename'|'add'|'remove'|'leave'|'close'|'delete'|'retry'
 export interface GroupChange {action:GroupAction;revision:number;name?:string;memberId?:string;members?:string[]}
 export const groupState=(group:Group):GroupState=>group.state||(group.pendingApproval?'invited':'active');
 export const groupStateLabel=(group:Group)=>({active:'',invited:'Invitation',left:'You left',removed:'Removed',closed:'Closed'})[groupState(group)];
-export interface GroupMessage { sharedDelete?:SharedMessageDelete;sharedEdit?:import('../../types/messenger').SharedMessageEdit; localEdit?:LocalMessageEdit;deletedAt?:number;fileAttachment?:FileAttachment; replyToMessageId?:string;editedAt?:number; id: string; groupId: string; senderId: string; senderName: string; body: string; timestamp: number; outgoing: boolean; read: boolean; status: MessageStatus; deliveries: Record<string, MessageStatus>; errorMessage?: string }
+export interface GroupMessage { sharedDelete?:SharedMessageDelete;sharedEdit?:import('../../types/messenger').SharedMessageEdit; localEdit?:LocalMessageEdit;deletedAt?:number;fileAttachment?:FileAttachment; replyToMessageId?:string;editedAt?:number; reactions?:MessageReaction[];reactionEligible?:boolean; id: string; groupId: string; senderId: string; senderName: string; body: string; timestamp: number; outgoing: boolean; read: boolean; status: MessageStatus; deliveries: Record<string, MessageStatus>; errorMessage?: string }
 function statuses(value: unknown): Record<string, MessageStatus> {
   return isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, MessageStatus] => isMessageStatus(entry[1]))) : {};
 }
@@ -29,7 +29,8 @@ export function readGroup(value: unknown): Group | null {
 }
 export function readGroupMessage(value: unknown): GroupMessage | null {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.groupId !== 'string' || typeof value.senderId !== 'string' || typeof value.senderName !== 'string' || typeof value.body !== 'string' || typeof value.timestamp !== 'number' || !Number.isFinite(value.timestamp) || typeof value.outgoing !== 'boolean' || !isMessageStatus(value.status)) return null;
-  return { sharedDelete:readSharedDelete(value.sharedDelete),sharedEdit:value.deletedAt?undefined:readSharedEdit(value.sharedEdit),localEdit:readLocalEdit(value.localEdit),deletedAt:typeof value.deletedAt==='number'&&Number.isFinite(value.deletedAt)&&value.deletedAt>0?value.deletedAt:undefined,fileAttachment:readMessage({...value,from:value.senderName,to:value.groupId})?.fileAttachment,replyToMessageId:typeof value.replyToMessageId==='string'&&value.replyToMessageId.length<=200?value.replyToMessageId:undefined,editedAt:typeof value.editedAt==='number'?value.editedAt:undefined,id: value.id, groupId: value.groupId, senderId: value.senderId, senderName: value.senderName, body: value.body, timestamp: value.timestamp, outgoing: value.outgoing, read: value.read === true, status: value.status, deliveries: statuses(value.deliveries) };
+  const localView=readMessage({...value,from:value.senderName,to:value.groupId});
+  return { sharedDelete:readSharedDelete(value.sharedDelete),sharedEdit:value.deletedAt?undefined:readSharedEdit(value.sharedEdit),localEdit:readLocalEdit(value.localEdit),deletedAt:typeof value.deletedAt==='number'&&Number.isFinite(value.deletedAt)&&value.deletedAt>0?value.deletedAt:undefined,fileAttachment:localView?.fileAttachment,replyToMessageId:typeof value.replyToMessageId==='string'&&value.replyToMessageId.length<=200?value.replyToMessageId:undefined,editedAt:typeof value.editedAt==='number'?value.editedAt:undefined,reactions:localView?.reactions,reactionEligible:value.reactionEligible===true?true:undefined,id: value.id, groupId: value.groupId, senderId: value.senderId, senderName: value.senderName, body: value.body, timestamp: value.timestamp, outgoing: value.outgoing, read: value.read === true, status: value.status, deliveries: statuses(value.deliveries) };
 }
 
 export function mergeGroupMessage(list: GroupMessage[], message: GroupMessage) {
@@ -38,7 +39,7 @@ export function mergeGroupMessage(list: GroupMessage[], message: GroupMessage) {
     const deliveries = { ...message.deliveries };
     for (const [id, status] of Object.entries(old.deliveries)) if (status === 'DELIVERED' || status === 'READ') deliveries[id] = status;
     const status = old.status === 'DELIVERED' || old.status === 'READ' ? old.status : message.status;
-    message = { ...message, sharedDelete:latestSharedDelete(old.sharedDelete,message.sharedDelete),sharedEdit:latestSharedEdit(old.sharedEdit,message.sharedEdit),localEdit:latestLocalEdit(old.localEdit,message.localEdit),deliveries, status, read: old.read || message.read };
+    message = { ...message, sharedDelete:latestSharedDelete(old.sharedDelete,message.sharedDelete),sharedEdit:latestSharedEdit(old.sharedEdit,message.sharedEdit),localEdit:latestLocalEdit(old.localEdit,message.localEdit),reactions:message.reactions??old.reactions,reactionEligible:message.reactionEligible??old.reactionEligible,deliveries, status, read: old.read || message.read };
     if(old.sharedDelete?.terminal||message.sharedDelete?.terminal)message={...message,body:'',fileAttachment:undefined,sharedEdit:undefined,localEdit:undefined};
     if(old.deletedAt||message.deletedAt)message={...message,deletedAt:Math.max(old.deletedAt||0,message.deletedAt||0),body:'',fileAttachment:undefined,sharedEdit:undefined,localEdit:undefined};
   }

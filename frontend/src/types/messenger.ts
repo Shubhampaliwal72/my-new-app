@@ -64,12 +64,15 @@ export interface FileAttachment {id:string;name:string;size:number;type:string;s
 export interface LocalMessageEdit { body:string; revision:number; editedAt:number }
 export interface SharedMessageEdit { original:string;eligible:boolean;body:string;revision:string;editedAt:number;confirmed:number;intended:number;excluded:number;state:'original'|'received'|'pending'|'confirmed'|'not-confirmed'|'paused' }
 export interface SharedMessageDelete { original:string;eligible:boolean;terminal:boolean;state:'original'|'received'|'pending'|'confirmed'|'not-confirmed'|'paused';outcome?:string;confirmed:number;intended:number;excluded:number }
+export interface MessageReaction { emoji:string;count:number;reactedByMe:boolean }
 
 export interface Message {
  historyInstance?:string;
   localEdit?: LocalMessageEdit;
   sharedEdit?: SharedMessageEdit;
   sharedDelete?: SharedMessageDelete;
+  reactions?: MessageReaction[];
+  reactionEligible?: boolean;
   deletedAt?: number;
   replyToMessageId?: string;
   editedAt?: number;

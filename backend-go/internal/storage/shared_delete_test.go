@@ -152,8 +152,12 @@ func TestSharedDeleteMigrationPreservesExactSchemaFiveBytes(t *testing.T) {
 	}
 	var migrated historySnapshot
 	migratedBytes, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(migratedBytes, &migrated) != nil || migrated.SchemaVersion != 6 || migrated.SharedDeletes == nil || migrated.SharedDeletes.Version != 1 {
-		t.Fatalf("schema-6 migration invalid: %v", err)
+	if err != nil || json.Unmarshal(migratedBytes, &migrated) != nil || migrated.SchemaVersion != historySchemaVersion || migrated.SharedDeletes == nil || migrated.SharedDeletes.Version != 1 || migrated.SharedReactions == nil {
+		t.Fatalf("schema migration invalid: %v", err)
+	}
+	reactionBackup, err := os.ReadFile(path + ".before-shared-reactions-v7.bak")
+	if err != nil || !bytes.Equal(reactionBackup, raw) {
+		t.Fatalf("reaction migration backup differs from exact source bytes: %v", err)
 	}
 }
 

@@ -15,29 +15,30 @@ import (
 )
 
 type Manager struct {
-	DeleteHandler func(domain.ClearContext, domain.DeleteRequest) (domain.DeleteReply, error)
-	EditHandler   func(domain.ClearContext, domain.EditRequest) (domain.EditReply, error)
-	ClearHandler  func(domain.ClearContext, domain.ClearRequest) (domain.ClearReply, error)
-	acceptWorkers sync.WaitGroup
-	Identity      *Identity
-	Self          func() *domain.Peer
-	Peers         func() []*domain.Peer
-	OnVerified    func(Contact)
-	mu            sync.Mutex
-	path          string
-	contacts      map[string]Contact
-	sessions      map[string]*Session
-	connections   map[*guardedConn]bool
-	attempts      map[string]attempt
-	hints         map[string]string
-	slots         chan struct{}
-	closed        bool
-	raw           map[net.Conn]bool
-	context       context.Context
-	cancel        context.CancelFunc
-	pairWorkers   sync.WaitGroup
-	requests      map[string]bool
-	activePairs   map[string]*Session
+	DeleteHandler   func(domain.ClearContext, domain.DeleteRequest) (domain.DeleteReply, error)
+	ReactionHandler func(domain.ClearContext, domain.ReactionRequest) (domain.ReactionReply, error)
+	EditHandler     func(domain.ClearContext, domain.EditRequest) (domain.EditReply, error)
+	ClearHandler    func(domain.ClearContext, domain.ClearRequest) (domain.ClearReply, error)
+	acceptWorkers   sync.WaitGroup
+	Identity        *Identity
+	Self            func() *domain.Peer
+	Peers           func() []*domain.Peer
+	OnVerified      func(Contact)
+	mu              sync.Mutex
+	path            string
+	contacts        map[string]Contact
+	sessions        map[string]*Session
+	connections     map[*guardedConn]bool
+	attempts        map[string]attempt
+	hints           map[string]string
+	slots           chan struct{}
+	closed          bool
+	raw             map[net.Conn]bool
+	context         context.Context
+	cancel          context.CancelFunc
+	pairWorkers     sync.WaitGroup
+	requests        map[string]bool
+	activePairs     map[string]*Session
 }
 type attempt struct {
 	since time.Time

@@ -51,6 +51,7 @@ func removeClearScope(d *historySnapshot, op domain.ClearOperation) {
 		var keep []*domain.MessagePayload
 		for _, m := range d.Messages[key] {
 			if selected[d.Clear.Instances[key][m.ID]] {
+				pruneReactionsForMessage(d, key, m.ID)
 				invalidateSharedOriginal(d.SharedEdits, m.EditProvenance)
 				delete(d.LocalEdits[key], m.ID)
 				delete(d.Clear.Instances[key], m.ID)

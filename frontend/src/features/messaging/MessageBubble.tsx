@@ -10,6 +10,7 @@ import {openDeviceSecurity} from '../security/api';
 import ReplyQuote from './ReplyQuote';
 import SharedEditStatus from './SharedEditStatus';
 import {sharedText} from './sharedEdits';
+import ReactionStrip from './ReactionStrip';
 
 type Props = Pick<ReturnType<typeof useMessageActions>, 'handleCancelMessage' | 'handleRetryMessage' | 'handleDeleteMessage'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeerId'> & { msg: Message; animate?: boolean;reply?:Message;onReply?:()=>void;onJump?:(id:string)=>void };
@@ -79,6 +80,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
           )
         )}
       </div>
+      <ReactionStrip target={selectedPeerId||msg.to} messageId={msg.id} reactions={msg.reactions} eligible={msg.reactionEligible}/>
     </div>
 
     {/* Per-message failed row with Not delivered, Retry, and Delete */}

@@ -19,20 +19,21 @@ import (
 )
 
 type engine struct {
-	context      context.Context
-	stopEdits    func()
-	stopDeletes  func()
-	stopClear    func()
-	security     *security.Manager
-	scheduleDone <-chan struct{}
-	cfg          config.Config
-	store        *storage.Store
-	hub          *wshub.Hub
-	discovery    *discovery.Manager
-	network      *transport.Service
-	messages     *messaging.Service
-	log          *diagnostics.Log
-	bus          *events.Bus
+	context       context.Context
+	stopEdits     func()
+	stopDeletes   func()
+	stopClear     func()
+	stopReactions func()
+	security      *security.Manager
+	scheduleDone  <-chan struct{}
+	cfg           config.Config
+	store         *storage.Store
+	hub           *wshub.Hub
+	discovery     *discovery.Manager
+	network       *transport.Service
+	messages      *messaging.Service
+	log           *diagnostics.Log
+	bus           *events.Bus
 }
 
 func wire(ctx context.Context, cfg config.Config) (*engine, error) {
@@ -74,6 +75,7 @@ func (e *engine) wireMessaging() {
 	if e.security != nil {
 		e.security.EditHandler = service.ReceiveSharedEdit
 		e.security.DeleteHandler = service.ReceiveSharedDelete
+		e.security.ReactionHandler = service.ReceiveSharedReaction
 	}
 }
 func (e *engine) handler(ctx context.Context) http.Handler {
@@ -88,7 +90,10 @@ func (e *engine) handler(ctx context.Context) http.Handler {
 	if e.stopDeletes == nil {
 		e.stopDeletes = e.messages.RunSharedDeletes(ctx)
 	}
-	e.stopClear = func() { service.StopClear(); e.stopEdits(); e.stopDeletes() }
+	if e.stopReactions == nil {
+		e.stopReactions = e.messages.RunSharedReactions(ctx)
+	}
+	e.stopClear = func() { service.StopClear(); e.stopEdits(); e.stopDeletes(); e.stopReactions() }
 	service.Prober = transport.Prober{Security: e.security}
 	e.scheduleDone = service.RunSchedules(ctx)
 	return httpapi.New(service, e.cfg.LocalToken)

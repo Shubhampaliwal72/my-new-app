@@ -23,6 +23,7 @@ func (s *Store) DeleteLocalGroupMessage(id, messageID string) error {
 			for _, m := range g.Messages {
 				if m.ID == messageID {
 					found = true
+					pruneReactionsForMessage(d, key, messageID)
 					invalidateSharedOriginal(d.SharedEdits, m.EditProvenance)
 				} else {
 					keep = append(keep, m)

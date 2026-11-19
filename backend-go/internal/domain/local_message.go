@@ -17,8 +17,10 @@ type LocalEditRequest struct {
 type LocalMessageView struct {
 	SharedDelete *SharedDeleteView `json:"sharedDelete,omitempty"`
 	MessagePayload
-	LocalEdit  *LocalMessageEdit `json:"localEdit,omitempty"`
-	SharedEdit *SharedEditView   `json:"sharedEdit,omitempty"`
+	LocalEdit        *LocalMessageEdit `json:"localEdit,omitempty"`
+	SharedEdit       *SharedEditView   `json:"sharedEdit,omitempty"`
+	Reactions        []ReactionView    `json:"reactions,omitempty"`
+	ReactionEligible bool              `json:"reactionEligible,omitempty"`
 }
 
 func (m LocalMessageView) DisplayBody() string {
@@ -37,7 +39,9 @@ func (m LocalMessageView) DisplayBody() string {
 type LocalGroupMessageView struct {
 	SharedDelete *SharedDeleteView `json:"sharedDelete,omitempty"`
 	GroupMessage
-	LocalEdit  *LocalMessageEdit `json:"localEdit,omitempty"`
-	SharedEdit *SharedEditView   `json:"sharedEdit,omitempty"`
-	DeletedAt  int64             `json:"deletedAt,omitempty"`
+	LocalEdit        *LocalMessageEdit `json:"localEdit,omitempty"`
+	SharedEdit       *SharedEditView   `json:"sharedEdit,omitempty"`
+	DeletedAt        int64             `json:"deletedAt,omitempty"`
+	Reactions        []ReactionView    `json:"reactions,omitempty"`
+	ReactionEligible bool              `json:"reactionEligible,omitempty"`
 }

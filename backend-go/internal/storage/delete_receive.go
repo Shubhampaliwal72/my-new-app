@@ -76,6 +76,7 @@ func purgeWithdrawal(d *historySnapshot, key string, r domain.DeleteRecord) {
 			if directDeleteKey(m) != key {
 				continue
 			}
+			pruneReactionsForMessage(d, peer, m.ID)
 			invalidateSharedOriginal(d.SharedEdits, m.EditProvenance)
 			m.WithdrawalKey = key
 			m.Body = ""
@@ -95,6 +96,7 @@ func purgeWithdrawal(d *historySnapshot, key string, r domain.DeleteRecord) {
 			if groupDeleteKey(*m) != key {
 				continue
 			}
+			pruneReactionsForMessage(d, r.Peer, m.ID)
 			invalidateSharedOriginal(d.SharedEdits, m.EditProvenance)
 			m.WithdrawalKey = key
 			m.Body = ""

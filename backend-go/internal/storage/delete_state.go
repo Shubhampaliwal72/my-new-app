@@ -36,7 +36,6 @@ func (s *Store) initializeDeletes(d *historySnapshot, version int, raw []byte) e
 			return e
 		}
 		d.SchemaVersion = 6
-		return s.writeSnapshot(d)
 	}
 	return nil
 }

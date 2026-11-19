@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 )
 
-const historySchemaVersion = 6
+const historySchemaVersion = 7
 
 type UnsupportedHistorySchemaError struct{ Version int }
 
@@ -32,6 +32,7 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 		s.Clear, err = newClearState()
 		s.SharedEdits = domain.CopySharedEdits(nil)
 		s.SharedDeletes = domain.CopySharedDeletes(nil)
+		s.SharedReactions = domain.CopySharedReactions(nil)
 		return err
 	}
 	if err != nil {
@@ -88,6 +89,13 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 			}
 		}
 	}
+	// Every migration backup is durable before any upgraded snapshot can replace
+	// the source. This also makes the v7 reaction ledger atomic with its schema.
+	if version < 7 {
+		if err := preserveExactClearBackup(s.DataFile+".before-shared-reactions-v7.bak", data); err != nil {
+			return fmt.Errorf("preserve shared reaction migration backup: %w", err)
+		}
+	}
 	if version < 4 {
 		var err error
 		dump.Clear, err = newClearState()
@@ -137,8 +145,21 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 	if err := s.initializeDeletes(&dump, version, data); err != nil {
 		return err
 	}
+	if version < 7 {
+		dump.SharedReactions = domain.CopySharedReactions(nil)
+		dump.SchemaVersion = historySchemaVersion
+		if err := validateReactionState(&dump); err != nil {
+			return err
+		}
+		if err := s.writeSnapshot(&dump); err != nil {
+			return fmt.Errorf("commit shared reaction history migration: %w", err)
+		}
+	} else if err := validateReactionState(&dump); err != nil {
+		return err
+	}
 	s.SharedDeletes = dump.SharedDeletes
 	s.SharedEdits = dump.SharedEdits
+	s.SharedReactions = dump.SharedReactions
 	s.Clear = dump.Clear
 	for key, op := range s.Clear.Operations {
 		if op.State == "pending" || op.State == "preparing" {

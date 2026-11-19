@@ -88,6 +88,9 @@ func (w *DBPersistenceWriter) flushAtomicLocked() error {
 	if err := validateDeleteState(d); err != nil {
 		return err
 	}
+	if err := validateReactionState(d); err != nil {
+		return err
+	}
 	if err := w.Store.writeSnapshotTo(d, w.DataFile); err != nil {
 		return err
 	}

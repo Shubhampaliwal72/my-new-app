@@ -50,6 +50,8 @@ export function readMessage(value: unknown): MessagePayload | null {
   if (typeof value.type === 'string' && ['CLEAR_CHAT','TYPING','PING','PONG','PROBE','ACK','READ_RECEIPT'].includes(value.type.toUpperCase())) return null;
   return {
     id: value.id,
+    reactions:Array.isArray(value.reactions)?readMessageReactions(value.reactions):undefined,
+    reactionEligible:value.reactionEligible===true?true:undefined,
  historyInstance:typeof value.historyInstance==='string'&&/^[a-f0-9]{32}-[1-9][0-9]{0,19}$/.test(value.historyInstance)?value.historyInstance:undefined,
     localEdit:readLocalEdit(value.localEdit),
     sharedEdit:value.deletedAt?undefined:readSharedEdit(value.sharedEdit),
@@ -78,6 +80,17 @@ export function readMessage(value: unknown): MessagePayload | null {
       typeof value.fileAttachment.size === 'number' && Number.isSafeInteger(value.fileAttachment.size) && value.fileAttachment.size>=0 && typeof value.fileAttachment.type === 'string' && typeof value.fileAttachment.sha256==='string'&&/^[a-f0-9]{64}$/.test(value.fileAttachment.sha256)
       ? { id:value.fileAttachment.id,name: value.fileAttachment.name, size: value.fileAttachment.size, type: value.fileAttachment.type,sha256:value.fileAttachment.sha256 } : undefined
   };
+}
+
+export function readMessageReactions(value:unknown):import('./messenger').MessageReaction[] {
+  if(!Array.isArray(value))return [];
+  const allowed=new Set(['👍','❤️','😂','😮','😢','🙏','🔥','🎉']);
+  const seen=new Set<string>();
+  return value.slice(0,8).flatMap(item=>{
+    if(!isRecord(item)||typeof item.emoji!=='string'||!allowed.has(item.emoji)||seen.has(item.emoji)||typeof item.count!=='number'||!Number.isSafeInteger(item.count)||item.count<1||item.count>1000000||typeof item.reactedByMe!=='boolean')return [];
+    seen.add(item.emoji);
+    return [{emoji:item.emoji,count:item.count,reactedByMe:item.reactedByMe}];
+  });
 }
 
 export function readAdapters(value: unknown): NetworkAdapter[] {

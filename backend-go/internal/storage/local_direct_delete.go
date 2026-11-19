@@ -18,6 +18,7 @@ func (s *Store) deleteDirectMessage(peer, id string) (bool, error) {
 			for _, m := range d.Messages[key] {
 				if m.ID == id {
 					removed = true
+					pruneReactionsForMessage(d, key, id)
 					invalidateSharedOriginal(d.SharedEdits, m.EditProvenance)
 					if d.DeletedMessages[key] == nil {
 						d.DeletedMessages[key] = map[string]int64{}

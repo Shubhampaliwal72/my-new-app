@@ -31,7 +31,7 @@ func (m *Manager) tlsConfig(protocol, expected string) *tls.Config {
 			if expected != "" && id != expected {
 				return domain.SecurityError{Code: "DEVICE_KEY_CHANGED", Reason: "This device's saved connection changed. Reconnect the device, then retry your message."}
 			}
-			if (protocol == DataProtocol || protocol == ControlProtocol || protocol == EditProtocol || protocol == DeleteProtocol) && (id != expected && expected != "" || !m.Trusted(id)) {
+			if (protocol == DataProtocol || protocol == ControlProtocol || protocol == EditProtocol || protocol == DeleteProtocol || protocol == ReactionProtocol) && (id != expected && expected != "" || !m.Trusted(id)) {
 				return domain.SecurityError{Reason: "This device is blocked or its saved key is unavailable. Review Privacy settings."}
 			}
 			return nil
@@ -110,7 +110,7 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 			return nil, fmt.Errorf("secure protocol required")
 		}
 		protocol := hello.SupportedProtos[0]
-		if protocol != DataProtocol && protocol != PairProtocol && protocol != ProbeProtocol && protocol != ControlProtocol && protocol != EditProtocol && protocol != DeleteProtocol {
+		if protocol != DataProtocol && protocol != PairProtocol && protocol != ProbeProtocol && protocol != ControlProtocol && protocol != EditProtocol && protocol != DeleteProtocol && protocol != ReactionProtocol {
 			return nil, fmt.Errorf("unsupported secure protocol")
 		}
 		return m.tlsConfig(protocol, ""), nil
@@ -133,7 +133,7 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 		_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
 		_ = writeControl(conn, map[string]string{"name": m.Self().DisplayName})
 		return nil, fmt.Errorf("discovery control completed")
-	case DataProtocol, ControlProtocol, EditProtocol, DeleteProtocol:
+	case DataProtocol, ControlProtocol, EditProtocol, DeleteProtocol, ReactionProtocol:
 		guard, err := m.guard(conn, DeviceID(key))
 		if err != nil {
 			return nil, err
@@ -149,6 +149,11 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 			m.serveDelete(guard, DeviceID(key))
 			_ = guard.Close()
 			return nil, fmt.Errorf("delete control completed")
+		}
+		if conn.ConnectionState().NegotiatedProtocol == ReactionProtocol {
+			m.serveReaction(guard, DeviceID(key))
+			_ = guard.Close()
+			return nil, fmt.Errorf("reaction control completed")
 		}
 		if conn.ConnectionState().NegotiatedProtocol == EditProtocol {
 			m.serveEdit(guard, DeviceID(key))

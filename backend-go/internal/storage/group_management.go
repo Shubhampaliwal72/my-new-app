@@ -69,6 +69,7 @@ func prepareGroupCommit(d *historySnapshot, record *domain.GroupRecord, controls
 		applyGroupDelivery(record, wire)
 	}
 	if record.Hidden {
+		pruneReactionsForGroup(d, record.Group.ID)
 		record.Messages = []domain.GroupMessage{}
 		for id, wire := range record.Outbox {
 			if !domain.DurableGroupControl(wire) {
