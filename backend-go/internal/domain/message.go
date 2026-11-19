@@ -2,6 +2,9 @@ package domain
 
 // MessagePayload represents a 1-to-1 message or receipt
 type MessagePayload struct {
+	DeleteOrigin              *EditOrigin     `json:"deleteOrigin,omitempty"`
+	DeleteProvenance          *DeleteOriginal `json:"deleteProvenance,omitempty"`
+	WithdrawalKey             string          `json:"withdrawalKey,omitempty"`
 	EditOrigin                *EditOrigin     `json:"editOrigin,omitempty"`
 	EditProvenance            *EditOriginal   `json:"editProvenance,omitempty"`
 	HistoryInstance           string          `json:"historyInstance,omitempty"`

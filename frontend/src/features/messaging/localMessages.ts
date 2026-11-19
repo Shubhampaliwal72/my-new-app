@@ -1,9 +1,9 @@
-import type {SharedMessageEdit,LocalMessageEdit} from '../../types/messenger';
+import type {SharedMessageDelete,SharedMessageEdit,LocalMessageEdit} from '../../types/messenger';
 import {sharedText} from './sharedEdits';
 import {readLocalEdit} from '../../types/guards';
 import {BackendHttpClient} from '../../services/httpClient';
 
-export type LocalEditableMessage={id:string;body:string;localEdit?:LocalMessageEdit;sharedEdit?:SharedMessageEdit;outgoing:boolean;status?:string;fileAttachment?:unknown;deletedAt?:number};
+export type LocalEditableMessage={id:string;body:string;localEdit?:LocalMessageEdit;sharedEdit?:SharedMessageEdit;sharedDelete?:SharedMessageDelete;outgoing:boolean;status?:string;fileAttachment?:unknown;deletedAt?:number};
 export function messageText(message:{body:string;localEdit?:LocalMessageEdit;sharedEdit?:SharedMessageEdit}) {return message.localEdit?.body??sharedText(message)}
 export function canEditLocally(message:LocalEditableMessage) {return message.outgoing&&!message.fileAttachment&&!message.deletedAt&&(message.status==='DELIVERED'||message.status==='READ')}
 export function latestLocalEdit(a?:LocalMessageEdit,b?:LocalMessageEdit) {return (a?.revision||0)>(b?.revision||0)?a:b}

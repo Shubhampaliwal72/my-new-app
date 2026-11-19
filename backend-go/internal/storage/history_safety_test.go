@@ -53,7 +53,7 @@ func TestHistoryInvalidSnapshotsPreservedAcrossFailedRestarts(t *testing.T) {
 		{"scalar", "42", false},
 		{"typed-field-error", `{"schemaVersion":3,"messages":"private original data"}`, false},
 		{"future", `{"schemaVersion":99,"futureOnlyData":"must survive"}`, true},
-		{"future-changed-field-types", `{"schemaVersion":6,"messages":"new future format"}`, true},
+		{"future-changed-field-types", `{"schemaVersion":7,"messages":"new future format"}`, true},
 		{"negative", `{"schemaVersion":-1}`, true},
 		{"null-version", `{"schemaVersion":null}`, false},
 		{"string-version", `{"schemaVersion":"3"}`, false},

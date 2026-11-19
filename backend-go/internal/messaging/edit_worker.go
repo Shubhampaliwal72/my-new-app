@@ -3,59 +3,25 @@ package messaging
 import (
 	"context"
 	"github.com/yourname/messenger-backend/internal/domain"
-	"sync"
-	"time"
 )
 
 // One owned scheduler, four sends total, one per exact recipient key. Snapshots
 // are immutable while in flight; acknowledgements CAS against latest intent.
 func (t *Service) RunSharedEdits(parent context.Context) func() {
-	ctx, cancel := context.WithCancel(parent)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		var workers sync.WaitGroup
-		defer workers.Wait()
-		busy := map[string]bool{}
-		finished := make(chan string, 4)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case id := <-finished:
-				delete(busy, id)
-			case <-ticker.C:
-				if t.Security == nil {
-					continue
-				}
-				repo, ok := t.Store.(domain.SharedEditRepository)
-				if !ok {
-					continue
-				}
-				for _, request := range repo.PendingSharedEdits() {
-					if len(busy) >= 4 {
-						break
-					}
-					if busy[request.Recipient] {
-						continue
-					}
-					busy[request.Recipient] = true
-					workers.Add(1)
-					go func(req domain.EditRequest) {
-						defer workers.Done()
-						defer func() { finished <- req.Recipient }()
-						if ctx.Err() != nil {
-							return
-						}
-						t.deliverSharedEdit(repo, req)
-					}(request)
-				}
-			}
+	return runAuthorJobs(parent, func() []domain.EditRequest {
+		if t.Security == nil {
+			return nil
 		}
-	}()
-	return func() { cancel(); <-done }
+		repo, ok := t.Store.(domain.SharedEditRepository)
+		if !ok {
+			return nil
+		}
+		return repo.PendingSharedEdits()
+	}, func(r domain.EditRequest) string { return r.Original + ":" + r.Recipient }, func(r domain.EditRequest) string { return r.Recipient }, func(req domain.EditRequest) {
+		if repo, ok := t.Store.(domain.SharedEditRepository); ok {
+			t.deliverSharedEdit(repo, req)
+		}
+	})
 }
 func (t *Service) deliverSharedEdit(repo domain.SharedEditRepository, req domain.EditRequest) {
 	result := "not-confirmed"

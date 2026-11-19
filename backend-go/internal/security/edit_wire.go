@@ -10,11 +10,14 @@ import (
 )
 
 func writeEdit(conn net.Conn, v interface{}) error {
+	return writeAction(conn, v, domain.EditFrameLimit)
+}
+func writeAction(conn net.Conn, v interface{}, limit int) error {
 	raw, e := json.Marshal(v)
 	if e != nil {
 		return e
 	}
-	if len(raw) == 0 || len(raw) > domain.EditFrameLimit {
+	if len(raw) == 0 || len(raw) > limit {
 		return fmt.Errorf("edit frame too large")
 	}
 	frame := make([]byte, len(raw)+4)
@@ -33,12 +36,15 @@ func writeEdit(conn net.Conn, v interface{}) error {
 	return nil
 }
 func readEdit(conn net.Conn, v interface{}) error {
+	return readAction(conn, v, domain.EditFrameLimit)
+}
+func readAction(conn net.Conn, v interface{}, limit int) error {
 	var header [4]byte
 	if _, e := io.ReadFull(conn, header[:]); e != nil {
 		return e
 	}
 	n := binary.BigEndian.Uint32(header[:])
-	if n == 0 || n > domain.EditFrameLimit {
+	if n == 0 || uint64(n) > uint64(limit) {
 		return fmt.Errorf("invalid edit frame length")
 	}
 	raw := make([]byte, n)

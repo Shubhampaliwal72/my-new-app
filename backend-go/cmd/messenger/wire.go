@@ -21,6 +21,7 @@ import (
 type engine struct {
 	context      context.Context
 	stopEdits    func()
+	stopDeletes  func()
 	stopClear    func()
 	security     *security.Manager
 	scheduleDone <-chan struct{}
@@ -72,6 +73,7 @@ func (e *engine) wireMessaging() {
 	e.messages = service
 	if e.security != nil {
 		e.security.EditHandler = service.ReceiveSharedEdit
+		e.security.DeleteHandler = service.ReceiveSharedDelete
 	}
 }
 func (e *engine) handler(ctx context.Context) http.Handler {
@@ -83,7 +85,10 @@ func (e *engine) handler(ctx context.Context) http.Handler {
 	if e.stopEdits == nil {
 		e.stopEdits = e.messages.RunSharedEdits(ctx)
 	}
-	e.stopClear = func() { service.StopClear(); e.stopEdits() }
+	if e.stopDeletes == nil {
+		e.stopDeletes = e.messages.RunSharedDeletes(ctx)
+	}
+	e.stopClear = func() { service.StopClear(); e.stopEdits(); e.stopDeletes() }
 	service.Prober = transport.Prober{Security: e.security}
 	e.scheduleDone = service.RunSchedules(ctx)
 	return httpapi.New(service, e.cfg.LocalToken)

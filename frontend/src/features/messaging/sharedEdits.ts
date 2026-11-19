@@ -1,4 +1,4 @@
-import type {SharedMessageEdit} from '../../types/messenger';
+import type {SharedMessageDelete,SharedMessageEdit} from '../../types/messenger';
 import {BackendHttpClient} from '../../services/httpClient';
 
 export function latestSharedEdit(a?:SharedMessageEdit,b?:SharedMessageEdit) {
@@ -9,6 +9,11 @@ export function latestSharedEdit(a?:SharedMessageEdit,b?:SharedMessageEdit) {
  if(a.body!==b.body)return a;
  const rank={original:0,received:0,pending:1,'not-confirmed':2,paused:3,confirmed:4};
  return {...b,confirmed:Math.max(a.confirmed,b.confirmed),state:rank[a.state]>rank[b.state]?a.state:b.state};
+}
+export function latestSharedDelete(a?:SharedMessageDelete,b?:SharedMessageDelete) {
+ if(!a)return b;if(!b)return a;if(a.original!==b.original)return b;
+ if(a.terminal||b.terminal){const terminal=b.terminal?b:a,rank={received:0,pending:1,'not-confirmed':2,paused:3,confirmed:4,original:-1};const state=rank[a.state]>rank[b.state]?a.state:b.state;return {...terminal,eligible:false,terminal:true,state:state==='original'?'pending':state,confirmed:Math.max(a.confirmed,b.confirmed),intended:Math.max(a.intended,b.intended),excluded:Math.max(a.excluded,b.excluded)}}
+ return b;
 }
 export function sharedText(message:{body:string;sharedEdit?:SharedMessageEdit}) {return message.sharedEdit&&message.sharedEdit.revision!=='0'?message.sharedEdit.body:message.body}
 export function sharedEditLabel(edit:SharedMessageEdit) {

@@ -3,7 +3,7 @@ import type { ConversationMessages, Message, Peer } from '../../types/messenger'
 import { canTransitionStatus } from '../../types/messenger';
 import { peerForKey } from '../contacts/peerIdentity';
 import {latestLocalEdit} from './localMessages';
-import {latestSharedEdit} from './sharedEdits';
+import {latestSharedDelete,latestSharedEdit} from './sharedEdits';
 
 export const MESSAGE_STORAGE_KEY = 'lan_messenger_persisted_messages';
 
@@ -45,16 +45,18 @@ export function reconcilePeerConversations(messages: ConversationMessages, peers
 }
 
 export function mergeMessage(list: Message[], incoming: Message): Message[] {
-  const index = list.findIndex(message => message.id === incoming.id);
+  const index = list.findIndex(message => message.id === incoming.id && (!message.historyInstance||!incoming.historyInstance||message.historyInstance===incoming.historyInstance));
   if (index < 0) return [...list, incoming];
   const current = list[index];
   const status = canTransitionStatus(current.status, incoming.status) ? incoming.status : current.status;
   const next = [...list];
   if(current.deletedAt||incoming.deletedAt){next[index]={...current,...incoming,status,deletedAt:Math.max(current.deletedAt||0,incoming.deletedAt||0),body:'',fileAttachment:undefined,sharedEdit:undefined,localEdit:undefined};return next;}
+  if(current.sharedDelete?.terminal||incoming.sharedDelete?.terminal){const sharedDelete=latestSharedDelete(current.sharedDelete,incoming.sharedDelete);next[index]={...current,...incoming,status,body:'',fileAttachment:undefined,sharedEdit:undefined,localEdit:undefined,sharedDelete};return next;}
   next[index] = {
     ...current, ...incoming, status,
     localEdit:latestLocalEdit(current.localEdit,incoming.localEdit),
     sharedEdit:latestSharedEdit(current.sharedEdit,incoming.sharedEdit),
+    sharedDelete:latestSharedDelete(current.sharedDelete,incoming.sharedDelete),
     errorMessage: status === 'FAILED' ? incoming.errorMessage || current.errorMessage : undefined,
     errorCode: status === 'FAILED' ? incoming.errorCode || current.errorCode : undefined
   };

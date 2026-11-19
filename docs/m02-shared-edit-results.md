@@ -1,6 +1,6 @@
 # M02 / F09 — shared author edits
 
-2026-11-18. Approved implementation, **uncommitted on local desktop dev**. No push/main update, website work, installed-profile access, production MLS, installer packaging or publication. M01 remains `792cc1f906f20adbe81484a21c3159fb0010338e`. The immutable feature audit was not repeated or changed.
+2026-11-18. Approved implementation, **committed on local desktop dev as `029d73bb362562de357c0dbbdc7c53a5282db8bf`** at the owner's request. No push/main update, website work, installed-profile access, production MLS, installer packaging or publication. M01 remains `792cc1f906f20adbe81484a21c3159fb0010338e`. The immutable feature audit was not repeated or changed. Subsequent authorized M03 analysis is recorded in its [design](m03-shared-delete-design.md); no remote deletion implementation is implied by this M02 report.
 
 ## Behavior
 
@@ -66,4 +66,4 @@ Logs are `.build/m02-*.log`; renderer screenshots are `.codex-backup/frontend-sm
 - This slice stores no private key and changes no trust model. Historical eligibility is intentionally not synthesized. Broader F06 abuse fairness, F07 physical compatibility, F37 reliability/scale and R03 history scaling remain separate work.
 - The acceptance matrix is a broader threat/test checklist; not every cartesian combination of concurrent clear/group/re-pair/power failure has been exhaustively proven. Existing regressions and the explicit new cases above passed. Human review and a disposable multi-PC pilot remain release gates.
 
-**Checkpoint:** F09 PARTIAL → IMPLEMENTED at the automated source/fixture boundary. Target rollup **8 implemented / 20 partial / 9 missing / 0 broken**. M01 committed → M02 implemented/tested, uncommitted. **28 feature checkpoints plus five existing-feature validation groups remain.** Stop for owner approval to commit M02 or move to the next feature. M03 has not started.
+**Checkpoint:** F09 PARTIAL → IMPLEMENTED at the automated source/fixture boundary. Target rollup **8 implemented / 20 partial / 9 missing / 0 broken**. M01 committed → M02 implemented/tested and committed `029d73b`. **28 feature checkpoints plus five existing-feature validation groups remain.** The owner authorized the next task; M03 has reached its design approval gate. No push, main update or release is authorized by this checkpoint.

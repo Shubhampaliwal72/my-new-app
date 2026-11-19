@@ -193,3 +193,9 @@
 .message-action-popover button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: 0; border-radius: 7px; text-align: left; background: transparent; color: inherit; font-size: 13px; }
 .message-action-popover button:hover,.message-action-popover button:focus-visible { background: var(--surface-hover); }
 .local-edit-label { display: block; margin-top: 5px; font-size: 10px; opacity: .85; }
+.shared-delete-placeholder { display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:12px;font-style:italic;background:var(--surface-elevated); }
+.shared-delete-placeholder time { font-size:10px;font-style:normal;opacity:.72; }
+.shared-delete-preview { padding:12px 14px;border:1px solid var(--border);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg);background:var(--surface-elevated);max-height:180px;overflow:auto; }
+.shared-delete-status-list { display:grid;gap:8px;max-height:48vh;overflow:auto;padding:0;margin:0;list-style:none; }
+.shared-delete-status-list li { display:grid;gap:4px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-elevated); }
+.shared-delete-status-list span,.shared-delete-status-list small { color:var(--muted);font-size:12px; }

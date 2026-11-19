@@ -1,4 +1,4 @@
-import type { SharedMessageEdit,LocalMessageEdit, MessagePayload, MessageStatus, Peer } from './messenger';
+import type { SharedMessageDelete,SharedMessageEdit,LocalMessageEdit, MessagePayload, MessageStatus, Peer } from './messenger';
 import type { NetworkAdapter, NetworkState } from './network';
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -34,6 +34,14 @@ export function readSharedEdit(value:unknown):SharedMessageEdit|undefined {
  return {original:value.original,revision:value.revision,body:value.body,eligible:value.eligible,editedAt:value.editedAt,confirmed:Number(value.confirmed),intended:Number(value.intended),excluded:Number(value.excluded),state:value.state as SharedMessageEdit['state']};
 }
 
+export function readSharedDelete(value:unknown):SharedMessageDelete|undefined {
+ if(!isRecord(value)||typeof value.original!=='string'||!/^[a-f0-9]{64}$/.test(value.original)||typeof value.eligible!=='boolean'||typeof value.terminal!=='boolean')return;
+ if(!['original','received','pending','confirmed','not-confirmed','paused'].includes(String(value.state)))return;
+ const counts=[value.confirmed,value.intended,value.excluded];if(!counts.every(n=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=31)||Number(value.confirmed)>Number(value.intended))return;
+ if(value.outcome!==undefined&&!['applied','already-applied','unavailable','scope-changed','unsupported','rejected','not-confirmed','approval-changed'].includes(String(value.outcome)))return;
+ return {original:value.original,eligible:value.eligible,terminal:value.terminal,state:value.state as SharedMessageDelete['state'],outcome:typeof value.outcome==='string'?value.outcome:undefined,confirmed:Number(value.confirmed),intended:Number(value.intended),excluded:Number(value.excluded)};
+}
+
 export function readMessage(value: unknown): MessagePayload | null {
   if (!isRecord(value) || typeof value.id !== 'string' || !value.id ||
     typeof value.body !== 'string' || typeof value.from !== 'string' ||
@@ -45,6 +53,7 @@ export function readMessage(value: unknown): MessagePayload | null {
  historyInstance:typeof value.historyInstance==='string'&&/^[a-f0-9]{32}-[1-9][0-9]{0,19}$/.test(value.historyInstance)?value.historyInstance:undefined,
     localEdit:readLocalEdit(value.localEdit),
     sharedEdit:value.deletedAt?undefined:readSharedEdit(value.sharedEdit),
+    sharedDelete:readSharedDelete(value.sharedDelete),
     replyToMessageId:typeof value.replyToMessageId==='string'&&value.replyToMessageId.length<=200?value.replyToMessageId:undefined,
     editedAt:optionalNumber(value.editedAt),
     deletedAt:optionalNumber(value.deletedAt),

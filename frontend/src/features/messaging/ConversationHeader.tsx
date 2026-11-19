@@ -42,7 +42,7 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
       </div>
     </div>
 
-    <ConversationTools search={onSearch} schedule={onSchedule} gallery={onGallery} disabled={selectedPeer.id==='self-station'}>
+    <ConversationTools search={onSearch} schedule={onSchedule} gallery={onGallery} disabled={selectedPeer.id==='self-station'} sharedDeleteTarget={selectedPeer.id==='self-station'?undefined:selectedPeer.id}>
       <button
         type="button"
         onClick={() => setIsClearChatModalOpen(true)}

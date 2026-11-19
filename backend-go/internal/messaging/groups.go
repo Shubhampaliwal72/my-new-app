@@ -176,6 +176,14 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 		}
 		groupEditProvenance(&message, g.Group, t.Security.Identity.ID)
 	}
+	if t.Security != nil && message.FileAttachment != nil {
+		var err error
+		message.DeleteOrigin, err = domain.NewEditOrigin()
+		if err != nil {
+			return domain.GroupMessage{}, err
+		}
+		groupDeleteProvenance(&message, g.Group, t.Security.Identity.ID)
+	}
 	for _, member := range g.Group.Members {
 		if member.ID != g.SelfID {
 			message.Deliveries[member.ID] = "SENDING"

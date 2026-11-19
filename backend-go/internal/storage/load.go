@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 )
 
-const historySchemaVersion = 5
+const historySchemaVersion = 6
 
 type UnsupportedHistorySchemaError struct{ Version int }
 
@@ -31,6 +31,7 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 		}
 		s.Clear, err = newClearState()
 		s.SharedEdits = domain.CopySharedEdits(nil)
+		s.SharedDeletes = domain.CopySharedDeletes(nil)
 		return err
 	}
 	if err != nil {
@@ -125,9 +126,6 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 			return err
 		}
 		dump.SchemaVersion = 5
-		if err := s.writeSnapshot(&dump); err != nil {
-			return err
-		}
 	} else {
 		if err := hydrateSharedEvidence(&dump); err != nil {
 			return err
@@ -136,6 +134,10 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 			return err
 		}
 	}
+	if err := s.initializeDeletes(&dump, version, data); err != nil {
+		return err
+	}
+	s.SharedDeletes = dump.SharedDeletes
 	s.SharedEdits = dump.SharedEdits
 	s.Clear = dump.Clear
 	for key, op := range s.Clear.Operations {

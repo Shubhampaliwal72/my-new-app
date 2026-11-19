@@ -33,10 +33,11 @@ type Options struct {
 	HopCapacity     int
 }
 type Store struct {
-	fileBudget   fileBudget
-	attachmentMu sync.Mutex
-	Clear        *domain.ClearState
-	SharedEdits  *domain.SharedEditState
+	fileBudget    fileBudget
+	attachmentMu  sync.Mutex
+	Clear         *domain.ClearState
+	SharedEdits   *domain.SharedEditState
+	SharedDeletes *domain.SharedDeleteState
 	// Serialize loading against flushes. A failed reload blocks all subsequent
 	// writes until an explicit successful reload, even during writer shutdown.
 	historyMu       sync.Mutex

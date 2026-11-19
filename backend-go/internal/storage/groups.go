@@ -38,6 +38,10 @@ func (s *Store) PutGroupRecord(record domain.GroupRecord) bool {
 }
 func (s *Store) InsertGroupMessage(id string, message domain.GroupMessage, envelopes []*domain.MessagePayload) bool {
 	s.Mu.Lock()
+	if s.withdrawnGroupLocked(message) {
+		s.Mu.Unlock()
+		return false
+	}
 	g, ok := s.Groups[id]
 	if !ok || s.DeletedMessages["group:"+id][message.ID] > 0 {
 		s.Mu.Unlock()
@@ -51,6 +55,7 @@ func (s *Store) InsertGroupMessage(id string, message domain.GroupMessage, envel
 	}
 	g.Messages = append(g.Messages, domain.CopyGroupMessage(message))
 	s.captureSharedOriginalLocked("group:"+id, message.EditProvenance)
+	s.captureDeleteEvidenceLocked(message.DeleteProvenance)
 	if g.Outbox == nil {
 		g.Outbox = make(map[string]*domain.MessagePayload)
 	}

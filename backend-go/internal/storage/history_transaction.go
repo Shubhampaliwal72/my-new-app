@@ -37,10 +37,14 @@ func (s *Store) historyTransaction(change func(*historySnapshot) (bool, error), 
 	if err = validateSharedState(d); err != nil {
 		return err
 	}
+	if err = validateDeleteState(d); err != nil {
+		return err
+	}
 	if err = s.writeSnapshotTo(d, s.PersistenceWriter.DataFile); err != nil {
 		return fmt.Errorf("could not commit history state; no completion acknowledged: %w", err)
 	}
 	apply(d)
 	s.SharedEdits = d.SharedEdits
+	s.SharedDeletes = d.SharedDeletes
 	return nil
 }

@@ -85,6 +85,9 @@ func (w *DBPersistenceWriter) flushAtomicLocked() error {
 	}
 	w.Store.snapshotBody(d)
 	w.Store.Mu.Unlock()
+	if err := validateDeleteState(d); err != nil {
+		return err
+	}
 	if err := w.Store.writeSnapshotTo(d, w.DataFile); err != nil {
 		return err
 	}

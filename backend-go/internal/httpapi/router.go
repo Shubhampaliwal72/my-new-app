@@ -45,6 +45,7 @@ func (h *Router) registerCommands(mux *http.ServeMux) {
 	mux.HandleFunc("/api/clear", h.clear)
 	mux.HandleFunc("/api/local-messages", h.localMessages)
 	mux.HandleFunc("/api/message-edits", h.sharedEdits)
+	mux.HandleFunc("/api/message-deletions", h.sharedDeletions)
 	mux.HandleFunc("/api/scheduled", h.scheduled)
 	mux.HandleFunc("/api/scheduled/", h.scheduled)
 	mux.HandleFunc("/api/groups", h.groups)

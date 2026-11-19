@@ -12,6 +12,10 @@ func (s *Store) ReceiveSharedEdit(ctx domain.ClearContext, req domain.EditReques
 		return reply, fmt.Errorf("edit identity changed")
 	}
 	err := s.historyTransaction(func(d *historySnapshot) (bool, error) {
+		if _, withdrawn := d.SharedDeletes.Records[req.Original]; withdrawn {
+			reply.Result = "unavailable"
+			return false, nil
+		}
 		r, found := d.SharedEdits.Records[req.Original]
 		if !found || r.Invalidated || r.Original == nil {
 			reply.Result = "unavailable"

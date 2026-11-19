@@ -58,10 +58,14 @@ func EncodeFrame(message interface{}) ([]byte, error) {
 }
 
 func stripEditPrivate(m *domain.MessagePayload) {
+	m.DeleteProvenance = nil
+	m.WithdrawalKey = ""
 	m.EditProvenance = nil
 	if m.GroupEnvelope != nil && m.GroupEnvelope.Message != nil {
 		e := *m.GroupEnvelope
 		message := *e.Message
+		message.DeleteProvenance = nil
+		message.WithdrawalKey = ""
 		message.EditProvenance = nil
 		e.Message = &message
 		m.GroupEnvelope = &e

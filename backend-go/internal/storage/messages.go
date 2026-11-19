@@ -11,6 +11,11 @@ func cloneMessage(m *domain.MessagePayload) *domain.MessagePayload {
 		return nil
 	}
 	copy := *m
+	copy.DeleteProvenance = domain.CopyDeleteOriginal(m.DeleteProvenance)
+	if m.DeleteOrigin != nil {
+		o := *m.DeleteOrigin
+		copy.DeleteOrigin = &o
+	}
 	copy.EditProvenance = domain.CopyEditOriginal(m.EditProvenance)
 	if m.EditOrigin != nil {
 		o := *m.EditOrigin
@@ -28,6 +33,9 @@ func (s *Store) InsertMemory(target string, msg *domain.MessagePayload) bool {
 	}
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
+	if s.withdrawnDirectLocked(msg) {
+		return false
+	}
 	for key, deleted := range s.DeletedMessages {
 		if s.StrictIdentity && key != target {
 			continue
@@ -54,6 +62,7 @@ func (s *Store) InsertMemory(target string, msg *domain.MessagePayload) bool {
 	}
 	s.Messages[target] = append(s.Messages[target], cloneMessage(msg))
 	s.captureSharedOriginalLocked(target, msg.EditProvenance)
+	s.captureDeleteEvidenceLocked(msg.DeleteProvenance)
 	return true
 }
 

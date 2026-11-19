@@ -17,6 +17,7 @@ type Props = Pick<ReturnType<typeof useMessageActions>, 'handleCancelMessage' | 
 export default function MessageBubble({ handleCancelMessage, selectedPeerId, handleRetryMessage, handleDeleteMessage, msg, animate = false,reply,onReply,onJump }: Props) {
   if(msg.deletedAt)return null;
   if (msg.type && ['CLEAR_CHAT', 'TYPING', 'PING', 'PONG', 'READ_RECEIPT'].includes(msg.type.toUpperCase())) return null;
+  if(msg.sharedDelete?.terminal)return <div className={`ui-message flex flex-col ${msg.outgoing?'items-end':'items-start'}`} data-message-id={msg.id} data-withdrawn="true"><div className="shared-delete-placeholder">{msg.outgoing?'You deleted this message':'Message removed by its author'}<time>{new Date(msg.timestamp).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</time></div></div>;
   const issue=connectionIssue(msg);
   return (<div
     key={msg.id}
@@ -32,7 +33,7 @@ export default function MessageBubble({ handleCancelMessage, selectedPeerId, han
         }`}
     >
 <div className="message-top-actions">{onReply&&<MessageActions body={messageText(msg)} reply={onReply} remove={()=>handleDeleteMessage(selectedPeerId||msg.to,msg.id)} local={{target:selectedPeerId||msg.to,message:msg}}/>}</div>
-      {msg.replyToMessageId&&<ReplyQuote original={reply?{name:reply.outgoing?'You':reply.from,preview:reply.fileAttachment?.name||messageText(reply).slice(0,180)}:undefined} onJump={onJump?()=>onJump(msg.replyToMessageId!):undefined}/>}
+      {msg.replyToMessageId&&<ReplyQuote original={reply?{name:reply.outgoing?'You':reply.from,preview:reply.sharedDelete?.terminal?'Message removed':reply.fileAttachment?.name||messageText(reply).slice(0,180)}:undefined} onJump={onJump&&!reply?.sharedDelete?.terminal?()=>onJump(msg.replyToMessageId!):undefined}/>}
       {msg.fileAttachment?<AttachmentCard file={msg.fileAttachment}/>:<p className="ui-message-body whitespace-pre-wrap font-sans">{messageText(msg)}</p>}
       <SharedEditStatus edit={msg.sharedEdit}/>
       {msg.localEdit&&msg.localEdit.body!==sharedText(msg)&&<span className="local-edit-label" data-tooltip="Only your local copy was edited. Other people see shared author text.">Edited for me</span>}

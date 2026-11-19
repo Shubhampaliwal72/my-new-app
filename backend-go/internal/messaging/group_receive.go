@@ -154,8 +154,11 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 	m.Read = false
 	m.Deliveries = nil
 	m.EditProvenance = nil
+	m.DeleteProvenance = nil
+	m.WithdrawalKey = ""
 	if t.Security != nil {
 		groupEditProvenance(&m, g.Group, wire.AuthenticatedDeviceID)
+		groupDeleteProvenance(&m, g.Group, wire.AuthenticatedDeviceID)
 	}
 	if t.Groups.InsertGroupMessage(e.GroupID, m, nil) {
 		t.groupChanged(e.GroupID)

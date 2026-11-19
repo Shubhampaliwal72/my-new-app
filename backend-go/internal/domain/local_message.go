@@ -15,12 +15,16 @@ type LocalEditRequest struct {
 
 // Views are serialized only by local APIs. Transport continues to use the original models.
 type LocalMessageView struct {
+	SharedDelete *SharedDeleteView `json:"sharedDelete,omitempty"`
 	MessagePayload
 	LocalEdit  *LocalMessageEdit `json:"localEdit,omitempty"`
 	SharedEdit *SharedEditView   `json:"sharedEdit,omitempty"`
 }
 
 func (m LocalMessageView) DisplayBody() string {
+	if m.WithdrawalKey != "" || m.SharedDelete != nil && m.SharedDelete.Terminal {
+		return ""
+	}
 	if m.LocalEdit != nil {
 		return m.LocalEdit.Body
 	}
@@ -31,6 +35,7 @@ func (m LocalMessageView) DisplayBody() string {
 }
 
 type LocalGroupMessageView struct {
+	SharedDelete *SharedDeleteView `json:"sharedDelete,omitempty"`
 	GroupMessage
 	LocalEdit  *LocalMessageEdit `json:"localEdit,omitempty"`
 	SharedEdit *SharedEditView   `json:"sharedEdit,omitempty"`
