@@ -45,6 +45,8 @@ func (s *Store) localMessageHistory(peer string) []domain.LocalMessageView {
 		views[i].Reactions = s.ReactionViews(peer, views[i].ID)
 		_, _, err := s.ReactionEvidence(peer, views[i].ID)
 		views[i].ReactionEligible = err == nil
+		views[i].SharedPin = s.PinView(peer, views[i].ID)
+		views[i].PinEligible = s.PinCanManage(peer, views[i].ID)
 	}
 	return views
 }
@@ -72,6 +74,8 @@ func (s *Store) LocalGroupHistory(id string) ([]domain.LocalGroupMessageView, er
 			views[i].Reactions = s.ReactionViews(key, views[i].ID)
 			_, _, err := s.ReactionEvidence(key, views[i].ID)
 			views[i].ReactionEligible = err == nil
+			views[i].SharedPin = s.PinView(key, views[i].ID)
+			views[i].PinEligible = s.PinCanManage(key, views[i].ID)
 		}
 	}
 	return views, nil

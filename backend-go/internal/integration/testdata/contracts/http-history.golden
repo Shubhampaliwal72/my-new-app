@@ -6,6 +6,14 @@
       "historyInstance": "string:\u003cvolatile\u003e",
       "id": "string:\u003cvolatile\u003e",
       "outgoing": false,
+      "sharedPin": {
+        "confirmed": "number",
+        "count": "number",
+        "intended": "number",
+        "pinned": false,
+        "pinnedByMe": false,
+        "state": "string:none"
+      },
       "status": "string:DELIVERED",
       "timestamp": "number",
       "to": "string:\u003cvolatile\u003e",

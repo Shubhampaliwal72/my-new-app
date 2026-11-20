@@ -39,6 +39,7 @@ type Store struct {
 	SharedEdits     *domain.SharedEditState
 	SharedDeletes   *domain.SharedDeleteState
 	SharedReactions *domain.SharedReactionState
+	SharedPins      *domain.SharedPinState
 	// Serialize loading against flushes. A failed reload blocks all subsequent
 	// writes until an explicit successful reload, even during writer shutdown.
 	historyMu       sync.Mutex

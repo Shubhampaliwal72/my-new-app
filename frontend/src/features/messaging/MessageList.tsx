@@ -3,6 +3,8 @@ import type {Message} from '../../types/messenger';
 import type { usePreferences } from '../settings/usePreferences';
 import { useLayoutEffect, useRef } from 'react';
 import MessageBubble from './MessageBubble';
+import PinnedMessagesPanel from './PinnedMessagesPanel';
+import {messageText} from './localMessages';
 import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
 import type { useMessageWindow } from './useMessageWindow';
@@ -53,6 +55,7 @@ export default function MessageList({
 
   >
     {historyNavigation&&<div className="message-history-navigation">{historyNavigation}</div>}
+    <PinnedMessagesPanel messages={conversationMessages.filter(message=>!message.deletedAt&&!message.sharedDelete?.terminal).map(message=>({id:message.id,text:message.fileAttachment?.name||messageText(message),sharedPin:message.sharedPin}))} onJump={onJump}/>
     {dayGroups.length === 0 && <div className="ui-empty"><strong>No messages yet</strong><p>Say hello to start this conversation.</p></div>}
     {/* Virtualization: Load earlier messages when chat history is large */}
     {hasOlderMessages && (

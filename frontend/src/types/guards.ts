@@ -52,6 +52,8 @@ export function readMessage(value: unknown): MessagePayload | null {
     id: value.id,
     reactions:Array.isArray(value.reactions)?readMessageReactions(value.reactions):undefined,
     reactionEligible:value.reactionEligible===true?true:undefined,
+    sharedPin:readSharedPin(value.sharedPin),
+    pinEligible:value.pinEligible===true?true:undefined,
  historyInstance:typeof value.historyInstance==='string'&&/^[a-f0-9]{32}-[1-9][0-9]{0,19}$/.test(value.historyInstance)?value.historyInstance:undefined,
     localEdit:readLocalEdit(value.localEdit),
     sharedEdit:value.deletedAt?undefined:readSharedEdit(value.sharedEdit),
@@ -80,6 +82,12 @@ export function readMessage(value: unknown): MessagePayload | null {
       typeof value.fileAttachment.size === 'number' && Number.isSafeInteger(value.fileAttachment.size) && value.fileAttachment.size>=0 && typeof value.fileAttachment.type === 'string' && typeof value.fileAttachment.sha256==='string'&&/^[a-f0-9]{64}$/.test(value.fileAttachment.sha256)
       ? { id:value.fileAttachment.id,name: value.fileAttachment.name, size: value.fileAttachment.size, type: value.fileAttachment.type,sha256:value.fileAttachment.sha256 } : undefined
   };
+}
+
+export function readSharedPin(value:unknown):import('./messenger').SharedPin|undefined {
+  if(!isRecord(value)||typeof value.pinned!=='boolean'||typeof value.pinnedByMe!=='boolean'||typeof value.count!=='number'||!Number.isSafeInteger(value.count)||value.count<0||value.count>32||!['none','received','pending','confirmed','not-confirmed'].includes(String(value.state))||typeof value.confirmed!=='number'||!Number.isSafeInteger(value.confirmed)||typeof value.intended!=='number'||!Number.isSafeInteger(value.intended)||value.confirmed<0||value.confirmed>value.intended||value.intended>32)return;
+  if(value.pinned!==(value.count>0)||value.pinnedByMe&&!value.pinned)return;
+  return {pinned:value.pinned,pinnedByMe:value.pinnedByMe,count:value.count,state:value.state as import('./messenger').SharedPin['state'],confirmed:value.confirmed,intended:value.intended};
 }
 
 export function readMessageReactions(value:unknown):import('./messenger').MessageReaction[] {

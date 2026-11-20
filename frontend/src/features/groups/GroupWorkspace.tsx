@@ -19,6 +19,8 @@ import {useGroupMessageWindow} from './useGroupMessageWindow';
 import type { Group, GroupMessage } from './types';
 import {groupState,groupStateLabel} from './types';
 import ReactionStrip from '../messaging/ReactionStrip';
+import SharedPinControl from '../messaging/SharedPinControl';
+import PinnedMessagesPanel from '../messaging/PinnedMessagesPanel';
 
 export default function GroupWorkspace({ group, messages:history, send, members, focusedMessageId, focusNonce, isLight, reload, onSearch }: { onSearch:()=>void;isLight:boolean;reload:()=>void;focusedMessageId?:string;focusNonce?:number; group: Group; messages: GroupMessage[]; send: (body: string, original?: GroupMessage, replyToMessageId?:string) => Promise<void>; members: () => void }) {
   const messages=useMemo(()=>history.filter(message=>message.groupId===group.id&&!message.deletedAt),[history,group.id]),notify=useNotify();
@@ -39,6 +41,7 @@ export default function GroupWorkspace({ group, messages:history, send, members,
     <div ref={navigation.stream} tabIndex={-1} className="message-list group-message-list">
       {navigation.focusedId&&<button type="button" className="ui-button" onClick={returnToLatest}>Return to latest messages</button>}
       {navigation.hasOlder&&<button type="button" className="ui-button group-load-older" onClick={navigation.earlier}>Load earlier messages</button>}
+      <PinnedMessagesPanel messages={messages.filter(message=>!message.deletedAt&&!message.sharedDelete?.terminal).map(message=>({id:message.id,text:message.fileAttachment?.name||messageText(message),sharedPin:message.sharedPin}))} onJump={navigation.jump}/>
       {!messages.length && <div className="ui-empty"><strong>Your group is ready</strong><p>Send the first message to everyone in {group.name}.</p></div>}
       {navigation.displayed.map(message => <GroupBubble key={message.id} message={message} highlighted={navigation.focusedId===message.id} target={'group:'+group.id} remove={()=>{void deleteLocalGroupMessage('group:'+group.id,message.id).catch(failure=>notify(errorMessage(failure,'The local copy could not be removed.')))}} reply={originals.get(message.replyToMessageId||'')} onJump={navigation.jump} onReply={()=>{setReply(message);input.current?.focus()}} retry={() => void send(message.body, message)} />)}
     </div>
@@ -58,6 +61,7 @@ function GroupBubble({ message, retry,reply,onReply,onJump,highlighted,target,re
     {message.localEdit&&message.localEdit.body!==sharedText(message)&&<span className="local-edit-label" data-tooltip="Only your local copy was edited. Other members see shared author text.">Edited for me</span>}
     <div className="ui-message-meta group-message-meta"><time>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{message.outgoing && <span className={message.status === 'FAILED' ? 'text-error' : 'ui-delivery-delivered'} data-tooltip={message.status === 'DELIVERED' ? 'Delivered to every group member; this does not mean everyone has read it' : 'Each device acknowledges delivery independently'}>{message.status === 'DELIVERED' ? <CheckCheck size={15} /> : message.status === 'FAILED' ? <AlertCircle size={15} /> : <Clock size={15} />}{delivered}/{statuses.length} delivered</span>}</div>
     <ReactionStrip target={target} messageId={message.id} reactions={message.reactions} eligible={message.reactionEligible}/>
+    <SharedPinControl target={target} messageId={message.id} pin={message.sharedPin} eligible={message.pinEligible}/>
     {message.outgoing && message.status === 'FAILED' && <div className="group-message-failure"><span>{message.errorMessage || `Not delivered to ${statuses.length - delivered} member${statuses.length - delivered === 1 ? '' : 's'}`}</span><button onClick={retry}>Retry</button></div>}
   </div></div>;
 }

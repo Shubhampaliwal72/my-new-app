@@ -59,6 +59,8 @@ export function mergeMessage(list: Message[], incoming: Message): Message[] {
     sharedDelete:latestSharedDelete(current.sharedDelete,incoming.sharedDelete),
     reactions:incoming.reactions??current.reactions,
     reactionEligible:incoming.reactionEligible??current.reactionEligible,
+    sharedPin:incoming.sharedPin??current.sharedPin,
+    pinEligible:incoming.pinEligible??current.pinEligible,
     errorMessage: status === 'FAILED' ? incoming.errorMessage || current.errorMessage : undefined,
     errorCode: status === 'FAILED' ? incoming.errorCode || current.errorCode : undefined
   };

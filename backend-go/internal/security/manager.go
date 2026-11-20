@@ -17,6 +17,7 @@ import (
 type Manager struct {
 	DeleteHandler   func(domain.ClearContext, domain.DeleteRequest) (domain.DeleteReply, error)
 	ReactionHandler func(domain.ClearContext, domain.ReactionRequest) (domain.ReactionReply, error)
+	PinHandler      func(domain.ClearContext, domain.PinRequest) (domain.PinReply, error)
 	EditHandler     func(domain.ClearContext, domain.EditRequest) (domain.EditReply, error)
 	ClearHandler    func(domain.ClearContext, domain.ClearRequest) (domain.ClearReply, error)
 	acceptWorkers   sync.WaitGroup

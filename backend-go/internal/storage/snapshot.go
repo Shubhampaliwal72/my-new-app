@@ -8,6 +8,7 @@ import (
 type historySnapshot struct {
 	SharedDeletes   *domain.SharedDeleteState                     `json:"sharedDeletes"`
 	SharedReactions *domain.SharedReactionState                   `json:"sharedReactions"`
+	SharedPins      *domain.SharedPinState                        `json:"sharedPins"`
 	SharedEdits     *domain.SharedEditState                       `json:"sharedEdits"`
 	SchemaVersion   int                                           `json:"schemaVersion"`
 	Clear           *domain.ClearState                            `json:"clearState"`
@@ -31,6 +32,7 @@ func (s *Store) snapshotHeader() *historySnapshot {
 func (s *Store) snapshotBody(d *historySnapshot) {
 	d.SharedDeletes = domain.CopySharedDeletes(s.SharedDeletes)
 	d.SharedReactions = domain.CopySharedReactions(s.SharedReactions)
+	d.SharedPins = domain.CopySharedPins(s.SharedPins)
 	d.SharedEdits = domain.CopySharedEdits(s.SharedEdits)
 	d.Clear = copyClearState(s.Clear)
 	d.LocalEdits = make(map[string]map[string]domain.LocalMessageEdit, len(s.LocalEdits))

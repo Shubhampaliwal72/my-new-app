@@ -21,6 +21,8 @@ type LocalMessageView struct {
 	SharedEdit       *SharedEditView   `json:"sharedEdit,omitempty"`
 	Reactions        []ReactionView    `json:"reactions,omitempty"`
 	ReactionEligible bool              `json:"reactionEligible,omitempty"`
+	SharedPin        PinView           `json:"sharedPin,omitempty"`
+	PinEligible      bool              `json:"pinEligible,omitempty"`
 }
 
 func (m LocalMessageView) DisplayBody() string {
@@ -44,4 +46,6 @@ type LocalGroupMessageView struct {
 	DeletedAt        int64             `json:"deletedAt,omitempty"`
 	Reactions        []ReactionView    `json:"reactions,omitempty"`
 	ReactionEligible bool              `json:"reactionEligible,omitempty"`
+	SharedPin        PinView           `json:"sharedPin,omitempty"`
+	PinEligible      bool              `json:"pinEligible,omitempty"`
 }
