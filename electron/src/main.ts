@@ -7,7 +7,7 @@ import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import WebSocket from 'ws';
-import {NotificationFrames,NotificationGate,desktopNotificationOptions,type IncomingNotification} from './notifications';
+import {NotificationFrames,NotificationGate,desktopNotificationOptions,isQuietHoursActive,type IncomingNotification} from './notifications';
 import {createBackendHttpAgent,backendJSON} from './backendHttp';
 import {runCommand} from './commands';
 import {appIcon as loadAppIcon,trayIcon as loadTrayIcon} from './icons';
@@ -1410,8 +1410,13 @@ if (!gotTheLock) {
       return;
     }
     const conversation = msg.groupId ? 'group:'+msg.groupId : msg.senderPeerId || msg.from;
-    if (!msg.groupId && setupController.status().mutedConversationIds?.includes(conversation)) {
+    const preferences=setupController.status();
+    if (preferences.mutedConversationIds?.includes(conversation) || (!msg.groupId && preferences.mutedConversationIds?.includes(msg.from))) {
       reportMainObservation(eventId,'notification_suppressed',receivedAt,'conversation notifications are muted');
+      return;
+    }
+    if (isQuietHoursActive(preferences.quietHours)) {
+      reportMainObservation(eventId,'notification_suppressed',receivedAt,'quiet hours are active');
       return;
     }
     // A focused chat still gets a toast; only unseen messages add unread badges.

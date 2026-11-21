@@ -40,7 +40,7 @@ export class SetupController {
   }
   update(request: PreferenceUpdate): SetupStatus {
     if (!this.preferences.completed || this.pending || !request || typeof request !== 'object') throw new Error('Complete setup before changing preferences.');
-    const allowed = ['displayName', 'team', 'avatarId', 'notifications', 'startWithWindows', 'downloadDirectory', 'mutedConversationIds'];
+    const allowed = ['displayName', 'team', 'avatarId', 'notifications', 'startWithWindows', 'downloadDirectory', 'mutedConversationIds', 'quietHours'];
     if (Object.keys(request).some(key => !allowed.includes(key))) throw new Error('Unsupported preference.');
     return this.save({ ...normalizeSetup({ ...this.preferences, ...request }), completed: true, currentStep: 2, completedAt: this.preferences.completedAt }, true);
   }

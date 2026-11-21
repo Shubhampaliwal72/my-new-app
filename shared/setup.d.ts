@@ -1,5 +1,6 @@
 export type AvatarId = 'initials' | 'sun' | 'leaf' | 'spark' | 'moon';
 export type SetupStep = 0 | 1 | 2;
+export interface QuietHours { enabled: boolean; start: string; end: string }
 export interface SetupPreferences {
   version: 2;
   completed: boolean;
@@ -11,6 +12,7 @@ export interface SetupPreferences {
   startWithWindows: boolean;
   downloadDirectory: string | null;
   mutedConversationIds: string[];
+  quietHours: QuietHours;
   currentStep: SetupStep;
   completedAt?: string;
 }
@@ -23,7 +25,8 @@ export interface SetupRequest {
   startWithWindows?: boolean;
   downloadDirectory?: string | null;
   mutedConversationIds?: string[];
+  quietHours?: QuietHours;
   currentStep?: SetupStep;
 }
 export interface SetupStatus extends SetupPreferences { suggestedDisplayName?: string; startupSupported?: boolean }
-export type PreferenceUpdate = Partial<Pick<SetupPreferences, 'displayName' | 'team' | 'avatarId' | 'notifications' | 'startWithWindows' | 'downloadDirectory' | 'mutedConversationIds'>>;
+export type PreferenceUpdate = Partial<Pick<SetupPreferences, 'displayName' | 'team' | 'avatarId' | 'notifications' | 'startWithWindows' | 'downloadDirectory' | 'mutedConversationIds' | 'quietHours'>>;

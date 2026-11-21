@@ -185,6 +185,8 @@
 .storage-inventory-section { display: grid; gap: 12px; border-top: 1px solid var(--border); padding-top: 18px; }
 .storage-policy-editor { display: grid; gap: 10px; max-width: 520px; }
 .storage-policy-editor .ui-field input { width: 100%; }
+.quiet-hours-settings { display: grid; gap: 10px; }
+.quiet-hours-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .storage-inventory-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 0; }
 .storage-inventory-grid > div { min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--inset); }
 .storage-inventory-grid dt { color: var(--muted); font-size: 11px; }

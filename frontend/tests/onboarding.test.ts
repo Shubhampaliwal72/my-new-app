@@ -8,7 +8,12 @@ import { emptyPreferences, migratePreferences } from '../src/features/onboarding
 test('completed version 1 users skip new setup without being opted into new preferences', () => {
   const saved = migratePreferences({ version:1,completed:true,displayName:'Existing',lanAccess:true,notifications:true });
   assert.equal(saved.completed,true);assert.equal(saved.notifications,true);assert.equal(saved.startWithWindows,false);assert.equal(saved.avatarId,'initials');
-  assert.equal(saved.version,2);assert.equal(saved.team,'');
+  assert.equal(saved.version,2);assert.equal(saved.team,'');assert.deepEqual(saved.quietHours,{enabled:false,start:'22:00',end:'07:00'});
+});
+test('quiet-hours migration preserves valid schedules and safely resets malformed legacy values',()=>{
+ const schedule={enabled:true,start:'21:30',end:'06:15'};
+ assert.deepEqual(migratePreferences({version:2,displayName:'Existing',quietHours:schedule}).quietHours,schedule);
+ assert.deepEqual(migratePreferences({version:2,displayName:'Existing',quietHours:{enabled:true,start:'25:00',end:'06:15'}}).quietHours,{enabled:false,start:'22:00',end:'07:00'});
 });
 test('three-step setup only shows relevant fields and makes no unsupported security promises', () => {
   for(const step of [0,1,2] as const){

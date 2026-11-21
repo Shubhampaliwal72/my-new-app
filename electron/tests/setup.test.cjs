@@ -24,6 +24,14 @@ test('muted conversation preferences are bounded, deduplicated and survive resta
  assert.throws(()=>controller.update({mutedConversationIds:Array.from({length:501},(_,index)=>`peer-${index}`)}),/Invalid muted conversation list/);
  assert.deepEqual(controller.status().mutedConversationIds,['peer-a','peer-b']);
 });
+test('quiet-hours preferences validate local times and survive restart',async t=>{
+ const{controller,dir}=fixture(t,async()=>{});await controller.authorize({displayName:'Name',lanAccess:true,notifications:true});
+ const schedule={enabled:true,start:'22:15',end:'06:45'};assert.deepEqual(controller.update({quietHours:schedule}).quietHours,schedule);
+ const restarted=new SetupController(path.join(dir,'access.json'),'',async()=>{});assert.deepEqual(restarted.status().quietHours,schedule);
+ assert.throws(()=>controller.update({quietHours:{enabled:true,start:'25:00',end:'07:00'}}),/Invalid quiet-hours schedule/);
+ assert.throws(()=>controller.update({quietHours:{enabled:true,start:'08:00',end:'08:00'}}),/Invalid quiet-hours schedule/);
+ assert.deepEqual(controller.status().quietHours,schedule);
+});
 test('failed startup never marks setup complete and concurrent submissions start only once',async t=>{
  let starts=0,release;const wait=new Promise(resolve=>release=resolve);
  const{controller}=fixture(t,async()=>{starts++;await wait;throw new Error('Backend unavailable')});const request={displayName:'Name',lanAccess:true,notifications:true};

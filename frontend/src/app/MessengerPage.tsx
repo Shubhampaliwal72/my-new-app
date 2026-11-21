@@ -52,7 +52,7 @@ export default function MessengerPage() {
       <AppHeader {...preferences} {...contacts} />
       <div className="ui-workspace">
         <NavigationRail {...preferences} {...contacts} {...conversations} groupUnread={groups.unread} />
-        {preferences.activeTab === 'groups' && <GroupsPanel onSearch={()=>{if(groups.selectedGroup)setSearchContext({id:groups.selectedGroup.id,title:groups.selectedGroup.name})}} isLight={preferences.isLight} model={groups} peers={contacts.peers} searchFocus={groupSearch} />}
+        {preferences.activeTab === 'groups' && <GroupsPanel onSearch={()=>{if(groups.selectedGroup)setSearchContext({id:groups.selectedGroup.id,title:groups.selectedGroup.name})}} isLight={preferences.isLight} mutedConversationIds={preferences.mutedConversationIds} toggleConversationMute={preferences.toggleConversationMute} model={groups} peers={contacts.peers} searchFocus={groupSearch} />}
         {preferences.activeTab === 'chats' && (
           <>
             <ConversationSidebar {...preferences} {...contacts} {...conversations} {...filters} {...events} />

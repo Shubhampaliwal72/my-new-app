@@ -1,3 +1,5 @@
+import type { QuietHours } from '../../shared/setup';
+
 export interface IncomingNotification {
   groupId?: string;
   groupName?: string;
@@ -8,6 +10,19 @@ export interface IncomingNotification {
   displayName?: string;
   diagnosticId?: string;
   fileAttachment?: { name: string };
+}
+
+/** Uses the computer's local clock; the interval includes start and excludes end. */
+export function isQuietHoursActive(schedule: QuietHours | undefined, now = new Date()): boolean {
+  if (!schedule?.enabled) return false;
+  const toMinute = (time: string) => {
+    const [hour, minute] = time.split(':').map(Number);
+    return hour * 60 + minute;
+  };
+  const start = toMinute(schedule.start), end = toMinute(schedule.end);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < 0 || start >= 1440 || end >= 1440 || start === end) return false;
+  const current = now.getHours() * 60 + now.getMinutes();
+  return start < end ? current >= start && current < end : current >= start || current < end;
 }
 
 /** Explicit modern Windows content; XML controls and markup cannot come from chat text. */
