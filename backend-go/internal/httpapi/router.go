@@ -40,6 +40,7 @@ func (h *Router) registerQueries(mux *http.ServeMux) {
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Status()) })
 	mux.HandleFunc("/api/diagnostics", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Diagnostics()) })
 	mux.HandleFunc("/api/diagnostics/timings", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Timings()) })
+	mux.HandleFunc("/api/user-backup", h.userBackup)
 }
 func (h *Router) registerCommands(mux *http.ServeMux) {
 	mux.HandleFunc("/api/clear", h.clear)

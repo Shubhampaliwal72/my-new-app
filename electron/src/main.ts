@@ -888,6 +888,7 @@ if (!gotTheLock) {
         const reqPath = payload.path;
         const method = (payload?.method || 'GET').toUpperCase();
         const bodyData = payload?.body ? (typeof payload.body === 'string' ? payload.body : JSON.stringify(payload.body)) : null;
+        const longBackupRequest = reqPath === '/api/user-backup';
 
         const options: http.RequestOptions = {
           hostname: '127.0.0.1',
@@ -901,7 +902,7 @@ if (!gotTheLock) {
             ...(payload?.headers || {}),
             ...authorization,
           },
-          timeout: 6000,
+          timeout: longBackupRequest ? 180000 : 6000,
         };
 
         if (bodyData && !options.headers!['Content-Type'] && !options.headers!['content-type']) {
@@ -929,7 +930,7 @@ if (!gotTheLock) {
           });
         });
 
-        const requestDeadline=setTimeout(()=>req.destroy(new Error('Backend request deadline exceeded')),6000);
+        const requestDeadline=setTimeout(()=>req.destroy(new Error('Backend request deadline exceeded')),longBackupRequest?180000:6000);
         req.once('close',()=>clearTimeout(requestDeadline));
         req.on('error', (err) => {
           resolve({ ok: false, status: 0, statusText: err.message, error: err.message });

@@ -181,3 +181,8 @@
 .accent-custom small { color: var(--muted); font-size: 12px; font-weight: normal; }
 .accent-custom > svg { color: var(--accent-text); }
 .accent-note { font-size: 12px; }
+.user-backup-section { display: grid; gap: 14px; border-top: 1px solid var(--border); padding-top: 18px; }
+.user-backup-actions { align-items: center; }
+.user-backup-file { display: none; }
+.user-backup-filename { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.user-backup-notice, .user-backup-status { font-size: 12px; line-height: 1.55; }

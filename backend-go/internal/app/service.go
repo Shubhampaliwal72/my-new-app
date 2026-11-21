@@ -92,6 +92,10 @@ type ResumableTransfers interface {
 	SetTransferBudget(int64) error
 	DiscardTransfer(string, string) error
 }
+type UserBackups interface {
+	ExportUserBackup(string) ([]byte, error)
+	RestoreUserBackup([]byte, string) (domain.UserBackupRestoreResult, error)
+}
 type Service struct {
 	clearMu        sync.Mutex
 	clearRequestMu sync.Mutex
@@ -116,4 +120,5 @@ type Service struct {
 	WebSocket      WebSocket
 	InboundFiles   InboundFileTransfers
 	ResumableFiles ResumableTransfers
+	UserBackups    UserBackups
 }
