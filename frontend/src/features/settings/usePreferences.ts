@@ -69,7 +69,7 @@ export function usePreferences() {
 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-  const [settingsTab, setSettingsTab] = useState<'general' | 'preferences' | 'privacy' | 'network' | 'appearance' | 'support' | 'about'>('general');
+  const [settingsTab, setSettingsTab] = useState<'general' | 'preferences' | 'privacy' | 'network' | 'appearance' | 'license' | 'support' | 'about'>('general');
 
 
   const [isAddPeerOpen, setIsAddPeerOpen] = useState(false);

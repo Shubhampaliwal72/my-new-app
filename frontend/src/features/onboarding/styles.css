@@ -48,3 +48,11 @@
 .avatar-options button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
 .profile-avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; font-weight: 600; }
 .setup-actions { justify-content: space-between; }
+.organization-license { display:grid; gap:12px; border:1px solid var(--border); border-radius:14px; padding:16px; background:var(--surface); }
+.organization-license-copy h2 { margin:0 0 5px; font-size:var(--font-size-body); }
+.organization-license-copy p,.organization-license-note { margin:0; color:var(--muted); font-size:var(--font-size-small); line-height:1.55; }
+.organization-license-form { display:grid; gap:10px; }
+.organization-license-form .ui-button { justify-self:start; }
+.organization-license-link { display:inline-flex; align-items:center; gap:5px; justify-self:start; border:0; padding:4px 0; color:var(--accent-text); background:transparent; font:inherit; cursor:pointer; }
+.organization-license-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:4px; }
+.organization-license-active { display:flex; align-items:center; gap:8px; margin:0; color:var(--success); }

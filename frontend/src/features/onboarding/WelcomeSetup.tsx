@@ -8,6 +8,7 @@ import { finishSetup, saveSetupDraft, type SetupStatus, type SetupRequest } from
 import ProfileFields from './ProfileFields';
 import NetworkStep from './NetworkStep';
 import PreferenceFields from './PreferenceFields';
+import OrganizationLicense from './OrganizationLicense';
 
 const titles = ['Make it yours', 'Connect nearby', 'Your preferences'];
 export default function WelcomeSetup({ initial, completed }: { initial: SetupStatus; completed: (status: SetupStatus) => void }) {
@@ -40,7 +41,7 @@ export default function WelcomeSetup({ initial, completed }: { initial: SetupSta
     <h1 id="setup-title" tabIndex={-1} ref={heading}>{titles[step]}</h1><p className="ui-muted">Step {step + 1} of 3</p>
     <form onSubmit={event => void next(event)} className="setup-form" aria-busy={busy}>
       <div key={step} className="setup-step-content">
-        {step === 0 && <><label className="ui-field">Display name<input name="displayName" autoComplete="nickname" maxLength={64} value={value.displayName} onChange={event => change({ displayName: event.target.value })} placeholder="Your name or nickname" required disabled={busy} /><small>People on your network see this name.</small></label><ProfileFields team={value.team || ''} avatarId={value.avatarId || 'initials'} change={(team, avatarId) => change({ team, avatarId })} disabled={busy} /></>}
+        {step === 0 && <><label className="ui-field">Display name<input name="displayName" autoComplete="nickname" maxLength={64} value={value.displayName} onChange={event => change({ displayName: event.target.value })} placeholder="Your name or nickname" required disabled={busy} /><small>People on your network see this name.</small></label><ProfileFields team={value.team || ''} avatarId={value.avatarId || 'initials'} change={(team, avatarId) => change({ team, avatarId })} disabled={busy} /><OrganizationLicense/></>}
         {step === 1 && <NetworkStep allowed={value.lanAccess} change={lanAccess => change({ lanAccess })} desktop={desktop} />}
         {step === 2 && <PreferenceFields value={value} change={change} startupSupported={initial.startupSupported === true} disabled={busy} onError={setError} />}
       </div>

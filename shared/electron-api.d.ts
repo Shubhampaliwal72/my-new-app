@@ -50,6 +50,9 @@ export interface NotificationPayload {
 }
 
 export interface ElectronAPI {
+  getLicenseStatus(): Promise<{ active: boolean; organizationName?: string; expiresAt?: number | null }>;
+  activateLicense(code: string): Promise<{ active: boolean; organizationName?: string; expiresAt?: number | null }>;
+  openLicensePage(): Promise<boolean>;
   getUpdateState(): Promise<import('./app-update').AppUpdateState>;
   checkForUpdates(): Promise<import('./app-update').AppUpdateState>;
   downloadUpdate(): Promise<import('./app-update').AppUpdateState>;

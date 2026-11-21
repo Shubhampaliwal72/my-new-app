@@ -1,5 +1,5 @@
 import { windowChromeOptions } from './windowChrome';
-import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, screen, powerMonitor, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Tray, Menu, session, dialog, Notification, screen, powerMonitor, shell, safeStorage } from 'electron';
 import * as path from 'path';
 import * as http from 'http';
 import * as net from 'net';
@@ -22,6 +22,7 @@ import {previousBackends,stopConfirmedPrevious} from './previousBackend';
 import type {BackendEndpoint} from '../../shared/backend-endpoint';
 import { autoUpdater } from 'electron-updater';
 import { UpdateController } from './updates';
+import { createInstallId, LicenseController } from './license';
 
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
@@ -36,6 +37,8 @@ let updateInterval: ReturnType<typeof setInterval> | null = null;
 let updateConfirmation: Promise<import('../../shared/app-update').AppUpdateState> | null = null;
 
 const APP_CONFIG = JSON.parse(fs.readFileSync(app.isPackaged ? path.join(process.resourcesPath,'app-config.json') : path.resolve(__dirname,'../../backend-go/app-config.json'),'utf8'));
+const licenseDirectory = path.join(app.getPath('userData'), 'licenses');
+const licenseController = new LicenseController({file:path.join(licenseDirectory,'license-v1.json'),deviceId:createInstallId(path.join(licenseDirectory,'installation-id-v1.txt')),publicKeyPem:typeof APP_CONFIG.licensePublicKey==='string'?APP_CONFIG.licensePublicKey:'',safeStorage});
 const LAUNCH_LOG_PATH = path.join(app.getPath('appData'),APP_CONFIG.name,'launch.log');
 let BACKEND_PORT = '8085';
 let backendEndpoint: BackendEndpoint | null = null;
@@ -853,6 +856,9 @@ if (!gotTheLock) {
     handle('update-local-preferences',(_event,request)=>{validateDirectory(request);return setupController.update(request)});
     handle('get-backend-endpoint',async()=>{if(!setupController.status().lanAccess)throw new Error('Allow local-network access first.');if(!backendEndpoint||!backendProcess)await startAuthorizedBackend();if(!backendEndpoint)throw new Error('Messaging is still starting. Please try again.');return {...backendEndpoint}});
     handle('get-setup-status',event=>{trusted(event);return setupController.status()});
+    handle('get-license-status',()=>licenseController.status());
+    handle('activate-license',(_event,code)=>licenseController.activate(code));
+      handle('open-license-page',async()=>{await shell.openExternal('https://lymora.in/license/');return true});
     handle('get-app-build-info',event=>{trusted(event);return readBuildInfo(app.getAppPath(),app.getVersion(),app.isPackaged)});
     handle('complete-setup',async(event,request)=>{trusted(event);validateDirectory(request);const status=await setupController.authorize(request);tray?.setToolTip(APP_CONFIG.name);void updates?.check();return status});
     handle('set-notification-preference',(event,enabled)=>{trusted(event);return setupController.notifications(enabled)});

@@ -42,6 +42,10 @@
         ]
       },
       {
+        "from": "../backend-go/app-config.json",
+        "to": "app-config.json"
+      },
+      {
         "from": "resources",
         "to": "resources",
         "filter": [

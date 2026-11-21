@@ -7,6 +7,9 @@ import type { ElectronAPI, NotificationPayload } from '../../shared/electron-api
  * Keeps Node.js APIs isolated from web context (Security Best Practice).
  */
 const electronAPI: ElectronAPI = {
+  getLicenseStatus: () => ipcRenderer.invoke('get-license-status'),
+  activateLicense: code => ipcRenderer.invoke('activate-license', code),
+  openLicensePage: () => ipcRenderer.invoke('open-license-page'),
   getUpdateState: () => ipcRenderer.invoke('get-update-state'),
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),

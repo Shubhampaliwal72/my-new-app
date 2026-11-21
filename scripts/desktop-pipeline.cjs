@@ -63,6 +63,9 @@ function verifyOutput(workspace, output, info, target) {
     throw new Error('Packaged version/build metadata does not match this attempt.');
   }
   if (!fs.existsSync(path.join(resources, 'frontend/index.html'))) throw new Error('Packaged frontend is missing.');
+  const expectedAppConfig = JSON.parse(fs.readFileSync(path.join(workspace, 'backend-go/app-config.json'), 'utf8'));
+  const packagedAppConfig = JSON.parse(fs.readFileSync(path.join(resources, 'app-config.json'), 'utf8'));
+  if (packagedAppConfig.licensePublicKey !== expectedAppConfig.licensePublicKey) throw new Error('Packaged license verification key does not match the trusted application config.');
   const binaryName = platform === 'win' ? 'messenger-backend.exe' : 'messenger-backend';
   const expectedBackend = fs.readFileSync(path.join(workspace, 'electron/resources/backend', binaryName));
   const actualBackend = fs.readFileSync(path.join(resources, 'backend', binaryName));

@@ -8,6 +8,7 @@ import SupportSection from '../support/SupportSection';
 import PreferencesSettings from '../onboarding/PreferencesSettings';
 import UserBackupSection from './UserBackupSection';
 import StorageInventorySection from './StorageInventorySection';
+import OrganizationLicense from '../onboarding/OrganizationLicense';
 import { errorMessage } from '../../types/guards';
 import type { usePeers } from '../contacts/usePeers';
 import type { useBackendDiagnostics } from '../diagnostics/useBackendDiagnostics';
@@ -16,7 +17,7 @@ type Props = Pick<ReturnType<typeof usePreferences>, 'setIsSettingsOpen' | 'setS
 export default function SettingsDialog(props: Props) {
   const { setIsSettingsOpen, setSettingsTab, settingsTab, myDisplayName, myProfile, setMyDisplayName, updateDisplayName, updateTrayMemoryReclaim, trayMemoryReclaimDelay, toggleAppearOffline, isAppearOffline, customIpInput, setCustomIpInput, applyManualIp, setThemeMode, themeMode, accent, setAccent } = props;
   const sectionId=useId();
-  const sections=[['general','General'],['preferences','Preferences'],['privacy','Privacy'],['appearance','Appearance'],['network','Network'],['support','Help & support'],['about','About']] as const;
+  const sections=[['general','General'],['preferences','Preferences'],['privacy','Privacy'],['appearance','Appearance'],['network','Network'],['license','License'],['support','Help & support'],['about','About']] as const;
   const [name, setName] = useState(myDisplayName || myProfile.displayName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -55,6 +56,7 @@ export default function SettingsDialog(props: Props) {
         {settingsTab==='privacy'&&<PermissionsSettings onOpenSecurity={()=>setIsSettingsOpen(false)}/>}
         {settingsTab==='appearance'&&<><div className="settings-section-heading"><h3>Appearance</h3><p className="ui-muted">Choose a theme and accent.</p></div><div className="ui-theme-options"><button className="ui-theme-option" data-selected={themeMode==='light'} onClick={()=>setThemeMode('light')} aria-pressed={themeMode==='light'}><span className="ui-theme-preview is-light"><i/><i/><i/></span><span><Sun size={17}/>Light</span></button><button className="ui-theme-option" data-selected={themeMode==='dark'} onClick={()=>setThemeMode('dark')} aria-pressed={themeMode==='dark'}><span className="ui-theme-preview is-dark"><i/><i/><i/></span><span><Moon size={17}/>Dark</span></button></div><AccentPicker value={accent} onChange={setAccent}/></>}
         {settingsTab==='network'&&<><div className="settings-section-heading"><h3>Network</h3><p className="ui-muted">Visibility and local address.</p></div><div className="ui-setting-row"><div><strong>Appear offline</strong><p className="ui-muted">Hide from discovery. Existing direct chats can still work.</p></div><button className="ui-switch" role="switch" aria-label="Appear offline" aria-checked={isAppearOffline} onClick={()=>void toggleAppearOffline()}><span/></button></div><div className="ui-info-row"><span className="ui-muted">Network address</span><span>{myProfile.ipAddress}</span></div><details className="ui-advanced"><summary>Advanced connection settings</summary><p className="ui-muted">Automatic address detection usually works best.</p><label className="ui-field">Custom network address<input value={customIpInput} onChange={event=>setCustomIpInput(event.target.value)} placeholder="192.168.1.100"/></label><div className="ui-actions"><button className="ui-button" disabled={busy} onClick={()=>void setAddress('auto')}>Use automatic</button><button className="ui-button" disabled={busy||!validAddress} onClick={()=>void setAddress(customIpInput.trim())}>Use this address</button></div></details></>}
+        {settingsTab==='license'&&<><div className="settings-section-heading"><h3>Organization license</h3><p className="ui-muted">Manage organization activation on this PC.</p></div><OrganizationLicense/></>}
         {settingsTab==='about'&&<AboutSection/>}
         {settingsTab==='support'&&<SupportSection/>}
         {error&&<p role="alert" className="ui-error">{error}</p>}

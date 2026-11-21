@@ -1,0 +1,26 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {LicenseController,verifyLicenseToken,createInstallId}=require('../dist/license');
+const now=Date.UTC(2026,0,1),deviceId='test-device-0001';
+const pair=crypto.generateKeyPairSync('ed25519'),publicKeyPem=pair.publicKey.export({type:'spki',format:'pem'}).toString();
+test('trusted app config contains only the Ed25519 public verifier and packaging includes it',()=>{const config=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../backend-go/app-config.json'),'utf8'));assert.equal(crypto.createPublicKey(config.licensePublicKey).asymmetricKeyType,'ed25519');assert(!config.licensePublicKey.includes('PRIVATE KEY'));const builder=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../package.json'),'utf8')).build;assert(builder.extraResources.some(resource=>resource.from==='../backend-go/app-config.json'&&resource.to==='app-config.json'));});
+function token(overrides={},key=pair.privateKey){const claims={version:1,product:'lymora-lan',licenseId:'license_12345678',organizationId:'org_12345',organizationName:'Lymora Test Org',deviceId,issuedAt:now-1000,expiresAt:now+60_000,...overrides};const body=Buffer.from(JSON.stringify(claims)).toString('base64url');return body+'.'+crypto.sign(null,Buffer.from(body,'base64url'),key).toString('base64url');}
+function fixture(fetcher=async()=>new Response(JSON.stringify({license:token()}),{status:200})){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lymora-license-')),file=path.join(dir,'license-v1.json'),safeStorage={isEncryptionAvailable:()=>true,encryptString:value=>Buffer.from(value),decryptString:value=>Buffer.from(value).toString()};return {dir,file,controller:new LicenseController({file,deviceId,publicKeyPem,safeStorage,fetcher,now:()=>now}),cleanup:()=>fs.rmSync(dir,{recursive:true,force:true})};}
+
+test('accepts valid signed license for its bound product and installation',()=>{const claims=verifyLicenseToken(token(),publicKeyPem,deviceId,now);assert.equal(claims.organizationName,'Lymora Test Org');});
+test('rejects forged, wrong-product, wrong-device, expired and malformed licenses',()=>{
+  const other=crypto.generateKeyPairSync('ed25519').privateKey;
+  for(const value of [token({},other),token({product:'other'}),token({deviceId:'another-device'}),token({expiresAt:now}),token({issuedAt:now+600_000}), 'not.a.token']) assert.throws(()=>verifyLicenseToken(value,publicKeyPem,deviceId,now));
+  assert.throws(()=>verifyLicenseToken(token(),'','test-device-0001',now),/not configured/);
+});
+test('activates over HTTPS and stores only encrypted token; subsequent status verifies offline',async()=>{
+  let request;const f=fixture(async(url,options)=>{request={url,options};return new Response(JSON.stringify({license:token()}),{status:200,headers:{'content-type':'application/json'}})});
+  try {const result=await f.controller.activate('abcd-1234');assert.equal(result.active,true);assert.equal(result.organizationName,'Lymora Test Org');assert.equal(request.url,'https://lymora.in/api/license/activate');assert.equal(request.options.redirect,'error');assert.deepEqual(JSON.parse(request.options.body),{code:'ABCD-1234',deviceId});const record=JSON.parse(fs.readFileSync(f.file,'utf8'));assert.equal(record.version,1);assert(!record.encryptedToken.includes('license_12345678'));assert.equal(f.controller.status().active,true);}
+  finally {f.cleanup();}
+});
+test('invalid activation never replaces a previously stored license',async()=>{
+  const f=fixture();try {await f.controller.activate('valid-code');const before=fs.readFileSync(f.file);const broken=new LicenseController({file:f.file,deviceId,publicKeyPem,safeStorage:{isEncryptionAvailable:()=>true,encryptString:value=>Buffer.from(value),decryptString:value=>Buffer.from(value).toString()},fetcher:async()=>new Response(JSON.stringify({license:token({deviceId:'other'})}),{status:200}),now:()=>now});await assert.rejects(()=>broken.activate('another-code'));assert.deepEqual(fs.readFileSync(f.file),before);assert.equal(f.controller.status().active,true);}finally{f.cleanup();}
+});
+test('unavailable secure storage and invalid codes fail without network or file writes',async()=>{
+  let calls=0;const f=fixture(async()=>{calls++;return new Response('{}',{status:200})});try {await assert.rejects(()=>f.controller.activate('x'));assert.equal(calls,0);const unsafe=new LicenseController({file:f.file,deviceId,publicKeyPem,safeStorage:{isEncryptionAvailable:()=>false,encryptString:()=>Buffer.alloc(0),decryptString:()=>''},fetcher:async()=>{calls++;return new Response('{}')}});await assert.rejects(()=>unsafe.activate('abcd-1234'),/secure local license storage/i);assert.equal(calls,0);assert.equal(fs.existsSync(f.file),false);}finally{f.cleanup();}
+});
+test('installation identifier is stable and malformed existing identifier is preserved',()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lymora-install-id-')),file=path.join(dir,'install-id.txt');try{const first=createInstallId(file);assert.equal(createInstallId(file),first);fs.writeFileSync(file,'broken\n');assert.throws(()=>createInstallId(file),/malformed/);assert.equal(fs.readFileSync(file,'utf8'),'broken\n');}finally{fs.rmSync(dir,{recursive:true,force:true});}});
