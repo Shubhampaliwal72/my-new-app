@@ -19,6 +19,7 @@ type resumableFileRepository interface {
 	OpenTransferReceive(string) (domain.TransferCheckpoint, error)
 	MarkTransferPublishing(string) error
 	SetTransferState(string, string, string) error
+	OfferWholeFileCompatibility(string) error
 	TouchTransferAttempt(string) error
 	ApplyTransferControl(string, string, domain.TransferControl) (string, error)
 	TransferControl(string, string, string) (domain.TransferControl, error)

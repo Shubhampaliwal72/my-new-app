@@ -31,8 +31,9 @@ func (t *Service) sendResumableAttachment(address string, wire domain.MessagePay
 		return fmt.Errorf("saved transfer binding is unavailable")
 	}
 	completed := false
+	preserveCompatibilityChoice := false
 	defer func() {
-		if !completed {
+		if !completed && !preserveCompatibilityChoice {
 			_ = store.SetTransferState(wire.TransferID, "interrupted", "")
 		}
 	}()
@@ -69,8 +70,16 @@ func (t *Service) sendResumableAttachment(address string, wire domain.MessagePay
 	if ctx.Pairing != r.Descriptor.Pairing {
 		return fmt.Errorf("saved transfer pairing changed")
 	}
+	if err = store.TouchTransferAttempt(wire.TransferID); err != nil {
+		return err
+	}
 	conn, err := t.Security.OpenFileConnection(wire.TargetDeviceID, address, config.PoolDialTimeout)
 	if err != nil {
+		if domain.DeliveryErrorCode(err) == "FILE_PROTOCOL_UNSUPPORTED" {
+			if offerErr := store.OfferWholeFileCompatibility(wire.TransferID); offerErr == nil {
+				preserveCompatibilityChoice = true
+			}
+		}
 		return err
 	}
 	defer conn.Close()
@@ -79,9 +88,6 @@ func (t *Service) sendResumableAttachment(address string, wire domain.MessagePay
 	}
 	nonce, err := domain.ClearID()
 	if err != nil {
-		return err
-	}
-	if err = store.TouchTransferAttempt(wire.TransferID); err != nil {
 		return err
 	}
 	wire.ProtocolVersion = protocol.Version

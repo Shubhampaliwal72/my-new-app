@@ -90,6 +90,14 @@ func (h *Router) resumableTransfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid transfer control", http.StatusBadRequest)
 		return
 	}
+	if req.Action == "send-from-beginning" {
+		if err := h.Service.ResumableFiles.SendTransferFromBeginning(id, conversation); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		respond(w, map[string]string{"status": "queued-from-beginning"})
+		return
+	}
 	if err := h.Service.ResumableFiles.ControlTransfer(id, conversation, req.Action); err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return

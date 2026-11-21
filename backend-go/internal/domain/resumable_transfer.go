@@ -72,7 +72,11 @@ type TransferCheckpoint interface {
 }
 
 type TransferRecord struct {
-	PublishIntent         bool               `json:"publishIntent,omitempty"`
+	PublishIntent bool `json:"publishIntent,omitempty"`
+	// Mode is empty for pre-mode records and means resumable. The only explicit
+	// alternative is a user-authorized whole-file resend from byte zero.
+	Mode                  string             `json:"mode,omitempty"`
+	WholeFileAvailable    bool               `json:"wholeFileAvailable,omitempty"`
 	Descriptor            TransferDescriptor `json:"descriptor"`
 	Owner                 string             `json:"owner"`
 	Peer                  string             `json:"peer"`
@@ -101,6 +105,8 @@ type TransferView struct {
 	ControlConfirmed bool   `json:"controlConfirmed"`
 	ControlStatus    string `json:"controlStatus,omitempty"`
 	Paused           bool   `json:"paused"`
+	Mode             string `json:"mode,omitempty"`
+	CanSendFromStart bool   `json:"canSendFromBeginning"`
 	Error            string `json:"error,omitempty"`
 }
 
@@ -142,6 +148,9 @@ func (s *TransferState) Validate() error {
 	for id, r := range s.Records {
 		if id != r.Descriptor.ID || r.Descriptor.Validate() != nil || r.Peer == "" || len(r.Peer) > 256 || !ClearHex(r.HistoryEpoch, 16) || len(r.Error) > 512 || len(r.ControlError) > 512 {
 			return fmt.Errorf("invalid transfer ledger record")
+		}
+		if r.Mode != "" && r.Mode != "resumable" && r.Mode != "from-beginning" || r.Mode == "from-beginning" && r.Direction != "send" || r.WholeFileAvailable && (r.Direction != "send" || r.Mode == "from-beginning") {
+			return fmt.Errorf("invalid transfer compatibility mode")
 		}
 		if !(r.Direction == "send" && r.Owner == r.Descriptor.Sender || r.Direction == "receive" && r.Owner == r.Descriptor.Recipient) {
 			return fmt.Errorf("invalid transfer owner")

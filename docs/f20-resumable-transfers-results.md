@@ -12,12 +12,14 @@ Updated 2026-11-21. **Status: PARTIAL.** This is an uncommitted implementation c
 - Added caps for active/retained records and byte budget accounting, plus protected local APIs and frontend controls to configure the retained-byte budget and explicitly discard a cancelled incoming partial after confirmation.
 - Added an ownership marker and recovery for a verified final data-file rename interrupted before metadata-sidecar creation. Completed incoming transfers remove only their fully validated staging bytes/checkpoint after history commit; lost final acknowledgments are handled through the durable completed receipt.
 - Finalization rejects late pause/cancel controls instead of letting them change an already-running publication outcome.
+- Added an explicit “Send from beginning” option when TLS specifically reports that a peer does not negotiate the resumable-file ALPN. Generic network, certificate, or pairing errors do not enable it. The choice is durably stored per transfer, scoped to the original conversation/clear epoch, and offered only at zero receiver-confirmed bytes. Direct and per-recipient group transfers retain their authenticated V1 whole-file offer path; there is no automatic downgrade. Whole-file retries remain visibly distinct from resumable transfers.
+- Active whole-file sends cannot be reported paused or cancelled because V1 has no resumable control stream. A failed whole-file send can be explicitly retried from byte zero; the UI does not claim byte-level resume.
 
 ## Remaining before F20 can be marked complete
 
-- The design's explicit “Send from beginning” choice for older paired clients is not surfaced in the new UI. Resumable failures do not downgrade; already-existing legacy sends remain handled by V1.
-- Group history insertion and transfer completion are separate existing persistence operations. Retries are idempotent and success is not acknowledged until both are observed, but cancellation racing the group-history insertion has not had a dedicated concurrent stress test.
-- Physical two-PC interruption/restart, real power-loss, packaged mixed-version upgrade, race-detector and independent security review were not run. Automated fault tests simulate filesystem failures/restarts, not hardware power removal.
+- Automated tests now cover the explicit compatibility choice, zero-progress restriction, mode persistence across restart, rejection after confirmed progress, and no compatibility offer for generic TLS failures. Storage tests also race cancellation against publication and verify that concurrent transfers from distinct peers retain isolated checkpoints.
+- Group history insertion and transfer completion remain separate existing persistence operations. Their final durable checks are covered by ordinary fixtures, but cancellation racing the group-history insertion has not had a dedicated stress test.
+- Physical two-PC interruption/restart, real power-loss, packaged mixed-version upgrade, Go race-detector and independent security review were not run. Automated fault tests simulate filesystem failures/restarts, not hardware power removal. The Go race detector is unavailable in this environment because `CGO_ENABLED=0` and no C compiler is installed.
 
 ## Verification performed
 
@@ -29,18 +31,18 @@ All tests used disposable fixtures/test directories. No installed profile, ident
 | Full backend `go test ./...` | PASS after final changes, `-count=1 -timeout=240s` |
 | `go vet ./...` and `go build ./...` | PASS after final changes |
 | Frontend lint/type checks | PASS after final UI additions |
-| Frontend tests | PASS, 102/102 after final UI additions |
+| Frontend tests | PASS, 103/103 after final UI additions |
 | Composer tests | PASS |
 | Frontend production build | PASS after final UI additions |
-| Electron renderer smoke | PASS, `errors:[]`, after final UI additions |
-| Local-access smoke | PASS |
+| Electron renderer smoke | NOT VERIFIED in final follow-up: Electron failed before local page load (`ERR_FAILED`, GPU process exit `-1073741515`) |
+| Local-access smoke | NOT VERIFIED in final follow-up: Electron failed before local page load (`ERR_FAILED`, GPU process exit `-1073741515`) |
 | Electron desktop tests | PASS, isolated 30/30; one earlier concurrent run had timing-sensitive failures under resource contention |
 | `git diff --check` | PASS; Git reports benign LF-to-CRLF normalization warnings |
 
-All listed automated checks were rerun after the final code changes. Renderer smoke uses the production renderer/preload with a test host and loopback fixtures; it does not exercise a production Go process or physical LAN.
+Previous listed checks were rerun after the original resumable implementation. In the 2026-11-21 follow-up, full Go tests/vet/build passed, the focused compatibility/concurrency storage tests passed 20 repeated runs, frontend lint/typecheck and **103/103 tests** passed, and the production frontend build, composer tests, and Electron desktop tests (**30/30**) passed. Both Electron renderer and local-access smoke attempts failed before loading their local test page (`ERR_FAILED`, Electron GPU process exit `-1073741515`); this is an environment limitation, so those two checks are not recorded as passing for this follow-up. The renderer smoke would not exercise a production Go process or physical LAN even when it launches.
 
 ## Changed areas
 
 Go domain/protocol/security/storage/transport/messaging/API wiring and tests; `frontend/src/features/messaging/FileDropZone.tsx` and `inboundTransfers.ts`; and `docs/feature-progress.md` plus the F20 design/verification/results documents. `feature-audit.md`, deployment settings, existing website code, and desktop release version were not changed.
 
-F20 remains **PARTIAL** until older-peer “Send from beginning” is surfaced and the remaining physical/concurrent qualification is completed. The target rollup moves from **9 implemented / 19 partial / 9 missing** to **9 implemented / 20 partial / 8 missing**; the baseline audit itself is unchanged.
+F20 remains **PARTIAL**. The explicit older-peer "Send from beginning" choice is implemented and covered by automated tests. Remaining work is physical two-PC interruption/restart, packaged mixed-version upgrade, real power-loss behavior, a dedicated group-history/cancellation stress test, race-detector qualification where a compiler is available, and independent security review. The target rollup moves from **9 implemented / 19 partial / 9 missing** to **9 implemented / 20 partial / 8 missing**; the baseline audit itself is unchanged.

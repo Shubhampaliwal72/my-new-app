@@ -62,6 +62,189 @@ func TestResumeIndependentPauseOrderingAndTerminalCancel(t *testing.T) {
 	}
 }
 
+func outgoingResumeFixture(t *testing.T, dir string) (*Store, domain.TransferRecord) {
+	t.Helper()
+	s, err := New(dir, Options{Debounce: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender := "device-v1-" + strings.Repeat("a", 64)
+	receiver := "device-v1-" + strings.Repeat("b", 64)
+	desc := domain.TransferDescriptor{ID: strings.Repeat("1", 32), Sender: sender, Recipient: receiver, Pairing: strings.Repeat("2", 64), MessageID: "outgoing-file", Occurrence: strings.Repeat("3", 32), Conversation: domain.DirectPinConversation(sender, receiver), File: domain.FileAttachment{ID: strings.Repeat("4", 32), Name: "test.bin", Type: "application/octet-stream", Size: 4, SHA256: resumeHash([]byte("data"))}}
+	r := domain.TransferRecord{Descriptor: desc, Owner: sender, Peer: receiver, Direction: "send", State: "interrupted"}
+	if err = s.CreateTransfer(r); err != nil {
+		stopClearStore(s)
+		t.Fatal(err)
+	}
+	return s, r
+}
+
+func TestExplicitWholeFileCompatibilityChoiceOnlyBeforeAnyProgress(t *testing.T) {
+	dir := t.TempDir()
+	s, r := outgoingResumeFixture(t, dir)
+	rows := s.ResumableTransferViews(r.Peer)
+	if len(rows) != 1 || rows[0].CanSendFromStart {
+		t.Fatalf("compatibility mode must not be offered before protocol evidence: %+v", rows)
+	}
+	if err := s.SelectTransferFromBeginning(r.Descriptor.ID, r.Peer); err == nil {
+		t.Fatal("whole-file compatibility mode was selectable without explicit protocol-unavailable evidence")
+	}
+	if err := s.OfferWholeFileCompatibility(r.Descriptor.ID); err != nil {
+		t.Fatal(err)
+	}
+	rows = s.ResumableTransferViews(r.Peer)
+	if len(rows) != 1 || !rows[0].CanSendFromStart {
+		t.Fatalf("unsupported peer should enable the explicit compatibility choice: %+v", rows)
+	}
+	if err := s.SelectTransferFromBeginning(r.Descriptor.ID, r.Peer); err != nil {
+		t.Fatal(err)
+	}
+	selected, _ := s.Transfer(r.Descriptor.ID)
+	if selected.Mode != "from-beginning" {
+		t.Fatalf("compatibility choice was not persisted: %+v", selected)
+	}
+	if err := s.TouchTransferAttempt(r.Descriptor.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TransferControl(r.Descriptor.ID, selected.Descriptor.Sender, "cancel"); err == nil {
+		t.Fatal("active whole-file send accepted an unsupported cancellation claim")
+	}
+	if result, err := s.ApplyTransferControl(r.Descriptor.ID, selected.Descriptor.Recipient, domain.TransferControl{Counter: "1", Operation: strings.Repeat("9", 32), Action: "cancel"}); err != nil || result != "whole-file-send-active" {
+		t.Fatalf("remote cancel while legacy send active = %q, %v", result, err)
+	}
+	if current, _ := s.Transfer(r.Descriptor.ID); current.State != "active" {
+		t.Fatalf("active whole-file transfer changed state after cancel: %+v", current)
+	}
+	if err := s.SetTransferState(r.Descriptor.ID, "interrupted", ""); err != nil {
+		t.Fatal(err)
+	}
+	stopClearStore(s)
+	s, err := New(dir, Options{Debounce: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopClearStore(s)
+	selected, ok := s.Transfer(r.Descriptor.ID)
+	if !ok || selected.Mode != "from-beginning" || !s.ResumableTransferViews(r.Peer)[0].CanSendFromStart {
+		t.Fatalf("compatibility choice did not survive restart: %+v", selected)
+	}
+	if err = s.SelectTransferFromBeginning(r.Descriptor.ID, r.Peer); err != nil {
+		t.Fatalf("whole-file retry should be idempotently selectable after interruption: %v", err)
+	}
+
+	otherDir := t.TempDir()
+	other, progressRecord := outgoingResumeFixture(t, otherDir)
+	defer stopClearStore(other)
+	if err = other.OfferWholeFileCompatibility(progressRecord.Descriptor.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = other.SaveConfirmedTransferProgress(progressRecord.Descriptor.ID, 1, resumeHash([]byte("d"))); err != nil {
+		t.Fatal(err)
+	}
+	if err = other.SelectTransferFromBeginning(progressRecord.Descriptor.ID, progressRecord.Peer); err == nil {
+		t.Fatal("whole-file resend was allowed after receiver-confirmed progress")
+	}
+}
+
+func TestTransferCancelAndPublicationRaceHasSingleDurableWinner(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		s, r := resumeFixture(t, []byte("race"))
+		start := make(chan struct{})
+		publish := make(chan error, 1)
+		cancel := make(chan struct {
+			result string
+			err    error
+		}, 1)
+		go func() { <-start; publish <- s.MarkTransferPublishing(r.Descriptor.ID) }()
+		go func() {
+			<-start
+			result, err := s.ApplyTransferControl(r.Descriptor.ID, r.Descriptor.Sender, domain.TransferControl{Counter: "1", Operation: strings.Repeat("a", 32), Action: "cancel"})
+			cancel <- struct {
+				result string
+				err    error
+			}{result, err}
+		}()
+		close(start)
+		publishErr := <-publish
+		cancelResult := <-cancel
+		if cancelResult.err != nil {
+			t.Fatal(cancelResult.err)
+		}
+		final, ok := s.Transfer(r.Descriptor.ID)
+		if !ok {
+			t.Fatal("transfer disappeared")
+		}
+		switch {
+		case publishErr == nil:
+			if final.State != "publishing" || !final.PublishIntent || cancelResult.result != "already-publishing" {
+				t.Fatalf("publication winner was changed by late cancel: publish=%v cancel=%+v final=%+v", publishErr, cancelResult, final)
+			}
+		case final.State == "cancelled":
+			if final.PublishIntent || cancelResult.result != "applied" {
+				t.Fatalf("cancel winner entered publication: cancel=%+v final=%+v", cancelResult, final)
+			}
+		default:
+			t.Fatalf("invalid concurrent terminal state: publish=%v cancel=%+v final=%+v", publishErr, cancelResult, final)
+		}
+		stopClearStore(s)
+	}
+}
+
+func TestConcurrentTransferCheckpointsRemainIsolated(t *testing.T) {
+	s, first := resumeFixture(t, []byte("first"))
+	defer stopClearStore(s)
+	second := first
+	second.Descriptor.ID = strings.Repeat("5", 32)
+	second.Descriptor.Occurrence = strings.Repeat("6", 32)
+	second.Descriptor.MessageID = "second-file"
+	second.Descriptor.Sender = "device-v1-" + strings.Repeat("c", 64)
+	second.Descriptor.Pairing = strings.Repeat("8", 64)
+	second.Descriptor.Conversation = domain.DirectPinConversation(second.Descriptor.Sender, second.Descriptor.Recipient)
+	second.Descriptor.File.ID = strings.Repeat("7", 32)
+	second.Descriptor.File.Name = "second.bin"
+	second.Descriptor.File.SHA256 = resumeHash([]byte("later"))
+	second.Peer = second.Descriptor.Sender
+	if err := s.CreateTransfer(second); err != nil {
+		t.Fatal(err)
+	}
+	checkpoints := make([]domain.TransferCheckpoint, 2)
+	records := []domain.TransferRecord{first, second}
+	for i, record := range records {
+		if err := s.SetTransferState(record.Descriptor.ID, "active", ""); err != nil {
+			t.Fatal(err)
+		}
+		checkpoint, err := s.OpenTransferReceive(record.Descriptor.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkpoints[i] = checkpoint
+	}
+	chunks := [][]byte{[]byte("first"), []byte("later")}
+	errs := make(chan error, len(chunks))
+	start := make(chan struct{})
+	for i := range chunks {
+		go func(i int) {
+			<-start
+			errs <- checkpoints[i].WriteChunk(0, chunks[i], resumeHash(chunks[i]))
+		}(i)
+	}
+	close(start)
+	for range chunks {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, checkpoint := range checkpoints {
+		offset, digest := checkpoint.Progress()
+		if offset != int64(len(chunks[i])) || digest != resumeHash(chunks[i]) {
+			t.Fatalf("transfer checkpoint %d crossed another transfer: offset=%d hash=%s", i, offset, digest)
+		}
+		if err := checkpoint.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestResumeMigrationPreservesExactV8AndFailure(t *testing.T) {
 	for _, mode := range []string{"success", "backup-conflict", "replace-failure", "invalid-ledger"} {
 		t.Run(mode, func(t *testing.T) {

@@ -33,7 +33,12 @@ func (t *Service) receiveTransferControl(conn net.Conn, frame protocol.TransferF
 	return protocol.WriteTransferFrame(conn, protocol.TransferFrame{Kind: "CONFIRMED", ID: frame.ID, Nonce: frame.Nonce, Control: frame.Control})
 }
 
-func (t *Service) enqueueSavedTransfer(record domain.TransferRecord) {
+func (t *Service) enqueueSavedTransfer(record domain.TransferRecord) bool {
+	found := t.savedTransferMessage(record)
+	return found != nil && t.EnqueueMessage(found, nil)
+}
+
+func (t *Service) savedTransferMessage(record domain.TransferRecord) *domain.MessagePayload {
 	state := t.Store.View()
 	state.Mu.RLock()
 	var found *domain.MessagePayload
@@ -55,9 +60,7 @@ func (t *Service) enqueueSavedTransfer(record domain.TransferRecord) {
 		}
 	}
 	state.Mu.RUnlock()
-	if found != nil {
-		t.EnqueueMessage(found, nil)
-	}
+	return found
 }
 
 func cloneTransferMessage(message *domain.MessagePayload) *domain.MessagePayload {

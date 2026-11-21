@@ -73,6 +73,10 @@ type resumableTransferStore interface {
 	ResumableTransferViews(string) []domain.TransferView
 }
 
+type wholeFileResendStore interface {
+	SelectTransferFromBeginning(string, string) error
+}
+
 type resumableSettingsStore interface {
 	TransferBudget() int64
 	SetTransferBudget(int64) error
@@ -90,6 +94,31 @@ func (t *Service) ResumableTransferViews(conversation string) []domain.TransferV
 		return []domain.TransferView{}
 	}
 	return store.ResumableTransferViews(conversation)
+}
+
+func (t *Service) SendTransferFromBeginning(id, conversation string) error {
+	store, ok := t.Store.(wholeFileResendStore)
+	if !ok {
+		return fmt.Errorf("whole-file compatibility transfer unavailable")
+	}
+	transfers, ok := t.Store.(interface {
+		Transfer(string) (domain.TransferRecord, bool)
+	})
+	if !ok {
+		return fmt.Errorf("transfer history unavailable")
+	}
+	record, found := transfers.Transfer(id)
+	if !found || record.Peer != conversation || t.savedTransferMessage(record) == nil {
+		return fmt.Errorf("transfer message unavailable for retry")
+	}
+	if err := store.SelectTransferFromBeginning(id, conversation); err != nil {
+		return err
+	}
+	record, found = transfers.Transfer(id)
+	if !found || !t.enqueueSavedTransfer(record) {
+		return fmt.Errorf("whole-file mode was saved, but the send queue is full; retry when the current send finishes")
+	}
+	return nil
 }
 
 func (t *Service) TransferBudget() int64 {

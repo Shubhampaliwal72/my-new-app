@@ -71,7 +71,7 @@ func (s *Store) ResumeTransfer(id string) error {
 func (s *Store) TouchTransferAttempt(id string) error {
 	return s.historyTransaction(func(d *historySnapshot) (bool, error) {
 		r, ok := d.Transfers.Records[id]
-		if !ok || r.Terminal() || r.Paused() {
+		if !ok || r.Terminal() || r.Paused() || r.HistoryEpoch != d.Clear.Epoch || r.HistoryThrough != d.Clear.Cleared[r.Peer] {
 			return false, fmt.Errorf("transfer is unavailable")
 		}
 		r.State = "active"
@@ -95,6 +95,9 @@ func (s *Store) TransferControl(id, actor, action string) (domain.TransferContro
 		r, ok := d.Transfers.Records[id]
 		if !ok {
 			return false, fmt.Errorf("transfer not found")
+		}
+		if r.Mode == "from-beginning" && r.State == "active" {
+			return false, fmt.Errorf("whole-file send is active and cannot be paused or cancelled")
 		}
 		if r.State == "publishing" {
 			return false, fmt.Errorf("transfer is finalizing; controls cannot interrupt publication")

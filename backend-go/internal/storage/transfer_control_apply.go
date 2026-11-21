@@ -46,6 +46,10 @@ func (s *Store) ApplyTransferControl(id, actor string, c domain.TransferControl)
 			result = "already-publishing"
 			return false, nil
 		}
+		if r.Mode == "from-beginning" && r.State == "active" {
+			result = "whole-file-send-active"
+			return false, nil
+		}
 		*slot = c
 		if c.Action == "cancel" {
 			r.State = "cancelled"

@@ -89,7 +89,7 @@ func (s *Store) ResumableTransferViews(conversation string) []domain.TransferVie
 		if r.Peer != conversation {
 			continue
 		}
-		view := domain.TransferView{ID: r.Descriptor.ID, MessageID: r.Descriptor.MessageID, ConversationID: r.Peer, Direction: r.Direction, State: r.State, FileName: r.Descriptor.File.Name, TotalBytes: r.Descriptor.File.Size, Error: r.Error}
+		view := domain.TransferView{ID: r.Descriptor.ID, MessageID: r.Descriptor.MessageID, ConversationID: r.Peer, Direction: r.Direction, State: r.State, FileName: r.Descriptor.File.Name, TotalBytes: r.Descriptor.File.Size, Error: r.Error, Mode: r.Mode}
 		local := r.SenderControl
 		if r.Direction == "receive" {
 			local = r.RecipientControl
@@ -107,15 +107,85 @@ func (s *Store) ResumableTransferViews(conversation string) []domain.TransferVie
 				view.ControlStatus = "pending"
 			}
 		}
+		progressValid := false
 		if offset, _, err := s.confirmedProgress(r); err == nil {
 			view.ConfirmedBytes = offset
+			progressValid = true
 		}
+		view.CanSendFromStart = (r.WholeFileAvailable || r.Mode == "from-beginning") && r.Direction == "send" && !r.Terminal() && !r.Paused() && r.State == "interrupted" && view.ConfirmedBytes == 0 && progressValid
 		if r.State == "completed" {
 			view.ConfirmedBytes = r.Descriptor.File.Size
 		}
 		rows = append(rows, view)
 	}
 	return rows
+}
+
+// SelectTransferFromBeginning is an explicit compatibility choice for a
+// sender whose peer cannot negotiate lymora-file/2. It is limited to an
+// outgoing transfer with no receiver-confirmed bytes; it never downgrades
+// automatically or changes a partially received transfer.
+func (s *Store) SelectTransferFromBeginning(id, conversation string) error {
+	return s.historyTransaction(func(d *historySnapshot) (bool, error) {
+		r, ok := d.Transfers.Records[id]
+		if !ok || r.Peer != conversation || r.Direction != "send" || r.Terminal() || r.Paused() || r.State != "interrupted" || r.HistoryEpoch != d.Clear.Epoch || r.HistoryThrough != d.Clear.Cleared[conversation] || (r.Mode != "" && r.Mode != "resumable" && r.Mode != "from-beginning") {
+			return false, fmt.Errorf("whole-file resend is unavailable for this transfer")
+		}
+		path, err := s.senderCheckpointPath(id)
+		if err != nil {
+			return false, err
+		}
+		if cp, readErr := readTransferCheckpoint(path); readErr == nil {
+			offset, parseErr := domain.DecimalBytes(cp.Offset)
+			if parseErr != nil || offset != 0 || cp.Descriptor != r.Descriptor.Digest() {
+				return false, fmt.Errorf("whole-file resend is unavailable after confirmed progress")
+			}
+		} else if !os.IsNotExist(readErr) {
+			return false, fmt.Errorf("transfer progress needs review before whole-file resend: %w", readErr)
+		}
+		if r.Mode == "from-beginning" {
+			return false, nil
+		}
+		if !r.WholeFileAvailable {
+			return false, fmt.Errorf("whole-file resend was not offered for this transfer")
+		}
+		r.Mode = "from-beginning"
+		r.WholeFileAvailable = false
+		d.Transfers.Records[id] = r
+		return true, nil
+	}, func(*historySnapshot) {})
+}
+
+// OfferWholeFileCompatibility is called only after the authenticated TLS
+// endpoint explicitly rejects the resumable ALPN. Generic connection failures
+// never enable the user-visible whole-file choice.
+func (s *Store) OfferWholeFileCompatibility(id string) error {
+	return s.historyTransaction(func(d *historySnapshot) (bool, error) {
+		r, ok := d.Transfers.Records[id]
+		if !ok || r.Direction != "send" || r.Terminal() || r.Paused() || r.State == "publishing" || r.Mode == "from-beginning" || r.HistoryEpoch != d.Clear.Epoch || r.HistoryThrough != d.Clear.Cleared[r.Peer] {
+			return false, fmt.Errorf("compatibility option unavailable for this transfer")
+		}
+		path, err := s.senderCheckpointPath(id)
+		if err != nil {
+			return false, err
+		}
+		if cp, readErr := readTransferCheckpoint(path); readErr == nil {
+			offset, parseErr := domain.DecimalBytes(cp.Offset)
+			if parseErr != nil || offset != 0 || cp.Descriptor != r.Descriptor.Digest() {
+				return false, fmt.Errorf("compatibility option unavailable after confirmed progress")
+			}
+		} else if !os.IsNotExist(readErr) {
+			return false, fmt.Errorf("transfer progress needs review before compatibility resend: %w", readErr)
+		}
+		if r.State != "active" && r.State != "interrupted" {
+			return false, fmt.Errorf("compatibility option unavailable in the current transfer state")
+		}
+		r.State = "interrupted"
+		r.WholeFileAvailable = true
+		r.Error = "The other PC does not support resumable transfers. You can explicitly resend the whole file from the beginning."
+		d.Transfers.Records[id] = r
+		return true, nil
+	}, func(*historySnapshot) {})
 }
 
 func (s *Store) SetTransferControlError(id, actor, counter, detail string) error {

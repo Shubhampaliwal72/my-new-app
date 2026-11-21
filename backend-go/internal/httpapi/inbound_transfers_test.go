@@ -12,8 +12,8 @@ import (
 
 type inboundTransferFixture struct{ cancelledID, cancelledConversation string }
 type resumableTransferFixture struct {
-	action, id, conversation, discarded string
-	budget                              int64
+	action, id, conversation, discarded, fromBeginning string
+	budget                                             int64
 }
 
 func (f *resumableTransferFixture) ResumableTransferViews(conversation string) []domain.TransferView {
@@ -21,6 +21,10 @@ func (f *resumableTransferFixture) ResumableTransferViews(conversation string) [
 }
 func (f *resumableTransferFixture) ControlTransfer(id, conversation, action string) error {
 	f.id, f.conversation, f.action = id, conversation, action
+	return nil
+}
+func (f *resumableTransferFixture) SendTransferFromBeginning(id, conversation string) error {
+	f.fromBeginning = id + "@" + conversation
 	return nil
 }
 func (f *resumableTransferFixture) TransferBudget() int64 {
@@ -68,6 +72,14 @@ func TestResumableTransferAPIRequiresLocalAuthorizationAndExactScope(t *testing.
 	handler.ServeHTTP(response, req)
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("unknown control field status %d", response.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/files/resumable/transfer-id?conversation=peer%3A1", strings.NewReader(`{"action":"send-from-beginning"}`))
+	req.Host = "127.0.0.1:8085"
+	req.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusOK || fixture.fromBeginning != "transfer-id@peer:1" || !strings.Contains(response.Body.String(), "queued-from-beginning") {
+		t.Fatalf("whole-file choice response=%d fixture=%+v body=%s", response.Code, fixture, response.Body.String())
 	}
 	req = httptest.NewRequest(http.MethodGet, "/api/files/resumable/settings", nil)
 	req.Host = "127.0.0.1:8085"

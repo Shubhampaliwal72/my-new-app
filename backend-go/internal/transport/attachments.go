@@ -18,8 +18,29 @@ const fileDeadline = 60 * time.Second
 // A PROBE/READY exchange prevents sending binary bytes to older text-only peers.
 func (t *Service) sendAttachment(address string, wire domain.MessagePayload, trace *diagnostics.Trace) error {
 	if wire.TransferID != "" {
+		if records, ok := t.Store.(interface {
+			Transfer(string) (domain.TransferRecord, bool)
+			TouchTransferAttempt(string) error
+			SetTransferState(string, string, string) error
+		}); ok {
+			if record, found := records.Transfer(wire.TransferID); found && record.Mode == "from-beginning" {
+				legacy := wire
+				if wire.GroupEnvelope == nil {
+					legacy.TransferID = ""
+					legacy.TransferOccurrence = ""
+				}
+				if err := t.sendWholeFileAttachment(address, legacy, trace); err != nil {
+					return err
+				}
+				return records.SetTransferState(wire.TransferID, "completed", "")
+			}
+		}
 		return t.sendResumableAttachment(address, wire, trace)
 	}
+	return t.sendWholeFileAttachment(address, wire, trace)
+}
+
+func (t *Service) sendWholeFileAttachment(address string, wire domain.MessagePayload, trace *diagnostics.Trace) error {
 	if t.Files == nil {
 		return fmt.Errorf("file storage unavailable")
 	}

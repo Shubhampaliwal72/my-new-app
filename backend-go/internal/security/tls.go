@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"net"
+	"strings"
 	"time"
 )
 
@@ -47,10 +48,18 @@ func (m *Manager) client(address, protocol, expected string, timeout time.Durati
 	conn := tls.Client(raw, m.tlsConfig(protocol, expected))
 	if err = conn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		return nil, domain.ConnectionFailure{Code: "SECURE_CONNECTION_FAILED", Reason: "encrypted connection failed; check compatible updated Lymora builds and pairing on both PCs", Cause: err}
+		return nil, protocolHandshakeFailure(protocol, err)
 	}
 	return conn, nil
 }
+
+func protocolHandshakeFailure(protocol string, err error) error {
+	if protocol == FileProtocol && strings.Contains(strings.ToLower(err.Error()), "tls: no application protocol") {
+		return domain.ConnectionFailure{Code: "FILE_PROTOCOL_UNSUPPORTED", Reason: "the paired PC does not support resumable file transfers", Cause: err}
+	}
+	return domain.ConnectionFailure{Code: "SECURE_CONNECTION_FAILED", Reason: "encrypted connection failed; check compatible updated Lymora builds and pairing on both PCs", Cause: err}
+}
+
 func (m *Manager) Dial(target, address string, timeout time.Duration) (net.Conn, error) {
 	return m.dialApproved(target, address, DataProtocol, timeout)
 }

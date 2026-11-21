@@ -46,6 +46,8 @@ func ConnectionGuidance(code string) string {
 		return "Delivery was not confirmed because the acknowledgement was invalid or incompatible. Check for compatible updated Lymora builds on both PCs, then choose Retry."
 	case "FILE_PROTOCOL_UNCONFIRMED":
 		return "The other PC did not confirm file readiness. Check for compatible updated Lymora builds on both PCs, then choose Retry. No file content was sent."
+	case "FILE_PROTOCOL_UNSUPPORTED":
+		return "The paired PC does not support resumable file transfers. You can explicitly choose Send from beginning to use the existing authenticated whole-file transfer."
 	}
 	return ""
 }

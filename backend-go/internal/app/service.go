@@ -87,6 +87,7 @@ type InboundFileTransfers interface {
 type ResumableTransfers interface {
 	ResumableTransferViews(string) []domain.TransferView
 	ControlTransfer(string, string, string) error
+	SendTransferFromBeginning(string, string) error
 	TransferBudget() int64
 	SetTransferBudget(int64) error
 	DiscardTransfer(string, string) error

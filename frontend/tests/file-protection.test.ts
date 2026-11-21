@@ -3,6 +3,7 @@ import test from 'node:test';
 import {FILE_LIMITS,folderPathProblem} from '../src/features/messaging/filePolicy';
 import {readDroppedSelections,validateSelection,validateQueuedFiles,type FolderUpload} from '../src/features/messaging/fileQueue';
 import {folderFormData,uploadFile} from '../src/services/fileTransfer';
+import {sendTransferFromBeginning} from '../src/features/messaging/inboundTransfers';
 
 const file=new File(['data'],'note.txt');
 const folder=(paths:string[],emptyDirectories:string[]=[]):FolderUpload=>({name:'Root',entries:paths.map(path=>({file,path})),emptyDirectories});
@@ -72,4 +73,17 @@ test('invalid programmatic upload is rejected before constructing an HTTP reques
  class Upload {constructor(){constructed++}}
  Object.assign(globalThis,{XMLHttpRequest:Upload});
  try{await assert.rejects(uploadFile(folder(['Root/../bad']),'peer','id'),/valid relative/);assert.equal(constructed,0)}finally{globalThis.XMLHttpRequest=original}
+});
+
+test('older-peer compatibility resend is an explicit scoped local action',async t=>{
+ const calls:Array<{url:string;method:string|undefined;body:string|undefined}>=[];
+ t.mock.method(globalThis,'fetch',async(input:Parameters<typeof fetch>[0],options?:RequestInit)=>{
+  calls.push({url:String(input),method:options?.method,body:typeof options?.body==='string'?options.body:undefined});
+  return Response.json({status:'queued-from-beginning'});
+ });
+ await sendTransferFromBeginning('a'.repeat(32),'peer:verified-device');
+ assert.equal(calls.length,1);
+ assert.match(calls[0].url,/\/api\/files\/resumable\/a{32}\?conversation=peer%3Averified-device$/);
+ assert.equal(calls[0].method,'POST');
+ assert.equal(calls[0].body,JSON.stringify({action:'send-from-beginning'}));
 });
