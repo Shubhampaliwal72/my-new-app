@@ -1,6 +1,6 @@
 # F20 / N02 resumable transfers — implementation results
 
-Updated 2026-11-21. **Status: PARTIAL.** This is an uncommitted implementation checkpoint on local `dev`; no push, merge, installer, release, or installed-profile operation occurred. The approved design is in [f20-resumable-transfers-design.md](f20-resumable-transfers-design.md), with acceptance scope in [f20-resumable-transfers-verification-plan.md](f20-resumable-transfers-verification-plan.md).
+Updated 2026-11-21. **Status: PARTIAL.** The original implementation and follow-up checkpoints are recorded below; the latest group-race regression is uncommitted on local `dev`. No push, merge, installer, release, or installed-profile operation occurred. The approved design is in [f20-resumable-transfers-design.md](f20-resumable-transfers-design.md), with acceptance scope in [f20-resumable-transfers-verification-plan.md](f20-resumable-transfers-verification-plan.md).
 
 ## Implemented
 
@@ -18,7 +18,7 @@ Updated 2026-11-21. **Status: PARTIAL.** This is an uncommitted implementation c
 ## Remaining before F20 can be marked complete
 
 - Automated tests now cover the explicit compatibility choice, zero-progress restriction, mode persistence across restart, rejection after confirmed progress, and no compatibility offer for generic TLS failures. Storage tests also race cancellation against publication and verify that concurrent transfers from distinct peers retain isolated checkpoints.
-- Group history insertion and transfer completion remain separate existing persistence operations. Their final durable checks are covered by ordinary fixtures, but cancellation racing the group-history insertion has not had a dedicated stress test.
+- Group history insertion and transfer completion remain separate existing persistence operations. A dedicated cancellation/publication stress regression now verifies the serialized publication gate before group insertion and final completion.
 - Physical two-PC interruption/restart, real power-loss, packaged mixed-version upgrade, Go race-detector and independent security review were not run. Automated fault tests simulate filesystem failures/restarts, not hardware power removal. The Go race detector is unavailable in this environment because `CGO_ENABLED=0` and no C compiler is installed.
 
 ## Verification performed
@@ -45,4 +45,10 @@ Previous listed checks were rerun after the original resumable implementation. I
 
 Go domain/protocol/security/storage/transport/messaging/API wiring and tests; `frontend/src/features/messaging/FileDropZone.tsx` and `inboundTransfers.ts`; and `docs/feature-progress.md` plus the F20 design/verification/results documents. `feature-audit.md`, deployment settings, existing website code, and desktop release version were not changed.
 
-F20 remains **PARTIAL**. The explicit older-peer "Send from beginning" choice is implemented and covered by automated tests. Remaining work is physical two-PC interruption/restart, packaged mixed-version upgrade, real power-loss behavior, a dedicated group-history/cancellation stress test, race-detector qualification where a compiler is available, and independent security review. The target rollup moves from **9 implemented / 19 partial / 9 missing** to **9 implemented / 20 partial / 8 missing**; the baseline audit itself is unchanged.
+F20 remains **PARTIAL**. The explicit older-peer "Send from beginning" choice is implemented and covered by automated tests. Remaining work is physical two-PC interruption/restart, packaged mixed-version upgrade, real power-loss behavior, race-detector qualification where a compiler is available, and independent security review. The target rollup moves from **9 implemented / 19 partial / 9 missing** to **9 implemented / 20 partial / 8 missing**; the baseline audit itself is unchanged.
+
+## Group publication/cancellation race follow-up
+
+2026-11-21: added `TestGroupTransferCancelRaceDoesNotInsertAfterCancellation` in `backend-go/internal/storage/transfer_ledger_test.go`. Across 100 disposable group-transfer fixtures, it races the durable `publishing` transition against an authenticated participant's cancel control and alternates the launch ordering to guarantee both durable winners are covered. If cancellation wins, the transfer remains terminal and no group history message is inserted. If publication wins, the late cancel is reported as `already-publishing`; the bound group message is inserted and `CompleteGroupTransfer` marks the transfer completed. This exercises the production ordering contract without changing protocol or persistence behavior.
+
+PASS: focused storage race tests; full Go `./...`; `go vet ./...`; `go build ./...`. The frontend is unchanged and was not rerun. The Go race detector, actual two-PC interruption, packaged mixed-version upgrade, physical power-loss behavior, and independent security review remain outstanding. Changes are uncommitted locally on `dev`; no push, merge, installer, release, or installed-profile operation occurred.

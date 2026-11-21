@@ -190,6 +190,119 @@ func TestTransferCancelAndPublicationRaceHasSingleDurableWinner(t *testing.T) {
 	}
 }
 
+func TestGroupTransferCancelRaceDoesNotInsertAfterCancellation(t *testing.T) {
+	cancelWins, publicationWins := 0, 0
+	for i := 0; i < 100; i++ {
+		s, err := New(t.TempDir(), Options{Debounce: time.Hour})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sender := "device-v1-" + strings.Repeat("a", 64)
+		recipient := "device-v1-" + strings.Repeat("b", 64)
+		groupID := fmt.Sprintf("group-%03d", i)
+		messageID := fmt.Sprintf("group-file-%03d", i)
+		attachment := domain.FileAttachment{ID: fmt.Sprintf("%032x", i+1), Name: "group.bin", Type: "application/octet-stream", Size: 4, SHA256: resumeHash([]byte("data"))}
+		descriptor := domain.TransferDescriptor{
+			ID: fmt.Sprintf("%032x", i+101), Sender: sender, Recipient: recipient,
+			Pairing: strings.Repeat("d", 64), MessageID: messageID,
+			Occurrence: fmt.Sprintf("%032x", i+201), Conversation: groupID,
+			GroupRevision: "1", File: attachment,
+		}
+		record := domain.TransferRecord{Descriptor: descriptor, Owner: recipient, Peer: "group:" + groupID, Direction: "receive", State: "interrupted"}
+		if err := s.CreateTransfer(record); err != nil {
+			stopClearStore(s)
+			t.Fatal(err)
+		}
+		if err := s.SetTransferState(descriptor.ID, "active", ""); err != nil {
+			stopClearStore(s)
+			t.Fatal(err)
+		}
+		groupMessage := domain.GroupMessage{ID: messageID, GroupID: groupID, SenderID: sender, FileAttachment: &attachment}
+		if !s.PutGroupRecord(domain.GroupRecord{
+			Group:  domain.Group{ID: groupID, Revision: 1, Members: []domain.GroupMember{{ID: sender, DeviceID: sender}, {ID: recipient, DeviceID: recipient}}},
+			SelfID: recipient, Messages: []domain.GroupMessage{}, Outbox: map[string]*domain.MessagePayload{},
+		}) {
+			stopClearStore(s)
+			t.Fatal("could not create isolated group fixture")
+		}
+
+		cancelOutcome := struct {
+			result string
+			err    error
+		}{}
+		var publishErr error
+		if i%2 == 0 {
+			start := make(chan struct{})
+			publish := make(chan error, 1)
+			cancel := make(chan struct {
+				result string
+				err    error
+			}, 1)
+			go func() { <-start; publish <- s.MarkTransferPublishing(descriptor.ID) }()
+			go func() {
+				<-start
+				result, err := s.ApplyTransferControl(descriptor.ID, sender, domain.TransferControl{Counter: "1", Operation: strings.Repeat("a", 32), Action: "cancel"})
+				cancel <- struct {
+					result string
+					err    error
+				}{result, err}
+			}()
+			close(start)
+			publishErr = <-publish
+			cancelOutcome = <-cancel
+		} else {
+			// Force the opposite ordering so the late-cancel/publication-wins
+			// branch is covered even when scheduler timing always favors cancel.
+			publishErr = s.MarkTransferPublishing(descriptor.ID)
+			cancelOutcome.result, cancelOutcome.err = s.ApplyTransferControl(descriptor.ID, sender, domain.TransferControl{Counter: "1", Operation: strings.Repeat("a", 32), Action: "cancel"})
+		}
+		cancelResult := cancelOutcome
+		if cancelResult.err != nil {
+			stopClearStore(s)
+			t.Fatal(cancelResult.err)
+		}
+		if publishErr != nil {
+			cancelWins++
+			final, ok := s.Transfer(descriptor.ID)
+			stored, _ := s.GetGroupRecord(groupID)
+			if !ok || final.State != "cancelled" || cancelResult.result != "applied" || len(stored.Messages) != 0 {
+				stopClearStore(s)
+				t.Fatalf("cancel winner inserted or revived group message: publish=%v cancel=%+v transfer=%+v messages=%d", publishErr, cancelResult, final, len(stored.Messages))
+			}
+			stopClearStore(s)
+			continue
+		}
+		if cancelResult.result != "already-publishing" {
+			stopClearStore(s)
+			t.Fatalf("late cancellation was not rejected: %+v", cancelResult)
+		}
+		publicationWins++
+		if !s.InsertGroupMessage(groupID, groupMessage, nil) {
+			stopClearStore(s)
+			t.Fatal("publishing transfer could not insert its authorized group message")
+		}
+		wire := domain.MessagePayload{
+			ID: messageID, Type: "FILE", AuthenticatedDeviceID: sender, TargetDeviceID: recipient,
+			FileAttachment: &attachment,
+			GroupEnvelope:  &domain.GroupEnvelope{Kind: "message", GroupID: groupID, Revision: 1, ActorID: sender, RecipientID: recipient, Message: &groupMessage},
+		}
+		if err := s.CompleteGroupTransfer(descriptor.ID, wire); err != nil {
+			stopClearStore(s)
+			t.Fatalf("group history did not finalize after publication won: %v", err)
+		}
+		final, ok := s.Transfer(descriptor.ID)
+		stored, _ := s.GetGroupRecord(groupID)
+		if !ok || final.State != "completed" || len(stored.Messages) != 1 || stored.Messages[0].ID != messageID {
+			stopClearStore(s)
+			t.Fatalf("published group transfer did not complete consistently: transfer=%+v messages=%+v", final, stored.Messages)
+		}
+		stopClearStore(s)
+	}
+	if cancelWins == 0 || publicationWins == 0 {
+		t.Fatalf("race did not exercise both durable winners: cancel=%d publication=%d", cancelWins, publicationWins)
+	}
+}
+
 func TestConcurrentTransferCheckpointsRemainIsolated(t *testing.T) {
 	s, first := resumeFixture(t, []byte("first"))
 	defer stopClearStore(s)
