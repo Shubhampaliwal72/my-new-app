@@ -17,7 +17,7 @@ import type { useMessageWindow } from './useMessageWindow';
 import type { useMessagingEvents } from './useMessagingEvents';
 import type {useFileSharing} from './useFileSharing';
 
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds' | 'mutedConversationIds' | 'toggleConversationMute'>
+type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds' | 'mutedConversationIds' | 'toggleConversationMute' | 'contactLabels' | 'setContactLabel'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer' | 'selectedPeerId' | 'messages'>
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef' | 'textareaRef' | 'inputText' | 'handleTextareaChange'|'changeInputText'>
   & Pick<ReturnType<typeof useFileSharing>,'handleSendFile'|'fileUploadName'|'cancelFileUpload'>
@@ -28,7 +28,7 @@ type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite
   & Pick<ReturnType<typeof usePeerProbe>, 'handleRunPeerDiagnostic'>;
 
 export default function ConversationWorkspace({
-  isLight,onSearch, mutedConversationIds, toggleConversationMute,
+  isLight,onSearch, mutedConversationIds, toggleConversationMute, contactLabels, setContactLabel,
   selectedPeer,
   typingPeers,
   isLocallyTypingRef,
@@ -73,6 +73,8 @@ export default function ConversationWorkspace({
       favoritePeerIds={favoritePeerIds}
       mutedConversationIds={mutedConversationIds}
       toggleConversationMute={toggleConversationMute}
+      contactLabels={contactLabels}
+      setContactLabel={setContactLabel}
     />
 
     {selectedPeerId&&<ConversationPairingNotice target={selectedPeerId} empty={!(messages[selectedPeerId]||[]).some(message=>!message.deletedAt)}/>}

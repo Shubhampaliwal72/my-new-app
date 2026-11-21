@@ -1,6 +1,7 @@
 import ConversationTools from './ConversationTools';
 import ConversationSecurity from '../security/ConversationSecurity';
-import { Bell, BellOff, Star, Trash2 } from "lucide-react";
+import { Bell, BellOff, Star, Tag, Trash2 } from "lucide-react";
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNotify } from '../../components/ui/Notifications';
 import Presence from '../../components/ui/Presence';
 import { getInitials } from '../../components/IdentityCard';
@@ -9,14 +10,15 @@ import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
 import type { useMessagingEvents } from './useMessagingEvents';
 
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds' | 'mutedConversationIds' | 'toggleConversationMute'>
+type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds' | 'mutedConversationIds' | 'toggleConversationMute' | 'contactLabels' | 'setContactLabel'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer'>
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef'>
   & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen'> & {onSearch:()=>void;onSchedule:()=>void;onGallery:()=>void};
 
-export default function ConversationHeader({ selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, mutedConversationIds, toggleConversationMute, onSearch,onSchedule,onGallery }: Props) {
+export default function ConversationHeader({ selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, mutedConversationIds, toggleConversationMute, contactLabels, setContactLabel, onSearch,onSchedule,onGallery }: Props) {
   const notify = useNotify();
   if (!selectedPeer) return null;
+  const localLabel = contactLabels[selectedPeer.id] || '';
   return (<header
     className="conversation-header"
   >
@@ -45,6 +47,7 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
     </div>
 
     <ConversationTools search={onSearch} schedule={onSchedule} gallery={onGallery} disabled={selectedPeer.id==='self-station'} sharedDeleteTarget={selectedPeer.id==='self-station'?undefined:selectedPeer.id}>
+      {selectedPeer.id !== 'self-station' && <ContactLabelEditor peerId={selectedPeer.id} label={localLabel} save={setContactLabel}/>}
       {selectedPeer.id !== 'self-station' && <button
         type="button"
         onClick={() => void toggleConversationMute(selectedPeer.id).catch(() => notify('Notification preference could not be saved.'))}
@@ -83,4 +86,23 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
 
     </ConversationTools>
   </header>);
+}
+
+function ContactLabelEditor({ peerId, label, save }: { peerId: string; label: string; save: (peerId: string, label: string) => void }) {
+  const [draft, setDraft] = useState(label);
+  useEffect(() => setDraft(label), [peerId, label]);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    save(peerId, draft);
+    const details = event.currentTarget.closest('details');
+    if (details) details.open = false;
+  };
+  return <details className="contact-label-editor">
+    <summary className="ui-icon-button" aria-label={label ? `Edit local label: ${label}` : 'Add a private contact label'} title="Private label on this device"><Tag size={17}/></summary>
+    <form className="contact-label-popover" onSubmit={submit}>
+      <label>Private contact label<input autoComplete="off" maxLength={32} value={draft} onChange={event => setDraft(event.target.value)} placeholder="e.g. Design team"/></label>
+      <small>Only visible on this device.</small>
+      <div><button className="ui-button ui-primary" type="submit">Save label</button>{label && <button className="ui-button" type="button" onClick={() => { setDraft(''); save(peerId, ''); }}>Clear</button>}</div>
+    </form>
+  </details>;
 }

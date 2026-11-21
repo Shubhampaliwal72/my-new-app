@@ -233,3 +233,15 @@
 .shared-delete-status-list { display:grid;gap:8px;max-height:48vh;overflow:auto;padding:0;margin:0;list-style:none; }
 .shared-delete-status-list li { display:grid;gap:4px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-elevated); }
 .shared-delete-status-list span,.shared-delete-status-list small { color:var(--muted);font-size:12px; }
+
+/* Contact labels are local notes; keep the editor compact and anchored to its action. */
+.contact-label-editor { position: relative; }
+.contact-label-editor > summary { display: grid; place-items: center; list-style: none; cursor: pointer; }
+.contact-label-editor > summary::-webkit-details-marker { display: none; }
+.contact-label-editor[open] > summary { color: var(--accent-text); }
+.contact-label-popover { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; display: grid; gap: 8px; width: min(270px, calc(100vw - 32px)); padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); box-shadow: var(--shadow-soft); }
+.contact-label-popover label { display: grid; gap: 6px; color: var(--fg); font-size: 12px; font-weight: var(--font-weight-semibold); }
+.contact-label-popover input { min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--canvas); color: var(--fg); font: inherit; font-weight: 400; }
+.contact-label-popover small { color: var(--text-secondary); font-size: 11px; }
+.contact-label-popover > div { display: flex; gap: 8px; }
+.contact-label-popover .ui-button { min-height: 32px; padding: 6px 10px; font-size: 12px; }

@@ -23,6 +23,30 @@ export function usePreferences() {
     return [];
   });
 
+  // Private, per-install contact notes; these never enter peer or protocol data.
+  const [contactLabels, setContactLabels] = useState<Record<string, string>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem('lan_contact_labels') || '{}');
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      return Object.fromEntries(Object.entries(parsed as Record<string, unknown>)
+        .filter(([id, label]) => id.length <= 256 && typeof label === 'string' && label.trim().length > 0)
+        .map(([id, label]) => [id, (label as string).trim().slice(0, 32)]));
+    } catch { return {}; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('lan_contact_labels', JSON.stringify(contactLabels)); } catch { /* local preferences may be unavailable */ }
+  }, [contactLabels]);
+  const setContactLabel = (peerId: string, rawLabel: string) => {
+    const label = rawLabel.trim().slice(0, 32);
+    setContactLabels(previous => {
+      const next = { ...previous };
+      if (label) next[peerId] = label;
+      else delete next[peerId];
+      return next;
+    });
+  };
+
   const [mutedConversationIds, setMutedConversationIds] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
@@ -99,6 +123,8 @@ export function usePreferences() {
     chatFilter,
     setChatFilter,
     favoritePeerIds,
+    contactLabels,
+    setContactLabel,
     mutedConversationIds,
     toggleConversationMute,
     themeMode,

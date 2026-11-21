@@ -5,6 +5,7 @@
 .ui-peer-title { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .ui-peer-title strong { font-size: 14px; font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-peer-time { flex: none; color: var(--text-secondary); font-size: 12px; }
+.ui-contact-label { display: inline-block; max-width: 100%; margin-top: 3px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--accent-text); font-size: 10px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .ui-peer-preview { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
 .ui-peer-preview p { min-width: 0; color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-peer-copy .ui-presence { margin-top: 4px; }
