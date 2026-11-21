@@ -1,8 +1,8 @@
 package messaging
 
 import (
+	"bytes"
 	"fmt"
-	"reflect"
 
 	"github.com/yourname/messenger-backend/internal/domain"
 )
@@ -47,7 +47,13 @@ func (t *Service) receiveGroupControl(wire domain.MessagePayload, g domain.Group
 	if next == nil || e.Revision != next.Revision {
 		return fmt.Errorf("membership update is missing its signed definition")
 	}
-	if next.Revision == g.Group.Revision && reflect.DeepEqual(g.Group, *next) {
+	if next.Revision == g.Group.Revision && bytes.Equal(domain.GroupSigningBytes(g.Group), domain.GroupSigningBytes(*next)) {
+		if err := validateGroupDefinition(*next); err != nil {
+			return err
+		}
+		if err := t.Security.ValidateGroup(*next); err != nil {
+			return err
+		}
 		if !knownGroupAuthority(g.Group, e.ActorID, wire.AuthenticatedDeviceID) {
 			return fmt.Errorf("membership replay is not from an owner in the accepted transition history")
 		}
@@ -90,7 +96,7 @@ func (t *Service) receiveGroupControl(wire domain.MessagePayload, g domain.Group
 		return nil
 	}
 	if next.Revision == g.Group.Revision {
-		if !reflect.DeepEqual(g.Group, *next) {
+		if !bytes.Equal(domain.GroupSigningBytes(g.Group), domain.GroupSigningBytes(*next)) {
 			return fmt.Errorf("conflicting group revision")
 		}
 		return nil

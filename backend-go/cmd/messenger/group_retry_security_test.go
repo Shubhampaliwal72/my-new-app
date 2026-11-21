@@ -99,6 +99,20 @@ func TestGroupControlRetryRefreshesOnlyExplicitlyReviewedOriginalKey(t *testing.
 		}
 		return false
 	})
+	// An equivalent signed definition can decode with nil versus empty optional
+	// slices in memory. Replaying it must remain idempotent, while changing
+	// signed content without a new owner signature must still be rejected.
+	replay := domain.CopyGroupPayload(control)
+	replay.AuthenticatedDeviceID = a.e.security.Identity.ID
+	replay.GroupEnvelope.Definition.OwnershipTransitions = []domain.GroupOwnershipTransition{}
+	if err := b.e.messages.ReceiveGroupEnvelope(*replay, "127.0.0.1", "127.0.0.1"); err != nil {
+		t.Fatalf("canonical duplicate group revision was rejected: %v", err)
+	}
+	forged := domain.CopyGroupPayload(replay)
+	forged.GroupEnvelope.Definition.Name = "unsigned replacement"
+	if err := b.e.messages.ReceiveGroupEnvelope(*forged, "127.0.0.1", "127.0.0.1"); err == nil {
+		t.Fatal("same-revision content with an invalid signature was accepted")
+	}
 	markFailed := func() {
 		a.e.store.Mu.Lock()
 		defer a.e.store.Mu.Unlock()
