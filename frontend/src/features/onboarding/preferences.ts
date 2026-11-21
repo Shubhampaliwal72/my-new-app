@@ -4,11 +4,13 @@ import { configureDesktopBackend } from '../../integrations/electron/backendEndp
 import type { PreferenceUpdate, SetupPreferences, SetupRequest, SetupStatus } from '../../../../shared/setup';
 export type { SetupStatus, SetupRequest } from '../../../../shared/setup';
 const key = 'lymora_setup_v1'; // Keep the existing key so installed/browser users migrate in place.
-export const emptyPreferences = (): SetupPreferences => ({ version: 2, completed: false, displayName: '', team: '', avatarId: 'initials', lanAccess: false, notifications: false, startWithWindows: false, downloadDirectory: null, currentStep: 0 });
+export const emptyPreferences = (): SetupPreferences => ({ version: 2, completed: false, displayName: '', team: '', avatarId: 'initials', lanAccess: false, notifications: false, startWithWindows: false, downloadDirectory: null, mutedConversationIds: [], currentStep: 0 });
 export function migratePreferences(value: Omit<Partial<SetupStatus>, 'version'> & { version?: number }): SetupStatus {
   const saved = { ...emptyPreferences(), ...value, version: 2 as const };
   if (value.version !== 1 && value.version !== 2) return emptyPreferences();
   if (typeof saved.displayName !== 'string' || !['initials','sun','leaf','spark','moon'].includes(saved.avatarId)) return emptyPreferences();
+  if (!Array.isArray(saved.mutedConversationIds) || saved.mutedConversationIds.length > 500 || saved.mutedConversationIds.some(id => typeof id !== 'string' || !id || id.length > 512 || /[\x00-\x1f\x7f]/.test(id))) saved.mutedConversationIds = [];
+  saved.mutedConversationIds = [...new Set(saved.mutedConversationIds)];
   saved.completed = value.completed === true && value.lanAccess === true && !!saved.displayName.trim();
   saved.currentStep = saved.completed ? 2 : [0,1,2].includes(saved.currentStep) ? saved.currentStep : 0;
   return saved;

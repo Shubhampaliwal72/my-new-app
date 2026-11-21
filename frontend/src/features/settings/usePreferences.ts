@@ -3,6 +3,7 @@ import { CONFIG } from "../../config/env";
 import { electronBridge } from "../../integrations/electron/bridge";
 
 import { useTheme } from './useTheme';
+import { setupStatus, updatePreferences } from '../onboarding/preferences';
 
 export function usePreferences() {
   const [activeTab, setActiveTab] = useState<'chats' | 'diagnostics' | 'groups'>('chats');
@@ -21,6 +22,22 @@ export function usePreferences() {
     }
     return [];
   });
+
+  const [mutedConversationIds, setMutedConversationIds] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void setupStatus().then(status => { if (active) setMutedConversationIds(status.mutedConversationIds || []); }); };
+    refresh();
+    window.addEventListener('lymora-preferences-changed', refresh);
+    return () => { active = false; window.removeEventListener('lymora-preferences-changed', refresh); };
+  }, []);
+  const toggleConversationMute = async (conversationId: string) => {
+    const muted = mutedConversationIds.includes(conversationId)
+      ? mutedConversationIds.filter(id => id !== conversationId)
+      : [...mutedConversationIds, conversationId];
+    const saved = await updatePreferences({ mutedConversationIds: muted });
+    setMutedConversationIds(saved.mutedConversationIds || []);
+  };
 
   const { themeMode, setThemeMode, isLight, accent, setAccent } = useTheme();
 
@@ -82,6 +99,8 @@ export function usePreferences() {
     chatFilter,
     setChatFilter,
     favoritePeerIds,
+    mutedConversationIds,
+    toggleConversationMute,
     themeMode,
     setThemeMode,
     accent,

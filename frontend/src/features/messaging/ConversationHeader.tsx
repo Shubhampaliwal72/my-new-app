@@ -1,6 +1,7 @@
 import ConversationTools from './ConversationTools';
 import ConversationSecurity from '../security/ConversationSecurity';
-import { Star, Trash2 } from "lucide-react";
+import { Bell, BellOff, Star, Trash2 } from "lucide-react";
+import { useNotify } from '../../components/ui/Notifications';
 import Presence from '../../components/ui/Presence';
 import { getInitials } from '../../components/IdentityCard';
 import type { usePreferences } from '../settings/usePreferences';
@@ -8,12 +9,13 @@ import type { useConversations } from './useConversations';
 import type { useMessageActions } from './useMessageActions';
 import type { useMessagingEvents } from './useMessagingEvents';
 
-type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds'>
+type Props = Pick<ReturnType<typeof usePreferences>, 'isLight' | 'toggleFavorite' | 'favoritePeerIds' | 'mutedConversationIds' | 'toggleConversationMute'>
   & Pick<ReturnType<typeof useConversations>, 'selectedPeer'>
   & Pick<ReturnType<typeof useMessagingEvents>, 'typingPeers' | 'isLocallyTypingRef'>
   & Pick<ReturnType<typeof useMessageActions>, 'setIsClearChatModalOpen'> & {onSearch:()=>void;onSchedule:()=>void;onGallery:()=>void};
 
-export default function ConversationHeader({ selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, onSearch,onSchedule,onGallery }: Props) {
+export default function ConversationHeader({ selectedPeer, typingPeers, isLocallyTypingRef, setIsClearChatModalOpen, toggleFavorite, favoritePeerIds, mutedConversationIds, toggleConversationMute, onSearch,onSchedule,onGallery }: Props) {
+  const notify = useNotify();
   if (!selectedPeer) return null;
   return (<header
     className="conversation-header"
@@ -43,6 +45,15 @@ export default function ConversationHeader({ selectedPeer, typingPeers, isLocall
     </div>
 
     <ConversationTools search={onSearch} schedule={onSchedule} gallery={onGallery} disabled={selectedPeer.id==='self-station'} sharedDeleteTarget={selectedPeer.id==='self-station'?undefined:selectedPeer.id}>
+      {selectedPeer.id !== 'self-station' && <button
+        type="button"
+        onClick={() => void toggleConversationMute(selectedPeer.id).catch(() => notify('Notification preference could not be saved.'))}
+        aria-label={mutedConversationIds.includes(selectedPeer.id) ? 'Unmute notifications for this conversation' : 'Mute notifications for this conversation'}
+        aria-pressed={mutedConversationIds.includes(selectedPeer.id)}
+        data-tooltip={mutedConversationIds.includes(selectedPeer.id) ? 'Unmute notifications' : 'Mute notifications'}
+        data-tooltip-side="bottom"
+        className="ui-icon-button"
+      >{mutedConversationIds.includes(selectedPeer.id) ? <BellOff size={18}/> : <Bell size={18}/>}</button>}
       <button
         type="button"
         onClick={() => setIsClearChatModalOpen(true)}

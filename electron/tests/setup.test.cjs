@@ -17,6 +17,13 @@ test('notifications are optional, restricted to the app, and revocable without t
  for(const permission of ['media','geolocation','contacts','clipboard-read','display-capture'])assert.equal(controller.permission(permission,true),false);
  controller.revoke();assert.equal(controller.status().completed,false);assert.equal(controller.status().lanAccess,false);assert.equal(controller.permission('notifications',true),false);assert.equal(fs.readFileSync(database,'utf8'),content);
 });
+test('muted conversation preferences are bounded, deduplicated and survive restart',async t=>{
+ const{controller,dir}=fixture(t,async()=>{});await controller.authorize({displayName:'Name',lanAccess:true,notifications:true});
+ const saved=controller.update({mutedConversationIds:['peer-a','peer-a','peer-b']});assert.deepEqual(saved.mutedConversationIds,['peer-a','peer-b']);
+ const restarted=new SetupController(path.join(dir,'access.json'),'',async()=>{});assert.deepEqual(restarted.status().mutedConversationIds,['peer-a','peer-b']);
+ assert.throws(()=>controller.update({mutedConversationIds:Array.from({length:501},(_,index)=>`peer-${index}`)}),/Invalid muted conversation list/);
+ assert.deepEqual(controller.status().mutedConversationIds,['peer-a','peer-b']);
+});
 test('failed startup never marks setup complete and concurrent submissions start only once',async t=>{
  let starts=0,release;const wait=new Promise(resolve=>release=resolve);
  const{controller}=fixture(t,async()=>{starts++;await wait;throw new Error('Backend unavailable')});const request={displayName:'Name',lanAccess:true,notifications:true};

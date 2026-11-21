@@ -10,6 +10,7 @@ export interface SetupPreferences {
   notifications: boolean;
   startWithWindows: boolean;
   downloadDirectory: string | null;
+  mutedConversationIds: string[];
   currentStep: SetupStep;
   completedAt?: string;
 }
@@ -21,7 +22,8 @@ export interface SetupRequest {
   avatarId?: AvatarId;
   startWithWindows?: boolean;
   downloadDirectory?: string | null;
+  mutedConversationIds?: string[];
   currentStep?: SetupStep;
 }
 export interface SetupStatus extends SetupPreferences { suggestedDisplayName?: string; startupSupported?: boolean }
-export type PreferenceUpdate = Partial<Pick<SetupPreferences, 'displayName' | 'team' | 'avatarId' | 'notifications' | 'startWithWindows' | 'downloadDirectory'>>;
+export type PreferenceUpdate = Partial<Pick<SetupPreferences, 'displayName' | 'team' | 'avatarId' | 'notifications' | 'startWithWindows' | 'downloadDirectory' | 'mutedConversationIds'>>;

@@ -30,7 +30,7 @@ test('group notifications use the group conversation rather than a direct-messag
 });
 
 // Exercise the production main-process handler with an isolated Electron OS adapter.
-function mainFixture(t,{focused=true,enabled=true,supported=true,throwBadge=false,throwCreate=false,failShow=false}={}){
+function mainFixture(t,{focused=true,enabled=true,supported=true,throwBadge=false,throwCreate=false,failShow=false,mutedConversationIds=[]}={}){
  const fs=require('node:fs'),path=require('node:path'),ts=require('../node_modules/typescript'),{EventEmitter}=require('node:events');
  const source=ts.createSourceFile('main.ts',fs.readFileSync(path.join(__dirname,'../src/main.ts'),'utf8'),ts.ScriptTarget.Latest,true);
  const handlers=[];function visit(node){if(ts.isFunctionDeclaration(node)&&['handleMainProcessIncomingMessage','showDesktopNotification'].includes(node.name?.text))handlers.push(node.getText(source));ts.forEachChild(node,visit)}visit(source);assert.equal(handlers.length,2,'production notification helpers exist');
@@ -41,7 +41,7 @@ function mainFixture(t,{focused=true,enabled=true,supported=true,throwBadge=fals
   constructor(options){super();if(throwCreate)throw new Error('Native constructor failed');this.options=options}
   show(){if(failShow){this.emit('failed',{},'Windows rejected the toast');return;}shown.push(this);this.emit('show')}
  }
- const dependencies={setupController:{status:()=>({completed:true,notifications:enabled})},performance,reportMainObservation:(...args)=>observations.push(args),mainWindow:{isDestroyed:()=>false,isFocused:()=>focused,isVisible:()=>true,isMinimized:()=>false,flashFrame:value=>flashes.push(value)},notificationGate:new NotificationGate(),activeConversation,app:{setBadgeCount:value=>{if(throwBadge)throw new Error('Badge failed');badges.push(value)}},Notification,activeNotifications,getAppIcon:()=>null,restoreAndFocusWindow:peer=>opened.push(peer),setTimeout,clearTimeout,desktopNotificationOptions,process};
+ const dependencies={setupController:{status:()=>({completed:true,notifications:enabled,mutedConversationIds})},performance,reportMainObservation:(...args)=>observations.push(args),mainWindow:{isDestroyed:()=>false,isFocused:()=>focused,isVisible:()=>true,isMinimized:()=>false,flashFrame:value=>flashes.push(value)},notificationGate:new NotificationGate(),activeConversation,app:{setBadgeCount:value=>{if(throwBadge)throw new Error('Badge failed');badges.push(value)}},Notification,activeNotifications,getAppIcon:()=>null,restoreAndFocusWindow:peer=>opened.push(peer),setTimeout,clearTimeout,desktopNotificationOptions,process};
  const {handle,native}=new Function(...Object.keys(dependencies),'let unreadMessageCount=0;'+compiled+';return {handle:handleMainProcessIncomingMessage,native:showDesktopNotification};')(...Object.values(dependencies));
  t.after(()=>{for(const notification of activeNotifications.values())notification.emit('close')});
  return {handle,native,shown,observations,badges,flashes,opened,activeConversation,activeNotifications};
@@ -99,4 +99,14 @@ test('production main respects disabled notifications and exposes unsupported or
  assert.ok(disabled.observations.some(row=>row[1]==='notification_suppressed'&&row[3].includes('disabled')));
  const unsupported=mainFixture(t,{supported:false});unsupported.handle(incoming('unsupported','peer'));assert.equal(unsupported.shown.length,0);assert.ok(unsupported.observations.some(row=>row[1]==='notification_unsupported'));
  const failed=mainFixture(t);failed.handle(incoming('failed','peer'));failed.shown[0].emit('failed',{},'Windows rejected the toast');assert.ok(failed.observations.some(row=>row[1]==='notification_failed'&&row[3].includes('Windows rejected')));
+});
+
+test('muted direct conversations suppress toast, flash and desktop badge only for that peer',t=>{
+ const muted=mainFixture(t,{focused:false,mutedConversationIds:['peer-muted']});
+ muted.handle(incoming('muted-message','peer-muted'));
+ assert.equal(muted.shown.length,0);assert.deepEqual(muted.badges,[]);assert.deepEqual(muted.flashes,[]);
+ assert.ok(muted.observations.some(row=>row[1]==='notification_suppressed'&&row[3]==='conversation notifications are muted'));
+ const other=mainFixture(t,{focused:false,mutedConversationIds:['peer-muted']});
+ other.handle(incoming('other-message','peer-other'));
+ assert.equal(other.shown.length,1);assert.deepEqual(other.badges,[1]);
 });

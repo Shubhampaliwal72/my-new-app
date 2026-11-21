@@ -1410,6 +1410,10 @@ if (!gotTheLock) {
       return;
     }
     const conversation = msg.groupId ? 'group:'+msg.groupId : msg.senderPeerId || msg.from;
+    if (!msg.groupId && setupController.status().mutedConversationIds?.includes(conversation)) {
+      reportMainObservation(eventId,'notification_suppressed',receivedAt,'conversation notifications are muted');
+      return;
+    }
     // A focused chat still gets a toast; only unseen messages add unread badges.
     if (isUnfocused || !activeConversation.has(conversation)) {
       unreadMessageCount++;
