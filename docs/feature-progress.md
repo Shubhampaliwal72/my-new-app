@@ -4,7 +4,7 @@ Updated 2026-11-21. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 
 ## Current checkpoint
 
-**Latest commit (2026-11-21): `b2895b8` on local `dev`** contains F21's bounded 24-hour message / seven-day file retry windows. It follows `285a1a7`, which contains F19 aggregate attachment quotas plus F20/F34 abrupt-process-restart regression tests. No push or release. Current uncommitted F22/F23 work clarifies routed manual-address use, keeps newly entered peers offline until probed, and improves diagnostic accuracy; see [F22 results](f22-routed-peer-results.md) and [F23 results](f23-diagnostics-results.md).
+**Latest feature commit (2026-11-21): `d5b8ec8` on local `dev`** covers F22 routed manual-address handling and F23 diagnostic accuracy. It follows F21 commit `b2895b8` and F19/F20/F34 checkpoint `285a1a7`. No push or release. See [F22 results](f22-routed-peer-results.md) and [F23 results](f23-diagnostics-results.md).
 
 **Current target-feature rollup: 12 implemented / 18 partial / 7 missing / 0 broken (37 total).** F18, F19, and F21 are implemented at the automated source/fixture boundary; physical and packaged rollout qualification remains where noted. F20 and F34 remain partial. F15 renderer launch limitation remains as recorded in [its results](f15-shared-pins-results.md).
 
