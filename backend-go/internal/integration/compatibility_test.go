@@ -31,7 +31,7 @@ func TestDeliveryKeepsLastFailureCategoryWithoutChangingRetries(t *testing.T) {
 			}
 			network.failure = domain.ConnectionFailure{Code: code}
 			service.DeliverMessage(m, trace)
-			m.CreatedAt = time.Now().Add(-31 * time.Second).UnixMilli()
+			m.CreatedAt = time.Now().Add(-25 * time.Hour).UnixMilli()
 			attempts := network.attempts
 			if done, _ := service.DeliverMessage(m, trace); !done || network.attempts != attempts || m.Status != domain.Failed || m.ErrorMessage != domain.ConnectionGuidance(code) {
 				t.Fatal("expiry lost accurate recovery guidance", m)
@@ -48,7 +48,7 @@ func TestDeliveryKeepsLastFailureCategoryWithoutChangingRetries(t *testing.T) {
 func TestCompatibilityGuidanceSurvivesHistoryRestartAndScannerExpiry(t *testing.T) {
 	dir := t.TempDir()
 	store := newStore(dir, newWSHub())
-	m := &domain.MessagePayload{ID: "retained", To: "peer", TargetPeerID: "peer", Type: "text", Body: "keep history", Outgoing: true, Status: domain.Sending, CreatedAt: time.Now().Add(-31 * time.Second).UnixMilli(), ErrorCode: "SECURE_CONNECTION_FAILED"}
+	m := &domain.MessagePayload{ID: "retained", To: "peer", TargetPeerID: "peer", Type: "text", Body: "keep history", Outgoing: true, Status: domain.Sending, CreatedAt: time.Now().Add(-25 * time.Hour).UnixMilli(), ErrorCode: "SECURE_CONNECTION_FAILED"}
 	store.AddMessage("peer", m)
 	stopTestPersistence(store.PersistenceWriter)
 	restarted := newStore(dir, newWSHub())

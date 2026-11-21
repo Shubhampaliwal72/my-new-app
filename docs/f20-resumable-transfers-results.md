@@ -1,6 +1,6 @@
 # F20 / N02 resumable transfers — implementation results
 
-Updated 2026-11-21. **Status: PARTIAL.** The original implementation and follow-up checkpoints are recorded below; the latest group-race regression is uncommitted on local `dev`. No push, merge, installer, release, or installed-profile operation occurred. The approved design is in [f20-resumable-transfers-design.md](f20-resumable-transfers-design.md), with acceptance scope in [f20-resumable-transfers-verification-plan.md](f20-resumable-transfers-verification-plan.md).
+Updated 2026-11-21. **Status: PARTIAL.** The original implementation and follow-up checkpoints are recorded below; the latest group-race regression was included in local `dev` commit `285a1a7`. No push, merge, installer, release, or installed-profile operation occurred. The approved design is in [f20-resumable-transfers-design.md](f20-resumable-transfers-design.md), with acceptance scope in [f20-resumable-transfers-verification-plan.md](f20-resumable-transfers-verification-plan.md).
 
 ## Implemented
 
@@ -51,7 +51,7 @@ F20 remains **PARTIAL**. The explicit older-peer "Send from beginning" choice is
 
 2026-11-21: added `TestGroupTransferCancelRaceDoesNotInsertAfterCancellation` in `backend-go/internal/storage/transfer_ledger_test.go`. Across 100 disposable group-transfer fixtures, it races the durable `publishing` transition against an authenticated participant's cancel control and alternates the launch ordering to guarantee both durable winners are covered. If cancellation wins, the transfer remains terminal and no group history message is inserted. If publication wins, the late cancel is reported as `already-publishing`; the bound group message is inserted and `CompleteGroupTransfer` marks the transfer completed. This exercises the production ordering contract without changing protocol or persistence behavior.
 
-PASS: focused storage race tests; full Go `./...`; `go vet ./...`; `go build ./...`. The frontend is unchanged and was not rerun. The Go race detector, actual two-PC interruption, packaged mixed-version upgrade, physical power-loss behavior, and independent security review remain outstanding. Changes are uncommitted locally on `dev`; no push, merge, installer, release, or installed-profile operation occurred.
+PASS: focused storage race tests; full Go `./...`; `go vet ./...`; `go build ./...`. The frontend is unchanged and was not rerun. The Go race detector, actual two-PC interruption, packaged mixed-version upgrade, physical power-loss behavior, and independent security review remain outstanding. Changes were committed locally on `dev` in `285a1a7`; no push, merge, installer, release, or installed-profile operation occurred.
 
 ## Abrupt process-exit checkpoint recovery
 

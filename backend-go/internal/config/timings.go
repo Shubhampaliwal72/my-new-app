@@ -32,25 +32,29 @@ const (
 	TypingWriteDeadline      = 500 * time.Millisecond
 	TypingFallbackDial       = 800 * time.Millisecond
 	OutboxPeriod             = 400 * time.Millisecond
-	OutboxExpiryMS           = 30000
-	FileOutboxExpiryMS       = 120000
-	OfflineRetryMS           = 4000
-	InboundIdle              = 60 * time.Second
-	AcceptRetryPause         = 50 * time.Millisecond
-	ReceiptDeadline          = 2 * time.Second
-	HubBuffer                = 512
-	ClientBuffer             = 256
-	HubControlBuffer         = 64
-	WSHeartbeat              = 10 * time.Second
-	WSWriteDeadline          = 5 * time.Second
-	HTTPHeaderTimeout        = 5 * time.Second
-	HTTPIdleTimeout          = 120 * time.Second
-	InterfacePollPeriod      = 5 * time.Second
-	TraceCapacity            = 20
-	TracePhaseCapacity       = 120
-	TraceErrorCapacity       = 10
-	ObservationCapacity      = 100
-	ObservationBodyLimit     = 8192
+	// OutboxExpiryMS is reserved for short-lived control operations such as
+	// legacy clear delivery. Ordinary user content has a longer bounded retry
+	// window so a temporarily offline device can reconnect without manual action.
+	OutboxExpiryMS        = 30000
+	MessageOutboxExpiryMS = 24 * 60 * 60 * 1000
+	FileOutboxExpiryMS    = 7 * 24 * 60 * 60 * 1000
+	OfflineRetryMS        = 4000
+	InboundIdle           = 60 * time.Second
+	AcceptRetryPause      = 50 * time.Millisecond
+	ReceiptDeadline       = 2 * time.Second
+	HubBuffer             = 512
+	ClientBuffer          = 256
+	HubControlBuffer      = 64
+	WSHeartbeat           = 10 * time.Second
+	WSWriteDeadline       = 5 * time.Second
+	HTTPHeaderTimeout     = 5 * time.Second
+	HTTPIdleTimeout       = 120 * time.Second
+	InterfacePollPeriod   = 5 * time.Second
+	TraceCapacity         = 20
+	TracePhaseCapacity    = 120
+	TraceErrorCapacity    = 10
+	ObservationCapacity   = 100
+	ObservationBodyLimit  = 8192
 )
 
 const (

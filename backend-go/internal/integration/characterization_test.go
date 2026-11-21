@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"net"
 	"net/http/httptest"
@@ -170,7 +171,7 @@ func TestCharacterizationOutboxOfflineDeferralAndExpiry(t *testing.T) {
 	stopTestPersistence(store.PersistenceWriter)
 	now := time.Now().UnixMilli()
 	pending := &MessagePayload{ID: "pending", To: "offline", TargetPeerID: "offline", From: "me", Body: "pending", Outgoing: true, Status: "SENDING", CreatedAt: now}
-	expired := &MessagePayload{ID: "expired", To: "offline", TargetPeerID: "offline", From: "me", Body: "expired", Outgoing: true, Status: "SENDING", CreatedAt: now - 31000}
+	expired := &MessagePayload{ID: "expired", To: "offline", TargetPeerID: "offline", From: "me", Body: "expired", Outgoing: true, Status: "SENDING", CreatedAt: now - config.MessageOutboxExpiryMS - 1}
 	store.AddMessage("offline", pending)
 	store.AddMessage("offline", expired)
 	obs := &OutboxService{Store: store, Publisher: store.WSHub}
@@ -189,7 +190,7 @@ func TestCharacterizationOutboxOfflineDeferralAndExpiry(t *testing.T) {
 	if len(loaded.Messages["offline"]) != 2 || loaded.Messages["offline"][0].Status != "SENDING" {
 		t.Fatal("outbox not persisted with history")
 	}
-	t.Log("MEASURED: offline deferral ~4s, text expiry after 30 seconds, pending survives disk reload")
+	t.Log("MEASURED: offline deferral ~4s, text expiry after 24 hours, pending survives disk reload")
 }
 func TestCharacterizationOutboxOnlineDelivery(t *testing.T) {
 	store, tm, _, _, _ := setupTestInstance(t)

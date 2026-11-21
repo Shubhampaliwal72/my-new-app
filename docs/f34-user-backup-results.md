@@ -1,6 +1,6 @@
 ﻿# F34 — User backup and restore results
 
-**State: PARTIAL — implementation and automated fixtures complete; packaged Windows and abrupt power-loss qualification remain.** No installed user profile was opened or modified. No commit, push, or release was made.
+**State: PARTIAL — implementation and automated fixtures complete; packaged Windows and abrupt power-loss qualification remain.** No installed user profile was opened or modified. The latest restart regression tests were committed locally on `dev` in `285a1a7`; no push or release was made.
 
 ## Implemented
 
