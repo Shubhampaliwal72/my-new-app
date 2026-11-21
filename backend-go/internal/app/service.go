@@ -96,6 +96,9 @@ type UserBackups interface {
 	ExportUserBackup(string) ([]byte, error)
 	RestoreUserBackup([]byte, string) (domain.UserBackupRestoreResult, error)
 }
+type AttachmentInventoryStore interface {
+	AttachmentInventory() (domain.AttachmentInventory, error)
+}
 type Service struct {
 	clearMu        sync.Mutex
 	clearRequestMu sync.Mutex

@@ -23,6 +23,17 @@ type FileAttachment struct {
 	SHA256 string `json:"sha256"`
 }
 
+// AttachmentInventory contains aggregate counts only. Candidate entries are
+// not proof that data can be safely removed and must never trigger cleanup.
+type AttachmentInventory struct {
+	Files                int   `json:"files"`
+	Bytes                int64 `json:"bytes"`
+	ReferencedFiles      int   `json:"referencedFiles"`
+	ReviewCandidates     int   `json:"reviewCandidates"`
+	ReviewCandidateBytes int64 `json:"reviewCandidateBytes"`
+	UnreadableEntries    int   `json:"unreadableEntries"`
+}
+
 func ValidAttachmentID(id string) bool {
 	if len(id) != 32 {
 		return false

@@ -1,11 +1,20 @@
 package app
 
 import (
+	"fmt"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"net/http"
 	"time"
 )
+
+func (s *Service) AttachmentInventory() (domain.AttachmentInventory, error) {
+	store, ok := s.Store.(AttachmentInventoryStore)
+	if !ok {
+		return domain.AttachmentInventory{}, fmt.Errorf("attachment inventory unavailable")
+	}
+	return store.AttachmentInventory()
+}
 
 func (s *Service) Health() map[string]interface{} {
 	return map[string]interface{}{"status": "UP", "appName": s.Config.AppName, "timestamp": time.Now().UnixMilli(), "port": s.Config.HTTPPort}

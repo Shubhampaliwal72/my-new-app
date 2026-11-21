@@ -70,6 +70,33 @@ func noResourceTemps(t *testing.T, store *storage.Store) {
 		}
 	}
 }
+
+func TestAttachmentInventoryEndpointIsReadOnlyAndMethodBound(t *testing.T) {
+	store, _, _ := resourceHTTP(t)
+	token := strings.Repeat("a", 64)
+	handler := httpapi.New(&app.Service{Store: store}, token)
+	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8085/api/storage/attachments", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("inventory endpoint bypassed local authentication: %d", response.Code)
+	}
+	request = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8085/api/storage/attachments", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"files":0`) || !strings.Contains(response.Body.String(), `"reviewCandidates":0`) {
+		t.Fatalf("unexpected inventory response %d: %s", response.Code, response.Body.String())
+	}
+	request = httptest.NewRequest(http.MethodDelete, "http://127.0.0.1:8085/api/storage/attachments", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("unexpected non-GET response: %d", response.Code)
+	}
+}
+
 func TestFolderAuthoritativeBoundsAndCleanup(t *testing.T) {
 	store, sender, handler := resourceHTTP(t)
 	for _, scenario := range []string{"valid", "count", "depth", "duplicate", "traversal", "truncated", "wrong-part"} {

@@ -10,6 +10,19 @@ import (
 	"strings"
 )
 
+func (h *Router) attachmentInventory(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	inventory, err := h.Service.AttachmentInventory()
+	if err != nil {
+		http.Error(w, "Attachment inventory is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	respond(w, inventory)
+}
+
 func (h *Router) resumableTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)

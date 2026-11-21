@@ -20,6 +20,77 @@ func (s *Store) attachmentPath(id string) (string, error) {
 	}
 	return filepath.Join(filepath.Dir(s.DataFile), "attachments", id), nil
 }
+
+// AttachmentInventory reports aggregate attachment usage and entries not
+// referenced by current message history. It deliberately does not delete,
+// rename, hash, or otherwise mutate any attachment data.
+func (s *Store) AttachmentInventory() (domain.AttachmentInventory, error) {
+	var result domain.AttachmentInventory
+	referenced := make(map[string]struct{})
+	s.Mu.RLock()
+	for _, messages := range s.Messages {
+		for _, message := range messages {
+			if message != nil && message.FileAttachment != nil {
+				referenced[message.FileAttachment.ID] = struct{}{}
+			}
+		}
+	}
+	for _, group := range s.Groups {
+		for _, message := range group.Messages {
+			if message.FileAttachment != nil {
+				referenced[message.FileAttachment.ID] = struct{}{}
+			}
+		}
+	}
+	s.Mu.RUnlock()
+
+	s.attachmentMu.Lock()
+	defer s.attachmentMu.Unlock()
+	dir := filepath.Join(filepath.Dir(s.DataFile), "attachments")
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return result, nil
+	}
+	if err != nil {
+		return result, fmt.Errorf("inspect attachment directory: %w", err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasSuffix(name, ".json") {
+			id := strings.TrimSuffix(name, ".json")
+			if domain.ValidAttachmentID(id) {
+				if _, statErr := os.Lstat(filepath.Join(dir, id)); os.IsNotExist(statErr) {
+					result.UnreadableEntries++
+				}
+			}
+			continue
+		}
+		if !domain.ValidAttachmentID(name) {
+			continue
+		}
+		info, statErr := os.Lstat(filepath.Join(dir, name))
+		metaInfo, metaErr := os.Lstat(filepath.Join(dir, name+".json"))
+		if statErr != nil || metaErr != nil || !info.Mode().IsRegular() || !metaInfo.Mode().IsRegular() {
+			result.UnreadableEntries++
+			continue
+		}
+		meta, file, openErr := s.OpenAttachment(name)
+		if openErr != nil {
+			result.UnreadableEntries++
+			continue
+		}
+		_ = file.Close()
+		result.Files++
+		result.Bytes += meta.Size
+		if _, ok := referenced[name]; ok {
+			result.ReferencedFiles++
+		} else {
+			result.ReviewCandidates++
+			result.ReviewCandidateBytes += meta.Size
+		}
+	}
+	return result, nil
+}
 func (s *Store) OpenAttachment(id string) (domain.FileAttachment, io.ReadCloser, error) {
 	var meta domain.FileAttachment
 	name, err := s.attachmentPath(id)

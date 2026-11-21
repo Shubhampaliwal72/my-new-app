@@ -4,7 +4,7 @@ Updated 2026-11-21. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 
 ## Current checkpoint
 
-**Latest work (2026-11-21): F34 user backup/restore is implemented at the automated source/fixture boundary and remains PARTIAL pending packaged/crash qualification. Encrypted offline archives include compatible visible message/group history and referenced attachments; restore merges and deduplicates while retaining current identity, trust, and authoritative security-operation state. Verified pre-restore snapshots and rollback paths are tested. See [F34 results and limits](f34-user-backup-results.md). No installed profile was accessed. F20 remains PARTIAL with physical two-PC/mixed-version and real power-loss qualification outstanding; its follow-up is committed on local `dev` as `3c996af`.
+**Latest work (2026-11-21): F37 safe diagnostic export/redaction follow-up implemented and automated tests added; F37 remains PARTIAL.** The advanced diagnostics screen and clipboard summary now omit raw host/device data, addresses, socket destinations, error/detail strings, notification observations, and local log paths. UUID-shaped event IDs and bounded phase timing are retained for useful correlation. See [F37 diagnostic redaction results](f37-diagnostic-redaction-results.md). F34 remains PARTIAL pending packaged/crash qualification; see [F34 results and limits](f34-user-backup-results.md). No installed profile was accessed.
 
 **Current target-feature rollup: 9 implemented / 21 partial / 7 missing / 0 broken (37 total).** F20 moved from missing to partial, then F34 moved from missing to partial; other classifications and the baseline audit remain unchanged. Source/fixture completion is not physical or packaged rollout certification. F15 renderer launch limitation remains as recorded in [its results](f15-shared-pins-results.md).
 
@@ -12,7 +12,7 @@ Updated 2026-11-21. Baseline: [feature-audit.md](feature-audit.md), commit `36dc
 
 | Task | Current state |
 |---|---|
-| F37 history-overwrite defect | Fixed/verified; committed `c5c26ff`. Broader F37 reliability remains partial. |
+| F37 reliability / recovery / observability | History overwrite defect fixed in `c5c26ff`; safe diagnostic export/redaction implemented and tested in this checkpoint. Broader crash-recovery and scale/fault qualification remain PARTIAL. [Diagnostic redaction results](f37-diagnostic-redaction-results.md). |
 | S01 / F01 installation identity | Existing implementation verified; committed `abbd11a`. |
 | S02 / F02 explicit device pairing | Implemented/verified; commit `a5decfe`, included in yesterday's authorized push to both desktop branches. |
 | S03 / F03 authenticated encrypted messaging | Implemented/verified; commit `ec8f4a7` pushed to `main`/`dev` at the owner's request. Physical/packaged gates remain; no installer/release. See `s03-durable-clear-results.md`. |
@@ -535,6 +535,12 @@ F11 **MISSING → IMPLEMENTED at the automated source/fixture boundary**. Target
 PASS: all Go tests, vet, backend build; frontend lint/typecheck, **100/100 frontend tests**, composer tests, and production renderer build (1,791 modules); `git diff --check`. This did not add receiver network-byte progress or guaranteed cancellation of in-flight/queued remote transfers. Current stop behavior remains truthful: it stops waiting, while already queued content may still deliver. Designing that guarantee requires coordinated transport lifecycle, retries, user-visible receiver state, and compatibility coverage; no protocol fallback or new promise was added. No physical LAN or packaged-client testing was performed.
 
 F13 remains **PARTIAL**, and the target rollup remains **10 implemented / 18 partial / 9 missing / 0 broken**; audit baseline unchanged. Changes are uncommitted on local `dev`; no push, merge, installer, or release was requested. Next action: complete a focused transfer progress/cancellation design and implement the authenticated transport/UI slice, or stop here for commit approval.
+
+## F35 - read-only attachment inventory slice
+
+2026-11-21: continued the storage/retention item from the baseline audit without adding destructive cleanup. Settings now offers an on-demand aggregate view of recognized attachment usage, direct/group message references, unreferenced review candidates, and incomplete/unreadable entries. The authenticated local GET endpoint reveals counts and byte totals only; it returns no names, paths, message content, or file bytes. Candidate status is explicitly advisory because transfers and recovery state may still depend on those files. No cleanup, retention quota, or safe-to-delete claim was added. Full boundaries and verification: [F35 inventory results](f35-attachment-inventory-results.md).
+
+PASS: Go `./...`, `go vet ./...`, backend build and focused app/storage/httpapi rerun; frontend lint, test typecheck, **105/105 frontend tests**, composer suite, and production build; `git diff --check`. Electron renderer smoke could not launch in this session (`os_crypt_win` failure and GPU exit `-1073741515`); this remains unverified. The build reports the existing chunk-size advisory. No installed data was accessed or modified. F35 remains PARTIAL. The F35 and previously pending F37 diagnostic-privacy changes are uncommitted on local `dev`; no push, merge, installer, or release occurred.
 
 ## F13 follow-up — incoming progress and active receive cancellation implemented
 
