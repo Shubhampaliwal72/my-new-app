@@ -47,7 +47,7 @@ func resourceHTTP(t *testing.T) (*storage.Store, *resourceSender, http.Handler) 
 	}
 	t.Cleanup(func() { close(store.PersistenceWriter.StopCh); <-store.PersistenceWriter.DoneCh })
 	sender := &resourceSender{}
-	return store, sender, httpapi.Routes(&app.Service{Store: store, Sender: sender})
+	return store, sender, httpapi.Routes(&app.Service{Store: store, Sender: sender, AttachmentPolicy: store})
 }
 func folderBody(t *testing.T, names []string) (*bytes.Buffer, string) {
 	t.Helper()
@@ -94,6 +94,45 @@ func TestAttachmentInventoryEndpointIsReadOnlyAndMethodBound(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("unexpected non-GET response: %d", response.Code)
+	}
+}
+
+func TestAttachmentPolicyRequiresLocalAuthAndValidatesLimit(t *testing.T) {
+	store, _, _ := resourceHTTP(t)
+	token := strings.Repeat("a", 64)
+	handler := httpapi.New(&app.Service{Store: store, AttachmentPolicy: store}, token)
+	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8085/api/storage/attachments/policy", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("policy endpoint bypassed local authentication: %d", response.Code)
+	}
+	request = httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8085/api/storage/attachments/policy", strings.NewReader(`{"maxFileBytes":1048576}`))
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/json")
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"maxFileBytes":1048576`) {
+		t.Fatalf("valid limit was not saved: %d %s", response.Code, response.Body.String())
+	}
+	request = httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8085/api/storage/attachments/policy", strings.NewReader(`{"maxFileBytes":9999999999999999}`))
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest || store.AttachmentPolicy() != 1048576 {
+		t.Fatalf("invalid limit changed active policy: %d %s", response.Code, response.Body.String())
+	}
+	job, err := store.BeginFileJob("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request = httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8085/api/storage/attachments/policy", strings.NewReader(`{"maxFileBytes":2097152}`))
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	job.Close()
+	if response.Code != http.StatusConflict || store.AttachmentPolicy() != 1048576 {
+		t.Fatalf("active-job conflict changed policy: %d %s", response.Code, response.Body.String())
 	}
 }
 

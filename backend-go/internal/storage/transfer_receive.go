@@ -66,6 +66,9 @@ func (s *Store) OpenTransferReceive(id string) (_ domain.TransferCheckpoint, err
 			j.Close()
 		}
 	}()
+	if err = s.CheckAttachmentSize(r.Descriptor.File.Size); err != nil {
+		return nil, err
+	}
 	c, err := readTransferCheckpoint(path)
 	if os.IsNotExist(err) {
 		// Never claim an existing orphan just because its filename matches.

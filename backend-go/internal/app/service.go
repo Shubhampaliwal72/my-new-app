@@ -99,29 +99,34 @@ type UserBackups interface {
 type AttachmentInventoryStore interface {
 	AttachmentInventory() (domain.AttachmentInventory, error)
 }
+type AttachmentPolicy interface {
+	AttachmentPolicy() int64
+	SetAttachmentPolicy(int64) error
+}
 type Service struct {
-	clearMu        sync.Mutex
-	clearRequestMu sync.Mutex
-	clearWorkers   sync.WaitGroup
-	clearClosed    bool
-	clearFlights   map[string]bool
-	Security       http.Handler
-	JobMu          sync.Mutex
-	Context        context.Context
-	Config         config.Config
-	Store          Repository
-	Discovery      Discovery
-	Sender         Sender
-	Typing         TypingSender
-	Connections    ConnectionControl
-	Pool           PoolControl
-	Publisher      Publisher
-	Netinfo        NetworkInfo
-	Prober         Prober
-	Collector      Snapshot
-	Log            Observer
-	WebSocket      WebSocket
-	InboundFiles   InboundFileTransfers
-	ResumableFiles ResumableTransfers
-	UserBackups    UserBackups
+	clearMu          sync.Mutex
+	clearRequestMu   sync.Mutex
+	clearWorkers     sync.WaitGroup
+	clearClosed      bool
+	clearFlights     map[string]bool
+	Security         http.Handler
+	JobMu            sync.Mutex
+	Context          context.Context
+	Config           config.Config
+	Store            Repository
+	Discovery        Discovery
+	Sender           Sender
+	Typing           TypingSender
+	Connections      ConnectionControl
+	Pool             PoolControl
+	Publisher        Publisher
+	Netinfo          NetworkInfo
+	Prober           Prober
+	Collector        Snapshot
+	Log              Observer
+	WebSocket        WebSocket
+	InboundFiles     InboundFileTransfers
+	ResumableFiles   ResumableTransfers
+	UserBackups      UserBackups
+	AttachmentPolicy AttachmentPolicy
 }

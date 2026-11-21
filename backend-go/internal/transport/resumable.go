@@ -27,6 +27,7 @@ type resumableFileRepository interface {
 	ConfirmTransferControl(string, string, string) error
 	SetTransferControlError(string, string, string, string) error
 	CompletedTransferReceipt(string, domain.MessagePayload, string) bool
+	CheckAttachmentSize(int64) error
 	CommitIncomingTransfer(string, *domain.MessagePayload, string) error
 	PublishTransferAttachment(string) (domain.FileAttachment, error)
 	CompleteGroupTransfer(string, domain.MessagePayload) error
@@ -120,8 +121,13 @@ func (t *Service) HandleResumableFile(conn net.Conn, remoteID string) error {
 		if old.Terminal() {
 			return fmt.Errorf("cancelled transfer cannot be revived")
 		}
-	} else if err = store.CreateTransfer(record); err != nil {
-		return err
+	} else {
+		if err = store.CheckAttachmentSize(desc.File.Size); err != nil {
+			return err
+		}
+		if err = store.CreateTransfer(record); err != nil {
+			return err
+		}
 	}
 	if err = t.Security.AuthorizeFile(ctx, func() error { return store.ResumeTransfer(desc.ID) }); err != nil {
 		return err

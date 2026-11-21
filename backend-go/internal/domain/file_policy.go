@@ -15,6 +15,7 @@ const FolderFileLimit = 10000
 const FolderPathDepth = 32
 const FileJobLimit = 4
 const FileDiskReserve uint64 = 256 * 1024 * 1024
+const MaxAttachmentLimitBytes int64 = 1 << 40
 
 type FileResourceError struct{ Kind, Reason string }
 

@@ -119,15 +119,36 @@ func TestCancellingIncomingStreamAbortsStorageBeforeMessagePublication(t *testin
 	}
 }
 
+func TestInboundPerFileLimitRefusesBeforeReady(t *testing.T) {
+	local, remote := net.Pipe()
+	defer local.Close()
+	defer remote.Close()
+	store := &inboundFixtureStore{prepareErr: domain.FileResourceError{Kind: "limit", Reason: "file exceeds configured test limit"}}
+	service := NewTestTransportService()
+	service.Store, service.Files = store, inboundFixtureFiles{}
+	message := domain.MessagePayload{ID: "limited", Type: "PROBE", ProtocolVersion: protocol.Version, Body: domain.FileOffer, FileAttachment: &domain.FileAttachment{ID: strings.Repeat("a", 32), Name: "large.bin", Size: 8, Type: "application/octet-stream", SHA256: strings.Repeat("b", 64)}}
+	if err := service.receiveAttachment(local, bufio.NewReader(local), message, "192.0.2.2", &domain.Peer{}, nil); err == nil {
+		t.Fatal("over-limit incoming file was accepted")
+	}
+	_ = remote.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+	if frame, err := protocol.ReadFrame(bufio.NewReader(remote)); err == nil {
+		t.Fatalf("receiver sent a protocol response before rejecting the file: %q", frame)
+	}
+	if !store.jobClosed || store.stored != 0 {
+		t.Fatalf("refused receive did not clean up before publication: %+v", store)
+	}
+}
+
 type inboundFixtureStore struct {
-	jobClosed bool
-	stored    int
+	jobClosed  bool
+	stored     int
+	prepareErr error
 }
 
 func (*inboundFixtureStore) View() *domain.State       { return &domain.State{} }
 func (*inboundFixtureStore) GetSelfPeer() *domain.Peer { return &domain.Peer{} }
 func (s *inboundFixtureStore) BeginFileJob(string) (domain.FileJob, error) {
-	return &inboundFixtureJob{store: s}, nil
+	return &inboundFixtureJob{store: s, prepareErr: s.prepareErr}, nil
 }
 func (s *inboundFixtureStore) MarkSeen(string) bool { return true }
 func (*inboundFixtureStore) ReceiveMessage(domain.MessagePayload, string, *domain.Peer, *diagnostics.Trace) {
@@ -138,9 +159,12 @@ func (s *inboundFixtureStore) StoreIncoming(m domain.MessagePayload, _ string, _
 }
 func (*inboundFixtureStore) PublishIncoming(domain.MessagePayload) {}
 
-type inboundFixtureJob struct{ store *inboundFixtureStore }
+type inboundFixtureJob struct {
+	store      *inboundFixtureStore
+	prepareErr error
+}
 
-func (*inboundFixtureJob) Prepare(int64) error          { return nil }
+func (j *inboundFixtureJob) Prepare(int64) error        { return j.prepareErr }
 func (*inboundFixtureJob) Reader(r io.Reader) io.Reader { return r }
 func (*inboundFixtureJob) Writer(w io.Writer) io.Writer { return w }
 func (*inboundFixtureJob) TempFile() (*os.File, error)  { return nil, errors.New("not used") }

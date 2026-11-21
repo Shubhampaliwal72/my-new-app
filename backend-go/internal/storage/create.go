@@ -27,6 +27,9 @@ func New(dataDir string, options Options) (*Store, error) {
 	instID := hex.EncodeToString(randBytes)
 
 	s := &Store{State: domain.State{PeerRegistry: domain.PeerRegistry{Peers: make(map[string]*domain.Peer)}, Messages: make(map[string][]*domain.MessagePayload), InstanceID: instID, SeqNums: make(map[string]uint64), Profile: domain.Profile{DisplayName: hostname, Hostname: hostname, IPAddress: "127.0.0.1", TCPPort: options.InitialTCPPort, AutoDetectedIP: "127.0.0.1", ManualIPOverride: ""}}, DataFile: dataFile, WSHub: options.Publisher, Diagnostics: options.Observer, Options: options}
+	if err := s.loadAttachmentPolicy(); err != nil {
+		return nil, err
+	}
 	if err := s.LoadFromDisk(); err != nil {
 		return nil, err
 	}

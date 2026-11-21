@@ -3,11 +3,12 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/yourname/messenger-backend/internal/domain"
 	"io"
 	"mime"
 	"net/http"
 	"strings"
+
+	"github.com/yourname/messenger-backend/internal/domain"
 )
 
 func (h *Router) attachmentInventory(w http.ResponseWriter, r *http.Request) {

@@ -85,7 +85,7 @@ func (e *engine) wireMessaging() {
 }
 func (e *engine) handler(ctx context.Context) http.Handler {
 	collector := &diagnostics.Collector{Ports: diagnostics.Ports{HTTPPort: e.cfg.HTTPPort, TCPPort: e.cfg.TCPPort, DiscoveryPort: e.cfg.DiscoveryPort}, Store: e.store, Discovery: e.discovery, Pool: e.network.Pool, Transport: e.network, Hub: e.hub, Log: e.log, Adapters: netinfo.GetAllAdapters}
-	service := &app.Service{Context: ctx, Config: e.cfg, Store: e.store, Discovery: e.discovery, Sender: e.messages, Typing: e.messages.TypingCoalescer, Connections: e.network, Pool: e.network.Pool, Publisher: e.bus, Netinfo: netinfo.System{}, Prober: transport.Prober{}, Collector: collector, Log: e.log, WebSocket: e.hub, InboundFiles: e.network, ResumableFiles: e.network, UserBackups: e.store}
+	service := &app.Service{Context: ctx, Config: e.cfg, Store: e.store, Discovery: e.discovery, Sender: e.messages, Typing: e.messages.TypingCoalescer, Connections: e.network, Pool: e.network.Pool, Publisher: e.bus, Netinfo: netinfo.System{}, Prober: transport.Prober{}, Collector: collector, Log: e.log, WebSocket: e.hub, InboundFiles: e.network, ResumableFiles: e.network, UserBackups: e.store, AttachmentPolicy: e.store}
 	if e.security != nil {
 		service.Security = e.security
 	}

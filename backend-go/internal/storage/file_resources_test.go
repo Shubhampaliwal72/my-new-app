@@ -91,6 +91,85 @@ func TestConcurrentFileBudgetDoesNotOverbook(t *testing.T) {
 		t.Fatal("reservation leaked")
 	}
 }
+
+func TestPerFileAttachmentPolicyPersistsAndBoundsKnownAndStreamingWrites(t *testing.T) {
+	dir := t.TempDir()
+	options := Options{Debounce: time.Hour, FileSpace: func(string) (string, uint64, error) { return "volume", domain.FileDiskReserve + 1024*1024, nil }}
+	s, err := New(dir, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAttachmentPolicy(4); err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.BeginFileJob("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := job.Prepare(5); err == nil {
+		t.Fatal("known-size file above limit was admitted")
+	} else {
+		var resource domain.FileResourceError
+		if !errors.As(err, &resource) || resource.Kind != "limit" {
+			t.Fatalf("wrong refusal for known-size file: %v", err)
+		}
+	}
+	if err := s.SetAttachmentPolicy(8); err == nil || s.AttachmentPolicy() != 4 {
+		t.Fatal("policy changed during an active file job")
+	}
+	job.Close()
+
+	unknown, err := s.BeginFileJob("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = unknown.Writer(&bytes.Buffer{}).Write([]byte("12345"))
+	var resource domain.FileResourceError
+	if !errors.As(err, &resource) || resource.Kind != "limit" {
+		unknown.Close()
+		t.Fatalf("streaming write exceeded configured limit: %v", err)
+	}
+	unknown.Close()
+
+	if _, err := s.SaveAttachment(domain.FileAttachment{ID: strings.Repeat("a", 32), Name: "within.bin", Size: 4}, bytes.NewReader([]byte("1234"))); err != nil {
+		t.Fatal("file at the limit was refused:", err)
+	}
+	if _, err := s.SaveAttachment(domain.FileAttachment{ID: strings.Repeat("b", 32), Name: "over.bin", Size: 5}, bytes.NewReader([]byte("12345"))); err == nil {
+		t.Fatal("local upload above configured limit was admitted")
+	}
+	stopHistoryWriter(t, s)
+
+	restarted, err := New(dir, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopHistoryWriter(t, restarted)
+	if restarted.AttachmentPolicy() != 4 {
+		t.Fatalf("policy did not persist across restart: %d", restarted.AttachmentPolicy())
+	}
+	if _, err := restarted.SaveAttachment(domain.FileAttachment{ID: strings.Repeat("c", 32), Name: "restart-over.bin", Size: 5}, bytes.NewReader([]byte("12345"))); err == nil {
+		t.Fatal("restart failed to enforce saved per-file limit")
+	}
+}
+
+func TestMalformedAttachmentPolicyFailsClosedAndPreservesBytes(t *testing.T) {
+	dir := t.TempDir()
+	filename := filepath.Join(dir, "attachment-policy.json")
+	original := []byte(`{"version":99,"maxAttachmentBytes":1}`)
+	if err := os.WriteFile(filename, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if store, err := New(dir, Options{Debounce: time.Hour}); err == nil || store != nil {
+		if store != nil {
+			stopHistoryWriter(t, store)
+		}
+		t.Fatal("unsupported attachment policy started the store")
+	}
+	after, err := os.ReadFile(filename)
+	if err != nil || !bytes.Equal(after, original) {
+		t.Fatalf("invalid policy bytes changed: %q (%v)", after, err)
+	}
+}
 func TestFileSpaceFailureAndOwnedCleanup(t *testing.T) {
 	s := resourceStore(t, domain.FileDiskReserve-1)
 	if _, err := s.BeginFileJob(""); err == nil {

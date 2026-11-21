@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { HardDrive, Loader2, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { HardDrive, Loader2, RefreshCw, Save } from 'lucide-react';
 import { BackendHttpClient } from '../../services/httpClient';
 import { errorMessage } from '../../types/guards';
 
@@ -15,6 +15,8 @@ type Inventory = {
 const http = new BackendHttpClient();
 const validCount = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0;
 const validBytes = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0;
+const mebibyte = 1024 * 1024;
+const maximumLimitMiB = 1024 * 1024;
 function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
   const units = ['KB', 'MB', 'GB', 'TB'];
@@ -28,6 +30,38 @@ export default function StorageInventorySection() {
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [limitMiB, setLimitMiB] = useState('0');
+  const [policyBusy, setPolicyBusy] = useState(false);
+  const [policyError, setPolicyError] = useState('');
+  const [policyReady, setPolicyReady] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void http.request<{ maxFileBytes: number }>('/api/storage/attachments/policy').then(result => {
+      if (!validBytes(result.maxFileBytes) || result.maxFileBytes > maximumLimitMiB * mebibyte) throw new Error('The saved per-file limit is invalid.');
+      if (mounted) { setLimitMiB(String(Math.floor(result.maxFileBytes / mebibyte))); setPolicyReady(true); }
+    }).catch(failure => {
+      if (mounted) setPolicyError(errorMessage(failure, 'Could not read the per-file limit.'));
+    });
+    return () => { mounted = false; };
+  }, []);
+
+  const savePolicy = async () => {
+    const value = Number(limitMiB);
+    if (!Number.isSafeInteger(value) || value < 0 || value > maximumLimitMiB) {
+      setPolicyError(`Enter a whole number from 0 to ${maximumLimitMiB} MiB.`);
+      return;
+    }
+    setPolicyBusy(true); setPolicyError('');
+    try {
+      const result = await http.request<{ maxFileBytes: number }>('/api/storage/attachments/policy', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxFileBytes: value * mebibyte }),
+      });
+      if (!validBytes(result.maxFileBytes)) throw new Error('The saved per-file limit is invalid.');
+      setLimitMiB(String(Math.floor(result.maxFileBytes / mebibyte)));
+    } catch (failure) { setPolicyError(errorMessage(failure, 'Could not save the per-file limit.')); }
+    finally { setPolicyBusy(false); }
+  };
 
   const refresh = async () => {
     setBusy(true); setError('');
@@ -45,6 +79,19 @@ export default function StorageInventorySection() {
     <div className="settings-section-heading">
       <h3 id="storage-inventory-title">Attachment storage</h3>
       <p className="ui-muted">Review local attachment usage. This check never changes files.</p>
+    </div>
+    <div className="storage-policy-editor">
+      <label className="ui-field" htmlFor="attachment-limit-mib">Per-file upload and receive limit (MiB)
+        <input id="attachment-limit-mib" type="number" min={0} max={maximumLimitMiB} step={1} value={limitMiB} disabled={!policyReady || policyBusy} onChange={event => setLimitMiB(event.target.value)} />
+        <small>0 means no app-level per-file limit. This applies to new uploads and incoming files; existing attachments are unchanged. Free-space checks still apply.</small>
+      </label>
+      <div className="ui-actions">
+        <button className="ui-button" type="button" onClick={() => void savePolicy()} disabled={!policyReady || policyBusy}>
+          {policyBusy ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+          {policyBusy ? 'Saving…' : 'Save file limit'}
+        </button>
+      </div>
+      {policyError && <p role="alert" className="ui-error">{policyError}</p>}
     </div>
     <div className="ui-actions">
       <button className="ui-button" type="button" onClick={() => void refresh()} disabled={busy}>
