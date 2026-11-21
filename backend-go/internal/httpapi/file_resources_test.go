@@ -107,19 +107,19 @@ func TestAttachmentPolicyRequiresLocalAuthAndValidatesLimit(t *testing.T) {
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("policy endpoint bypassed local authentication: %d", response.Code)
 	}
-	request = httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8085/api/storage/attachments/policy", strings.NewReader(`{"maxFileBytes":1048576}`))
+	request = httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8085/api/storage/attachments/policy", strings.NewReader(`{"maxFileBytes":1048576,"maxStorageBytes":4194304}`))
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", "application/json")
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"maxFileBytes":1048576`) {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"maxFileBytes":1048576`) || !strings.Contains(response.Body.String(), `"maxStorageBytes":4194304`) {
 		t.Fatalf("valid limit was not saved: %d %s", response.Code, response.Body.String())
 	}
 	request = httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8085/api/storage/attachments/policy", strings.NewReader(`{"maxFileBytes":9999999999999999}`))
 	request.Header.Set("Authorization", "Bearer "+token)
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusBadRequest || store.AttachmentPolicy() != 1048576 {
+	if response.Code != http.StatusBadRequest || store.AttachmentPolicy() != 1048576 || func() bool { _, total := store.AttachmentLimits(); return total != 4194304 }() {
 		t.Fatalf("invalid limit changed active policy: %d %s", response.Code, response.Body.String())
 	}
 	job, err := store.BeginFileJob("")
@@ -133,6 +133,15 @@ func TestAttachmentPolicyRequiresLocalAuthAndValidatesLimit(t *testing.T) {
 	job.Close()
 	if response.Code != http.StatusConflict || store.AttachmentPolicy() != 1048576 {
 		t.Fatalf("active-job conflict changed policy: %d %s", response.Code, response.Body.String())
+	}
+	// Older renderer requests update only the per-file value and preserve the total policy.
+	request = httptest.NewRequest(http.MethodPut, "http://127.0.0.1:8085/api/storage/attachments/policy", strings.NewReader(`{"maxFileBytes":2097152}`))
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	_, total := store.AttachmentLimits()
+	if response.Code != http.StatusOK || total != 4194304 {
+		t.Fatalf("legacy policy update dropped aggregate limit: %d %s", response.Code, response.Body.String())
 	}
 }
 

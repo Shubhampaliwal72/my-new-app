@@ -25,8 +25,14 @@ Latest checks:
 - `npm run test:desktop` — 29 passed, 1 unrelated timing-sensitive event-loop test failed both under concurrent load and on an isolated rerun (`step3a.test.cjs`: 226.68 ms observed against its 200 ms bound). No F34 assertion failed; the Electron TypeScript build passed.
 - `git diff --check` — passed after the final changes.
 
+## Abrupt process-exit recovery follow-up
+
+Added `TestUserBackupRecoversAcrossAbruptRestoreBoundaries` using separate subprocesses and disposable profiles. One child exits at the history `rename` boundary after attachment publication: restart retains the exact original history and pre-restore copy, leaves the verified attachment available, and a retry safely completes the merge. A second child exits immediately after atomic history replacement: restart loads the merged history, preserves the pre-restore copy and identity/trust fixture bytes, and repeating restore is idempotent. The hook intentionally calls `os.Exit`; it does not exercise a physical power cut or filesystem cache loss.
+
+PASS: focused abrupt-boundary subprocess test; full Go `./... -count=1 -timeout=240s`; `go vet ./...`; and `go build ./...`. No production code or UI changed. The test profiles and encrypted archive are temporary fixtures. Existing F34 frontend/Electron results above were not rerun for this storage-test-only change.
+
 ## Limits and remaining verification
 
-The interruption test injects a history-writer failure and proves the old JSON and pre-restore copy remain recoverable. It does not simulate an actual process kill or power loss between filesystem operations. Windows package lifecycle, large archive memory use, and recovery after abrupt power loss remain unqualified. The 256 MiB cap may be too small for some large histories. A backup password is user-managed and cannot be recovered. Restored group transcripts are read-only because this archive does not carry signed membership authority. No claim is made that archive encryption protects a weak password from offline guessing beyond the selected KDF cost.
+Automated tests now cover abrupt process exit immediately before and after the history replacement boundary, as well as injected history-writer failure. They do not simulate an actual power loss or storage-device cache loss. Windows package lifecycle, large archive memory use, and recovery after physical power interruption remain unqualified. The 256 MiB cap may be too small for some large histories. A backup password is user-managed and cannot be recovered. Restored group transcripts are read-only because this archive does not carry signed membership authority. No claim is made that archive encryption protects a weak password from offline guessing beyond the selected KDF cost.
 
 Before F34 can be called fully complete, run packaged Windows export/restore with representative archives, abrupt termination at attachment publication and history replacement boundaries, and verify recovery on restart without touching installed user data.

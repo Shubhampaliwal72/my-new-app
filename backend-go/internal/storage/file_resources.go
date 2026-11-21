@@ -1,8 +1,6 @@
 package storage
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -20,6 +18,10 @@ type fileBudget struct {
 	reserved           map[string]uint64
 	space              func(string) (string, uint64, error)
 	maxAttachmentBytes int64
+	maxStorageBytes    int64
+	storedBytes        uint64
+	quotaReserved      uint64
+	quotaUncertain     bool
 }
 type fileJob struct {
 	store                    *Store
@@ -27,6 +29,7 @@ type fileJob struct {
 	outstanding              uint64
 	prepared                 bool
 	claimed                  bool
+	quotaReserved            uint64
 	size                     int64
 	written                  uint64
 	closed                   bool
@@ -73,99 +76,6 @@ func (s *Store) BeginFileJob(owner string) (domain.FileJob, error) {
 	return &fileJob{store: s, owner: owner, volume: volume, directory: dir}, nil
 }
 
-type attachmentPolicy struct {
-	Version            int   `json:"version"`
-	MaxAttachmentBytes int64 `json:"maxAttachmentBytes"`
-}
-
-func attachmentPolicyPath(s *Store) string {
-	return filepath.Join(filepath.Dir(s.DataFile), "attachment-policy.json")
-}
-
-func (s *Store) loadAttachmentPolicy() error {
-	path := attachmentPolicyPath(s)
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read attachment policy: %w", err)
-	}
-	var policy attachmentPolicy
-	if err := json.Unmarshal(data, &policy); err != nil || policy.Version != 1 || policy.MaxAttachmentBytes < 0 || policy.MaxAttachmentBytes > domain.MaxAttachmentLimitBytes {
-		return fmt.Errorf("attachment policy is invalid; preserve the profile and review %s", path)
-	}
-	s.fileBudget.maxAttachmentBytes = policy.MaxAttachmentBytes
-	return nil
-}
-
-// AttachmentPolicy reports the optional per-file limit. Zero means unlimited.
-func (s *Store) AttachmentPolicy() int64 {
-	s.fileBudget.mu.Lock()
-	defer s.fileBudget.mu.Unlock()
-	return s.fileBudget.maxAttachmentBytes
-}
-
-func (s *Store) CheckAttachmentSize(size int64) error {
-	s.fileBudget.mu.Lock()
-	defer s.fileBudget.mu.Unlock()
-	if size < 0 || size > math.MaxInt64-4096 {
-		return fmt.Errorf("invalid file size")
-	}
-	if limit := s.fileBudget.maxAttachmentBytes; limit > 0 && size > limit {
-		return domain.FileResourceError{Kind: "limit", Reason: "This file exceeds the configured per-file limit. Change the limit in Settings or choose a smaller file."}
-	}
-	return nil
-}
-
-// SetAttachmentPolicy atomically persists the user's per-file limit before it
-// becomes active. It does not inspect or remove existing attachments.
-func (s *Store) SetAttachmentPolicy(limit int64) error {
-	if limit < 0 || limit > domain.MaxAttachmentLimitBytes {
-		return fmt.Errorf("per-file limit must be between 0 and %d bytes", domain.MaxAttachmentLimitBytes)
-	}
-	b := &s.fileBudget
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.active != 0 {
-		return fmt.Errorf("wait for active file operations before changing the per-file limit")
-	}
-	if b.maxAttachmentBytes == limit {
-		return nil
-	}
-	path := attachmentPolicyPath(s)
-	data, err := json.Marshal(attachmentPolicy{Version: 1, MaxAttachmentBytes: limit})
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".attachment-policy-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tmp.Close(); _ = os.Remove(tmp.Name()) }()
-	if n, err := tmp.Write(data); err != nil {
-		return err
-	} else if n != len(data) {
-		return fmt.Errorf("short attachment policy write")
-	}
-	if err := tmp.Sync(); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := replaceHistory(tmp.Name(), path); err != nil {
-		var uncertain *historyReplaceUncertain
-		if errors.As(err, &uncertain) {
-			// The new value may already be visible. Enforce it in this process
-			// rather than allowing writes under the stale, weaker policy.
-			b.maxAttachmentBytes = limit
-		}
-		return err
-	}
-	b.maxAttachmentBytes = limit
-	return nil
-}
 func (s *Store) fileSpace(dir string) (string, uint64, error) {
 	if s.Options.FileSpace != nil {
 		return s.Options.FileSpace(dir)
@@ -216,17 +126,69 @@ func (j *fileJob) Prepare(size int64) error {
 	if size < 0 || size > math.MaxInt64-4096 {
 		return fmt.Errorf("invalid file size")
 	}
-	if err := j.store.CheckAttachmentSize(size); err != nil {
-		return err
+	b := &j.store.fileBudget
+	b.mu.Lock()
+	if limit := b.maxAttachmentBytes; limit > 0 && size > limit {
+		b.mu.Unlock()
+		return domain.FileResourceError{Kind: "limit", Reason: "This file exceeds the configured per-file limit. Change the limit in Settings or choose a smaller file."}
 	}
+	if b.maxStorageBytes > 0 {
+		if b.quotaUncertain {
+			b.mu.Unlock()
+			return domain.FileResourceError{Kind: "quota", Reason: "Attachment usage could not be verified. Review Attachment storage before receiving more files."}
+		}
+		limit := uint64(b.maxStorageBytes)
+		needed := uint64(size)
+		if b.storedBytes > limit || b.quotaReserved > limit-b.storedBytes || needed > limit-b.storedBytes-b.quotaReserved {
+			b.mu.Unlock()
+			return domain.FileResourceError{Kind: "quota", Reason: "The configured attachment storage limit would be exceeded. Increase the limit or review Attachment storage."}
+		}
+		b.quotaReserved += needed
+		j.quotaReserved = needed
+	}
+	b.mu.Unlock()
 	j.prepared = true
 	j.size = size
 	if err := j.reserve(size + 4096); err != nil {
+		j.releaseQuota()
 		j.prepared = false
 		j.size = 0
 		return err
 	}
 	return nil
+}
+
+func (j *fileJob) releaseQuota() {
+	b := &j.store.fileBudget
+	b.mu.Lock()
+	if j.quotaReserved > 0 {
+		if j.quotaReserved > b.quotaReserved {
+			b.quotaReserved = 0
+		} else {
+			b.quotaReserved -= j.quotaReserved
+		}
+		j.quotaReserved = 0
+	}
+	b.mu.Unlock()
+}
+
+func (j *fileJob) commitQuota(size uint64) {
+	b := &j.store.fileBudget
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if j.quotaReserved > 0 {
+		if j.quotaReserved > b.quotaReserved {
+			b.quotaReserved = 0
+		} else {
+			b.quotaReserved -= j.quotaReserved
+		}
+		j.quotaReserved = 0
+	}
+	if size <= ^uint64(0)-b.storedBytes {
+		b.storedBytes += size
+	} else {
+		b.quotaUncertain = true
+	}
 }
 func (j *fileJob) Reader(r io.Reader) io.Reader { return fileJobReader{r, j} }
 func (j *fileJob) Writer(w io.Writer) io.Writer { return fileBudgetWriter{w, j, false} }
@@ -274,6 +236,14 @@ func (j *fileJob) Close() error {
 	delete(b.peers, j.owner)
 	b.reserved[j.volume] -= j.outstanding
 	j.outstanding = 0
+	if j.quotaReserved > 0 {
+		if j.quotaReserved > b.quotaReserved {
+			b.quotaReserved = 0
+		} else {
+			b.quotaReserved -= j.quotaReserved
+		}
+		j.quotaReserved = 0
+	}
 	// Remove only paths created by this job. Never recursively sweep stale folders.
 	var result error
 	for _, file := range j.temporary {

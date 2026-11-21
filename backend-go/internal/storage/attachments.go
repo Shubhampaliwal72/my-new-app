@@ -208,6 +208,9 @@ func (s *Store) saveAttachment(meta domain.FileAttachment, source io.Reader, bef
 	if err = os.Rename(temporary.Name(), name); err != nil {
 		return meta, err
 	}
+	// Count the payload as soon as its final opaque path exists. If sidecar
+	// publication fails or the process stops here, the quota still accounts it.
+	job.commitQuota(uint64(meta.Size))
 	if fault := s.Options.FileIOFault; fault != nil {
 		if err = fault("publish-metadata"); err != nil {
 			return meta, err

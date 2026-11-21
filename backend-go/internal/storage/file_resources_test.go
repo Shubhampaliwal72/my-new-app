@@ -152,6 +152,135 @@ func TestPerFileAttachmentPolicyPersistsAndBoundsKnownAndStreamingWrites(t *test
 	}
 }
 
+func TestAggregateAttachmentLimitPersistsAndNeverRemovesExistingFiles(t *testing.T) {
+	dir := t.TempDir()
+	options := Options{Debounce: time.Hour, FileSpace: func(string) (string, uint64, error) { return "volume", domain.FileDiskReserve + 1024*1024, nil }}
+	s, err := New(dir, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.SetAttachmentLimits(0, 4); err != nil {
+		t.Fatal(err)
+	}
+	firstID := strings.Repeat("a", 32)
+	if _, err = s.SaveAttachment(domain.FileAttachment{ID: firstID, Name: "first.bin", Size: 4}, strings.NewReader("four")); err != nil {
+		t.Fatal("exact quota rejected", err)
+	}
+	secondID := strings.Repeat("b", 32)
+	if _, err = s.SaveAttachment(domain.FileAttachment{ID: secondID, Name: "second.bin", Size: 1}, strings.NewReader("x")); err == nil {
+		t.Fatal("aggregate limit admitted an over-quota file")
+	} else {
+		var resource domain.FileResourceError
+		if !errors.As(err, &resource) || resource.Kind != "quota" {
+			t.Fatalf("wrong quota refusal: %v", err)
+		}
+	}
+	if err = s.SetAttachmentLimits(0, 3); err != nil {
+		t.Fatal("lowering below existing usage should remain allowed", err)
+	}
+	if _, file, openErr := s.OpenAttachment(firstID); openErr != nil {
+		t.Fatal("existing attachment was removed", openErr)
+	} else {
+		file.Close()
+	}
+	stopHistoryWriter(t, s)
+	restarted, err := New(dir, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopHistoryWriter(t, restarted)
+	if perFile, total := restarted.AttachmentLimits(); perFile != 0 || total != 3 {
+		t.Fatalf("limits failed to persist: %d %d", perFile, total)
+	}
+	if _, err = restarted.SaveAttachment(domain.FileAttachment{ID: secondID, Name: "second.bin", Size: 1}, strings.NewReader("x")); err == nil {
+		t.Fatal("restart did not account existing bytes")
+	}
+	if err = restarted.SetAttachmentLimits(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = restarted.SaveAttachment(domain.FileAttachment{ID: secondID, Name: "second.bin", Size: 1}, strings.NewReader("x")); err != nil {
+		t.Fatal("unlimited policy did not allow a new attachment", err)
+	}
+}
+
+func TestLegacyPerFilePolicyLoadsWithUnlimitedAggregateDefault(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "attachment-policy.json"), []byte(`{"version":1,"maxAttachmentBytes":8}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir, Options{Debounce: time.Hour, FileSpace: func(string) (string, uint64, error) { return "volume", domain.FileDiskReserve + 1024*1024, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopHistoryWriter(t, s)
+	perFile, total := s.AttachmentLimits()
+	if perFile != 8 || total != 0 {
+		t.Fatalf("legacy v1 policy changed: %d %d", perFile, total)
+	}
+}
+
+func TestConcurrentFileJobsCannotOverbookAggregateQuota(t *testing.T) {
+	s := resourceStore(t, domain.FileDiskReserve+1024*1024)
+	if err := s.SetAttachmentLimits(0, 10); err != nil {
+		t.Fatal(err)
+	}
+	jobs := make([]domain.FileJob, 4)
+	for i := range jobs {
+		job, err := s.BeginFileJob("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		jobs[i] = job
+	}
+	var wg sync.WaitGroup
+	var accepted atomic.Int32
+	for _, job := range jobs {
+		wg.Add(1)
+		go func(j domain.FileJob) {
+			defer wg.Done()
+			if j.Prepare(6) == nil {
+				accepted.Add(1)
+			}
+		}(job)
+	}
+	wg.Wait()
+	if accepted.Load() != 1 {
+		t.Fatalf("aggregate quota over/underbooked concurrent reservations: %d", accepted.Load())
+	}
+	for _, job := range jobs {
+		job.Close()
+	}
+	if s.fileBudget.quotaReserved != 0 {
+		t.Fatal("aggregate quota reservation leaked after cancellation")
+	}
+}
+
+func TestAggregateLimitFailsClosedWhenAttachmentUsageCannotBeMeasured(t *testing.T) {
+	dir := t.TempDir()
+	attachmentDir := filepath.Join(dir, "attachments")
+	if err := os.MkdirAll(filepath.Join(attachmentDir, strings.Repeat("c", 32)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(dir, Options{Debounce: time.Hour, FileSpace: func(string) (string, uint64, error) { return "volume", domain.FileDiskReserve + 1024*1024, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopHistoryWriter(t, s)
+	if err = s.SetAttachmentLimits(0, 1024); err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.BeginFileJob("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = job.Prepare(1)
+	job.Close()
+	var resource domain.FileResourceError
+	if !errors.As(err, &resource) || resource.Kind != "quota" {
+		t.Fatalf("uncertain usage did not fail closed: %v", err)
+	}
+}
+
 func TestMalformedAttachmentPolicyFailsClosedAndPreservesBytes(t *testing.T) {
 	dir := t.TempDir()
 	filename := filepath.Join(dir, "attachment-policy.json")

@@ -100,8 +100,8 @@ type AttachmentInventoryStore interface {
 	AttachmentInventory() (domain.AttachmentInventory, error)
 }
 type AttachmentPolicy interface {
-	AttachmentPolicy() int64
-	SetAttachmentPolicy(int64) error
+	AttachmentLimits() (int64, int64)
+	SetAttachmentLimits(int64, int64) error
 }
 type Service struct {
 	clearMu          sync.Mutex

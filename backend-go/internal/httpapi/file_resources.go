@@ -16,7 +16,7 @@ func fileError(w http.ResponseWriter, err error) {
 			w.Header().Set("Retry-After", "2")
 		case "disk":
 			code = http.StatusInsufficientStorage
-		case "limit":
+		case "limit", "quota":
 			code = http.StatusRequestEntityTooLarge
 		}
 	}
