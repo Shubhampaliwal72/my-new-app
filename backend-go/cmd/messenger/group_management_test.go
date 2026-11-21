@@ -142,6 +142,76 @@ func TestAuthenticatedGroupManagementAndLocalDeletion(t *testing.T) {
 	}
 }
 
+func TestSecureGroupAnnouncementsAreOwnerOnlyBoundedAndRateLimited(t *testing.T) {
+	a, b := securityFixture(t), securityFixture(t)
+	g := managedGroup(t, a, b)
+	announcement, err := a.e.messages.SendGroupMessage(g.ID, domain.GroupSendRequest{ID: "group-notice-1", Body: "Studio closes at five", Kind: "announcement"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if announcement.Kind != "announcement" || announcement.Status != "SENDING" {
+		t.Fatalf("unexpected announcement state: %+v", announcement)
+	}
+	secureWait(t, func() bool {
+		record, ok := b.e.store.GetGroupRecord(g.ID)
+		if !ok {
+			return false
+		}
+		for _, message := range record.Messages {
+			if message.ID == announcement.ID {
+				return message.Kind == "announcement" && message.Body == announcement.Body
+			}
+		}
+		return false
+	})
+	ownerRecord, _ := a.e.store.GetGroupRecord(g.ID)
+	var sentWire *domain.MessagePayload
+	for _, wire := range ownerRecord.Outbox {
+		if wire.GroupEnvelope != nil && wire.GroupEnvelope.Message != nil && wire.GroupEnvelope.Message.ID == announcement.ID {
+			sentWire = wire
+			break
+		}
+	}
+	if sentWire == nil {
+		t.Fatal("durable announcement delivery was not saved")
+	}
+	sentWire.AuthenticatedDeviceID = a.e.security.Identity.ID
+	if err := b.e.messages.ReceiveGroupEnvelope(*sentWire, "127.0.0.1", "127.0.0.1"); err != nil {
+		t.Fatalf("duplicate announcement was not idempotent: %v", err)
+	}
+	secureWait(t, func() bool {
+		record, ok := a.e.store.GetGroupRecord(g.ID)
+		if !ok {
+			return false
+		}
+		for _, message := range record.Messages {
+			if message.ID == announcement.ID {
+				return message.Deliveries[b.e.store.GetSelfPeer().ID] == "DELIVERED"
+			}
+		}
+		return false
+	})
+	if _, err := b.e.messages.SendGroupMessage(g.ID, domain.GroupSendRequest{ID: "member-notice", Body: "Not owner", Kind: "announcement"}); err == nil {
+		t.Fatal("non-owner sent an announcement")
+	}
+	if _, err := a.e.messages.SendGroupMessage(g.ID, domain.GroupSendRequest{ID: "group-notice-2", Body: "Too soon", Kind: "announcement"}); err == nil {
+		t.Fatal("announcement cooldown was not enforced")
+	}
+	tooLong := strings.Repeat("x", 2001)
+	if _, err := a.e.messages.SendGroupMessage(g.ID, domain.GroupSendRequest{ID: "group-notice-long", Body: tooLong, Kind: "announcement"}); err == nil {
+		t.Fatal("oversized announcement was accepted")
+	}
+	if _, err := a.e.messages.SendGroupMessage(g.ID, domain.GroupSendRequest{ID: "group-notice-reply", Body: "No reply target", Kind: "announcement", ReplyToMessageID: "group-notice-1"}); err == nil {
+		t.Fatal("announcement with a reply target was accepted")
+	}
+	// A paired member cannot label an ordinary authenticated message as an announcement.
+	ownerRecord, _ = a.e.store.GetGroupRecord(g.ID)
+	forged := domain.MessagePayload{ID: "forged-announcement", AuthenticatedDeviceID: b.e.security.Identity.ID, GroupEnvelope: &domain.GroupEnvelope{Revision: ownerRecord.Group.Revision, GroupID: g.ID, ActorID: b.e.store.GetSelfPeer().ID, RecipientID: ownerRecord.SelfID, Kind: "message", Message: &domain.GroupMessage{ID: "forged-announcement", GroupID: g.ID, SenderID: b.e.store.GetSelfPeer().ID, SenderName: b.e.store.GetSelfPeer().DisplayName, Body: "Forged notice", Timestamp: time.Now().UnixMilli(), Kind: "announcement"}}}
+	if a.e.messages.ReceiveGroupEnvelope(forged, "127.0.0.1", "127.0.0.1") == nil {
+		t.Fatal("member-authored announcement was accepted")
+	}
+}
+
 func TestExpiredSecureInvitationNeedsExplicitOwnerResend(t *testing.T) {
 	a, b := securityFixture(t), securityFixture(t)
 	pairAllFixtures(t, a, b)

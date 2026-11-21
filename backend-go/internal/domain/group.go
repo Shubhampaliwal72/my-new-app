@@ -63,26 +63,6 @@ type GroupOwnershipTransition struct {
 	AuthorizationSignature string                 `json:"authorizationSignature,omitempty"`
 	AcceptanceSignature    string                 `json:"acceptanceSignature,omitempty"`
 }
-type GroupMessage struct {
-	DeleteOrigin     *EditOrigin       `json:"deleteOrigin,omitempty"`
-	DeleteProvenance *DeleteOriginal   `json:"deleteProvenance,omitempty"`
-	WithdrawalKey    string            `json:"withdrawalKey,omitempty"`
-	EditOrigin       *EditOrigin       `json:"editOrigin,omitempty"`
-	EditProvenance   *EditOriginal     `json:"editProvenance,omitempty"`
-	FileAttachment   *FileAttachment   `json:"fileAttachment,omitempty"`
-	ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
-	EditedAt         int64             `json:"editedAt,omitempty"`
-	ID               string            `json:"id"`
-	GroupID          string            `json:"groupId"`
-	SenderID         string            `json:"senderId"`
-	SenderName       string            `json:"senderName"`
-	Body             string            `json:"body"`
-	Timestamp        int64             `json:"timestamp"`
-	Outgoing         bool              `json:"outgoing"`
-	Read             bool              `json:"read"`
-	Status           string            `json:"status"`
-	Deliveries       map[string]string `json:"deliveries,omitempty"`
-}
 type GroupEnvelope struct {
 	Revision    uint64        `json:"revision,omitempty"`
 	GroupID     string        `json:"groupId"`
@@ -175,12 +155,6 @@ func DurableGroupControl(m *MessagePayload) bool {
 type CreateGroupRequest struct {
 	Name    string   `json:"name"`
 	Members []string `json:"members"`
-}
-type GroupSendRequest struct {
-	FileAttachment   *FileAttachment `json:"-"`
-	ReplyToMessageID string          `json:"replyToMessageId,omitempty"`
-	ID               string          `json:"id"`
-	Body             string          `json:"body"`
 }
 type GroupRepository interface {
 	ListGroupRecords() []GroupRecord

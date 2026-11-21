@@ -115,6 +115,14 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 		}
 	}
 	m := *e.Message
+	if m.Kind != "" && m.Kind != "announcement" {
+		return fmt.Errorf("unsupported group message kind")
+	}
+	if m.Kind == "announcement" {
+		if t.Security == nil || g.Group.SecurityVersion != 1 || e.ActorID != g.Group.OwnerID || m.FileAttachment != nil || m.ReplyToMessageID != "" || !validGroupText(m.Body, groupAnnouncementMaxRunes) {
+			return fmt.Errorf("announcement is not authorized or valid")
+		}
+	}
 	if t.Security != nil {
 		m.SenderName = name
 		// The TLS identity is already bound to the signed member above. A
@@ -144,8 +152,16 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 		return fmt.Errorf("invalid group message or membership")
 	}
 	for _, old := range g.Messages {
-		if old.ID == m.ID && (old.Body != m.Body || old.SenderID != m.SenderID || !reflect.DeepEqual(old.FileAttachment, m.FileAttachment)) {
-			return fmt.Errorf("group message ID conflicts with stored message")
+		if old.ID == m.ID {
+			if old.Body != m.Body || old.SenderID != m.SenderID || old.Kind != m.Kind || !reflect.DeepEqual(old.FileAttachment, m.FileAttachment) {
+				return fmt.Errorf("group message ID conflicts with stored message")
+			}
+			return nil
+		}
+	}
+	if m.Kind == "announcement" {
+		if last := lastGroupAnnouncement(g); last > 0 && m.Timestamp-last < groupAnnouncementCooldown.Milliseconds() {
+			return fmt.Errorf("announcement rate limit exceeded")
 		}
 	}
 	if len(m.ReplyToMessageID) > 200 {

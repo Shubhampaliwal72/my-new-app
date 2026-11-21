@@ -75,14 +75,15 @@ export function useGroups(activeTab: ActiveTab, setActiveTab: (tab: ActiveTab) =
     }else setGroups(previous=>previous.map(group=>group.id===id?updated:group));
     await reload();
   };
-  const send = async (body: string, original?: GroupMessage,replyToMessageId?:string) => {
+  const send = async (body: string, original?: GroupMessage,replyToMessageId?:string,kind?:'announcement') => {
     const group = groups.find(group => group.id === selectedId);
     if (!group || groupState(group)!=='active' || !body.trim() || body.length > 20000) return;
     const id = original?.id || crypto.randomUUID();
-    const optimistic: GroupMessage = original ? { ...original, status: 'SENDING', errorMessage: undefined } : { id,replyToMessageId, groupId: group.id, senderId: group.selfId, senderName: 'You', body, timestamp: Date.now(), outgoing: true, read: true, status: 'SENDING', deliveries: Object.fromEntries(group.members.filter(member => member.id !== group.selfId).map(member => [member.id, 'SENDING'])) };
+    const messageKind=original?.kind||kind;
+    const optimistic: GroupMessage = original ? { ...original, status: 'SENDING', errorMessage: undefined } : { kind:messageKind,id,replyToMessageId, groupId: group.id, senderId: group.selfId, senderName: 'You', body, timestamp: Date.now(), outgoing: true, read: true, status: 'SENDING', deliveries: Object.fromEntries(group.members.filter(member => member.id !== group.selfId).map(member => [member.id, 'SENDING'])) };
     setHistories(previous => ({ ...previous, [group.id]: mergeGroupMessage(previous[group.id] || [], optimistic) }));
     try {
-      const message = await groupsApi.send(group.id, id, body,original?.replyToMessageId||replyToMessageId);
+      const message = await groupsApi.send(group.id, id, body,original?.replyToMessageId||replyToMessageId,messageKind);
       if (mounted.current) setHistories(previous => ({ ...previous, [group.id]: mergeGroupMessage(previous[group.id] || [], message) }));
       void reload();
     } catch (failure) {

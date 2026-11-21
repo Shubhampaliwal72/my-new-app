@@ -32,6 +32,7 @@ func validGroupMessageID(id string) bool {
 	}
 	return true
 }
+
 func (t *Service) groupChanged(id string) {
 	t.Publisher.BroadcastTopic("/topic/groups", map[string]string{"groupId": id})
 }
@@ -143,8 +144,14 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 	if t.Groups == nil {
 		return domain.GroupMessage{}, fmt.Errorf("groups unavailable")
 	}
-	if !validGroupMessageID(req.ID) || !validGroupText(req.Body, 20000) {
+	if !validGroupMessageID(req.ID) || !validGroupText(req.Body, 20000) || req.Kind != "" && req.Kind != "announcement" {
 		return domain.GroupMessage{}, fmt.Errorf("use a valid message ID and 1–20,000 characters")
+	}
+	if req.Kind == "announcement" && (!validGroupText(req.Body, groupAnnouncementMaxRunes)) {
+		return domain.GroupMessage{}, fmt.Errorf("announcements must be 1–2,000 characters")
+	}
+	if req.Kind == "announcement" && (req.FileAttachment != nil || req.ReplyToMessageID != "") {
+		return domain.GroupMessage{}, fmt.Errorf("announcements cannot include attachments or replies")
 	}
 	if req.FileAttachment != nil {
 		if err := req.FileAttachment.Validate(); err != nil {
@@ -168,15 +175,25 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 			return domain.GroupMessage{}, err
 		}
 	}
+	if req.Kind == "announcement" {
+		if t.Security == nil || g.Group.SecurityVersion != 1 || g.SelfID != g.Group.OwnerID {
+			return domain.GroupMessage{}, fmt.Errorf("only the owner of an accepted secure group can send announcements")
+		}
+	}
 	for _, old := range g.Messages {
 		if old.ID == req.ID {
-			if !old.Outgoing || old.Body != req.Body {
+			if !old.Outgoing || old.Body != req.Body || old.Kind != req.Kind {
 				return domain.GroupMessage{}, fmt.Errorf("message ID already exists")
 			}
 			if req.FileAttachment != nil && (old.FileAttachment == nil || *old.FileAttachment != *req.FileAttachment) {
 				return domain.GroupMessage{}, fmt.Errorf("message attachment conflicts with stored message")
 			}
 			return t.retryGroupMessage(g, old)
+		}
+	}
+	if req.Kind == "announcement" {
+		if last := lastGroupAnnouncement(g); last > 0 && time.Since(time.UnixMilli(last)) < groupAnnouncementCooldown {
+			return domain.GroupMessage{}, fmt.Errorf("please wait before sending another group announcement")
 		}
 	}
 	if req.ReplyToMessageID != "" {
@@ -188,7 +205,7 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 			return domain.GroupMessage{}, fmt.Errorf("original message is not in this group")
 		}
 	}
-	message := domain.GroupMessage{ReplyToMessageID: req.ReplyToMessageID, ID: req.ID, GroupID: id, SenderID: g.SelfID, SenderName: t.Store.GetSelfPeer().DisplayName, Body: req.Body, Timestamp: time.Now().UnixMilli(), Outgoing: true, Read: true, Status: "SENDING", Deliveries: make(map[string]string)}
+	message := domain.GroupMessage{Kind: req.Kind, ReplyToMessageID: req.ReplyToMessageID, ID: req.ID, GroupID: id, SenderID: g.SelfID, SenderName: t.Store.GetSelfPeer().DisplayName, Body: req.Body, Timestamp: time.Now().UnixMilli(), Outgoing: true, Read: true, Status: "SENDING", Deliveries: make(map[string]string)}
 	var envelopes []*domain.MessagePayload
 	message.FileAttachment = req.FileAttachment
 	if t.Security != nil && message.FileAttachment == nil {

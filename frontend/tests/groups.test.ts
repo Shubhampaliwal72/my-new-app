@@ -19,6 +19,13 @@ test('group message merges retain independent delivery acknowledgements and stab
   assert.equal(merged.length, 1); assert.equal(merged[0].status, 'DELIVERED'); assert.equal(merged[0].deliveries.peer, 'DELIVERED');
   assert.equal(readGroupMessage({ ...message, outgoing: 'yes' }), null);
 });
+test('announcement message kind is recognized only with bounded text and no attachment',()=>{
+ const announcement=readGroupMessage({id:'notice-1',groupId:group.id,senderId:'me',senderName:'Me',body:'Studio closes at five',timestamp:1,outgoing:true,read:true,status:'SENDING',kind:'announcement'});
+ assert.equal(announcement?.kind,'announcement');
+ assert.equal(readGroupMessage({...announcement,body:'x'.repeat(2001)}),null);
+ assert.equal(readGroupMessage({...announcement,kind:'unknown'}),null);
+ assert.equal(readGroupMessage({...announcement,fileAttachment:{id:'file',name:'x',size:1}}),null);
+});
 test('group management views retain inactive history and validate revisions and owner membership',()=>{
  const one={...group,revision:2,state:'removed',selfId:'peer',members:[group.members[0]]};
  assert.equal(readGroup(one)?.state,'removed');
