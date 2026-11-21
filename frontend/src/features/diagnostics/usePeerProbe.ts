@@ -7,7 +7,7 @@ import type { usePeers } from '../contacts/usePeers';
 
 type Options = Pick<ReturnType<typeof usePeers>, 'myProfile'>;
 
-export function usePeerProbe({ myProfile }: Options) {
+export function usePeerProbe(_options: Options) {
   const [diagnosePeerModal, setDiagnosePeerModal] = useState<Peer | null>(null);
 
   const [isProbingPeer, setIsProbingPeer] = useState(false);
@@ -20,8 +20,6 @@ export function usePeerProbe({ myProfile }: Options) {
     error?: string | null;
     code?: string;
     message?: string;
-    localIp?: string;
-    subnetMatch?: boolean;
   } | null>(null);
 
   const [copiedDiagCommand, setCopiedDiagCommand] = useState(false);
@@ -39,26 +37,13 @@ export function usePeerProbe({ myProfile }: Options) {
       const targetPort = targetPeer.tcpPort || CONFIG.tcpMessagePort;
       const res = await messengerApi.probePeer(targetPeer.ipAddress, targetPort);
 
-      const localIp = myProfile.ipAddress || '127.0.0.1';
-      const targetIp = targetPeer.ipAddress;
-      const localSubnet = localIp.split('.').slice(0, 3).join('.');
-      const targetSubnet = targetIp.split('.').slice(0, 3).join('.');
-      const subnetMatch =
-        localIp !== '127.0.0.1' && targetIp !== '127.0.0.1' && localSubnet === targetSubnet;
-
-      setProbeResult({
-        ...res,
-        localIp,
-        subnetMatch,
-      });
+      setProbeResult(res);
     } catch (err: unknown) {
       setProbeResult({
         success: false,
         host: targetPeer.ipAddress,
         port: targetPeer.tcpPort || CONFIG.tcpMessagePort,
         error: errorMessage(err, 'Probe execution failed'),
-        localIp: myProfile.ipAddress,
-        subnetMatch: false,
       });
     } finally {
       setIsProbingPeer(false);

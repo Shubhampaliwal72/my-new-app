@@ -23,8 +23,9 @@ export function useManualPeer({ manualIp, manualPort, manualName, setPeers, setS
       displayName: manualName.trim() || `Device-${cleanIp}`,
       ipAddress: cleanIp,
       tcpPort: port,
-      status: 'ONLINE',
-      lastSeenEpochMs: Date.now(),
+      // Manual entry records an endpoint, not a successful connection.
+      status: 'OFFLINE',
+      lastSeenEpochMs: 0,
       deviceType: 'laptop',
     };
 

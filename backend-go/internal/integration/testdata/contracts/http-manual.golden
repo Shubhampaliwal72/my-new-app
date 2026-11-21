@@ -4,7 +4,7 @@
     "id": "string:\u003cvolatile\u003e",
     "ipAddress": "string:\u003cvolatile\u003e",
     "lastSeenEpochMs": "number",
-    "status": "string:ONLINE",
+    "status": "string:OFFLINE",
     "tcpPort": "number"
   },
   "contentType": "application/json",

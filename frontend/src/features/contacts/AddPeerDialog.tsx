@@ -4,7 +4,7 @@ import type { usePreferences } from '../settings/usePreferences';
 import type { useManualPeer } from './useManualPeer';
 type Props = Pick<ReturnType<typeof usePreferences>, 'setIsAddPeerOpen' | 'manualIp' | 'setManualIp' | 'manualPort' | 'setManualPort' | 'manualName' | 'setManualName'> & Pick<ReturnType<typeof useManualPeer>, 'handleAddManualPeer'>;
 export default function AddPeerDialog({ setIsAddPeerOpen, manualIp, setManualIp, manualPort, setManualPort, manualName, setManualName, handleAddManualPeer }: Props) {
-  return <Dialog title="Add a device" description="Connect to someone on the same local network." onClose={() => setIsAddPeerOpen(false)}>
+  return <Dialog title="Add a device" description="Connect over a reachable network. For routed or VPN connections, enter the other device’s address." onClose={() => setIsAddPeerOpen(false)}>
     <form onSubmit={handleAddManualPeer} className="ui-form">
       <label className="ui-field">Network address<input value={manualIp} onChange={event => setManualIp(event.target.value)} required placeholder="192.168.1.75" autoComplete="off" />
       </label>

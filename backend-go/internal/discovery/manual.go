@@ -19,12 +19,17 @@ func (s *ManualStrategy) Discover(ctx context.Context, request Request) *domain.
 	}
 	peerID := fmt.Sprintf("%s:%d", req.IPAddress, req.TCPPort)
 	peer := &domain.Peer{
-		ID:              peerID,
-		DisplayName:     req.DisplayName,
-		IPAddress:       req.IPAddress,
-		TCPPort:         req.TCPPort,
-		Status:          "ONLINE",
-		LastSeenEpochMs: time.Now().UnixMilli(),
+		ID:          peerID,
+		DisplayName: req.DisplayName,
+		IPAddress:   req.IPAddress,
+		TCPPort:     req.TCPPort,
+		Status:      "OFFLINE",
+	}
+	// Keep a known liveness observation when the same endpoint is added again;
+	// otherwise the explicit TCP probe below is the first evidence of reachability.
+	if existing, ok := store.View().Lookup(peerID); ok {
+		peer.Status = existing.Status
+		peer.LastSeenEpochMs = existing.LastSeenEpochMs
 	}
 	store.UpsertPeer(peer)
 	udpService.SendDirectPresence(req.IPAddress, "HELLO")

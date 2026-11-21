@@ -1,4 +1,4 @@
-import { Activity, AlertCircle, AlertTriangle, Check, CheckCheck, Loader2, RefreshCw, Terminal, X } from "lucide-react";
+import { Activity, AlertCircle, AlertTriangle, CheckCheck, Loader2, RefreshCw, Terminal, X } from "lucide-react";
 import { CONFIG } from "../../config/env";
 import { useTimeouts } from '../../utils/useTimeouts';
 import type { usePeers } from '../contacts/usePeers';
@@ -6,7 +6,7 @@ import type { usePreferences } from '../settings/usePreferences';
 import type { usePeerProbe } from './usePeerProbe';
 
 type Props = Pick<ReturnType<typeof usePreferences>, 'isLight'>
-  & Pick<ReturnType<typeof usePeerProbe>, 'diagnosePeerModal' | 'setDiagnosePeerModal' | 'probeResult' | 'isProbingPeer' | 'setCopiedDiagCommand' | 'copiedDiagCommand' | 'setCopiedTestNetCommand' | 'copiedTestNetCommand' | 'handleRunPeerDiagnostic'>
+  & Pick<ReturnType<typeof usePeerProbe>, 'diagnosePeerModal' | 'setDiagnosePeerModal' | 'probeResult' | 'isProbingPeer' | 'setCopiedTestNetCommand' | 'copiedTestNetCommand' | 'handleRunPeerDiagnostic'>
   & Pick<ReturnType<typeof usePeers>, 'myProfile'>;
 
 export default function PeerDiagnosticDialog({
@@ -16,8 +16,6 @@ export default function PeerDiagnosticDialog({
   myProfile,
   probeResult,
   isProbingPeer,
-  setCopiedDiagCommand,
-  copiedDiagCommand,
   setCopiedTestNetCommand,
   copiedTestNetCommand,
   handleRunPeerDiagnostic
@@ -70,18 +68,8 @@ export default function PeerDiagnosticDialog({
             </span>
           </div>
           <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/50 dark:border-white/5">
-            <span className="text-muted font-medium">Subnet Match Check</span>
-            {probeResult?.subnetMatch ? (
-              <span className="text-highlight font-semibold flex items-center gap-1 text-[11px]">
-                <Check className="w-3.5 h-3.5 text-highlight" />
-                Same Subnet ({myProfile.ipAddress?.split('.').slice(0, 3).join('.')}.x)
-              </span>
-            ) : (
-              <span className="text-warning font-semibold flex items-center gap-1 text-[11px]">
-                <AlertTriangle className="w-3.5 h-3.5 text-warning" />
-                Subnet Mismatch!
-              </span>
-            )}
+            <span className="text-muted font-medium">Probe scope</span>
+            <span className="text-secondary text-[11px]">TCP reachability only</span>
           </div>
         </div>
 
@@ -110,13 +98,13 @@ export default function PeerDiagnosticDialog({
               <div className="space-y-1 min-w-0">
                 <div className="text-xs font-bold font-sans">
                   {probeResult.success
-                    ? `TCP Handshake Successful (${probeResult.latencyMs && probeResult.latencyMs < 4000 ? probeResult.latencyMs : 2}ms)`
-                    : `TCP Port ${diagnosePeerModal.tcpPort || 8889} Unreachable (${probeResult.code || 'TIMED OUT'})`}
+                    ? `TCP port ${diagnosePeerModal.tcpPort || CONFIG.tcpMessagePort} accepted a connection${Number.isFinite(probeResult.latencyMs) ? ` (${Math.round(probeResult.latencyMs!)} ms)` : ''}`
+                    : `TCP port ${diagnosePeerModal.tcpPort || CONFIG.tcpMessagePort} did not accept a connection (${probeResult.code || 'NO RESPONSE'})`}
                 </div>
                 <p className="text-[11px] leading-relaxed opacity-90 font-mono break-words">
                   {probeResult.success
-                    ? `Target machine acknowledged the TCP port ${diagnosePeerModal.tcpPort || 8889} connection. Network transport is operational with low latency.`
-                    : (probeResult.error || probeResult.message || 'Connection attempt timed out with no response.')}
+                    ? 'This confirms that a TCP listener is reachable at this address. It does not verify Lymora authentication, device identity, or message delivery.'
+                    : (probeResult.error || probeResult.message || 'No TCP response was received. Check that the target is reachable and the app is listening.')}
                 </p>
               </div>
             </div>
@@ -129,48 +117,17 @@ export default function PeerDiagnosticDialog({
                   <span>Why did this fail &amp; How to fix it:</span>
                 </div>
 
-                {/* Scenario 1: Subnet Mismatch */}
-                {!probeResult.subnetMatch && (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 space-y-1">
-                    <span className="font-semibold text-warning block">1. Network / Hotspot Mismatch:</span>
-                    <p className="text-[11px] opacity-90">
-                      Your PC is on <code className="font-mono font-bold text-white bg-black/30 px-1 py-0.5 rounded">{myProfile.ipAddress}</code>, but the target device is on <code className="font-mono font-bold text-white bg-black/30 px-1 py-0.5 rounded">{diagnosePeerModal.ipAddress}</code>.
-                      Verify both computers are connected to the exact same Wi-Fi or mobile hotspot.
-                    </p>
-                  </div>
-                )}
-
-                {/* Scenario 2: Firewall Blocking TCP 8889 */}
-                <div className="p-3 rounded-xl bg-black/20 border border-amber-500/20 space-y-2">
-                  <span className="font-semibold text-warning block">2. Windows Firewall on Remote PC:</span>
-                  <p className="text-[11px] opacity-90">
-                    Even if Test-NetConnection previously passed, Windows Firewall on the remote PC may be dropping inbound connections for this specific network profile.
-                    Run this command on the <b>OTHER PC ({diagnosePeerModal.displayName})</b> in Administrator PowerShell:
-                  </p>
-                  <div className="p-2.5 rounded-lg bg-black/50 border border-white/10 font-mono text-[10px] text-highlight break-all select-all flex items-center justify-between gap-2">
-                    <span>{`netsh advfirewall firewall add rule name="${CONFIG.appName} TCP 8889" dir=in action=allow protocol=TCP localport=8889 profile=any`}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                          navigator.clipboard.writeText('netsh advfirewall firewall add rule name="Lymora TCP 8889" dir=in action=allow protocol=TCP localport=8889 profile=any');
-                        }
-                        setCopiedDiagCommand(true);
-                        schedule(() => setCopiedDiagCommand(false), 2500);
-                      }}
-                      className="p-1 px-2 rounded bg-white/10 hover:bg-white/20 text-white font-sans text-[10px] cursor-pointer shrink-0 transition-colors"
-                    >
-                      {copiedDiagCommand ? 'Copied!' : 'Copy'}
-                    </button>
-                  </div>
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 space-y-1">
+                  <span className="font-semibold text-warning block">Check the target device</span>
+                  <p className="text-[11px] opacity-90">Confirm Lymora is open on {diagnosePeerModal.displayName} and that this address and port are current.</p>
                 </div>
-
-                {/* Scenario 3: Target App Not Running */}
                 <div className="p-3 rounded-xl bg-black/20 border border-amber-500/20 space-y-1">
-                  <span className="font-semibold text-warning block">3. Target App Must Be Running:</span>
-                  <p className="text-[11px] opacity-90">
-                    The {CONFIG.appName} application must be running on the other computer so that port 8889 is actively listening.
-                  </p>
+                  <span className="font-semibold text-warning block">Check the route and firewall</span>
+                  <p className="text-[11px] opacity-90">Devices can communicate across different subnets when routing and firewall rules allow it. Broadcast discovery does not cross most routers, so add the device by its reachable address when needed. On Windows, review the target PC’s firewall settings for Lymora on the network profile you trust; avoid broad rules that expose the port on every profile.</p>
+                </div>
+                <div className="p-3 rounded-xl bg-black/20 border border-amber-500/20 space-y-1">
+                  <span className="font-semibold text-warning block">If the TCP test succeeds but messaging fails</span>
+                  <p className="text-[11px] opacity-90">Use the in-app connection status and device-trust diagnostics. A successful port probe does not establish an authenticated Lymora session.</p>
                 </div>
               </div>
             )}
