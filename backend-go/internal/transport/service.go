@@ -3,6 +3,7 @@ package transport
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"github.com/yourname/messenger-backend/internal/config"
 	"github.com/yourname/messenger-backend/internal/diagnostics"
 	"github.com/yourname/messenger-backend/internal/domain"
@@ -57,9 +58,62 @@ type Service struct {
 	inboundFiles   map[string]*activeInboundFile
 }
 
+type resumableReceiveStore interface {
+	Transfer(string) (domain.TransferRecord, bool)
+	CreateTransfer(domain.TransferRecord) error
+	ResumeTransfer(string) error
+	OpenTransferReceive(string) (domain.TransferCheckpoint, error)
+	MarkTransferPublishing(string) error
+	SetTransferState(string, string, string) error
+	ApplyTransferControl(string, string, domain.TransferControl) (string, error)
+	CommitIncomingTransfer(string, *domain.MessagePayload, string) error
+}
+
+type resumableTransferStore interface {
+	ResumableTransferViews(string) []domain.TransferView
+}
+
+type resumableSettingsStore interface {
+	TransferBudget() int64
+	SetTransferBudget(int64) error
+	DiscardTransferPartial(string, string) error
+}
+
 func New(cfg config.Config, store PeerStore, log *diagnostics.Log) *Service {
 	files, _ := store.(domain.AttachmentRepository)
 	return &Service{Cfg: cfg, Store: store, Diagnostics: log, StopChan: make(chan struct{}), Files: files, inboundFiles: make(map[string]*activeInboundFile)}
+}
+
+func (t *Service) ResumableTransferViews(conversation string) []domain.TransferView {
+	store, ok := t.Store.(resumableTransferStore)
+	if !ok {
+		return []domain.TransferView{}
+	}
+	return store.ResumableTransferViews(conversation)
+}
+
+func (t *Service) TransferBudget() int64 {
+	store, ok := t.Store.(resumableSettingsStore)
+	if !ok {
+		return domain.TransferDefaultBudget
+	}
+	return store.TransferBudget()
+}
+
+func (t *Service) SetTransferBudget(bytes int64) error {
+	store, ok := t.Store.(resumableSettingsStore)
+	if !ok {
+		return fmt.Errorf("resumable file storage unavailable")
+	}
+	return store.SetTransferBudget(bytes)
+}
+
+func (t *Service) DiscardTransfer(id, conversation string) error {
+	store, ok := t.Store.(resumableSettingsStore)
+	if !ok {
+		return fmt.Errorf("resumable file storage unavailable")
+	}
+	return store.DiscardTransferPartial(id, conversation)
 }
 
 type activeInboundFile struct {

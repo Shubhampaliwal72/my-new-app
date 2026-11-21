@@ -17,6 +17,8 @@ type MessagePayload struct {
 	ReplyToMessageID          string          `json:"replyToMessageId,omitempty"`
 	EditedAt                  int64           `json:"editedAt,omitempty"`
 	GroupEnvelope             *GroupEnvelope  `json:"groupEnvelope,omitempty"`
+	TransferID                string          `json:"transferId,omitempty"`
+	TransferOccurrence        string          `json:"transferOccurrence,omitempty"`
 	GroupID                   string          `json:"groupId,omitempty"`
 	GroupName                 string          `json:"groupName,omitempty"`
 	FileAttachment            *FileAttachment `json:"fileAttachment,omitempty"`

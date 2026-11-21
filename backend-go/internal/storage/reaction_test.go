@@ -182,7 +182,7 @@ func TestSharedReactionMigrationBackupAndFailurePreserveOriginal(t *testing.T) {
 			defer stopClearStore(loaded)
 			var upgraded historySnapshot
 			written, _ := os.ReadFile(path)
-			if json.Unmarshal(written, &upgraded) != nil || upgraded.SchemaVersion != 8 || validateReactionState(&upgraded) != nil || validatePinState(&upgraded) != nil {
+			if json.Unmarshal(written, &upgraded) != nil || upgraded.SchemaVersion != historySchemaVersion || validateReactionState(&upgraded) != nil || validatePinState(&upgraded) != nil {
 				t.Fatal("reaction schema migration did not commit")
 			}
 			bytes, _ := os.ReadFile(backup)

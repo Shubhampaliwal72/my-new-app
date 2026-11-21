@@ -23,14 +23,17 @@ func (t *Service) commitGroupState(g domain.GroupRecord, controls []*domain.Mess
 	return nil
 }
 
-func (t *Service) groupControl(g domain.GroupRecord, member domain.GroupMember, kind string) *domain.MessagePayload {
-	wire := t.groupEnvelope(g, member, "invite", nil)
+func (t *Service) groupControl(g domain.GroupRecord, member domain.GroupMember, kind string) (*domain.MessagePayload, error) {
+	wire, err := t.groupEnvelope(g, member, "invite", nil)
+	if err != nil {
+		return nil, err
+	}
 	wire.ID = g.Group.ID + ":" + kind + ":" + strconv.FormatUint(g.Group.Revision, 10) + ":" + member.ID
 	wire.GroupEnvelope.Kind = kind
 	if kind == "leave" {
 		wire.GroupEnvelope.Definition = nil
 	}
-	return wire
+	return wire, nil
 }
 
 // An owner serializes revisions, while every device authenticates the owner
@@ -87,7 +90,11 @@ func (t *Service) reviseGroup(g domain.GroupRecord, next domain.Group) error {
 				kind = "invite"
 			}
 		}
-		controls = append(controls, t.groupControl(g, targets[id], kind))
+		wire, err := t.groupControl(g, targets[id], kind)
+		if err != nil {
+			return err
+		}
+		controls = append(controls, wire)
 	}
 	return t.commitGroupState(g, controls)
 }
@@ -148,7 +155,11 @@ func (t *Service) ManageGroup(id string, req domain.ManageGroupRequest) (domain.
 		var controls []*domain.MessagePayload
 		for _, member := range g.Group.Members {
 			if member.ID == g.Group.OwnerID {
-				controls = append(controls, t.groupControl(g, member, "leave"))
+				wire, err := t.groupControl(g, member, "leave")
+				if err != nil {
+					return domain.GroupView{}, err
+				}
+				controls = append(controls, wire)
 			}
 		}
 		if err := t.commitGroupState(g, controls); err != nil {

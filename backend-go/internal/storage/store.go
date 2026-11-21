@@ -33,6 +33,9 @@ type Options struct {
 	HopCapacity     int
 }
 type Store struct {
+	transferMu      sync.Mutex
+	transferFaults  map[string]error
+	Transfers       *domain.TransferState
 	fileBudget      fileBudget
 	attachmentMu    sync.Mutex
 	Clear           *domain.ClearState

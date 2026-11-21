@@ -46,6 +46,9 @@ func (s *Store) historyTransaction(change func(*historySnapshot) (bool, error), 
 	if err = validatePinState(d); err != nil {
 		return err
 	}
+	if err = d.Transfers.Validate(); err != nil {
+		return err
+	}
 	if err = s.writeSnapshotTo(d, s.PersistenceWriter.DataFile); err != nil {
 		return fmt.Errorf("could not commit history state; no completion acknowledged: %w", err)
 	}
@@ -54,5 +57,6 @@ func (s *Store) historyTransaction(change func(*historySnapshot) (bool, error), 
 	s.SharedDeletes = d.SharedDeletes
 	s.SharedReactions = d.SharedReactions
 	s.SharedPins = d.SharedPins
+	s.Transfers = d.Transfers
 	return nil
 }

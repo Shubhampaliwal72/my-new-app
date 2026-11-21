@@ -84,6 +84,13 @@ type InboundFileTransfers interface {
 	InboundFileTransfers(string) []domain.InboundFileTransfer
 	CancelInboundFileTransfer(string, string) bool
 }
+type ResumableTransfers interface {
+	ResumableTransferViews(string) []domain.TransferView
+	ControlTransfer(string, string, string) error
+	TransferBudget() int64
+	SetTransferBudget(int64) error
+	DiscardTransfer(string, string) error
+}
 type Service struct {
 	clearMu        sync.Mutex
 	clearRequestMu sync.Mutex
@@ -107,4 +114,5 @@ type Service struct {
 	Log            Observer
 	WebSocket      WebSocket
 	InboundFiles   InboundFileTransfers
+	ResumableFiles ResumableTransfers
 }

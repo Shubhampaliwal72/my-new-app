@@ -59,8 +59,10 @@ func (s *Store) InsertGroupMessage(id string, message domain.GroupMessage, envel
 	if g.Outbox == nil {
 		g.Outbox = make(map[string]*domain.MessagePayload)
 	}
-	for _, m := range envelopes {
-		g.Outbox[m.ID] = domain.CopyGroupPayload(m)
+	for _, wire := range envelopes {
+		if wire != nil {
+			g.Outbox[wire.ID] = domain.CopyGroupPayload(wire)
+		}
 	}
 	s.Groups[id] = g
 	s.Mu.Unlock()

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 )
 
-const historySchemaVersion = 8
+const historySchemaVersion = 9
 
 type UnsupportedHistorySchemaError struct{ Version int }
 
@@ -34,6 +34,7 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 		s.SharedDeletes = domain.CopySharedDeletes(nil)
 		s.SharedReactions = domain.CopySharedReactions(nil)
 		s.SharedPins = domain.CopySharedPins(nil)
+		s.Transfers = domain.CopyTransfers(nil)
 		return err
 	}
 	if err != nil {
@@ -160,16 +161,17 @@ func (s *Store) LoadFromDisk() (loadErr error) {
 			return fmt.Errorf("preserve shared pin migration backup: %w", err)
 		}
 		dump.SharedPins = domain.CopySharedPins(nil)
-		dump.SchemaVersion = historySchemaVersion
+		dump.SchemaVersion = 8
 		if err := validatePinState(&dump); err != nil {
 			return err
-		}
-		if err := s.writeSnapshot(&dump); err != nil {
-			return fmt.Errorf("commit shared pin history migration: %w", err)
 		}
 	} else if err := validatePinState(&dump); err != nil {
 		return err
 	}
+	if err := s.initializeTransfers(&dump, version, data); err != nil {
+		return err
+	}
+	s.Transfers = dump.Transfers
 	s.SharedDeletes = dump.SharedDeletes
 	s.SharedEdits = dump.SharedEdits
 	s.SharedReactions = dump.SharedReactions

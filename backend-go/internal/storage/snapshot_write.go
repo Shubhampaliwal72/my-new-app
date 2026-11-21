@@ -23,6 +23,11 @@ func (s *Store) writeSnapshot(d *historySnapshot) error {
 }
 
 func (s *Store) writeSnapshotTo(d *historySnapshot, path string) error {
+	if d.SchemaVersion >= 9 {
+		if err := d.Transfers.Validate(); err != nil {
+			return err
+		}
+	}
 	data, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
 		return err

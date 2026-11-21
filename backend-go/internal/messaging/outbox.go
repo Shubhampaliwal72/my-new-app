@@ -89,7 +89,7 @@ func (obs *OutboxService) ProcessOutbox() {
 	}
 	state.Mu.RUnlock()
 	for _, m := range pending {
-		if m.CreatedAt > 0 && now-m.CreatedAt >= retryWindowMS(m) {
+		if m.TransferID == "" && m.CreatedAt > 0 && now-m.CreatedAt >= retryWindowMS(m) {
 			m.Status = "FAILED"
 			m.ErrorMessage = retryFailure(m)
 			obs.Store.UpdateMessage(m)

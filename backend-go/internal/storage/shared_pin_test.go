@@ -205,7 +205,7 @@ func TestSharedPinSchemaMigrationPreservesExactBackupAndRejectsConflict(t *testi
 			defer stopClearStore(loaded)
 			after, _ := os.ReadFile(path)
 			var upgraded historySnapshot
-			if json.Unmarshal(after, &upgraded) != nil || upgraded.SchemaVersion != 8 || validatePinState(&upgraded) != nil {
+			if json.Unmarshal(after, &upgraded) != nil || upgraded.SchemaVersion != historySchemaVersion || validatePinState(&upgraded) != nil {
 				t.Fatal("v8 pin migration did not validate")
 			}
 			saved, _ := os.ReadFile(backup)

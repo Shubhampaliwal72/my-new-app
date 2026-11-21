@@ -16,7 +16,7 @@ func (t *Service) deliverGroup(envelope *domain.MessagePayload, trace *diagnosti
 		return true, 0
 	}
 	*envelope = *stored
-	if !domain.DurableGroupControl(envelope) && time.Now().UnixMilli()-envelope.CreatedAt >= retryWindowMS(envelope) {
+	if envelope.TransferID == "" && !domain.DurableGroupControl(envelope) && time.Now().UnixMilli()-envelope.CreatedAt >= retryWindowMS(envelope) {
 		envelope.Status = "FAILED"
 		envelope.ErrorMessage = retryFailure(envelope)
 		t.Groups.UpdateGroupDelivery(envelope)

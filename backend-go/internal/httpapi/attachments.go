@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/yourname/messenger-backend/internal/domain"
 	"io"
@@ -8,6 +9,93 @@ import (
 	"net/http"
 	"strings"
 )
+
+func (h *Router) resumableTransfers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if h.Service.ResumableFiles == nil {
+		respond(w, []domain.TransferView{})
+		return
+	}
+	conversation := r.URL.Query().Get("conversation")
+	if conversation == "" || len(conversation) > 512 {
+		http.Error(w, "A valid conversation is required", http.StatusBadRequest)
+		return
+	}
+	respond(w, h.Service.ResumableFiles.ResumableTransferViews(conversation))
+}
+
+func (h *Router) resumableTransferSettings(w http.ResponseWriter, r *http.Request) {
+	if h.Service.ResumableFiles == nil {
+		http.NotFound(w, r)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		respond(w, map[string]int64{"budgetBytes": h.Service.ResumableFiles.TransferBudget()})
+	case http.MethodPut:
+		var request struct {
+			BudgetBytes int64 `json:"budgetBytes"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&request); err != nil || decoder.Decode(new(any)) != io.EOF || request.BudgetBytes < 0 || request.BudgetBytes > 1<<50 {
+			http.Error(w, "Invalid resume storage budget", http.StatusBadRequest)
+			return
+		}
+		if err := h.Service.ResumableFiles.SetTransferBudget(request.BudgetBytes); err != nil {
+			http.Error(w, "Could not save resume storage budget", http.StatusConflict)
+			return
+		}
+		respond(w, map[string]int64{"budgetBytes": h.Service.ResumableFiles.TransferBudget()})
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+func (h *Router) resumableTransfer(w http.ResponseWriter, r *http.Request) {
+	if h.Service.ResumableFiles == nil {
+		http.NotFound(w, r)
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/api/files/resumable/")
+	conversation := r.URL.Query().Get("conversation")
+	if id == "" || strings.Contains(id, "/") || conversation == "" || len(conversation) > 512 {
+		http.Error(w, "Invalid transfer scope", http.StatusBadRequest)
+		return
+	}
+	if r.Method == http.MethodDelete {
+		if err := h.Service.ResumableFiles.DiscardTransfer(id, conversation); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if !post(w, r) {
+		return
+	}
+	var req struct {
+		Action string `json:"action"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		http.Error(w, "Invalid transfer control", http.StatusBadRequest)
+		return
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		http.Error(w, "Invalid transfer control", http.StatusBadRequest)
+		return
+	}
+	if err := h.Service.ResumableFiles.ControlTransfer(id, conversation, req.Action); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	respond(w, map[string]string{"status": "confirmed"})
+}
 
 func (h *Router) inboundFileTransfers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {

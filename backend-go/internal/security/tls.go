@@ -98,9 +98,14 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 	m.raw[raw] = true
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); delete(m.raw, raw); m.mu.Unlock() }()
+	releaseHandshakeSlot := true
 	select {
 	case m.slots <- struct{}{}:
-		defer func() { <-m.slots }()
+		defer func() {
+			if releaseHandshakeSlot {
+				<-m.slots
+			}
+		}()
 	default:
 		return nil, fmt.Errorf("secure handshake capacity reached")
 	}
@@ -110,7 +115,7 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 			return nil, fmt.Errorf("secure protocol required")
 		}
 		protocol := hello.SupportedProtos[0]
-		if protocol != DataProtocol && protocol != PairProtocol && protocol != ProbeProtocol && protocol != ControlProtocol && protocol != EditProtocol && protocol != DeleteProtocol && protocol != ReactionProtocol && protocol != PinProtocol {
+		if protocol != DataProtocol && protocol != PairProtocol && protocol != ProbeProtocol && protocol != ControlProtocol && protocol != EditProtocol && protocol != DeleteProtocol && protocol != ReactionProtocol && protocol != PinProtocol && protocol != FileProtocol {
 			return nil, fmt.Errorf("unsupported secure protocol")
 		}
 		return m.tlsConfig(protocol, ""), nil
@@ -133,7 +138,7 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 		_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
 		_ = writeControl(conn, map[string]string{"name": m.Self().DisplayName})
 		return nil, fmt.Errorf("discovery control completed")
-	case DataProtocol, ControlProtocol, EditProtocol, DeleteProtocol, ReactionProtocol, PinProtocol:
+	case DataProtocol, ControlProtocol, EditProtocol, DeleteProtocol, ReactionProtocol, PinProtocol, FileProtocol:
 		guard, err := m.guard(conn, DeviceID(key))
 		if err != nil {
 			return nil, err
@@ -145,6 +150,22 @@ func (m *Manager) Accept(raw net.Conn) (net.Conn, error) {
 			return nil, fmt.Errorf("paired connection acknowledgement failed")
 		}
 		_ = guard.SetDeadline(time.Time{})
+		if conn.ConnectionState().NegotiatedProtocol == FileProtocol {
+			// The short handshake slot is returned before the dedicated stream is
+			// serviced; long transfers cannot starve new pairing/control handshakes.
+			<-m.slots
+			releaseHandshakeSlot = false
+			if m.FileHandler == nil {
+				_ = guard.Close()
+				return nil, fmt.Errorf("resumable file handling unavailable")
+			}
+			if err := m.FileHandler(guard, DeviceID(key)); err != nil {
+				_ = guard.Close()
+				return nil, err
+			}
+			_ = guard.Close()
+			return nil, fmt.Errorf("resumable file stream completed")
+		}
 		if conn.ConnectionState().NegotiatedProtocol == DeleteProtocol {
 			m.serveDelete(guard, DeviceID(key))
 			_ = guard.Close()

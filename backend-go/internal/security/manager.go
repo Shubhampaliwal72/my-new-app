@@ -20,6 +20,7 @@ type Manager struct {
 	PinHandler      func(domain.ClearContext, domain.PinRequest) (domain.PinReply, error)
 	EditHandler     func(domain.ClearContext, domain.EditRequest) (domain.EditReply, error)
 	ClearHandler    func(domain.ClearContext, domain.ClearRequest) (domain.ClearReply, error)
+	FileHandler     func(net.Conn, string) error
 	acceptWorkers   sync.WaitGroup
 	Identity        *Identity
 	Self            func() *domain.Peer

@@ -135,6 +135,11 @@
 .pending-files li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .pending-files small { margin-left: 10px; color: var(--muted); }
 .pending-file-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+.transfer-settings { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.transfer-settings summary { cursor: pointer; color: var(--fg); }
+.transfer-settings label { display: flex; align-items: center; gap: 8px; }
+.transfer-settings input { width: 88px; min-height: 30px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); color: var(--fg); }
+.transfer-settings small { flex-basis: 100%; margin: 0; }
 
 .raster-preview { display: grid; place-items: center; width: 100%; min-height: 100px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--inset); color: var(--muted); }
 .raster-preview img { max-width: 100%; max-height: 480px; object-fit: contain; }

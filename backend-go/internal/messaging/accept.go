@@ -107,6 +107,14 @@ func (t *Service) acceptMessage(id, target, body, kind string, accepted time.Tim
 			return nil, err
 		}
 		directDeleteProvenance(m, m.DeviceID, m.TargetDeviceID)
+		m.TransferID, err = domain.ClearID()
+		if err != nil {
+			return nil, err
+		}
+		m.TransferOccurrence, err = domain.ClearID()
+		if err != nil {
+			return nil, err
+		}
 	}
 	if strings.EqualFold(kind, "CLEAR_CHAT") {
 		if !t.Network.EnqueueMessage(m, trace) {
@@ -115,7 +123,24 @@ func (t *Service) acceptMessage(id, target, body, kind string, accepted time.Tim
 		trace.Mark("control_queued", "clear command is transient and never stored as a chat message")
 		return m, nil
 	}
-	t.Store.AddMessage(target, m)
+	preparedTransfer := false
+	if t.Security != nil && m.FileAttachment != nil {
+		preparer, ok := t.Store.(interface {
+			PrepareOutgoingFile(string, *domain.MessagePayload) error
+		})
+		if !ok {
+			return nil, fmt.Errorf("resumable file storage is unavailable")
+		}
+		if err := preparer.PrepareOutgoingFile(target, m); err != nil {
+			return nil, err
+		}
+		preparedTransfer = true
+	}
+	if preparedTransfer {
+		t.Store.PublishStored(m)
+	} else {
+		t.Store.AddMessage(target, m)
+	}
 	response := *m // The accepted response cannot race the worker's status updates.
 	t.Network.EnqueueMessage(m, trace)
 	trace.Mark("accepted_and_queued", "SENDING stored; saturated lanes are recovered by the outbox scanner")
@@ -146,7 +171,7 @@ func (t *Service) DeliverMessage(m *domain.MessagePayload, trace *diagnostics.Tr
 		return true, 0
 	}
 	now := time.Now().UnixMilli()
-	if m.CreatedAt > 0 && now-m.CreatedAt >= retryWindowMS(m) {
+	if m.TransferID == "" && m.CreatedAt > 0 && now-m.CreatedAt >= retryWindowMS(m) {
 		m.Status = "FAILED"
 		m.ErrorMessage = retryFailure(m)
 		t.Store.UpdateMessage(m)

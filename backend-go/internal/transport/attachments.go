@@ -17,6 +17,9 @@ const fileDeadline = 60 * time.Second
 // File bytes use a dedicated connection, never the message/heartbeat pool.
 // A PROBE/READY exchange prevents sending binary bytes to older text-only peers.
 func (t *Service) sendAttachment(address string, wire domain.MessagePayload, trace *diagnostics.Trace) error {
+	if wire.TransferID != "" {
+		return t.sendResumableAttachment(address, wire, trace)
+	}
 	if t.Files == nil {
 		return fmt.Errorf("file storage unavailable")
 	}

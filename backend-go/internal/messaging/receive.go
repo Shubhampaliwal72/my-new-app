@@ -18,6 +18,13 @@ func (t *Service) ClearMessages(peer string) { t.Store.ClearMessages(peer) }
 
 // StoreIncoming finishes normalization and memory insertion on the socket reader.
 func (t *Service) StoreIncoming(m domain.MessagePayload, remoteIP string, self *domain.Peer, trace *diagnostics.Trace) (domain.MessagePayload, bool) {
+	m = t.prepareIncoming(m, remoteIP, self, trace)
+	inserted := t.Store.InsertMemory(m.SenderPeerID, &m)
+	trace.Mark("memory_insert_completed", "ID-only dedup and owned memory insertion completed before ACK")
+	return m, inserted
+}
+
+func (t *Service) prepareIncoming(m domain.MessagePayload, remoteIP string, self *domain.Peer, trace *diagnostics.Trace) domain.MessagePayload {
 	port := m.TCPPort
 	if port <= 0 {
 		_, value, _ := net.SplitHostPort(m.SenderPeerID)
@@ -53,9 +60,25 @@ func (t *Service) StoreIncoming(m domain.MessagePayload, remoteIP string, self *
 		directEditProvenance(&m, m.AuthenticatedDeviceID, t.Security.Identity.ID)
 		directDeleteProvenance(&m, m.AuthenticatedDeviceID, t.Security.Identity.ID)
 	}
-	inserted := t.Store.InsertMemory(canonical, &m)
-	trace.Mark("memory_insert_completed", "ID-only dedup and owned memory insertion completed before ACK")
-	return m, inserted
+	return m
+}
+
+// CommitTransferMessage publishes a completed resumable file only after the
+// storage transaction commits both attachment reference and transfer outcome.
+func (t *Service) CommitTransferMessage(m domain.MessagePayload, remoteIP string, self *domain.Peer, trace *diagnostics.Trace, transferID string) (domain.MessagePayload, bool, error) {
+	m = t.prepareIncoming(m, remoteIP, self, trace)
+	repository, ok := t.Store.(interface {
+		CommitIncomingTransfer(string, *domain.MessagePayload, string) error
+	})
+	if !ok {
+		return m, false, fmt.Errorf("durable transfer history unavailable")
+	}
+	if err := repository.CommitIncomingTransfer(m.SenderPeerID, &m, transferID); err != nil {
+		return m, false, err
+	}
+	trace.Mark("transfer_history_committed", "verified attachment and message occurrence committed")
+	t.PublishIncoming(m)
+	return m, true, nil
 }
 func (t *Service) PublishIncoming(m domain.MessagePayload) {
 	ip, _, err := net.SplitHostPort(m.SenderPeerID)

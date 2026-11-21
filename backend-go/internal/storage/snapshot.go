@@ -6,6 +6,7 @@ import (
 )
 
 type historySnapshot struct {
+	Transfers       *domain.TransferState                         `json:"transfers"`
 	SharedDeletes   *domain.SharedDeleteState                     `json:"sharedDeletes"`
 	SharedReactions *domain.SharedReactionState                   `json:"sharedReactions"`
 	SharedPins      *domain.SharedPinState                        `json:"sharedPins"`
@@ -30,6 +31,7 @@ func (s *Store) snapshotHeader() *historySnapshot {
 
 // Caller owns Store.Mu. No live maps or message pointers escape into a candidate.
 func (s *Store) snapshotBody(d *historySnapshot) {
+	d.Transfers = domain.CopyTransfers(s.Transfers)
 	d.SharedDeletes = domain.CopySharedDeletes(s.SharedDeletes)
 	d.SharedReactions = domain.CopySharedReactions(s.SharedReactions)
 	d.SharedPins = domain.CopySharedPins(s.SharedPins)

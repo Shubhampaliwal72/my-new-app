@@ -48,6 +48,12 @@ func (s *Store) OpenAttachment(id string) (domain.FileAttachment, io.ReadCloser,
 	return meta, file, nil
 }
 func (s *Store) SaveAttachment(meta domain.FileAttachment, source io.Reader) (domain.FileAttachment, error) {
+	return s.saveAttachment(meta, source, nil)
+}
+
+// saveAttachment lets resumable publication persist its ownership marker while
+// holding the same no-overwrite lock used for the final attachment paths.
+func (s *Store) saveAttachment(meta domain.FileAttachment, source io.Reader, beforePublish func(string, domain.FileAttachment) error) (domain.FileAttachment, error) {
 	if err := meta.Validate(); err != nil {
 		return meta, err
 	}
@@ -118,6 +124,11 @@ func (s *Store) SaveAttachment(meta domain.FileAttachment, source io.Reader) (do
 			return meta, fmt.Errorf("attachment files already exist or cannot be checked; preserve them and review storage before retrying")
 		}
 	}
+	if beforePublish != nil {
+		if err = beforePublish(name, meta); err != nil {
+			return meta, err
+		}
+	}
 	if fault := s.Options.FileIOFault; fault != nil {
 		if err := fault("publish"); err != nil {
 			return meta, err
@@ -125,6 +136,11 @@ func (s *Store) SaveAttachment(meta domain.FileAttachment, source io.Reader) (do
 	}
 	if err = os.Rename(temporary.Name(), name); err != nil {
 		return meta, err
+	}
+	if fault := s.Options.FileIOFault; fault != nil {
+		if err = fault("publish-metadata"); err != nil {
+			return meta, err
+		}
 	}
 	encoded, err := json.Marshal(meta)
 	if err != nil {

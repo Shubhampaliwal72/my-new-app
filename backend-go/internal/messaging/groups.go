@@ -35,7 +35,7 @@ func validGroupMessageID(id string) bool {
 func (t *Service) groupChanged(id string) {
 	t.Publisher.BroadcastTopic("/topic/groups", map[string]string{"groupId": id})
 }
-func (t *Service) groupEnvelope(g domain.GroupRecord, member domain.GroupMember, kind string, message *domain.GroupMessage) *domain.MessagePayload {
+func (t *Service) groupEnvelope(g domain.GroupRecord, member domain.GroupMember, kind string, message *domain.GroupMessage) (*domain.MessagePayload, error) {
 	now := time.Now().UnixMilli()
 	e := &domain.GroupEnvelope{Revision: g.Group.Revision, GroupID: g.Group.ID, ActorID: g.SelfID, RecipientID: member.ID, Kind: kind, Message: message}
 	id := g.Group.ID + ":invite:" + member.ID
@@ -61,8 +61,22 @@ func (t *Service) groupEnvelope(g domain.GroupRecord, member domain.GroupMember,
 	if message != nil && message.FileAttachment != nil {
 		file := *message.FileAttachment
 		wire.FileAttachment = &file
+		if t.Security != nil {
+			var err error
+			wire.TransferID, err = domain.ClearID()
+			if err != nil {
+				return nil, err
+			}
+			wire.TransferOccurrence, err = domain.ClearID()
+			if err != nil {
+				return nil, err
+			}
+			if wire.DeviceID == "" || wire.TargetDeviceID == "" || wire.PairingID == "" {
+				return nil, fmt.Errorf("paired group file transfer unavailable")
+			}
+		}
 	}
-	return wire
+	return wire, nil
 }
 func (t *Service) enqueueGroup(envelopes []*domain.MessagePayload) {
 	for _, envelope := range envelopes {
@@ -108,7 +122,11 @@ func (t *Service) CreateGroup(req domain.CreateGroupRequest) (domain.GroupView, 
 	}
 	var envelopes []*domain.MessagePayload
 	for _, member := range members[1:] {
-		envelopes = append(envelopes, t.groupEnvelope(g, member, "invite", nil))
+		wire, err := t.groupEnvelope(g, member, "invite", nil)
+		if err != nil {
+			return domain.GroupView{}, err
+		}
+		envelopes = append(envelopes, wire)
 	}
 	if err := t.commitGroupState(g, envelopes); err != nil {
 		return domain.GroupView{}, err
@@ -187,13 +205,30 @@ func (t *Service) SendGroupMessage(id string, req domain.GroupSendRequest) (doma
 	for _, member := range g.Group.Members {
 		if member.ID != g.SelfID {
 			message.Deliveries[member.ID] = "SENDING"
-			envelopes = append(envelopes, t.groupEnvelope(g, member, "message", &message))
+			wire, err := t.groupEnvelope(g, member, "message", &message)
+			if err != nil {
+				return domain.GroupMessage{}, err
+			}
+			envelopes = append(envelopes, wire)
 		}
 	}
 	if len(envelopes) == 0 {
 		message.Status = "DELIVERED"
 	}
-	t.Groups.InsertGroupMessage(id, message, envelopes)
+	if !t.Groups.InsertGroupMessage(id, message, envelopes) {
+		return domain.GroupMessage{}, fmt.Errorf("could not save group message")
+	}
+	if t.Security != nil && message.FileAttachment != nil {
+		preparer, ok := t.Groups.(interface {
+			PrepareOutgoingGroupTransfers(string, []*domain.MessagePayload) error
+		})
+		if !ok {
+			return domain.GroupMessage{}, fmt.Errorf("resumable group transfer storage unavailable")
+		}
+		if err := preparer.PrepareOutgoingGroupTransfers(id, envelopes); err != nil {
+			return domain.GroupMessage{}, err
+		}
+	}
 	t.enqueueGroup(envelopes)
 	t.groupChanged(id)
 	return message, nil
@@ -232,7 +267,11 @@ func (t *Service) RetryGroupInvitations(id string) error {
 				continue
 			}
 		}
-		envelopes = append(envelopes, t.groupEnvelope(g, member, "invite", nil))
+		wire, err := t.groupEnvelope(g, member, "invite", nil)
+		if err != nil {
+			return err
+		}
+		envelopes = append(envelopes, wire)
 	}
 	if len(envelopes) == 0 {
 		return nil
