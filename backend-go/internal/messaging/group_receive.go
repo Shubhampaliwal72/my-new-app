@@ -56,6 +56,9 @@ func (t *Service) ReceiveGroupEnvelope(wire domain.MessagePayload, remoteIP, loc
 	t.AcceptMu.Lock()
 	defer t.AcceptMu.Unlock()
 	g, exists := t.Groups.GetGroupRecord(e.GroupID)
+	if e.Kind == "transfer-offer" || e.Kind == "transfer-accept" || e.Kind == "transfer-cancel" || e.Kind == "transfer-decline" {
+		return t.receiveOwnershipEnvelope(wire, g, exists)
+	}
 	if e.Kind == "update" || e.Kind == "leave" {
 		return t.receiveGroupControl(wire, g, exists)
 	}

@@ -29,6 +29,12 @@ test('group management views retain inactive history and validate revisions and 
  assert.equal(readGroup({...one,state:'invented'}),null);
  assert.equal(readGroup({...one,ownerId:'outsider'}),null);
 });
+test('group views parse pending ownership transfers and acknowledgement state',()=>{
+ const pending={...group,pendingTransfer:{previousOwnerId:'owner',successorId:'me',revision:3},transferAcceptancePending:true};
+ assert.deepEqual(readGroup(pending)?.pendingTransfer,pending.pendingTransfer);
+ assert.equal(readGroup(pending)?.transferAcceptancePending,true);
+ assert.equal(readGroup({...group,pendingTransfer:{previousOwnerId:'owner',successorId:'me',revision:-1}})?.pendingTransfer,undefined);
+});
 test('tooltips prefer the right, flip left at the right edge, and use vertical space when needed', () => {
   const box = { width: 120, height: 30 }, viewport = { width: 600, height: 400 };
   const anchor = { left: 10, right: 50, top: 100, bottom: 140, width: 40, height: 40 };

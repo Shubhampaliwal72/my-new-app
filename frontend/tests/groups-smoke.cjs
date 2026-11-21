@@ -47,8 +47,8 @@ module.exports = async function verifyGroups({ win, evaluate, waitFor, checks, g
   }
   await evaluate(() => document.querySelector('[aria-label="View group members"]').click());
   await waitFor(() => evaluate(() => document.querySelector('[role="dialog"]')?.textContent.includes('3 members')), 'clicking group members opens the member list');
-  if (!await evaluate(() => document.querySelector('[role="dialog"]')?.textContent.includes('Creator') && document.querySelectorAll('.group-member-row').length === 3)) throw new Error('Group member list is incomplete');
-  checks.push('member list shows all members and identifies the creator');
+  if (!await evaluate(() => document.querySelector('[role="dialog"]')?.textContent.includes('Owner') && document.querySelectorAll('.group-member-row').length === 3)) throw new Error('Group member list is incomplete');
+  checks.push('member list shows all members and identifies the owner');
   fs.writeFileSync(path.join(output, 'group-members.png'), (await capture()).toPNG());
   await evaluate(() => document.querySelector('[aria-label="Close dialog"]').click());
   const rounded = await evaluate(() => { const active = document.querySelector('.ui-nav-button[data-active=true] .ui-nav-icon'), style = getComputedStyle(active); return { radius: style.borderTopLeftRadius, other: style.borderBottomRightRadius, shadow: style.boxShadow }; });

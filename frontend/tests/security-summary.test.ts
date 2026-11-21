@@ -78,7 +78,7 @@ test('targeted privacy opens a signed member key and excludes unrelated comparis
 test('group details separate signed membership, invitation consent and unknown pairing',()=>{
   const group:Group={id:'a'.repeat(32),name:'Team',ownerId:'self',selfId:'self',createdAt:1,unread:0,invitations:{},securityVersion:1,revision:3,state:'invited',members:[{id:'self',displayName:'Me'},{id:target,deviceId:contact.deviceId,displayName:'Peer'}]};
   const html=renderToStaticMarkup(React.createElement(GroupSecurityDetails,{group,review:()=>{}}));
-  assert.match(html,/Creator-signed membership · revision 3/);
+  assert.match(html,/Owner-signed membership · revision 3/);
   assert.match(html,/invitation is not membership approval/);
   assert.match(html,/Checking pairing/);
   assert.match(html,/not MLS group encryption/);

@@ -14,11 +14,11 @@ func groupBytes(g domain.Group) []byte {
 	return domain.GroupSigningBytes(g)
 }
 
-// Only the original owner can sign membership revisions. Existing pinned
+// Only the current owner can sign membership revisions. Existing pinned
 // device identities are retained when members are offline.
 func (m *Manager) SignGroup(g *domain.Group, self string) error {
 	if g.OwnerID != self {
-		return fmt.Errorf("only the original local group creator can secure this group")
+		return fmt.Errorf("only the current local group owner can secure this group")
 	}
 	for i := range g.Members {
 		if g.Members[i].ID == self {
@@ -42,6 +42,88 @@ func (m *Manager) SignGroup(g *domain.Group, self string) error {
 	g.OwnerPublicKey = base64.StdEncoding.EncodeToString(m.Identity.key.Public().(ed25519.PublicKey))
 	g.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(m.Identity.key, groupBytes(*g)))
 	return m.ValidateGroup(*g)
+}
+
+// CreateOwnershipOffer signs a precisely scoped handoff with the current
+// owner's key. The successor must be an already paired group member.
+func (m *Manager) CreateOwnershipOffer(current domain.Group, next domain.Group, successorID string) (domain.Group, error) {
+	if err := m.ValidateGroup(current); err != nil {
+		return domain.Group{}, err
+	}
+	if current.OwnerID == "" || current.OwnerDeviceID != m.Identity.ID || successorID == current.OwnerID || next.Revision != current.Revision+1 || next.ID != current.ID {
+		return domain.Group{}, fmt.Errorf("invalid ownership transfer request")
+	}
+	var successor *domain.GroupMember
+	for i := range next.Members {
+		if next.Members[i].ID == successorID {
+			successor = &next.Members[i]
+			break
+		}
+	}
+	if successor == nil || successor.DeviceID == "" {
+		return domain.Group{}, fmt.Errorf("choose an existing paired group member as successor")
+	}
+	contact, ok := m.contact(successor.DeviceID)
+	if !ok || contact.DeviceID != successor.DeviceID {
+		return domain.Group{}, m.pairingRequired(successorID)
+	}
+	key, err := base64.StdEncoding.DecodeString(contact.PublicKey)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return domain.Group{}, fmt.Errorf("successor's saved device key is unavailable")
+	}
+	next.SecurityVersion = 1
+	next.OwnershipVersion = 1
+	next.Signature = ""
+	next.OwnerID = successor.ID
+	next.OwnerDeviceID = successor.DeviceID
+	next.OwnerPublicKey = contact.PublicKey
+	if current.OwnershipVersion == 0 {
+		next.OriginalOwnerID = current.OwnerID
+		next.OriginalOwnerDeviceID = current.OwnerDeviceID
+		next.OriginalOwnerPublicKey = current.OwnerPublicKey
+	} else {
+		next.OriginalOwnerID = current.OriginalOwnerID
+		next.OriginalOwnerDeviceID = current.OriginalOwnerDeviceID
+		next.OriginalOwnerPublicKey = current.OriginalOwnerPublicKey
+	}
+	operationID, err := domain.ClearID()
+	if err != nil {
+		return domain.Group{}, err
+	}
+	transition := domain.GroupOwnershipTransition{
+		OperationID: operationID,
+		GroupID:     current.ID, PreviousOwnerID: current.OwnerID, PreviousOwnerDeviceID: current.OwnerDeviceID,
+		PreviousOwnerPublicKey: current.OwnerPublicKey, SuccessorID: successor.ID, SuccessorDeviceID: successor.DeviceID,
+		SuccessorPublicKey: contact.PublicKey, FromRevision: current.Revision, Revision: next.Revision,
+	}
+	next.OwnershipTransitions = append(next.OwnershipTransitions, transition)
+	transition.Snapshot = domain.OwnershipSnapshot(next)
+	transition.AuthorizationSignature = base64.StdEncoding.EncodeToString(ed25519.Sign(m.Identity.key, domain.OwnershipTransitionSigningBytes(transition)))
+	next.OwnershipTransitions[len(next.OwnershipTransitions)-1] = transition
+	if err := domain.VerifyOwnershipOffer(current, next); err != nil {
+		return domain.Group{}, err
+	}
+	return next, nil
+}
+
+// AcceptOwnershipOffer signs both the successor's explicit acceptance and
+// the resulting group definition using the already paired device identity.
+func (m *Manager) AcceptOwnershipOffer(current, proposed domain.Group, selfID string) (domain.Group, error) {
+	if err := domain.VerifyOwnershipOffer(current, proposed); err != nil {
+		return domain.Group{}, err
+	}
+	transition := proposed.OwnershipTransitions[len(proposed.OwnershipTransitions)-1]
+	if transition.SuccessorDeviceID != m.Identity.ID || transition.SuccessorID != selfID {
+		return domain.Group{}, fmt.Errorf("ownership offer is addressed to another device")
+	}
+	accepted := domain.CopyGroup(proposed)
+	transition.AcceptanceSignature = base64.StdEncoding.EncodeToString(ed25519.Sign(m.Identity.key, domain.OwnershipTransitionSigningBytes(transition)))
+	accepted.OwnershipTransitions[len(accepted.OwnershipTransitions)-1] = transition
+	accepted.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(m.Identity.key, domain.GroupSigningBytes(accepted)))
+	if err := m.ValidateGroup(accepted); err != nil {
+		return domain.Group{}, err
+	}
+	return accepted, nil
 }
 func (m *Manager) ValidateGroup(g domain.Group) error {
 	if err := domain.VerifyGroupEvidence(g); err != nil {

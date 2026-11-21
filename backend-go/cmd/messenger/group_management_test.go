@@ -281,3 +281,231 @@ func TestGroupReinvitationRejectsOldDepartureAndClosedReopen(t *testing.T) {
 		t.Fatal("rejected update changed the closed group")
 	}
 }
+
+func TestGroupOwnershipTransferRequiresSuccessorAndSurvivesReplay(t *testing.T) {
+	a, b, c := securityFixture(t), securityFixture(t), securityFixture(t)
+	g := managedGroup(t, a, b, c)
+	aID, bID := a.e.store.GetSelfPeer().ID, b.e.store.GetSelfPeer().ID
+	oldRevision := g.Revision
+	g = changeGroup(t, a, g.ID, domain.ManageGroupRequest{Action: "transfer", Revision: g.Revision, SuccessorID: bID})
+	if g.OwnerID != aID || g.PendingTransfer == nil || g.PendingTransfer.SuccessorID != bID {
+		t.Fatal("sending an offer changed ownership before successor acceptance")
+	}
+	secureWait(t, func() bool {
+		record, ok := b.e.store.GetGroupRecord(g.ID)
+		return ok && record.PendingTransfer != nil
+	})
+	if err := a.e.store.PersistenceWriter.FlushAtomic(); err != nil {
+		t.Fatal(err)
+	}
+	ownerRestart := &storage.Store{DataFile: a.e.store.DataFile}
+	if err := ownerRestart.LoadFromDisk(); err != nil {
+		t.Fatal(err)
+	}
+	ownerAfterRestart, _ := ownerRestart.GetGroupRecord(g.ID)
+	if ownerAfterRestart.PendingTransfer == nil || ownerAfterRestart.PendingTransfer.OwnerID != bID {
+		t.Fatal("pending owner offer did not survive restart")
+	}
+	if err := b.e.store.PersistenceWriter.FlushAtomic(); err != nil {
+		t.Fatal(err)
+	}
+	successorRestart := &storage.Store{DataFile: b.e.store.DataFile}
+	if err := successorRestart.LoadFromDisk(); err != nil {
+		t.Fatal(err)
+	}
+	successorAfterRestart, _ := successorRestart.GetGroupRecord(g.ID)
+	if successorAfterRestart.PendingTransfer == nil || successorAfterRestart.PendingTransfer.OwnerID != bID {
+		t.Fatal("received offer did not survive restart")
+	}
+	if record, _ := b.e.store.GetGroupRecord(g.ID); record.Group.OwnerID != aID {
+		t.Fatal("successor accepted ownership before an explicit action")
+	}
+	changeGroup(t, b, g.ID, domain.ManageGroupRequest{Action: "accept-transfer", Revision: oldRevision})
+	secureWait(t, func() bool {
+		for _, fixture := range []*secureFixture{a, b, c} {
+			record, ok := fixture.e.store.GetGroupRecord(g.ID)
+			if !ok || record.Group.Revision != oldRevision+1 || record.Group.OwnerID != bID {
+				return false
+			}
+		}
+		return true
+	})
+	for _, fixture := range []*secureFixture{a, b, c} {
+		record, _ := fixture.e.store.GetGroupRecord(g.ID)
+		if record.PendingTransfer != nil || record.Group.OwnershipVersion != 1 || len(record.Group.OwnershipTransitions) != 1 {
+			t.Fatal("accepted transfer evidence or pending-state cleanup was not persisted")
+		}
+	}
+	ownerRecord, _ := a.e.store.GetGroupRecord(g.ID)
+	var transfer *domain.MessagePayload
+	for _, wire := range ownerRecord.Outbox {
+		if wire.GroupEnvelope != nil && wire.GroupEnvelope.Kind == "update" && wire.GroupEnvelope.Revision == oldRevision+1 && wire.GroupEnvelope.RecipientID == c.e.store.GetSelfPeer().ID {
+			transfer = domain.CopyGroupPayload(wire)
+			break
+		}
+	}
+	if transfer == nil {
+		t.Fatal("owner did not retain the durable transfer update")
+	}
+	if _, err := a.e.messages.ManageGroup(g.ID, domain.ManageGroupRequest{Action: "rename", Revision: oldRevision + 1, Name: "Old owner cannot edit"}); err == nil {
+		t.Fatal("previous owner retained management authority")
+	}
+	updated := changeGroup(t, b, g.ID, domain.ManageGroupRequest{Action: "rename", Revision: oldRevision + 1, Name: "New owner"})
+	waitRevision(t, c, g.ID, updated.Revision)
+	if record, _ := c.e.store.GetGroupRecord(g.ID); record.Group.Name != "New owner" || record.Group.OwnerID != bID {
+		t.Fatal("successor could not administer the transferred group")
+	}
+	// A delivered transition replay is idempotent and cannot roll the later
+	// owner-signed rename back to the transfer snapshot.
+	transfer.AuthenticatedDeviceID = a.e.security.Identity.ID
+	if err := c.e.messages.ReceiveGroupEnvelope(*transfer, "127.0.0.1", "127.0.0.1"); err != nil {
+		t.Fatalf("accepted transfer replay was not idempotent: %v", err)
+	}
+	if record, _ := c.e.store.GetGroupRecord(g.ID); record.Group.Name != "New owner" || record.Group.Revision != updated.Revision {
+		t.Fatal("transfer replay overwrote newer group state")
+	}
+	// A second transfer extends, rather than replaces, the accepted authority
+	// chain. All existing members validate both handoffs in order.
+	cID := c.e.store.GetSelfPeer().ID
+	second := changeGroup(t, b, g.ID, domain.ManageGroupRequest{Action: "transfer", Revision: updated.Revision, SuccessorID: cID})
+	if second.OwnerID != bID || second.PendingTransfer == nil {
+		t.Fatal("second transfer changed ownership before consent")
+	}
+	secureWait(t, func() bool {
+		record, ok := c.e.store.GetGroupRecord(g.ID)
+		return ok && record.PendingTransfer != nil && record.PendingTransfer.OwnerID == cID
+	})
+	changeGroup(t, c, g.ID, domain.ManageGroupRequest{Action: "accept-transfer", Revision: updated.Revision})
+	secureWait(t, func() bool {
+		for _, fixture := range []*secureFixture{a, b, c} {
+			record, ok := fixture.e.store.GetGroupRecord(g.ID)
+			if !ok || record.Group.Revision != updated.Revision+1 || record.Group.OwnerID != cID || len(record.Group.OwnershipTransitions) != 2 {
+				return false
+			}
+		}
+		return true
+	})
+	for _, fixture := range []*secureFixture{a, b, c} {
+		record, _ := fixture.e.store.GetGroupRecord(g.ID)
+		legacyDecoded := domain.CopyGroup(record.Group)
+		legacyDecoded.OwnershipVersion = 0
+		legacyDecoded.OriginalOwnerID, legacyDecoded.OriginalOwnerDeviceID, legacyDecoded.OriginalOwnerPublicKey = "", "", ""
+		legacyDecoded.OwnershipTransitions = nil
+		if err := domain.VerifyGroupEvidence(legacyDecoded); err == nil {
+			t.Fatal("an ownership signature was accepted as legacy evidence")
+		}
+	}
+}
+
+func TestOfflineGroupMemberValidatesFullOwnershipChainOnReconnect(t *testing.T) {
+	a, b, c, d := securityFixture(t), securityFixture(t), securityFixture(t), securityFixture(t)
+	g := managedGroup(t, a, b, c, d)
+	dID := d.e.store.GetSelfPeer().ID
+	initialD, _ := d.e.store.GetGroupRecord(g.ID)
+	first := changeGroup(t, a, g.ID, domain.ManageGroupRequest{Action: "transfer", Revision: g.Revision, SuccessorID: b.e.store.GetSelfPeer().ID})
+	secureWait(t, func() bool { record, ok := b.e.store.GetGroupRecord(g.ID); return ok && record.PendingTransfer != nil })
+	changeGroup(t, b, g.ID, domain.ManageGroupRequest{Action: "accept-transfer", Revision: first.Revision})
+	secureWait(t, func() bool {
+		for _, fixture := range []*secureFixture{a, b, c, d} {
+			record, ok := fixture.e.store.GetGroupRecord(g.ID)
+			if !ok || record.Group.OwnerID != b.e.store.GetSelfPeer().ID || record.Group.Revision != first.Revision+1 {
+				return false
+			}
+		}
+		return true
+	})
+	second := changeGroup(t, b, g.ID, domain.ManageGroupRequest{Action: "transfer", Revision: first.Revision + 1, SuccessorID: c.e.store.GetSelfPeer().ID})
+	secureWait(t, func() bool { record, ok := c.e.store.GetGroupRecord(g.ID); return ok && record.PendingTransfer != nil })
+	changeGroup(t, c, g.ID, domain.ManageGroupRequest{Action: "accept-transfer", Revision: first.Revision + 1})
+	secureWait(t, func() bool {
+		record, ok := d.e.store.GetGroupRecord(g.ID)
+		return ok && record.Group.OwnerID == c.e.store.GetSelfPeer().ID && record.Group.Revision == second.Revision+1
+	})
+	// Simulate the disposable PC reconnecting from its last saved pre-transfer
+	// revision and receiving only the latest signed update.
+	if err := d.e.store.PutSecureGroup(initialD); err != nil {
+		t.Fatal(err)
+	}
+	latestOwner, _ := b.e.store.GetGroupRecord(g.ID)
+	var catchup *domain.MessagePayload
+	for _, wire := range latestOwner.Outbox {
+		if wire.GroupEnvelope != nil && wire.GroupEnvelope.Kind == "update" && wire.GroupEnvelope.Revision == second.Revision+1 && wire.GroupEnvelope.RecipientID == dID {
+			catchup = domain.CopyGroupPayload(wire)
+			break
+		}
+	}
+	if catchup == nil {
+		t.Fatal("successor did not retain the latest update for the offline member")
+	}
+	catchup.AuthenticatedDeviceID = b.e.security.Identity.ID
+	if err := d.e.messages.ReceiveGroupEnvelope(*catchup, "127.0.0.1", "127.0.0.1"); err != nil {
+		t.Fatalf("offline member could not validate the complete owner chain: %v", err)
+	}
+	restored, _ := d.e.store.GetGroupRecord(g.ID)
+	if restored.Group.OwnerID != c.e.store.GetSelfPeer().ID || len(restored.Group.OwnershipTransitions) != 2 || restored.Group.Revision != second.Revision+1 {
+		t.Fatal("offline catch-up did not apply the current ownership chain")
+	}
+}
+
+func TestCanceledOwnershipOfferRejectsDelayedReplay(t *testing.T) {
+	a, b := securityFixture(t), securityFixture(t)
+	g := managedGroup(t, a, b)
+	bID := b.e.store.GetSelfPeer().ID
+	g = changeGroup(t, a, g.ID, domain.ManageGroupRequest{Action: "transfer", Revision: g.Revision, SuccessorID: bID})
+	ownerRecord, _ := a.e.store.GetGroupRecord(g.ID)
+	var offer *domain.MessagePayload
+	for _, wire := range ownerRecord.Outbox {
+		if wire.GroupEnvelope != nil && wire.GroupEnvelope.Kind == "transfer-offer" {
+			copy := domain.CopyGroupPayload(wire)
+			offer = copy
+			break
+		}
+	}
+	if offer == nil {
+		t.Fatal("transfer offer was not durably queued")
+	}
+	changeGroup(t, a, g.ID, domain.ManageGroupRequest{Action: "cancel-transfer", Revision: g.Revision})
+	secureWait(t, func() bool {
+		record, ok := b.e.store.GetGroupRecord(g.ID)
+		return ok && record.PendingTransfer == nil && len(record.CanceledOwnershipOffers) == 1
+	})
+	offer.AuthenticatedDeviceID = a.e.security.Identity.ID
+	if err := b.e.messages.ReceiveGroupEnvelope(*offer, "127.0.0.1", "127.0.0.1"); err != nil {
+		t.Fatalf("delayed canceled offer should be safely ignored: %v", err)
+	}
+	if record, _ := b.e.store.GetGroupRecord(g.ID); record.PendingTransfer != nil || len(record.CanceledOwnershipOffers) != 1 {
+		t.Fatal("canceled offer replay restored the pending transfer")
+	}
+	if _, err := b.e.messages.ManageGroup(g.ID, domain.ManageGroupRequest{Action: "accept-transfer", Revision: g.Revision}); err == nil {
+		t.Fatal("successor accepted a canceled offer")
+	}
+}
+
+func TestDeclinedOwnershipOfferPersistsRejection(t *testing.T) {
+	a, b := securityFixture(t), securityFixture(t)
+	g := managedGroup(t, a, b)
+	bID := b.e.store.GetSelfPeer().ID
+	g = changeGroup(t, a, g.ID, domain.ManageGroupRequest{Action: "transfer", Revision: g.Revision, SuccessorID: bID})
+	secureWait(t, func() bool {
+		record, ok := b.e.store.GetGroupRecord(g.ID)
+		return ok && record.PendingTransfer != nil
+	})
+	changeGroup(t, b, g.ID, domain.ManageGroupRequest{Action: "decline-transfer", Revision: g.Revision})
+	secureWait(t, func() bool {
+		record, ok := a.e.store.GetGroupRecord(g.ID)
+		return ok && record.PendingTransfer == nil && len(record.CanceledOwnershipOffers) == 1
+	})
+	if record, _ := b.e.store.GetGroupRecord(g.ID); record.PendingTransfer != nil || len(record.CanceledOwnershipOffers) != 1 {
+		t.Fatal("declined offer was not durably rejected")
+	}
+	if err := a.e.store.PersistenceWriter.FlushAtomic(); err != nil {
+		t.Fatal(err)
+	}
+	restarted := &storage.Store{DataFile: a.e.store.DataFile}
+	if err := restarted.LoadFromDisk(); err != nil {
+		t.Fatal(err)
+	}
+	if record, _ := restarted.GetGroupRecord(g.ID); len(record.CanceledOwnershipOffers) != 1 {
+		t.Fatal("declined operation replay protection did not survive restart")
+	}
+}

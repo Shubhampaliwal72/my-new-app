@@ -26,6 +26,7 @@
 .group-member-row strong, .group-pick-member strong { overflow-wrap: anywhere; font-size: var(--font-size-body); }
 .group-member-row small { font-size: var(--font-size-caption); }
 .group-creator { display: inline-flex; align-items: center; gap: 4px; font-size: var(--font-size-caption); color: var(--accent-text); }
+.group-member-actions { display: inline-flex; align-items: center; gap: 4px; }
 .group-load-error { padding: 12px 16px; font-size: var(--font-size-small); color: var(--error); }
 .group-load-older { display: flex; margin: 0 auto 16px; }
 

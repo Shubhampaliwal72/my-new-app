@@ -11,17 +11,55 @@ type GroupMember struct {
 	Hostname       string `json:"hostname,omitempty"`
 }
 type Group struct {
-	Revision        uint64        `json:"revision,omitempty"`
+	Revision               uint64                     `json:"revision,omitempty"`
+	ClosedAt               int64                      `json:"closedAt,omitempty"`
+	SecurityVersion        int                        `json:"securityVersion,omitempty"`
+	OwnershipVersion       int                        `json:"ownershipVersion,omitempty"`
+	OwnerDeviceID          string                     `json:"ownerDeviceId,omitempty"`
+	OwnerPublicKey         string                     `json:"ownerPublicKey,omitempty"`
+	OriginalOwnerID        string                     `json:"originalOwnerId,omitempty"`
+	OriginalOwnerDeviceID  string                     `json:"originalOwnerDeviceId,omitempty"`
+	OriginalOwnerPublicKey string                     `json:"originalOwnerPublicKey,omitempty"`
+	OwnershipTransitions   []GroupOwnershipTransition `json:"ownershipTransitions,omitempty"`
+	Signature              string                     `json:"signature,omitempty"`
+	ID                     string                     `json:"id"`
+	Name                   string                     `json:"name"`
+	OwnerID                string                     `json:"ownerId"`
+	CreatedAt              int64                      `json:"createdAt"`
+	Members                []GroupMember              `json:"members"`
+}
+
+// GroupOwnershipSnapshot freezes the group state reviewed and jointly
+// authorized at the ownership-transfer revision.
+type GroupOwnershipSnapshot struct {
+	Revision        uint64        `json:"revision"`
 	ClosedAt        int64         `json:"closedAt,omitempty"`
-	SecurityVersion int           `json:"securityVersion,omitempty"`
-	OwnerDeviceID   string        `json:"ownerDeviceId,omitempty"`
-	OwnerPublicKey  string        `json:"ownerPublicKey,omitempty"`
-	Signature       string        `json:"signature,omitempty"`
+	SecurityVersion int           `json:"securityVersion"`
+	OwnerDeviceID   string        `json:"ownerDeviceId"`
+	OwnerPublicKey  string        `json:"ownerPublicKey"`
 	ID              string        `json:"id"`
 	Name            string        `json:"name"`
 	OwnerID         string        `json:"ownerId"`
 	CreatedAt       int64         `json:"createdAt"`
 	Members         []GroupMember `json:"members"`
+}
+
+// GroupOwnershipTransition requires both the current owner and the successor
+// to authorize the exact group definition at the handoff revision.
+type GroupOwnershipTransition struct {
+	OperationID            string                 `json:"operationId"`
+	GroupID                string                 `json:"groupId"`
+	PreviousOwnerID        string                 `json:"previousOwnerId"`
+	PreviousOwnerDeviceID  string                 `json:"previousOwnerDeviceId"`
+	PreviousOwnerPublicKey string                 `json:"previousOwnerPublicKey"`
+	SuccessorID            string                 `json:"successorId"`
+	SuccessorDeviceID      string                 `json:"successorDeviceId"`
+	SuccessorPublicKey     string                 `json:"successorPublicKey"`
+	FromRevision           uint64                 `json:"fromRevision"`
+	Revision               uint64                 `json:"revision"`
+	Snapshot               GroupOwnershipSnapshot `json:"snapshot"`
+	AuthorizationSignature string                 `json:"authorizationSignature,omitempty"`
+	AcceptanceSignature    string                 `json:"acceptanceSignature,omitempty"`
 }
 type GroupMessage struct {
 	DeleteOrigin     *EditOrigin       `json:"deleteOrigin,omitempty"`
@@ -52,19 +90,28 @@ type GroupEnvelope struct {
 	Definition  *Group        `json:"definition,omitempty"`
 	Message     *GroupMessage `json:"message,omitempty"`
 }
+type PendingGroupTransfer struct {
+	PreviousOwnerID string `json:"previousOwnerId"`
+	SuccessorID     string `json:"successorId"`
+	Revision        uint64 `json:"revision"`
+}
 type GroupRecord struct {
-	LeftAt          int64                      `json:"leftAt,omitempty"`
-	Hidden          bool                       `json:"hidden,omitempty"`
-	PendingApproval bool                       `json:"pendingApproval,omitempty"`
-	Group           Group                      `json:"group"`
-	SelfID          string                     `json:"selfId"`
-	Messages        []GroupMessage             `json:"messages"`
-	Outbox          map[string]*MessagePayload `json:"outbox"`
+	PendingTransfer         *Group                     `json:"pendingTransfer,omitempty"`
+	CanceledOwnershipOffers []string                   `json:"canceledOwnershipOffers,omitempty"`
+	LeftAt                  int64                      `json:"leftAt,omitempty"`
+	Hidden                  bool                       `json:"hidden,omitempty"`
+	PendingApproval         bool                       `json:"pendingApproval,omitempty"`
+	Group                   Group                      `json:"group"`
+	SelfID                  string                     `json:"selfId"`
+	Messages                []GroupMessage             `json:"messages"`
+	Outbox                  map[string]*MessagePayload `json:"outbox"`
 }
 type GroupView struct {
-	State           string            `json:"state"`
-	Updates         map[string]string `json:"updates"`
-	PendingApproval bool              `json:"pendingApproval,omitempty"`
+	State                     string                `json:"state"`
+	Updates                   map[string]string     `json:"updates"`
+	PendingApproval           bool                  `json:"pendingApproval,omitempty"`
+	PendingTransfer           *PendingGroupTransfer `json:"pendingTransfer,omitempty"`
+	TransferAcceptancePending bool                  `json:"transferAcceptancePending,omitempty"`
 	Group
 	SelfID      string            `json:"selfId"`
 	Unread      int               `json:"unread"`
@@ -72,11 +119,12 @@ type GroupView struct {
 }
 
 type ManageGroupRequest struct {
-	Action   string   `json:"action"`
-	Revision uint64   `json:"revision"`
-	Name     string   `json:"name,omitempty"`
-	MemberID string   `json:"memberId,omitempty"`
-	Members  []string `json:"members,omitempty"`
+	Action      string   `json:"action"`
+	Revision    uint64   `json:"revision"`
+	Name        string   `json:"name,omitempty"`
+	MemberID    string   `json:"memberId,omitempty"`
+	Members     []string `json:"members,omitempty"`
+	SuccessorID string   `json:"successorId,omitempty"`
 }
 
 type GroupManagementRepository interface {
@@ -107,7 +155,7 @@ func GroupHasMember(g Group, id string) bool {
 	return false
 }
 func DurableGroupControl(m *MessagePayload) bool {
-	return m != nil && m.GroupEnvelope != nil && (m.GroupEnvelope.Kind == "update" || m.GroupEnvelope.Kind == "leave")
+	return m != nil && m.GroupEnvelope != nil && (m.GroupEnvelope.Kind == "update" || m.GroupEnvelope.Kind == "leave" || m.GroupEnvelope.Kind == "transfer-offer" || m.GroupEnvelope.Kind == "transfer-accept" || m.GroupEnvelope.Kind == "transfer-cancel" || m.GroupEnvelope.Kind == "transfer-decline")
 }
 
 type CreateGroupRequest struct {
@@ -140,7 +188,16 @@ type GroupReceiver interface {
 	ReceiveGroupEnvelope(MessagePayload, string, string) error
 }
 
-func CopyGroup(g Group) Group { g.Members = append([]GroupMember(nil), g.Members...); return g }
+func CopyGroup(g Group) Group {
+	g.Members = append([]GroupMember(nil), g.Members...)
+	transitions := make([]GroupOwnershipTransition, len(g.OwnershipTransitions))
+	for i, transition := range g.OwnershipTransitions {
+		transition.Snapshot.Members = append([]GroupMember(nil), transition.Snapshot.Members...)
+		transitions[i] = transition
+	}
+	g.OwnershipTransitions = transitions
+	return g
+}
 func CopyGroupMessage(m GroupMessage) GroupMessage {
 	m.DeleteProvenance = CopyDeleteOriginal(m.DeleteProvenance)
 	if m.DeleteOrigin != nil {
@@ -184,6 +241,11 @@ func CopyGroupPayload(m *MessagePayload) *MessagePayload {
 }
 func CopyGroupRecord(record GroupRecord) GroupRecord {
 	record.Group = CopyGroup(record.Group)
+	record.CanceledOwnershipOffers = append([]string(nil), record.CanceledOwnershipOffers...)
+	if record.PendingTransfer != nil {
+		transfer := CopyGroup(*record.PendingTransfer)
+		record.PendingTransfer = &transfer
+	}
 	list := make([]GroupMessage, len(record.Messages))
 	for i, message := range record.Messages {
 		list[i] = CopyGroupMessage(message)
@@ -197,6 +259,16 @@ func CopyGroupRecord(record GroupRecord) GroupRecord {
 }
 func GroupSummary(record GroupRecord) GroupView {
 	view := GroupView{State: GroupState(record), Updates: make(map[string]string), PendingApproval: record.PendingApproval, Group: CopyGroup(record.Group), SelfID: record.SelfID, Invitations: make(map[string]string)}
+	if record.PendingTransfer != nil && len(record.PendingTransfer.OwnershipTransitions) > 0 {
+		transition := record.PendingTransfer.OwnershipTransitions[len(record.PendingTransfer.OwnershipTransitions)-1]
+		view.PendingTransfer = &PendingGroupTransfer{PreviousOwnerID: transition.PreviousOwnerID, SuccessorID: transition.SuccessorID, Revision: transition.Revision}
+	}
+	for _, envelope := range record.Outbox {
+		if record.PendingTransfer != nil && envelope.GroupEnvelope != nil && envelope.GroupEnvelope.Kind == "transfer-accept" && envelope.GroupEnvelope.Revision == record.PendingTransfer.Revision && envelope.Status != "FAILED" {
+			view.TransferAcceptancePending = true
+			break
+		}
+	}
 	for _, message := range record.Messages {
 		if !message.Outgoing && !message.Read {
 			view.Unread++

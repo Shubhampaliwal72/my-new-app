@@ -23,7 +23,7 @@ func (t *Service) SecureGroup(id string) error {
 	g, ok := t.Groups.GetGroupRecord(id)
 	if !ok || g.SelfID != g.Group.OwnerID {
 		t.AcceptMu.Unlock()
-		return fmt.Errorf("ask the original group creator to secure this group")
+		return fmt.Errorf("ask the current group owner to secure this group")
 	}
 	if g.Group.SecurityVersion == 0 {
 		if err := t.Security.SignGroup(&g.Group, g.SelfID); err != nil {
@@ -70,6 +70,9 @@ func (t *Service) secureInvitation(wire domain.MessagePayload, g domain.GroupRec
 	if exists && g.Group.SecurityVersion == 1 {
 		if !sameGroupOwner(g.Group, *e.Definition) || g.SelfID != e.RecipientID || e.Revision != e.Definition.Revision {
 			return fmt.Errorf("signed group membership conflict")
+		}
+		if !ownershipHistoryContinues(g.Group, *e.Definition) {
+			return fmt.Errorf("signed group update rewrites accepted ownership history")
 		}
 		if e.Definition.Revision < g.Group.Revision {
 			return nil
