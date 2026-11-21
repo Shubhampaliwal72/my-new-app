@@ -43,6 +43,11 @@ func (t *Service) groupEnvelope(g domain.GroupRecord, member domain.GroupMember,
 		id += ":" + strconv.FormatUint(g.Group.Revision, 10)
 	}
 	if kind == "invite" {
+		invitationID, err := domain.ClearID()
+		if err != nil {
+			return nil, err
+		}
+		id += ":" + invitationID
 		definition := domain.CopyGroup(g.Group)
 		e.Definition = &definition
 	} else {
@@ -253,20 +258,9 @@ func (t *Service) RetryGroupInvitations(id string) error {
 		if member.ID == g.SelfID {
 			continue
 		}
-		id := g.Group.ID + ":invite:" + member.ID
-		if g.Group.Revision > 0 {
-			id += ":" + strconv.FormatUint(g.Group.Revision, 10)
-		}
-		if old, exists := g.Outbox[id]; exists && old.Status != "FAILED" {
-			legacy := t.Security != nil && (old.GroupEnvelope == nil || old.GroupEnvelope.Definition == nil || old.GroupEnvelope.Definition.SecurityVersion != 1)
-			if t.Security != nil {
-				token, _ := t.Security.ApprovalToken(member.DeviceID)
-				legacy = legacy || old.PairingID != token || token == ""
-			}
-			if !legacy {
-				continue
-			}
-		}
+		// This endpoint is invoked only by an explicit owner action. Re-send even
+		// a previously delivered invitation so an expired invitation can be
+		// renewed. Receivers treat an identical signed revision idempotently.
 		wire, err := t.groupEnvelope(g, member, "invite", nil)
 		if err != nil {
 			return err

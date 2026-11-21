@@ -142,6 +142,112 @@ func TestAuthenticatedGroupManagementAndLocalDeletion(t *testing.T) {
 	}
 }
 
+func TestExpiredSecureInvitationNeedsExplicitOwnerResend(t *testing.T) {
+	a, b := securityFixture(t), securityFixture(t)
+	pairAllFixtures(t, a, b)
+	a.e.store.UpsertPeer(b.e.store.GetSelfPeer())
+	g, err := a.e.messages.CreateGroup(domain.CreateGroupRequest{Name: "Expiry test", Members: []string{b.e.store.GetSelfPeer().ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secureWait(t, func() bool {
+		record, ok := b.e.store.GetGroupRecord(g.ID)
+		return ok && record.PendingApproval
+	})
+	secureWait(t, func() bool {
+		record, ok := a.e.store.GetGroupRecord(g.ID)
+		if !ok {
+			return false
+		}
+		for _, wire := range record.Outbox {
+			if wire.GroupEnvelope != nil && wire.GroupEnvelope.Kind == "invite" && wire.Status == "DELIVERED" {
+				return true
+			}
+		}
+		return false
+	})
+	record, _ := b.e.store.GetGroupRecord(g.ID)
+	ownerRecord, _ := a.e.store.GetGroupRecord(g.ID)
+	var original *domain.MessagePayload
+	for _, wire := range ownerRecord.Outbox {
+		if wire.GroupEnvelope != nil && wire.GroupEnvelope.Kind == "invite" && wire.GroupEnvelope.RecipientID == record.SelfID {
+			original = domain.CopyGroupPayload(wire)
+			break
+		}
+	}
+	if original == nil {
+		t.Fatal("owner invitation not found")
+	}
+	original.AuthenticatedDeviceID = a.e.security.Identity.ID
+	oldIssued := time.Now().Add(-31 * 24 * time.Hour).UnixMilli()
+	record.InvitationIssuedAt = oldIssued
+	record.InvitationExpiresAt = oldIssued + (30 * 24 * time.Hour).Milliseconds()
+	if err := b.e.store.PutSecureGroup(record); err != nil {
+		t.Fatal(err)
+	}
+	original.CreatedAt = oldIssued // Model a delayed copy of the original invitation.
+	if err := b.e.messages.ReceiveGroupEnvelope(*original, "127.0.0.1", "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	expired, _ := b.e.store.GetGroupRecord(g.ID)
+	if domain.GroupState(expired) != "expired" {
+		t.Fatal("expired invitation was not retained as expired")
+	}
+	if err := b.e.messages.AcceptSecureGroup(g.ID); err == nil {
+		t.Fatal("expired invitation was accepted")
+	}
+	if err := a.e.messages.RetryGroupInvitations(g.ID); err != nil {
+		t.Fatal(err)
+	}
+	renewedDelivered := false
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		updated, ok := b.e.store.GetGroupRecord(g.ID)
+		if ok && updated.InvitationIssuedAt > oldIssued && domain.GroupState(updated) == "invited" {
+			renewedDelivered = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !renewedDelivered {
+		outbox, _ := a.e.store.GetGroupRecord(g.ID)
+		for _, wire := range outbox.Outbox {
+			t.Logf("owner invite attempt id=%s status=%s code=%s error=%s created=%d pairing=%s", wire.ID, wire.Status, wire.ErrorCode, wire.ErrorMessage, wire.CreatedAt, wire.PairingID)
+		}
+		t.Logf("renewal not received: old-issued=%d member-issued=%d member-expiry=%d", oldIssued, record.InvitationIssuedAt, record.InvitationExpiresAt)
+		t.Fatal("owner resend did not renew expired invitation")
+	}
+	resentOwnerRecord, _ := a.e.store.GetGroupRecord(g.ID)
+	resentCount := 0
+	for _, wire := range resentOwnerRecord.Outbox {
+		if wire.GroupEnvelope != nil && wire.GroupEnvelope.Kind == "invite" && wire.GroupEnvelope.RecipientID == record.SelfID {
+			resentCount++
+			if wire.ID == original.ID || wire.CreatedAt <= original.CreatedAt {
+				t.Fatal("resend did not create a fresh invitation attempt")
+			}
+		}
+	}
+	if resentCount != 1 {
+		t.Fatalf("expected one durable current invitation, got %d", resentCount)
+	}
+	renewed, _ := b.e.store.GetGroupRecord(g.ID)
+	newExpiry := renewed.InvitationExpiresAt
+	if err := b.e.messages.ReceiveGroupEnvelope(*original, "127.0.0.1", "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	afterReplay, _ := b.e.store.GetGroupRecord(g.ID)
+	if afterReplay.InvitationExpiresAt != newExpiry {
+		t.Fatal("delayed original invitation changed renewed expiry")
+	}
+	if err := b.e.messages.AcceptSecureGroup(g.ID); err != nil {
+		t.Fatalf("resent invitation could not be accepted: %v", err)
+	}
+	accepted, _ := b.e.store.GetGroupRecord(g.ID)
+	if accepted.PendingApproval || domain.GroupState(accepted) != "active" {
+		t.Fatal("renewed invitation did not transition to active after consent")
+	}
+}
+
 func TestGroupOfflineControlsPersistAndRejectReplays(t *testing.T) {
 	a, b := securityFixture(t), securityFixture(t)
 	g := managedGroup(t, a, b)

@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 const GroupOffer = "LYMORA_GROUP_V1"
 const MaxGroupMembers = 32
 
@@ -96,6 +98,8 @@ type PendingGroupTransfer struct {
 	Revision        uint64 `json:"revision"`
 }
 type GroupRecord struct {
+	InvitationIssuedAt      int64                      `json:"invitationIssuedAt,omitempty"`
+	InvitationExpiresAt     int64                      `json:"invitationExpiresAt,omitempty"`
 	PendingTransfer         *Group                     `json:"pendingTransfer,omitempty"`
 	CanceledOwnershipOffers []string                   `json:"canceledOwnershipOffers,omitempty"`
 	LeftAt                  int64                      `json:"leftAt,omitempty"`
@@ -110,6 +114,7 @@ type GroupView struct {
 	State                     string                `json:"state"`
 	Updates                   map[string]string     `json:"updates"`
 	PendingApproval           bool                  `json:"pendingApproval,omitempty"`
+	InvitationExpiresAt       int64                 `json:"invitationExpiresAt,omitempty"`
 	PendingTransfer           *PendingGroupTransfer `json:"pendingTransfer,omitempty"`
 	TransferAcceptancePending bool                  `json:"transferAcceptancePending,omitempty"`
 	Group
@@ -142,9 +147,18 @@ func GroupState(record GroupRecord) string {
 		return "removed"
 	}
 	if record.PendingApproval {
+		if InvitationExpired(record, time.Now().UnixMilli()) {
+			return "expired"
+		}
 		return "invited"
 	}
 	return "active"
+}
+
+// InvitationExpired treats zero-expiry legacy records as non-expiring so an
+// upgrade never silently invalidates an invitation that predates this field.
+func InvitationExpired(record GroupRecord, now int64) bool {
+	return record.PendingApproval && record.InvitationExpiresAt > 0 && now >= record.InvitationExpiresAt
 }
 func GroupHasMember(g Group, id string) bool {
 	for _, member := range g.Members {
@@ -258,7 +272,7 @@ func CopyGroupRecord(record GroupRecord) GroupRecord {
 	return record
 }
 func GroupSummary(record GroupRecord) GroupView {
-	view := GroupView{State: GroupState(record), Updates: make(map[string]string), PendingApproval: record.PendingApproval, Group: CopyGroup(record.Group), SelfID: record.SelfID, Invitations: make(map[string]string)}
+	view := GroupView{State: GroupState(record), Updates: make(map[string]string), PendingApproval: record.PendingApproval, InvitationExpiresAt: record.InvitationExpiresAt, Group: CopyGroup(record.Group), SelfID: record.SelfID, Invitations: make(map[string]string)}
 	if record.PendingTransfer != nil && len(record.PendingTransfer.OwnershipTransitions) > 0 {
 		transition := record.PendingTransfer.OwnershipTransitions[len(record.PendingTransfer.OwnershipTransitions)-1]
 		view.PendingTransfer = &PendingGroupTransfer{PreviousOwnerID: transition.PreviousOwnerID, SuccessorID: transition.SuccessorID, Revision: transition.Revision}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readGroup, readGroupMessage, mergeGroupMessage } from '../src/features/groups/types';
+import { groupStateLabel, readGroup, readGroupMessage, mergeGroupMessage } from '../src/features/groups/types';
 import { tooltipPosition } from '../src/components/ui/tooltipPosition';
 import { readSocketEvent } from '../src/services/socketEvents';
 
@@ -34,6 +34,14 @@ test('group views parse pending ownership transfers and acknowledgement state',(
  assert.deepEqual(readGroup(pending)?.pendingTransfer,pending.pendingTransfer);
  assert.equal(readGroup(pending)?.transferAcceptancePending,true);
  assert.equal(readGroup({...group,pendingTransfer:{previousOwnerId:'owner',successorId:'me',revision:-1}})?.pendingTransfer,undefined);
+});
+test('expired invitations remain visible with their expiry and clear recovery guidance',()=>{
+ const expired={...group,state:'expired',pendingApproval:true,invitationExpiresAt:1_800_000_000_000};
+ const parsed=readGroup(expired);
+ assert.equal(parsed?.state,'expired');
+ assert.equal(parsed?.invitationExpiresAt,expired.invitationExpiresAt);
+ assert.equal(groupStateLabel(parsed!), 'Invitation expired');
+ assert.equal(readGroup({...expired,invitationExpiresAt:-1})?.invitationExpiresAt,undefined);
 });
 test('tooltips prefer the right, flip left at the right edge, and use vertical space when needed', () => {
   const box = { width: 120, height: 30 }, viewport = { width: 600, height: 400 };

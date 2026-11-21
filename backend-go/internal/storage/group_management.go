@@ -65,6 +65,20 @@ func prepareGroupCommit(d *historySnapshot, record *domain.GroupRecord, controls
 				}
 			}
 		}
+		if e := wire.GroupEnvelope; e != nil && e.Kind == "invite" {
+			// Keep only the latest durable invitation attempt for this exact
+			// recipient and revision. A new attempt has a fresh ID so transport
+			// deduplication cannot suppress an owner-requested resend.
+			for id, old := range record.Outbox {
+				if old == nil {
+					continue
+				}
+				previous := old.GroupEnvelope
+				if id != wire.ID && previous != nil && previous.Kind == "invite" && previous.Revision == e.Revision && previous.RecipientID == e.RecipientID {
+					delete(record.Outbox, id)
+				}
+			}
+		}
 		record.Outbox[wire.ID] = domain.CopyGroupPayload(wire)
 		applyGroupDelivery(record, wire)
 	}
