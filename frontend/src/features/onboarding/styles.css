@@ -50,9 +50,6 @@
 .profile-avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; font-weight: 600; }
 .setup-actions { justify-content: space-between; }
 .organization-license { display:grid; gap:12px; border:1px solid var(--border); border-radius:14px; padding:16px; background:var(--surface); }
-.organization-license-compact { border-top: 1px solid var(--border); padding-top: 10px; }
-.organization-license-compact > summary { cursor: pointer; color: var(--accent-text); font-size: var(--font-size-small); }
-.organization-license-compact[open] { display: grid; gap: 10px; }
 .organization-license-copy h2 { margin:0 0 5px; font-size:var(--font-size-body); }
 .organization-license-copy p,.organization-license-note { margin:0; color:var(--muted); font-size:var(--font-size-small); line-height:1.55; }
 .organization-license-form { display:grid; gap:10px; }
@@ -60,3 +57,11 @@
 .organization-license-link { display:inline-flex; align-items:center; gap:5px; justify-self:start; border:0; padding:4px 0; color:var(--accent-text); background:transparent; font:inherit; cursor:pointer; }
 .organization-license-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:4px; }
 .organization-license-active { display:flex; align-items:center; gap:8px; margin:0; color:var(--success); }
+.setup-access-choice { display:grid; gap:8px; min-width:0; margin:0; padding:0; border:0; }
+.setup-access-choice legend { margin-bottom:8px; color:var(--fg); font-weight:600; }
+.setup-access-choice label { display:flex; align-items:flex-start; gap:11px; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); cursor:pointer; }
+.setup-access-choice label.is-selected { border-color:color-mix(in srgb,var(--accent) 48%,var(--border)); background:color-mix(in srgb,var(--accent) 7%,var(--surface)); }
+.setup-access-choice input { flex:0 0 auto; margin:3px 0 0; accent-color:var(--accent); }
+.setup-access-choice label > span { display:grid; gap:3px; }
+.setup-access-choice strong { font-size:var(--font-size-body); }
+.setup-access-choice small { color:var(--muted); font-size:var(--font-size-small); line-height:1.45; }

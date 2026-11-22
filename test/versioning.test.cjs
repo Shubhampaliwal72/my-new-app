@@ -209,7 +209,9 @@ test('backend verification permits an Authenticode signature but rejects changes
 test('builder retains installer identity, icons, options and injects accurate version/build names', t => {
   const root = fixture(t);
   const context = path.join(root, 'context.json');
-  const info = { version: '1.0.0', buildNumber: 1, buildLabel: '001', windowsVersion: '1.0.0.1' };
+  const version = require('../electron/package.json').version;
+  const windowsVersion = `${version}.1`;
+  const info = { version, buildNumber: 1, buildLabel: '001', windowsVersion };
   fs.writeFileSync(context, json({ info, output: path.join(root, 'output') }));
   const previous = process.env.LYMORA_BUILD_CONTEXT;
   process.env.LYMORA_BUILD_CONTEXT = context;
@@ -223,7 +225,7 @@ test('builder retains installer identity, icons, options and injects accurate ve
   assert.deepEqual(config.mac, base.mac);
   assert.deepEqual(config.linux, base.linux);
   for (const key of Object.keys(base.nsis)) assert.deepEqual(config.nsis[key], base.nsis[key]);
-  assert.equal(config.buildVersion, '1.0.0.1');
+  assert.equal(config.buildVersion, windowsVersion);
   assert.equal(config.buildNumber, '1');
   assert.match(config.nsis.artifactName, /Setup-\$\{version\}-build\.001/);
   assert.deepEqual(config.extraMetadata.lymoraBuild, info);
