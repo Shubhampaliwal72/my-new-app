@@ -3,8 +3,12 @@ module.exports={
   async setup({win,evaluate,waitFor,checks,requests,sockets,capture,output}){
     await waitFor(()=>evaluate(()=>!!document.querySelector('#setup-title')),'first launch opens branded profile and permission setup');
     if(requests.length||sockets.size)throw new Error('Renderer contacted messaging before first-run consent');
-    const defaults=await evaluate(()=>({disabled:document.querySelector('button[type=submit]').disabled,logo:document.querySelector('.setup-heading .brand-logo').getBoundingClientRect().width}));
+    const defaults=await evaluate(()=>({disabled:document.querySelector('.setup-actions button[type=submit]').disabled,logo:document.querySelector('.setup-heading .brand-logo').getBoundingClientRect().width}));
     if(!defaults.disabled||defaults.logo<150||defaults.logo>220)throw new Error('Setup defaults or logo size are wrong');
+    const firstStep=await evaluate(()=>{const screen=document.querySelector('.setup-screen'),card=document.querySelector('.setup-card'),form=document.querySelector('.setup-form');return{outline:getComputedStyle(document.querySelector('#setup-title')).outlineStyle,scrollHeight:screen.scrollHeight,clientHeight:screen.clientHeight,cardHeight:card.getBoundingClientRect().height,children:[...card.children].map(el=>[el.className||el.tagName,Math.round(el.getBoundingClientRect().height)]),formChildren:[...form.children].map(el=>[el.className||el.tagName,Math.round(el.getBoundingClientRect().height),[...el.children].map(child=>[child.className||child.tagName,Math.round(child.getBoundingClientRect().height)])]),licenseCollapsed:!document.querySelector('.organization-license-compact')?.open}});
+    if(firstStep.outline!=='none')throw new Error('The programmatically focused setup heading should not show a focus rectangle');
+    if(firstStep.scrollHeight>firstStep.clientHeight+1)throw new Error('First-run profile setup should fit in the initial window without scrolling: '+JSON.stringify(firstStep));
+    if(!firstStep.licenseCollapsed)throw new Error('Organization licensing should stay optional and collapsed during personal setup');
     fs.writeFileSync(path.join(output,'setup-dark.png'),(await capture()).toPNG());
     await evaluate(()=>document.querySelector('[aria-label="Switch to Light Mode"]').click());
     await waitFor(()=>evaluate(()=>getComputedStyle(document.querySelector('.brand-on-light')).display!=='none'),'light setup uses the supplied light logo');
@@ -14,19 +18,19 @@ module.exports={
     await evaluate(()=>document.querySelector('.profile-details summary').click());
     await evaluate(()=>document.querySelector('input[name=team]').focus());await win.webContents.insertText('Local team');
     await evaluate(()=>document.querySelector('[aria-label="leaf avatar"]').click());
-    await evaluate(()=>document.querySelector('button[type=submit]').click());
+    await evaluate(()=>document.querySelector('.setup-actions button[type=submit]').click());
     await waitFor(()=>evaluate(()=>document.querySelector('#setup-title')?.textContent==='Connect nearby'),'profile advances to network explanation');
     if(requests.length||sockets.size)throw new Error('Draft saving started messaging');
-    if(!await evaluate(()=>document.querySelector('button[type=submit]').disabled))throw new Error('LAN permission must be explicit');
+    if(!await evaluate(()=>document.querySelector('.setup-actions button[type=submit]').disabled))throw new Error('LAN permission must be explicit');
     await evaluate(()=>document.querySelector('input[name=lanAccess]').click());
-    await evaluate(()=>document.querySelector('button[type=submit]').click());
+    await evaluate(()=>document.querySelector('.setup-actions button[type=submit]').click());
     await waitFor(()=>evaluate(()=>document.querySelector('#setup-title')?.textContent==='Your preferences'),'consent advances to preferences without starting services');
     if(requests.length||sockets.size)throw new Error('Messaging started before Finish');
     if(await evaluate(()=>document.querySelector('input[name=notifications]').checked||document.querySelector('input[name=startWithWindows]').checked))throw new Error('Optional preferences were opted in');
     await evaluate(()=>document.querySelector('input[name=startWithWindows]').click());
     await evaluate(()=>[...document.querySelectorAll('button')].find(button=>button.textContent==='Choose folder').click());
     await waitFor(()=>evaluate(()=>document.querySelector('.setup-folder p')?.textContent==='downloads'),'optional folder can be selected');
-    await evaluate(()=>document.querySelector('button[type=submit]').click());
+    await evaluate(()=>document.querySelector('.setup-actions button[type=submit]').click());
     await waitFor(()=>evaluate(()=>!!document.querySelector('[aria-label="Chats"]')),'explicit completion starts the messenger');
     const saved=await evaluate(()=>window.electronAPI.getSetupStatus());
     if(!saved.completed||saved.team!=='Local team'||saved.avatarId!=='leaf'||!saved.startWithWindows||!saved.downloadDirectory)throw new Error('Onboarding choices were lost');

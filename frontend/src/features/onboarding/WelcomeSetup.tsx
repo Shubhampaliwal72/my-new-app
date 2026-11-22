@@ -17,7 +17,7 @@ export default function WelcomeSetup({ initial, completed }: { initial: SetupSta
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const { isLight, setThemeMode } = useTheme();
-  useEffect(() => { heading.current?.focus(); }, [step]);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
   const desktop = !!electronBridge.completeSetup;
   const change = (patch: Partial<SetupRequest>) => { setValue(previous => ({ ...previous, ...patch })); setError(''); };
   const validName = !!value.displayName.trim() && [...value.displayName.trim()].length <= 64 && !/[\x00-\x1f\x7f]/.test(value.displayName);
@@ -41,7 +41,7 @@ export default function WelcomeSetup({ initial, completed }: { initial: SetupSta
     <h1 id="setup-title" tabIndex={-1} ref={heading}>{titles[step]}</h1><p className="ui-muted">Step {step + 1} of 3</p>
     <form onSubmit={event => void next(event)} className="setup-form" aria-busy={busy}>
       <div key={step} className="setup-step-content">
-        {step === 0 && <><label className="ui-field">Display name<input name="displayName" autoComplete="nickname" maxLength={64} value={value.displayName} onChange={event => change({ displayName: event.target.value })} placeholder="Your name or nickname" required disabled={busy} /><small>People on your network see this name.</small></label><ProfileFields team={value.team || ''} avatarId={value.avatarId || 'initials'} change={(team, avatarId) => change({ team, avatarId })} disabled={busy} /><OrganizationLicense/></>}
+        {step === 0 && <><label className="ui-field">Display name<input name="displayName" autoComplete="nickname" maxLength={64} value={value.displayName} onChange={event => change({ displayName: event.target.value })} placeholder="Your name or nickname" required disabled={busy} /><small>People on your network see this name.</small></label><ProfileFields team={value.team || ''} avatarId={value.avatarId || 'initials'} change={(team, avatarId) => change({ team, avatarId })} disabled={busy} /><OrganizationLicense compact/></>}
         {step === 1 && <NetworkStep allowed={value.lanAccess} change={lanAccess => change({ lanAccess })} desktop={desktop} />}
         {step === 2 && <PreferenceFields value={value} change={change} startupSupported={initial.startupSupported === true} disabled={busy} onError={setError} />}
       </div>

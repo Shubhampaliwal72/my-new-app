@@ -3,7 +3,7 @@ import { ArrowUpRight, Loader2, ShieldCheck } from 'lucide-react';
 import { electronBridge } from '../../integrations/electron/bridge';
 import { errorMessage } from '../../types/guards';
 
-export default function OrganizationLicense() {
+export default function OrganizationLicense({ compact = false }: { compact?: boolean }) {
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<{ active: boolean; organizationName?: string; expiresAt?: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -21,7 +21,7 @@ export default function OrganizationLicense() {
 
   const openRequestPage = () => { void electronBridge.openLicensePage?.().catch(() => setError('Could not open the Lymora website.')); };
 
-  return <section className="organization-license" aria-labelledby="organization-license-title">
+  const content = <section className="organization-license" aria-labelledby="organization-license-title">
     <div className="organization-license-copy"><h2 id="organization-license-title">Using Lymora at an organization?</h2><p>Personal use remains free. Request an organization code from Lymora, then activate it here. The signed license can be checked offline after activation.</p></div>
     {status?.active ? <p className="organization-license-active" role="status"><ShieldCheck size={17} aria-hidden="true"/> Activated for {status.organizationName}</p> : <>
       <form className="organization-license-form" onSubmit={event => void activate(event)}>
@@ -33,4 +33,6 @@ export default function OrganizationLicense() {
     </>}
     <p className="organization-license-note">Activation needs an internet connection once. The signed license is stored securely on this PC; local-network messaging can continue offline.</p>
   </section>;
+  if (!compact || status?.active) return content;
+  return <details className="organization-license-compact"><summary>Using Lymora at an organization? <span>(optional)</span></summary>{content}</details>;
 }

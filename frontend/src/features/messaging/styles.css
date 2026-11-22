@@ -1,15 +1,19 @@
 .glass-bubble-outgoing {
-  background: var(--outgoing);
+  background: color-mix(in srgb,var(--outgoing) 87%,transparent);
   color: var(--outgoing-fg);
-  border: 1px solid transparent;
-  box-shadow: none;
+  border: 1px solid color-mix(in srgb,var(--outgoing-fg) 9%,transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb,var(--outgoing-fg) 12%,transparent), 0 6px 20px color-mix(in srgb,var(--outgoing) 16%,transparent);
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
 }
 
 .glass-bubble-incoming {
-  background: var(--bubble-incoming-bg);
+  background: color-mix(in srgb,var(--bubble-incoming-bg) 84%,transparent);
   color: var(--bubble-incoming-fg);
-  border: 1px solid transparent;
-  box-shadow: none;
+  border: 1px solid color-mix(in srgb,var(--fg) 6%,transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb,var(--fg) 8%,transparent), 0 6px 18px color-mix(in srgb,#000 8%,transparent);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
 }
 
 .ui-message-body {
@@ -43,7 +47,7 @@
 }
 
 .message-composer-wrap { position: relative; max-width: 1120px; margin: 0 auto; container: composer / inline-size; }
-.composer-input-shell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 1px solid var(--border); border-radius: 22px; box-shadow: inset 0 1px 2px var(--composer-inset-shadow); background: var(--composer-input-bg); }
+.composer-input-shell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 1px solid color-mix(in srgb,var(--glass-edge) 75%,transparent); border-radius: 22px; box-shadow: inset 0 1px 2px var(--composer-inset-shadow), inset 0 1px 0 var(--glass-highlight); background: color-mix(in srgb,var(--glass-surface) 72%,transparent); }
 .composer-input-shell:has(.composer-textarea:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .composer-inline-hint { flex: none; white-space: nowrap; color: var(--muted); font-size: 10px; line-height: 16px; pointer-events: none; }
 @container composer (max-width: 560px) {
@@ -55,7 +59,7 @@
 .conversation-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-history-navigation { display: flex; justify-content: center; margin-bottom: 12px; }
 @media(max-width: 900px) { .conversation-header { gap: 8px; padding-inline: 12px; }.conversation-header-actions { gap: 0; }.conversation-header-actions .ui-icon-button { width: 30px; min-height: 32px; padding: 6px; } }
-.message-composer-bar { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--composer-bg); border: 1px solid var(--border); border-radius: 30px; }
+.message-composer-bar { display: flex; align-items: center; gap: 8px; padding: 8px; background-color: var(--glass-panel); background-image: var(--glass-sheen); border: 1px solid var(--glass-edge); border-radius: 30px; box-shadow: inset 0 1px 0 var(--glass-highlight); backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); }
 .message-composer-bar:focus-within { border-color: var(--border); }
 .composer-textarea, .composer-textarea:focus, .composer-textarea:focus-visible { display: block; flex: 1; min-width: 0; width: 100%; min-height: 40px; max-height: 128px; padding: 10px 0; margin: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; resize: none; overflow-y: auto; background: transparent; color: var(--fg); font-family: var(--font-ui); font-size: var(--font-size-message); line-height: 20px; }
 .composer-textarea::placeholder { color: var(--muted); }
@@ -79,15 +83,19 @@
 
 .conversation-header, .conversation-composer {
   flex: none;
-  background: var(--header);
-  border-color: var(--border);
-  box-shadow: none;
+  background-color: var(--glass-panel);
+  background-image: var(--glass-sheen);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
 }
-.conversation-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; padding: 10px 20px; border-bottom: 1px solid var(--border); }
+.conversation-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; padding: 10px 20px; border-bottom: 1px solid var(--glass-edge); }
 .conversation-header > div:first-child { min-width: 0; }
 .conversation-header > div:first-child > div:last-child { min-width: 0; }
 .conversation-composer { padding: 10px 16px; background: var(--canvas); }
 .conversation-avatar { background: var(--avatar-bg); color: var(--avatar-fg); }
+.conversation-avatar > .ui-status-dot, .conversation-avatar::after { display: none !important; }
 .conversation-clear { color: var(--error); background: transparent; box-shadow: none; }
 .conversation-typing { display: flex; align-items: center; gap: 6px; height: 18px; font-size: var(--font-size-caption); color: var(--accent-text); }
 .typing-dots { display: inline-flex; align-items: center; gap: 3px; }
@@ -106,11 +114,11 @@
 .message-reconnect { padding: 0; border: 0; background: transparent; color: inherit; font-weight: var(--font-weight-semibold); text-decoration: underline; }
 
 /* Geometry shared by direct and group conversations. */
-.conversation-workspace { min-width: 0; min-height: 0; background: var(--canvas); }
+.conversation-workspace { min-width: 0; min-height: 0; background: radial-gradient(ellipse at 88% 0%, color-mix(in srgb,var(--accent) 12%,transparent),transparent 38%), radial-gradient(ellipse at 28% 78%, color-mix(in srgb,var(--info) 7%,transparent),transparent 46%), var(--canvas); }
 .conversation-title { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 20px; font-weight: var(--font-weight-semibold); }
 .conversation-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-list { min-height: 0; padding: 20px; overscroll-behavior: contain; }
-.ui-message-bubble, .group-bubble { position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 10px; max-width: min(75%, 560px); min-width: 0; padding: 8px 10px; border-radius: 12px; overflow-wrap: anywhere; }
+.ui-message-bubble, .group-bubble { position: relative; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 10px; max-width: min(75%, 560px); min-width: 0; padding: 8px 10px; border-radius: 15px; overflow-wrap: anywhere; }
 .ui-message-body { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 :is(.ui-message-bubble, .group-bubble) > :is(.reply-quote, .group-sender, .attachment-card, .attachment-with-preview, .local-edit-label, .group-message-failure) { flex-basis: 100%; }
 .ui-message-meta { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 5px; max-width: 100%; margin-left: auto; line-height: 16px; font-size: 11px; }

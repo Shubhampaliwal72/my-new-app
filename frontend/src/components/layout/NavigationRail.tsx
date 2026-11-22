@@ -17,10 +17,9 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           data-tooltip="Chats"
         >
           <span className="ui-nav-icon"><MessageSquare size={20} /></span>
-          <span className="ui-nav-label">Chats</span>
           {totalUnreadCount > 0 && <span className="ui-count">{totalUnreadCount}</span>}
         </button>
-        <button className="ui-nav-button" data-active={activeTab === 'groups'} onClick={() => setActiveTab('groups')} aria-label="Groups" aria-current={activeTab === 'groups' ? 'page' : undefined} data-tooltip="Group conversations"><span className="ui-nav-icon"><UsersRound size={20} /></span><span className="ui-nav-label">Groups</span>{groupUnread > 0 && <span className="ui-count">{groupUnread}</span>}</button>
+        <button className="ui-nav-button" data-active={activeTab === 'groups'} onClick={() => setActiveTab('groups')} aria-label="Groups" aria-current={activeTab === 'groups' ? 'page' : undefined} data-tooltip="Group conversations"><span className="ui-nav-icon"><UsersRound size={20} /></span>{groupUnread > 0 && <span className="ui-count">{groupUnread}</span>}</button>
         <button
           className="ui-nav-button"
           data-active={activeTab === 'diagnostics'}
@@ -30,7 +29,6 @@ export default function NavigationRail({ setActiveTab, activeTab, totalUnreadCou
           data-tooltip="Network and connection help"
         >
           <span className="ui-nav-icon"><Wifi size={20} /></span>
-          <span className="ui-nav-label">Network</span>
         </button>
       </div>
       <div className="ui-rail-group">

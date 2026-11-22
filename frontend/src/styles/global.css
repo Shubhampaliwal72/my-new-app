@@ -3,7 +3,7 @@ html, body, #root {
   width: 100%;
   margin: 0;
   overflow: hidden;
-  background: var(--bg);
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb,var(--accent) 10%,transparent),transparent 44%), radial-gradient(ellipse at 0% 100%, color-mix(in srgb,var(--info) 6%,transparent),transparent 40%), var(--bg);
   color: var(--fg);
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
@@ -58,7 +58,7 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--bg);
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb,var(--accent) 10%,transparent),transparent 44%), radial-gradient(ellipse at 0% 100%, color-mix(in srgb,var(--info) 6%,transparent),transparent 40%), var(--bg);
   color: var(--fg);
   font-size: var(--font-size-body);
 }

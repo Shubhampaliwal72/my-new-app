@@ -1,22 +1,21 @@
 .ui-workspace { display: flex; flex: 1; min-height: 0; min-width: 0; }
-.ui-app-header { height: 54px; flex: none; padding: 0 20px 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--header); border-bottom: 2px solid var(--header-border); }
+.ui-app-header { height: 54px; flex: none; padding: 0 20px 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background-color: var(--glass-panel); background-image: var(--glass-sheen); border-bottom: 2px solid var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-highlight); backdrop-filter: blur(18px) saturate(135%); -webkit-backdrop-filter: blur(18px) saturate(135%); }
 .ui-brand, .ui-actions { display: flex; align-items: center; gap: 12px; }
 .ui-brand { min-width: 0; }
 .ui-brand .brand-mark { width: 32px; height: 32px; flex: none; }
 .ui-brand-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ui-brand-name { font-size: 16px; line-height: 18px; font-weight: var(--font-weight-semibold); letter-spacing: -.4px; }
 .ui-brand-tagline { color: var(--text-secondary); font-size: 10px; line-height: 12px; letter-spacing: .2px; white-space: nowrap; }
-.ui-rail { width: 60px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 12px 4px; background: var(--rail); border-right: 1px solid var(--border); }
+.ui-rail { width: 60px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 12px 4px; background-color: var(--glass-panel); background-image: var(--glass-sheen); border-right: 1px solid var(--glass-edge); box-shadow: inset -1px 0 0 var(--glass-highlight); backdrop-filter: blur(18px) saturate(135%); -webkit-backdrop-filter: blur(18px) saturate(135%); }
 .ui-rail-group { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.ui-nav-button { position: relative; width: 50px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text-secondary); }
-.ui-nav-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; }
-.ui-nav-label { font-size: 11px; line-height: 16px; }
-.ui-nav-button:hover .ui-nav-icon { background: var(--surface-hover); color: var(--fg); }
+.ui-nav-button { position: relative; width: 44px; min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); }
+.ui-nav-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; transition: background-color var(--duration-normal), color var(--duration-normal), box-shadow var(--duration-normal); }
+.ui-nav-button:hover .ui-nav-icon { background: color-mix(in srgb,var(--glass-surface) 72%,transparent); color: var(--fg); box-shadow: inset 0 1px 0 var(--glass-highlight); }
 .ui-nav-button[data-active='true'] { color: var(--fg); }
-.ui-nav-button[data-active='true'] .ui-nav-icon { background: var(--selected); color: var(--accent-text); }
-.ui-nav-button[data-active='true'] .ui-nav-label { font-weight: var(--font-weight-semibold); }
+.ui-nav-button[data-active='true'] .ui-nav-icon { background: color-mix(in srgb,var(--accent-subtle) 88%,var(--glass-surface)); color: var(--accent-text); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 4px 14px var(--accent-glow); }
 .ui-nav-button .ui-count { position: absolute; top: 0; right: 0; }
 .ui-rail-group:last-child .ui-nav-button { min-height: 38px; }
+.ui-nav-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ui-profile-button { width: 38px; height: 38px; min-height: 38px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--fg); font-size: 12px; font-weight: var(--font-weight-semibold); }
 .ui-profile-button:hover, .ui-profile-button[data-active='true'] { background: var(--selected); color: var(--accent-text); }
 .ui-welcome { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; padding: 32px; background: var(--canvas); }

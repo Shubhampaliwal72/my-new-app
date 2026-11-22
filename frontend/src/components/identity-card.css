@@ -1,6 +1,6 @@
 .ui-peer-row { display: flex; align-items: center; gap: 10px; min-height: 72px; padding: 10px; margin-bottom: 2px; border: 0; border-radius: 12px; cursor: pointer; }
-.ui-peer-row:hover { background: var(--surface-hover); }
-.ui-peer-row[data-selected='true'] { background: var(--selected); }
+.ui-peer-row:hover { background: color-mix(in srgb,var(--surface-hover) 76%,transparent); }
+.ui-peer-row[data-selected='true'] { background: color-mix(in srgb,var(--selected) 84%,var(--glass-surface)); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 5px 16px var(--accent-glow); }
 .ui-peer-copy { flex: 1; min-width: 0; }
 .ui-peer-title { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .ui-peer-title strong { font-size: 14px; font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
