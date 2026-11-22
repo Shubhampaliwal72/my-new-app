@@ -152,6 +152,7 @@ app.whenReady().then(async()=>{
   const updateFixture={progress:()=>updateEngine.emit('download-progress',{percent:42}),finish:()=>releaseDownload(),accept:()=>{acceptInstall=true;},calls:updateCalls};
   ipcMain.handle('get-app-build-info',()=>({version:require('../../electron/package.json').version,buildNumber:null,buildLabel:null,channel:'unpackaged',builtAt:null,commit:null}));
   ipcMain.handle('get-setup-status',()=>({...setupPreferences}));
+  ipcMain.handle('get-license-status',()=>({active:false}));
   ipcMain.handle('save-setup-draft',(_event,request)=>{setupPreferences={...setupPreferences,...request,completed:false};return {...setupPreferences}});
   ipcMain.handle('update-local-preferences',(_event,request)=>{setupPreferences={...setupPreferences,...request};return {...setupPreferences}});
   ipcMain.handle('choose-download-directory',()=>path.join(output,'downloads'));
