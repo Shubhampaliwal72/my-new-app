@@ -83,6 +83,15 @@ function verifyOutput(workspace, output, info, target) {
       if (versions.FileVersion !== info.windowsVersion || versions.ProductVersion !== productVersion) throw new Error(`Incorrect Windows version resources in ${file}: ${JSON.stringify(versions)}`);
       if (index === 1 && versions.FileDescription !== productName) throw new Error(`Unexpected Task Manager name: ${versions.FileDescription}`);
     }
+    if (info.channel === 'release') {
+      if (process.env.LYMORA_WINDOWS_PUBLISHER_NAME !== info.windowsPublisher) throw new Error('The release signing publisher does not match the verified build metadata.');
+      for (const file of files) {
+        const env = { ...process.env, LYMORA_VERIFY_EXE: file, LYMORA_EXPECTED_PUBLISHER: info.windowsPublisher };
+        const expression = '$sig=Get-AuthenticodeSignature -LiteralPath $env:LYMORA_VERIFY_EXE; if ($sig.Status -ne \'Valid\') { throw \'Authenticode signature is not valid\' }; if ($sig.SignerCertificate.Subject -ne $env:LYMORA_EXPECTED_PUBLISHER) { throw \'Unexpected Authenticode publisher\' }; [pscustomobject]@{status=$sig.Status.ToString();subject=$sig.SignerCertificate.Subject}|ConvertTo-Json -Compress';
+        const signature = JSON.parse(cp.execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', expression], { env, encoding: 'utf8', windowsHide: true }));
+        if (signature.status !== 'Valid' || signature.subject !== info.windowsPublisher) throw new Error(`Untrusted Windows publisher on ${path.basename(file)}.`);
+      }
+    }
   }
   if (target !== 'dir' && platform !== 'win') {
     const installers = fs.readdirSync(output).filter(name => /\.(dmg|zip|AppImage|deb)$/.test(name));
@@ -132,6 +141,7 @@ async function executePipeline({ root, attempt, info, changes, options }) {
     fs.copyFileSync(helper, path.join(output, 'win-unpacked/fix-firewall.bat'));
   }
   if (changes.length) fs.copyFileSync(path.join(workspace, 'CHANGELOG.md'), path.join(output, 'CHANGELOG.md'));
+  if (info.channel === 'release') fs.writeFileSync(path.join(output, 'RELEASE_NOTES.md'), info.releaseNotes);
   return output;
 }
 
@@ -156,7 +166,9 @@ function recordArtifacts(output, info) {
   walk('');
   if (!artifacts.length) throw new Error('Packaging produced no artifacts.');
   atomicWrite(path.join(output, 'build-info.json'), json({ ...info, artifacts, symlinks }));
-  atomicWrite(path.join(output, 'SHA256SUMS.txt'), artifacts.map(item => `${item.sha256}  ${item.name}`).join('\n') + '\n');
+  const shipped = artifacts.filter(item => !item.name.includes('/') && (item.name.endsWith('.exe') || item.name.endsWith('.blockmap') || item.name === 'latest.yml' || item.name === 'RELEASE_NOTES.md' || item.name === 'fix-firewall.bat'));
+  if (info.channel === 'release' && info.platform === 'win' && (!shipped.some(item => item.name.endsWith('.exe')) || !shipped.some(item => item.name === 'latest.yml'))) throw new Error('Release checksum manifest requires the installer and latest.yml.');
+  atomicWrite(path.join(output, 'SHA256SUMS.txt'), shipped.map(item => `${item.sha256}  ${item.name}`).join('\n') + '\n');
 }
 
 module.exports = { executePipeline, prepareWorkspace, verifyOutput, recordArtifacts };

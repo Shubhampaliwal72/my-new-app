@@ -1,0 +1,88 @@
+name: Stage signed Windows release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-stage:
+    if: github.repository == 'Shubhampaliwal72/my-new-app'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require a clean release commit on main
+        shell: pwsh
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'Release tag must point to a commit already on main.' }
+          if (git status --porcelain) { throw 'Release checkout is not clean.' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            electron/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - name: Check the tag is newer than the published release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.LYMORA_WEBSITE_RELEASE_TOKEN }}
+        run: |
+          if (-not $env:GH_TOKEN) { throw 'Add LYMORA_WEBSITE_RELEASE_TOKEN with release access to lymora-website.' }
+          $latest = gh release list --repo Shubhampaliwal72/lymora-website --limit 100 --json tagName,isDraft,isPrerelease --jq '[.[] | select(.isDraft == false and .isPrerelease == false)][0].tagName // ""'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the latest public stable release.' }
+          node scripts/check-release-version.cjs $env:GITHUB_REF_NAME $latest
+      - name: Prepare Authenticode signing certificate
+        shell: pwsh
+        env:
+          SIGNING_PFX_BASE64: ${{ secrets.LYMORA_WINDOWS_PFX_BASE64 }}
+        run: |
+          if (-not $env:SIGNING_PFX_BASE64) { throw 'Stable releases require LYMORA_WINDOWS_PFX_BASE64.' }
+          $certificatePath = Join-Path $env:RUNNER_TEMP 'lymora-release-signing.pfx'
+          [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+          "WIN_CSC_LINK=$certificatePath" >> $env:GITHUB_ENV
+      - name: Build, sign, and validate Windows x64 installer
+        shell: pwsh
+        env:
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.LYMORA_WINDOWS_PFX_PASSWORD }}
+          LYMORA_WINDOWS_PUBLISHER_NAME: ${{ secrets.LYMORA_WINDOWS_PUBLISHER_NAME }}
+        run: |
+          if (-not $env:WIN_CSC_KEY_PASSWORD -or -not $env:LYMORA_WINDOWS_PUBLISHER_NAME) { throw 'Set the Windows signing password and exact certificate publisher subject secrets.' }
+          npm ci --prefix frontend
+          npm ci --prefix electron
+          npm run build:desktop -- --release-tag $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { throw 'The signed desktop release build failed.' }
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $buildRoot = Join-Path $PWD "electron/dist-installer/release/$version"
+          $bundle = Get-ChildItem -LiteralPath $buildRoot -Directory | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (-not $bundle) { throw 'The release build produced no artifact directory.' }
+          node scripts/verify-release-bundle.cjs $bundle.FullName $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { throw 'Release bundle verification failed.' }
+          "LYMORA_BUNDLE=$($bundle.FullName)" >> $env:GITHUB_ENV
+      - name: Create a draft release with the verified updater assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.LYMORA_WEBSITE_RELEASE_TOKEN }}
+        run: |
+          $bundle = $env:LYMORA_BUNDLE
+          $installer = Get-ChildItem -LiteralPath $bundle -Filter 'Lymora-LAN-Setup-*-x64.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Verified installer is missing.' }
+          $assets = @($installer.FullName, "$($installer.FullName).blockmap", (Join-Path $bundle 'latest.yml'), (Join-Path $bundle 'SHA256SUMS.txt'), (Join-Path $bundle 'build-info.json'), (Join-Path $bundle 'RELEASE_NOTES.md'))
+          $firewall = Join-Path $bundle 'fix-firewall.bat'
+          if (Test-Path -LiteralPath $firewall) { $assets += $firewall }
+          gh release create $env:GITHUB_REF_NAME $assets --repo Shubhampaliwal72/lymora-website --draft --title "Lymora LAN $env:GITHUB_REF_NAME" --notes-file (Join-Path $bundle 'RELEASE_NOTES.md')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the private draft release. No public release was published.' }

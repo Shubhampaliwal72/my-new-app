@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const app = require('../backend-go/app-config.json');
 const metadata = require('./package.json');
+const { releaseSigningConfig } = require('../scripts/release-policy.cjs');
 const base = metadata.build;
 const contextFile = process.env.LYMORA_BUILD_CONTEXT;
 if (!contextFile) throw new Error('Use npm run build:desktop (or npm run release) from the repository root. Direct packaging bypasses build allocation.');
@@ -15,6 +16,7 @@ module.exports = {
   directories: { ...base.directories, output: path.resolve(output) },
   buildNumber: String(info.buildNumber),
   buildVersion: info.windowsVersion,
+  win: { ...base.win, ...releaseSigningConfig(info) },
   artifactName: filename,
   extraMetadata: { productName: app.name, lymoraBuild: info },
   nsis: { ...base.nsis, shortcutName: app.name, artifactName: filename.replace(artifactPrefix + '-', artifactPrefix + '-Setup-') },

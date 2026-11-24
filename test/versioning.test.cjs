@@ -26,7 +26,15 @@ async function fakePipeline({ attempt, info, changes }) {
   // Transaction tests inject an artifact producer; real NSIS validation is checked separately.
   const output = path.join(attempt, 'output');
   fs.mkdirSync(output);
-  fs.writeFileSync(path.join(output, `Lymora-${info.version}-build.${info.buildLabel}.exe`), 'test artifact');
+  const installer = info.channel === 'release' ? `Lymora-LAN-Setup-${info.version}-build.${info.buildLabel}-x64.exe` : `Lymora-${info.version}-build.${info.buildLabel}.exe`;
+  const bytes = Buffer.from('test artifact');
+  fs.writeFileSync(path.join(output, installer), bytes);
+  if (info.channel === 'release') {
+    const crypto = require('node:crypto');
+    const sha512 = crypto.createHash('sha512').update(bytes).digest('base64');
+    fs.writeFileSync(path.join(output, 'latest.yml'), `version: ${info.version}\nfiles:\n  - url: ${installer}\n    sha512: ${sha512}\n    size: ${bytes.length}\npath: ${installer}\nsha512: ${sha512}\n`);
+    fs.writeFileSync(path.join(output, 'RELEASE_NOTES.md'), info.releaseNotes);
+  }
   if (changes.length) fs.writeFileSync(path.join(output, 'CHANGELOG.md'), changes.find(change => change.name === 'CHANGELOG.md').after);
   return output;
 }

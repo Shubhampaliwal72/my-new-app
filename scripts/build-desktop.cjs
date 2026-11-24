@@ -7,15 +7,15 @@ const { acquireLock, recover, nextBuild, archivedBuilds, publish, within } = req
 const { executePipeline, recordArtifacts } = require('./desktop-pipeline.cjs');
 
 function parseOptions(args) {
-  const options = { platform: 'win', target: 'nsis', skipInstall: false, dryRun: false };
+  const options = { platform: 'win', target: 'nsis', skipInstall: false, dryRun: false, releaseTag: null };
   for (let index = 0; index < args.length; index++) {
     const name = args[index];
     if (name === '--skip-install') options.skipInstall = true;
     else if (name === '--dry-run') options.dryRun = true;
-    else if (['--release', '--notes-file', '--target', '--platform'].includes(name)) {
+    else if (['--release', '--release-tag', '--notes-file', '--target', '--platform'].includes(name)) {
       const value = args[++index];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${name}.`);
-      options[{ '--release': 'release', '--notes-file': 'notesFile', '--target': 'target', '--platform': 'platform' }[name]] = value;
+      options[{ '--release': 'release', '--release-tag': 'releaseTag', '--notes-file': 'notesFile', '--target': 'target', '--platform': 'platform' }[name]] = value;
     } else if (name === '--publish' && args[++index] === 'never') { /* Old build command compatibility. */ }
     else throw new Error(`Unknown build argument: ${name}`);
   }
@@ -24,6 +24,7 @@ function parseOptions(args) {
   if (options.platform !== 'win' && options.target === 'portable') throw new Error('Portable target requires Windows.');
   if (options.release && !options.notesFile) throw new Error('Releases require --notes-file with actual release notes.');
   if (!options.release && options.notesFile) throw new Error('--notes-file requires a release.');
+  if (options.release && options.releaseTag) throw new Error('Choose either a staged release bump or a versioned release tag.');
   return options;
 }
 
@@ -34,12 +35,14 @@ async function runBuild(root, options, pipeline = executePipeline) {
     recover(root);
     const previousVersion = currentVersion(root);
     const version = options.release ? bump(previousVersion, options.release) : previousVersion;
-    if (options.release && archivedBuilds(root).some(info => info.channel === 'release' && info.version === version)) throw new Error(`Release ${version} already exists.`);
-    const notes = options.release ? fs.readFileSync(path.resolve(root, options.notesFile), 'utf8') : '';
+    const isTaggedRelease = Boolean(options.releaseTag);
+    if (isTaggedRelease) require('./release-policy.cjs').verifyReleaseTag(root, options.releaseTag);
+    if ((options.release || isTaggedRelease) && archivedBuilds(root).some(info => info.channel === 'release' && info.version === version)) throw new Error(`Release ${version} already exists.`);
+    const notes = options.release ? fs.readFileSync(path.resolve(root, options.notesFile), 'utf8') : isTaggedRelease ? fs.readFileSync(path.join(root, 'docs/releases', `${version}.md`), 'utf8') : '';
     const changes = options.release ? releaseChanges(root, version, notes) : [];
     const buildNumber = nextBuild(root);
     const buildLabel = String(buildNumber).padStart(3, '0');
-    const channel = options.release ? 'release' : 'development';
+    const channel = options.release || isTaggedRelease ? 'release' : 'development';
     const destination = within(root, `electron/dist-installer/${channel}/${version}/build-${buildLabel}`);
     if (fs.existsSync(destination)) throw new Error(`Refusing to overwrite ${destination}`);
     console.log(`${channel}: ${previousVersion}${version !== previousVersion ? ' → ' + version : ''} · Build ${buildLabel}\nOutput: ${destination}`);
@@ -57,7 +60,7 @@ async function runBuild(root, options, pipeline = executePipeline) {
     } catch { /* Tests/exports may have no Git repository; no invented commit. */ }
     const platform = options.platform || 'win';
     const arch = platform === 'win' ? 'x64' : process.arch;
-    const info = { id, version, buildNumber, buildLabel, channel, windowsVersion: `${version}.${buildNumber}`, builtAt: new Date().toISOString(), commit, dirty, target: options.target, platform, arch };
+    const info = { id, version, buildNumber, buildLabel, channel, releaseNotes: notes, windowsPublisher: channel === 'release' ? process.env.LYMORA_WINDOWS_PUBLISHER_NAME?.trim() : null, authenticodeSigned: channel === 'release' && platform === 'win', windowsVersion: `${version}.${buildNumber}`, builtAt: new Date().toISOString(), commit, dirty, target: options.target, platform, arch };
     try {
       const output = await pipeline({ root, attempt, info, changes, options });
       recordArtifacts(output, info);

@@ -3,7 +3,7 @@ import type { AppUpdateState } from '../../../../shared/app-update';
 import { electronBridge } from '../../integrations/electron/bridge';
 import metadata from '../../../package.json';
 
-let state: AppUpdateState = {phase: 'unsupported', currentVersion: metadata.version, version: null, percent: 0, checkedAt: null, message: 'Updates are available in the installed Windows release.'};
+let state: AppUpdateState = {phase: 'unsupported', currentVersion: metadata.version, version: null, releaseNotes: [], percent: 0, checkedAt: null, message: 'Updates are available in the installed Windows release.'};
 const listeners = new Set<() => void>();
 let disconnect: (() => void) | undefined;
 let revision = 0;

@@ -2,8 +2,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmi
 const {UpdateController}=require('../dist/updates');
 function fixture(supported=true) {
   const updater=new EventEmitter(),calls=[],notifications=[];
-  updater.checkForUpdates=async()=>{calls.push('check');updater.emit('update-available',{version:'1.0.2'});};
-  updater.downloadUpdate=async()=>{calls.push('download');updater.emit('download-progress',{percent:43});updater.emit('update-downloaded',{version:'1.0.2'});return ['verified-installer.exe'];};
+  updater.checkForUpdates=async()=>{calls.push('check');updater.emit('update-available',{version:'1.0.2',releaseNotes:'- Security and reliability fixes.'});};
+  updater.downloadUpdate=async()=>{calls.push('download');updater.emit('download-progress',{percent:43});updater.emit('update-downloaded',{version:'1.0.2',releaseNotes:'- Security and reliability fixes.'});return ['verified-installer.exe'];};
   updater.quitAndInstall=(...args)=>calls.push(['install',...args]);
   const controller=new UpdateController(updater,'1.0.1',supported,version=>notifications.push(version),async()=>calls.push('backend-stopped'));
   return {updater,calls,notifications,controller};
@@ -12,6 +12,7 @@ test('checking never downloads or installs; duplicate calls share one operation 
   const {controller,updater,calls,notifications}=fixture();
   const a=controller.check(),b=controller.check();assert.equal(a,b);await a;
   assert.deepEqual(calls,['check']);assert.deepEqual(notifications,['1.0.2']);
+  assert.deepEqual(controller.snapshot().releaseNotes,['- Security and reliability fixes.']);
   updater.emit('update-available',{version:'1.0.2'});assert.equal(notifications.length,1);
   assert.equal(controller.snapshot().phase,'available');
   assert.equal(updater.autoDownload,false);assert.equal(updater.autoInstallOnAppQuit,false);
@@ -22,8 +23,20 @@ test('download progress persists across subscribers; restart explicitly stops ba
   await controller.check();const a=controller.download(),b=controller.download();assert.equal(a,b);await a;
   assert(states.some(state=>state.phase==='downloading'&&state.percent===43));
   assert.equal(controller.snapshot().phase,'downloaded');assert(!calls.some(Array.isArray));
+  assert.deepEqual(controller.snapshot().releaseNotes,['- Security and reliability fixes.']);
   const install=controller.install();assert.equal(install,controller.install());await install;
   assert.deepEqual(calls,['check','download','backend-stopped',['install',false,true]]);
+});
+test('release notes accept updater formats, stay bounded, and discard malformed values',async()=>{
+  const {controller,updater}=fixture();
+  updater.checkForUpdates=async()=>updater.emit('update-available',{version:'1.0.2',releaseNotes:[{version:'1.0.2',note:'New local setup.'},{version:'1.0.1',note:'Older note.'},null,7]});
+  await controller.check();
+  assert.deepEqual(controller.snapshot().releaseNotes,['1.0.2: New local setup.','1.0.1: Older note.']);
+  updater.emit('update-available',{version:'1.0.3',releaseNotes:'x'.repeat(5000)+'\u0000'});
+  assert.equal(controller.snapshot().releaseNotes.length,1);
+  assert.equal(controller.snapshot().releaseNotes[0].length,1200);
+  updater.emit('update-not-available',{version:'1.0.2'});
+  assert.deepEqual(controller.snapshot().releaseNotes,[]);
 });
 test('no installer can run before a verified download; unsupported builds do no network work',async()=>{
   for(const supported of [true,false]) {const {controller,calls}=fixture(supported);await controller.install();await controller.download();assert.deepEqual(calls,[]);}

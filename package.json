@@ -1,7 +1,7 @@
 {
   "name": "lan-messenger",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "scripts": {
     "dev": "npm --prefix frontend run dev",
@@ -25,6 +25,7 @@
     "release": "node scripts/release.cjs",
     "clean:attempts": "node scripts/clean-installer.cjs",
     "test:versioning": "node --test test/versioning.test.cjs",
+    "test:release-policy": "node --test test/release-policy.test.cjs",
     "test:installer": "node --test electron/tests/installer.test.cjs",
     "test:build": "node scripts/run-build-verification.cjs",
     "test:desktop": "node electron/node_modules/typescript/bin/tsc --project electron/tsconfig.json && node --test electron/tests/notifications.test.cjs electron/tests/setup.test.cjs electron/tests/phase1.test.cjs electron/tests/step3a.test.cjs electron/tests/backend-startup.test.cjs electron/tests/updates.test.cjs electron/tests/license.test.cjs",

@@ -1,0 +1,41 @@
+name: Approve and publish Windows release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing verified draft tag, for example v1.0.2
+        required: true
+        type: string
+      confirm:
+        description: Type PUBLISH after reviewing the draft and checksums
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'Shubhampaliwal72/my-new-app' && inputs.confirm == 'PUBLISH'
+    runs-on: ubuntu-latest
+    environment: lymora-production-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify and publish the staged draft
+        env:
+          GH_TOKEN: ${{ secrets.LYMORA_WEBSITE_RELEASE_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir verified-release
+          gh release download "$RELEASE_TAG" --repo Shubhampaliwal72/lymora-website --dir verified-release
+          node scripts/verify-release-bundle.cjs verified-release "$RELEASE_TAG"
+          release_id=$(gh api "repos/Shubhampaliwal72/lymora-website/releases/tags/$RELEASE_TAG" --jq .id)
+          is_draft=$(gh api "repos/Shubhampaliwal72/lymora-website/releases/$release_id" --jq .draft)
+          test "$is_draft" = true
+          gh api --method PATCH "repos/Shubhampaliwal72/lymora-website/releases/$release_id" -F draft=false -F prerelease=false >/dev/null
+          gh api --method POST "repos/Shubhampaliwal72/lymora-website/dispatches" -f event_type=desktop-release-published -f "client_payload[tag]=$RELEASE_TAG" >/dev/null

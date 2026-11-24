@@ -9,6 +9,7 @@ export default function UpdatesPanel() {
     <div className="app-update-heading"><RefreshCw size={18}/><h3>Application updates</h3></div>
     <p className="ui-muted">Installed version {state.currentVersion}{state.version ? ' · Available ' + state.version : ''}</p>
     <p role={state.phase === 'error' ? 'alert' : 'status'}>{state.message}</p>
+    {state.releaseNotes.length > 0 && <div className="app-update-notes"><h4>Release notes</h4><ul>{state.releaseNotes.map((note, index) => <li key={`${index}-${note.slice(0, 32)}`}>{note}</li>)}</ul></div>}
     {state.phase === 'downloading' && <div className="app-update-progress"><progress max={100} value={state.percent} aria-label="Update download progress"/><span>{Math.floor(state.percent)}%</span></div>}
     <div className="ui-actions">
       {state.phase === 'downloaded' ? <button className="ui-button ui-primary" onClick={() => void updateAction('install')}>Restart and install</button>
