@@ -14,6 +14,8 @@ npm run build:desktop
 
 Both commands install the locked frontend/Electron dependencies using `npm ci`, generate the existing icons, typecheck/build the frontend, build and stage Go, compile Electron, check source/binary hashes, package the NSIS installer, verify the packaged metadata and Windows version resources, and archive the result. Publishing is disabled. The batch file forwards additional arguments and preserves the command's exit code.
 
+For an explicitly unsigned Windows LAN test installer, use `npm run build:desktop -- --testing`. This creates a separate `testing` archive, removes any generated `latest.yml`, marks the installer filename and About channel as testing, verifies that the setup and app executables are unsigned, and keeps SHA-256 checksums. It cannot be combined with stable release options; see [UNSIGNED_TESTING_RELEASE.md](UNSIGNED_TESTING_RELEASE.md). Stable tagged releases still require signing and use the separate signed-release workflow.
+
 If dependencies are already installed from the current lockfiles:
 
 ```powershell

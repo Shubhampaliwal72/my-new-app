@@ -7,11 +7,12 @@ const { acquireLock, recover, nextBuild, archivedBuilds, publish, within } = req
 const { executePipeline, recordArtifacts } = require('./desktop-pipeline.cjs');
 
 function parseOptions(args) {
-  const options = { platform: 'win', target: 'nsis', skipInstall: false, dryRun: false, releaseTag: null };
+  const options = { platform: 'win', target: 'nsis', skipInstall: false, dryRun: false, releaseTag: null, testing: false };
   for (let index = 0; index < args.length; index++) {
     const name = args[index];
     if (name === '--skip-install') options.skipInstall = true;
     else if (name === '--dry-run') options.dryRun = true;
+    else if (name === '--testing') options.testing = true;
     else if (['--release', '--release-tag', '--notes-file', '--target', '--platform'].includes(name)) {
       const value = args[++index];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${name}.`);
@@ -25,6 +26,8 @@ function parseOptions(args) {
   if (options.release && !options.notesFile) throw new Error('Releases require --notes-file with actual release notes.');
   if (!options.release && options.notesFile) throw new Error('--notes-file requires a release.');
   if (options.release && options.releaseTag) throw new Error('Choose either a staged release bump or a versioned release tag.');
+  if (options.testing && (options.release || options.releaseTag || options.notesFile)) throw new Error('Unsigned testing builds cannot use stable release options.');
+  if (options.testing && (options.platform !== 'win' || options.target !== 'nsis')) throw new Error('Unsigned testing builds support only the Windows NSIS installer.');
   return options;
 }
 
@@ -42,7 +45,7 @@ async function runBuild(root, options, pipeline = executePipeline) {
     const changes = options.release ? releaseChanges(root, version, notes) : [];
     const buildNumber = nextBuild(root);
     const buildLabel = String(buildNumber).padStart(3, '0');
-    const channel = options.release || isTaggedRelease ? 'release' : 'development';
+    const channel = options.release || isTaggedRelease ? 'release' : options.testing ? 'testing' : 'development';
     const destination = within(root, `electron/dist-installer/${channel}/${version}/build-${buildLabel}`);
     if (fs.existsSync(destination)) throw new Error(`Refusing to overwrite ${destination}`);
     console.log(`${channel}: ${previousVersion}${version !== previousVersion ? ' → ' + version : ''} · Build ${buildLabel}\nOutput: ${destination}`);

@@ -22,6 +22,24 @@ function npmCli() {
   return candidate;
 }
 
+const SIGNING_ENVIRONMENT_KEYS = [
+  'CSC_LINK', 'CSC_KEY_PASSWORD', 'CSC_NAME', 'CSC_INSTALLER_LINK', 'CSC_INSTALLER_KEY_PASSWORD', 'CSC_INSTALLER_NAME',
+  'WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD', 'WIN_CSC_NAME', 'WIN_CSC_INSTALLER_LINK', 'WIN_CSC_INSTALLER_KEY_PASSWORD', 'WIN_CSC_INSTALLER_NAME',
+];
+
+function buildEnvironment(base, info, context, root) {
+  const env = { ...base, LYMORA_BUILD_CONTEXT: context, LYMORA_TARGET_PLATFORM: info.platform, LYMORA_TARGET_ARCH: info.arch };
+  for (const name of ['CSC_LINK', 'WIN_CSC_LINK']) {
+    if (env[name] && fs.existsSync(path.resolve(root, 'electron', env[name]))) env[name] = path.resolve(root, 'electron', env[name]);
+  }
+  if (info.channel === 'testing') {
+    // Testing packages must remain unsigned even if a developer has local signing configured.
+    for (const name of SIGNING_ENVIRONMENT_KEYS) delete env[name];
+    env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
+  }
+  return env;
+}
+
 function prepareWorkspace(root, attempt, skipInstall) {
   const log = path.join(attempt, 'build.log');
   if (!skipInstall) {
@@ -58,6 +76,7 @@ function verifyOutput(workspace, output, info, target) {
   const platform = info.platform || 'win';
   const unpacked = path.join(output, platform === 'mac' ? (info.arch === 'arm64' ? 'mac-arm64' : 'mac') : platform === 'linux' ? `linux${info.arch === 'arm64' ? '-arm64' : ''}-unpacked` : 'win-unpacked');
   const resources = platform === 'mac' ? path.join(unpacked, `${productName}.app/Contents/Resources`) : path.join(unpacked, 'resources');
+  if (info.channel === 'testing' && fs.existsSync(path.join(resources, 'app-update.yml'))) throw new Error('Testing package contains a stable updater configuration.');
   const packaged = JSON.parse(asar.extractFile(path.join(resources, 'app.asar'), 'package.json').toString());
   if (packaged.version !== info.version || JSON.stringify(packaged.lymoraBuild) !== JSON.stringify(info)) {
     throw new Error('Packaged version/build metadata does not match this attempt.');
@@ -92,6 +111,14 @@ function verifyOutput(workspace, output, info, target) {
         if (signature.status !== 'Valid' || signature.subject !== info.windowsPublisher) throw new Error(`Untrusted Windows publisher on ${path.basename(file)}.`);
       }
     }
+    if (info.channel === 'testing') {
+      for (const file of files) {
+        const env = { ...process.env, LYMORA_VERIFY_EXE: file };
+        const expression = '$sig=Get-AuthenticodeSignature -LiteralPath $env:LYMORA_VERIFY_EXE; if ($sig.Status -ne \'NotSigned\') { throw \'Testing installer unexpectedly has an Authenticode signature\' }; [pscustomobject]@{status=$sig.Status.ToString()}|ConvertTo-Json -Compress';
+        const signature = JSON.parse(cp.execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', expression], { env, encoding: 'utf8', windowsHide: true }));
+        if (signature.status !== 'NotSigned') throw new Error(`Testing build must be unsigned: ${path.basename(file)}.`);
+      }
+    }
   }
   if (target !== 'dir' && platform !== 'win') {
     const installers = fs.readdirSync(output).filter(name => /\.(dmg|zip|AppImage|deb)$/.test(name));
@@ -114,10 +141,7 @@ async function executePipeline({ root, attempt, info, changes, options }) {
   // Match electron-builder's existing env-file behavior before resolving relative certificates.
   const requireElectron = createRequire(path.join(root, 'electron/package.json'));
   await requireElectron('app-builder-lib/out/util/config/load').loadEnv(path.join(root, 'electron/electron-builder.env'));
-  const env = { ...process.env, LYMORA_BUILD_CONTEXT: context, LYMORA_TARGET_PLATFORM: info.platform, LYMORA_TARGET_ARCH: info.arch };
-  for (const name of ['CSC_LINK', 'WIN_CSC_LINK']) {
-    if (env[name] && fs.existsSync(path.resolve(root, 'electron', env[name]))) env[name] = path.resolve(root, 'electron', env[name]);
-  }
+  const env = buildEnvironment(process.env, info, context, root);
   const log = path.join(attempt, 'build.log');
   const node = (script, args = []) => command(process.execPath, [path.join(workspace, script), ...args], workspace, env, log);
   const npm = (prefix, script) => command(process.execPath, [npmCli(), '--prefix', prefix, 'run', script], workspace, env, log);
@@ -135,6 +159,13 @@ async function executePipeline({ root, attempt, info, changes, options }) {
   if (options.target === 'dir') args.push('--dir');
   command(process.execPath, [path.join(workspace, 'electron/node_modules/electron-builder/cli.js'), ...args], path.join(workspace, 'electron'), env, log);
   verifyOutput(workspace, output, info, options.target);
+  if (info.channel === 'testing') {
+    // Do not leave a stable updater configuration inside a test package.
+    for (const file of [path.join(output, 'latest.yml'), path.join(output, 'win-unpacked/resources/app-update.yml')]) {
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    }
+    fs.writeFileSync(path.join(output, 'TESTING-ONLY.txt'), 'UNSIGNED LYMORA TESTING BUILD\nFor private LAN testing only. Not a stable release. Do not upload to lymora.in or use as an updater release.\n');
+  }
   const helper = path.join(workspace, 'fix-firewall.bat');
   if (fs.existsSync(helper) && info.platform === 'win') {
     fs.copyFileSync(helper, path.join(output, 'fix-firewall.bat'));
@@ -166,9 +197,9 @@ function recordArtifacts(output, info) {
   walk('');
   if (!artifacts.length) throw new Error('Packaging produced no artifacts.');
   atomicWrite(path.join(output, 'build-info.json'), json({ ...info, artifacts, symlinks }));
-  const shipped = artifacts.filter(item => !item.name.includes('/') && (item.name.endsWith('.exe') || item.name.endsWith('.blockmap') || item.name === 'latest.yml' || item.name === 'RELEASE_NOTES.md' || item.name === 'fix-firewall.bat'));
+  const shipped = artifacts.filter(item => !item.name.includes('/') && (item.name.endsWith('.exe') || item.name.endsWith('.blockmap') || item.name === 'latest.yml' || item.name === 'RELEASE_NOTES.md' || item.name === 'fix-firewall.bat' || item.name === 'TESTING-ONLY.txt'));
   if (info.channel === 'release' && info.platform === 'win' && (!shipped.some(item => item.name.endsWith('.exe')) || !shipped.some(item => item.name === 'latest.yml'))) throw new Error('Release checksum manifest requires the installer and latest.yml.');
   atomicWrite(path.join(output, 'SHA256SUMS.txt'), shipped.map(item => `${item.sha256}  ${item.name}`).join('\n') + '\n');
 }
 
-module.exports = { executePipeline, prepareWorkspace, verifyOutput, recordArtifacts };
+module.exports = { executePipeline, prepareWorkspace, verifyOutput, recordArtifacts, buildEnvironment };

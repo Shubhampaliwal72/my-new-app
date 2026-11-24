@@ -23,6 +23,10 @@ test('Electron reads version/build from packaged metadata and rejects inconsiste
   const lymoraBuild = { version: '1.2.3', buildNumber: 7, buildLabel: '007', channel: 'development', builtAt: '2026-10-27T00:00:00.000Z', commit: 'abc123' };
   fs.writeFileSync(file, JSON.stringify({ version: '1.2.3', lymoraBuild }));
   assert.deepEqual(readBuildInfo(directory, '1.2.3', true), lymoraBuild);
+  lymoraBuild.channel = 'testing';
+  fs.writeFileSync(file, JSON.stringify({ version: '1.2.3', lymoraBuild }));
+  assert.equal(readBuildInfo(directory, '1.2.3', true).channel, 'testing');
+  lymoraBuild.channel = 'development';
   assert.throws(() => readBuildInfo(directory, '1.2.4', true), /inconsistent/);
   assert.equal(readBuildInfo(directory, '1.2.3', false).buildNumber, null);
   lymoraBuild.buildLabel = '008';

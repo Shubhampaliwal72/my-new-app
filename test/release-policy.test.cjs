@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { json } = require('../scripts/versioning.cjs');
 const { compareStableVersions, verifyReleaseTag, assertNewerThanPublished, releaseSigningConfig } = require('../scripts/release-policy.cjs');
 const { checksumEntries, verifyReleaseBundle } = require('../scripts/verify-release-bundle.cjs');
+const { prepareTestingBundle } = require('../scripts/prepare-testing-bundle.cjs');
 const { spawnSync } = require('node:child_process');
 
 function temp(t) {
@@ -55,8 +56,41 @@ test('release workflow tag gate rejects current/older public versions', () => {
 
 test('stable Windows releases require signing secrets and pin the expected publisher', () => {
   assert.deepEqual(releaseSigningConfig({ channel: 'development' }, {}), {});
+  assert.deepEqual(releaseSigningConfig({ channel: 'testing' }, {}), {});
   assert.throws(() => releaseSigningConfig({ channel: 'release' }, {}), /WIN_CSC_LINK/);
   assert.deepEqual(releaseSigningConfig({ channel: 'release' }, { WIN_CSC_LINK: 'cert.pfx', WIN_CSC_KEY_PASSWORD: 'secret', LYMORA_WINDOWS_PUBLISHER_NAME: 'CN=Lymora' }), { forceCodeSigning: true, publisherName: 'CN=Lymora' });
+});
+
+test('testing bundle preparation verifies unsigned channel metadata and installer checksum, then excludes updater feeds', t => {
+  const root = temp(t), out = path.join(root, 'source'), dest = path.join(root, 'download');
+  fs.mkdirSync(out);
+  const version = '1.2.3', installer = `Lymora-LAN-TESTING-Setup-${version}-build.007-x64.exe`;
+  const bytes = Buffer.from('unsigned test installer');
+  fs.writeFileSync(path.join(out, installer), bytes);
+  fs.writeFileSync(path.join(out, 'TESTING-ONLY.txt'), 'UNSIGNED LYMORA TESTING BUILD\n');
+  const digest = sha(path.join(out, installer));
+  write(out, 'build-info.json', json({ version, buildLabel: '007', channel: 'testing', dirty: false, platform: 'win', arch: 'x64', target: 'nsis', authenticodeSigned: false, windowsPublisher: null, artifacts: [{ name: installer, bytes: bytes.length, sha256: digest }] }));
+  write(out, 'SHA256SUMS.txt', `${digest}  ${installer}\n`);
+  assert.throws(() => prepareTestingBundle(out, path.join(root, 'source', 'nested')), /separate directories/);
+  write(out, 'latest.yml', 'must not be distributed\n');
+  assert.throws(() => prepareTestingBundle(out, dest), /must not contain an updater feed/);
+  fs.rmSync(path.join(out, 'latest.yml'));
+  const result = prepareTestingBundle(out, dest);
+  assert.equal(result.installer, installer);
+  assert.equal(result.sha256, digest);
+  assert.equal(fs.existsSync(path.join(dest, 'latest.yml')), false);
+  const checksums = checksumEntries(fs.readFileSync(path.join(dest, 'SHA256SUMS.txt'), 'utf8'));
+  for (const name of [installer, 'build-info.json', 'TESTING-ONLY.txt']) assert.equal(checksums.get(name), sha(path.join(dest, name)));
+});
+
+test('testing bundle preparation refuses stable or incorrectly marked builds', t => {
+  const root = temp(t), source = path.join(root, 'source'), dest = path.join(root, 'out'), installer = 'Lymora-LAN-TESTING-Setup-1.2.3-build.007-x64.exe';
+  fs.mkdirSync(source);
+  write(source, installer, 'x');
+  write(source, 'TESTING-ONLY.txt', 'UNSIGNED LYMORA TESTING BUILD\n');
+  write(source, 'SHA256SUMS.txt', `${sha(path.join(source, installer))}  ${installer}\n`);
+  write(source, 'build-info.json', json({ version: '1.2.3', buildLabel: '007', channel: 'release', dirty: false, platform: 'win', arch: 'x64', target: 'nsis', authenticodeSigned: true, windowsPublisher: 'CN=Lymora', artifacts: [] }));
+  assert.throws(() => prepareTestingBundle(source, dest), /non-testing or signed build/);
 });
 
 test('release bundle validator checks tag, cleanliness, Authenticode attestation, feed, file size and exact hashes', t => {

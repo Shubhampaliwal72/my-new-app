@@ -20,7 +20,7 @@ export default function AboutSection() {
     {error ? <p role="alert" className="ui-error">Version information is unavailable. Reopen Settings to try again.</p> : !info ? <p role="status">Loading version…</p> : <>
       <div className="ui-info-row"><span className="ui-muted">Version</span><span>{info.version}</span></div>
       <div className="ui-info-row"><span className="ui-muted">Build</span><span>{info.buildLabel ?? 'Unnumbered'}</span></div>
-      <div className="ui-info-row"><span className="ui-muted">Channel</span><span>{info.channel === 'unpackaged' ? 'Unpackaged development' : info.channel === 'release' ? 'Release' : 'Development'}</span></div>
+      <div className="ui-info-row"><span className="ui-muted">Channel</span><span>{info.channel === 'unpackaged' ? 'Unpackaged development' : info.channel === 'release' ? 'Release' : info.channel === 'testing' ? 'TESTING BUILD · UNSIGNED' : 'Development'}</span></div>
     </>}
     <UpdatesPanel/>
   </section>;

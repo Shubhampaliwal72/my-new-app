@@ -8,10 +8,15 @@ const contextFile = process.env.LYMORA_BUILD_CONTEXT;
 if (!contextFile) throw new Error('Use npm run build:desktop (or npm run release) from the repository root. Direct packaging bypasses build allocation.');
 const { info, output } = JSON.parse(fs.readFileSync(contextFile, 'utf8'));
 if (metadata.version !== info.version || !Number.isInteger(info.buildNumber) || info.buildNumber < 1) throw new Error('Invalid or inconsistent packaging build context.');
-const artifactPrefix = info.channel === 'release' ? 'Lymora-LAN' : '${productName}';
+const artifactPrefix = info.channel === 'release' ? 'Lymora-LAN' : info.channel === 'testing' ? 'Lymora-LAN-TESTING' : '${productName}';
 const filename = artifactPrefix + '-${version}-build.' + info.buildLabel + '-${arch}.${ext}';
 module.exports = {
   ...base,
+  afterPack: async context => {
+    if (info.channel !== 'testing') return;
+    const updateConfig = path.join(context.packager.getResourcesDir(context.appOutDir), 'app-update.yml');
+    if (fs.existsSync(updateConfig)) fs.unlinkSync(updateConfig);
+  },
   productName: app.name,
   directories: { ...base.directories, output: path.resolve(output) },
   buildNumber: String(info.buildNumber),

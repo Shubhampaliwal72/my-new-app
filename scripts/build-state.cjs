@@ -56,7 +56,7 @@ function acquireLock(root) {
 function archivedBuilds(root) {
   const archive = within(root, 'electron/dist-installer');
   const builds = [];
-  for (const channel of ['development', 'release']) {
+  for (const channel of ['development', 'testing', 'release']) {
     const directory = path.join(archive, channel);
     if (!fs.existsSync(directory)) continue;
     for (const version of fs.readdirSync(directory)) {

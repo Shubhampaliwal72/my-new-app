@@ -1,0 +1,83 @@
+name: Build unsigned LAN testing installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unsigned-testing-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-testing-installer:
+    if: github.repository == 'Shubhampaliwal72/my-new-app'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Require a clean checkout
+        shell: pwsh
+        run: |
+          if (git status --porcelain) { throw 'Testing build checkout is not clean.' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            electron/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - name: Install locked dependencies
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix electron
+      - name: Run release policy, packaging, desktop, and frontend tests
+        shell: pwsh
+        run: |
+          npm run test:release-policy
+          if ($LASTEXITCODE -ne 0) { throw 'Release-policy tests failed.' }
+          npm run test:versioning
+          if ($LASTEXITCODE -ne 0) { throw 'Versioning tests failed.' }
+          npm run test:testing-build
+          if ($LASTEXITCODE -ne 0) { throw 'Unsigned testing policy tests failed.' }
+          npm run test:installer
+          if ($LASTEXITCODE -ne 0) { throw 'Installer tests failed.' }
+          npm run test:desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop tests failed.' }
+          npm run test:frontend
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend tests failed.' }
+          Push-Location backend-go
+          go test ./...
+          $goExit = $LASTEXITCODE
+          Pop-Location
+          if ($goExit -ne 0) { throw 'Go backend tests failed.' }
+      - name: Build unsigned testing installer
+        shell: pwsh
+        run: |
+          npm run build:desktop -- --testing
+          if ($LASTEXITCODE -ne 0) { throw 'Unsigned testing build failed.' }
+      - name: Prepare and verify test-only artifact
+        id: bundle
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $buildRoot = Join-Path $PWD "electron/dist-installer/testing/$version"
+          $bundle = Get-ChildItem -LiteralPath $buildRoot -Directory | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (-not $bundle) { throw 'No testing build archive was produced.' }
+          $destination = Join-Path $PWD '.build/testing-artifact'
+          node scripts/prepare-testing-bundle.cjs $bundle.FullName $destination
+          if ($LASTEXITCODE -ne 0) { throw 'Testing artifact integrity verification failed.' }
+          "artifact_dir=$destination" >> $env:GITHUB_OUTPUT
+          "artifact_name=Lymora-UNSIGNED-LAN-TESTING-$version-build-$($bundle.Name.Substring(6))" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.bundle.outputs.artifact_name }}
+          path: ${{ steps.bundle.outputs.artifact_dir }}
+          if-no-files-found: error
+          retention-days: 7

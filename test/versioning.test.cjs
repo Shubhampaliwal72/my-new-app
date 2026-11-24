@@ -26,7 +26,8 @@ async function fakePipeline({ attempt, info, changes }) {
   // Transaction tests inject an artifact producer; real NSIS validation is checked separately.
   const output = path.join(attempt, 'output');
   fs.mkdirSync(output);
-  const installer = info.channel === 'release' ? `Lymora-LAN-Setup-${info.version}-build.${info.buildLabel}-x64.exe` : `Lymora-${info.version}-build.${info.buildLabel}.exe`;
+  const prefix = info.channel === 'release' ? 'Lymora-LAN-Setup' : info.channel === 'testing' ? 'Lymora-LAN-TESTING-Setup' : 'Lymora';
+  const installer = `${prefix}-${info.version}-build.${info.buildLabel}-x64.exe`;
   const bytes = Buffer.from('test artifact');
   fs.writeFileSync(path.join(output, installer), bytes);
   if (info.channel === 'release') {
@@ -46,6 +47,28 @@ test('stable SemVer bumps reset the correct components and reject invalid/overfl
   for (const value of ['01.2.3', '1.2', '1.2.3+4', '1.2.3-beta', '65536.0.0']) assert.throws(() => bump(value, 'patch'));
   assert.throws(() => bump('1.0.0', 'automatic'));
   assert.throws(() => bump('1.0.65535', 'patch'));
+});
+
+test('unsigned testing builds are explicitly opt-in and cannot be combined with stable release options', () => {
+  assert.equal(parseOptions(['--testing']).testing, true);
+  assert.throws(() => parseOptions(['--testing', '--release-tag', 'v1.0.2']), /cannot use stable release options/);
+  assert.throws(() => parseOptions(['--testing', '--release', 'patch', '--notes-file', 'notes.md']), /cannot use stable release options/);
+  assert.throws(() => parseOptions(['--testing', '--target', 'dir']), /only the Windows NSIS installer/);
+  assert.throws(() => parseOptions(['--testing', '--platform', 'linux']), /only the Windows NSIS installer/);
+});
+
+test('testing builds use an isolated unsigned channel and never touch stable release metadata', async t => {
+  const root = fixture(t);
+  const result = await runBuild(root, { ...defaults, testing: true }, fakePipeline);
+  assert.equal(result.channel, 'testing');
+  assert.equal(result.authenticodeSigned, false);
+  assert.equal(result.windowsPublisher, null);
+  assert.equal(path.basename(result.destination), 'build-001');
+  assert.equal(result.destination.includes(`${path.sep}testing${path.sep}`), true);
+  const archive = JSON.parse(fs.readFileSync(path.join(result.destination, 'build-info.json'), 'utf8'));
+  assert.equal(archive.channel, 'testing');
+  assert.equal(archive.authenticodeSigned, false);
+  assert.equal(fs.existsSync(path.join(root, 'CHANGELOG.md')), false);
 });
 
 test('version drift is rejected in packages and both lockfile version fields', t => {
